@@ -37,7 +37,7 @@ rank correlation and bound comparison are missing. The six runs per size are
 three selections, each fitted with two models, not six independent datasets.
 
 With all 646 studies the fast route is indistinguishable from refits for every
-reader-facing purpose. With tens of studies the estimates stay within about
+visitor-facing purpose. With tens of studies the estimates stay within about
 0.01, but rankings of small changes and significance marks near 0 can differ. In
 one 60-study ML run, the largest fast-route error (0.0098) exceeded the largest
 change from a refit (0.0074). With 8 studies the fast route picked the same most

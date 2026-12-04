@@ -245,7 +245,7 @@
     if (!results) return;
     // Re-rendering outputs briefly collapse the results, and the browser then resets the
     // scroll position. Hold their height and keep them in view until the analysis has
-    // settled, unless the reader moves first.
+    // settled, unless the visitor moves first.
     results.style.minHeight = Math.max(results.offsetHeight, window.innerHeight) + 'px';
     var show = function () { results.scrollIntoView({ block: 'start' }); };
     var done = false;
@@ -441,7 +441,7 @@
       Shiny.setInputValue('loo_unit', value, { priority: 'event' });
     }
   });
-  // The server sends one page at a time, so a new page takes on the reader's current view.
+  // The server sends one page at a time, so a new page takes on the visitor's current view.
   var forestFocus = null;
   function restoreForest() {
     var table = document.querySelector('.metaui-forest:not([data-restored])');
@@ -526,7 +526,7 @@
   });
 })(jQuery);
 
-/* Filters the reader has narrowed stand out from the untouched ones. */
+/* Filters the visitor has narrowed stand out from the untouched ones. */
 (function ($) {
   var timer;
   function unchecked(box) {
@@ -561,7 +561,7 @@
 (function ($) {
   var ready = new WeakSet();
   var analysis = 0, queue = [], running = null;
-  var TOO_SLOW = 20000;   // A background tab this slow stops the sequence: the reader's next click would wait for it.
+  var TOO_SLOW = 20000;   // A background tab this slow stops the sequence: the visitor's next click would wait for it.
   var GIVE_UP = 60000;    // An opened tab shows what it has after this long, without being counted as ready.
   var asked = 0, answers = {};
   // Outputs that have had a value or an error. One drawn inside another (a table inside a
@@ -589,8 +589,8 @@
       return pane;
     }).filter(Boolean);
   }
-  // Computation comparisons refit every model and can take minutes, so they wait for the reader. The others
-  // follow the order of the tabs, which is the order readers usually open them in.
+  // Computation comparisons refit every model and can take minutes, so they wait for the visitor. The others
+  // follow the order of the tabs, which is the order visitors usually open them in.
   function backgroundOrder() {
     return panes().filter(function (pane) {
       return pane.querySelector('.shiny-bound-output') && !pane.querySelector('#computation_comparison');
@@ -660,7 +660,7 @@
     analysis += 1;
     ready = new WeakSet();
     queue = [];
-    // The reader's own analysis shows as busy, even while a background tab finishes.
+    // The visitor's own analysis shows as busy, even while a background tab finishes.
     document.documentElement.classList.remove('metaui-background');
   }
   // Clicking Update puts every tab out of date at once; the answer restarts the sequence.
@@ -709,7 +709,7 @@
 
 /* Copy link: the address that reopens this selection goes to the clipboard. Plain http pages
    cannot use the clipboard API, so a hidden text field does the copying there; failing both,
-   the link is shown selected for the reader to copy. */
+   the link is shown selected for the visitor to copy. */
 (function ($) {
   function fallback(url) {
     var field = document.createElement('textarea');
@@ -802,7 +802,7 @@
 
 /* Reset brings back the results for the default selection. The reset filters reach the server
    over several round trips; once no filter has changed for a moment, the server is idle and it
-   marks Update as needed, Update is pressed for the reader (the default fit is cached, so this
+   marks Update as needed, Update is pressed for the visitor (the default fit is cached, so this
    is quick). Shiny handles messages in order, so the click always follows the reset values. */
 (function ($) {
   'use strict';
@@ -822,7 +822,7 @@
       if (!go || Date.now() - lastChange < 600 || lastIdle < lastChange + 50 ||
         !go.classList.contains('metaui-needs-run') || go.disabled) return;
       stop();
-      // Marked as automatic: the reader stays in the filters they just reset.
+      // Marked as automatic: the visitor stays in the filters they just reset.
       $(go).trigger('click', [{ auto: true }]);
     }, 200);
   });

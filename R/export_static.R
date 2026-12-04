@@ -86,7 +86,7 @@ export_static <- function(app_dir, dest_dir, subdir = "", overwrite = FALSE, pre
       warning("Precomputation failed; exporting without a preview: ", conditionMessage(e), call. = FALSE)
     })
   }
-  # The preview covers startup; the live app then fits in webR, reader's own engine.
+  # The preview covers startup; the live app then fits in webR, visitor's own engine.
   unlink(file.path(staging, "opening_results.rds"))
   # Preview assets are website files, not files for webR's virtual filesystem.
   preview_copy <- tempfile("metaui-preview-")
@@ -163,7 +163,7 @@ static_bundled_packages <- function(webr_dir) {
 static_notice <- function(bundled, include_sources = FALSE, source_path = "sources/") {
   c("# Static (WebAssembly) metaUI app",
     "",
-    "This folder runs a metaUI app entirely in the reader's browser. Serve the export",
+    "This folder runs a metaUI app entirely in the visitor's browser. Serve the export",
     "folder that contains `shinylive-sw.js` over HTTPS or from localhost; for example, run",
     "`python3 -m http.server` there and open http://localhost:8000/ (plus this app's",
     "subfolder, if any). Opening index.html as a file does not work.",

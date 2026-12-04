@@ -76,10 +76,10 @@ test_that("fetch_study_metadata reports unmatched DOIs, never guesses, and reuse
     calls <<- c(calls, url)
     if (grepl("openalex", url)) {
       expect_identical(unname(headers[["Authorization"]]), "Bearer test-key")
-      expect_false(grepl("reader@example.org", paste(headers, collapse = " "), fixed = TRUE))
+      expect_false(grepl("author@example.org", paste(headers, collapse = " "), fixed = TRUE))
       return(openalex_json())
     }
-    expect_match(headers[["User-Agent"]], "mailto:reader@example.org", fixed = TRUE)
+    expect_match(headers[["User-Agent"]], "mailto:author@example.org", fixed = TRUE)
     if (grepl("missing", url)) stop("cannot open URL: HTTP status was '404 Not Found'")
     if (grepl("offline", url)) stop("Could not resolve host")
     doi <- utils::URLdecode(sub("^.*/works/([^?]*).*$", "\\1", url))
@@ -89,7 +89,7 @@ test_that("fetch_study_metadata reports unmatched DOIs, never guesses, and reuse
     doi = c("https://doi.org/10.1234/ABC", "10.1234/abc", "doi:10.1234/missing", "not a doi", NA,
             "10.1234/offline", "10.1234/abc", "10.1234/one", "10.1234/two", "10.1234/one"))
   cache <- tempfile(fileext = ".csv"); on.exit(unlink(cache))
-  fetch <- function(...) fetch_study_metadata(x, mailto = "reader@example.org", openalex_key = "test-key", cache = cache, pause = 0, ...)
+  fetch <- function(...) fetch_study_metadata(x, mailto = "author@example.org", openalex_key = "test-key", cache = cache, pause = 0, ...)
   messages <- capture_messages(info <- fetch())
   expect_match(messages[1], "3 of 8 studies matched in Crossref; 3 abstracts kept", fixed = TRUE)
   expect_match(messages[2], "B [not_found] 10.1234/missing", fixed = TRUE)
@@ -101,7 +101,7 @@ test_that("fetch_study_metadata reports unmatched DOIs, never guesses, and reuse
   # One request per distinct valid DOI; OpenAlex only where Crossref lacks an open licence.
   expect_identical(sum(grepl("crossref", calls)), 4L)
   expect_identical(calls[grepl("openalex", calls)], "https://api.openalex.org/works/doi:10.1234%2Fone?select=locations,abstract_inverted_index")
-  expect_match(calls[1], "mailto=reader%40example.org", fixed = TRUE)
+  expect_match(calls[1], "mailto=author%40example.org", fixed = TRUE)
   expect_false(any(grepl("test-key", c(calls, readLines(cache)), fixed = TRUE)))
   calls <- character()
   again <- suppressMessages(fetch())

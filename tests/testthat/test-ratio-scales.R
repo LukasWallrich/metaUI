@@ -72,7 +72,7 @@ test_that("ratio estimates match metafor on the log scale and are shown exponent
   # Without a direction, the selection models say why; p-curve estimates stay d-only.
   unspecified <- metaUI:::metaUI_fit_models(bcg_prepared("RR"), get_model_tibble())$table
   expect_equal(unspecified$status[unspecified$Model == "P-uniform star"], "unsupported")
-  expect_equal(metaUI:::metaUI_reader_reason(metaUI:::metaUI_model_reason(list(name = "P-Curve (first value)", code = metaUI:::metaUI_default_code[["P-Curve (first value)"]]), d)),
+  expect_equal(metaUI:::metaUI_visitor_reason(metaUI:::metaUI_model_reason(list(name = "P-Curve (first value)", code = metaUI:::metaUI_default_code[["P-Curve (first value)"]]), d)),
     "Available only for standardized mean differences.")
   # P-curve's tests work from the Wald z of the log ratios.
   pc <- metaUI:::metaUI_pcurve_data(d)

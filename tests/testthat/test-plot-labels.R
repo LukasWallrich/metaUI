@@ -84,7 +84,7 @@ test_that("a moderator with one value in the selection is explained, not an erro
   x <- suppressMessages(prepare_data(d, "study", "yi", variance = "vi", es_id = "id",
     filters = c(Same = "same", One = "one", Cat = "cat"), categorical_filters = c("one", "cat")))
   path <- tempfile(); on.exit(unlink(path, recursive = TRUE))
-  # Caching off: nothing saved for the opening, so readers always get a fresh fit.
+  # Caching off: nothing saved for the opening, so visitors always get a fresh fit.
   generate_shiny(x, "Edge", save_to_folder = path, launch_app = FALSE, options = list(fit_cache_entries = 0L))
   expect_false(file.exists(file.path(path, "opening_results.rds")))
   wd <- getwd(); on.exit(setwd(wd), add = TRUE); setwd(path)
@@ -338,13 +338,13 @@ test_that("view switches are one pressed option among labelled buttons", {
   expect_match(html, 'data-value="effects" aria-pressed="false">effect', fixed = TRUE)
 })
 
-test_that("readers see plain reasons, and the package's text stays in the table", {
-  expect_equal(metaUI:::metaUI_reader_reason("Model extraction must return one value per field", "Minimal number of three studies for trim-and-fill method"),
+test_that("visitors see plain reasons, and the package's text stays in the table", {
+  expect_equal(metaUI:::metaUI_visitor_reason("Model extraction must return one value per field", "Minimal number of three studies for trim-and-fill method"),
     "Needs at least three studies.")
-  expect_equal(metaUI:::metaUI_reader_reason("system is computationally singular: reciprocal condition number = 1e-19"),
+  expect_equal(metaUI:::metaUI_visitor_reason("system is computationally singular: reciprocal condition number = 1e-19"),
     "This selection has too little variation to fit the model.")
-  expect_equal(metaUI:::metaUI_reader_reason("Something new"), "Something new")
-  expect_match(metaUI:::metaUI_reader_warnings("At least one of the p-value intervals contains three or fewer effect sizes, which may lead to estimation problems.; NaNs produced"),
+  expect_equal(metaUI:::metaUI_visitor_reason("Something new"), "Something new")
+  expect_match(metaUI:::metaUI_visitor_warnings("At least one of the p-value intervals contains three or fewer effect sizes, which may lead to estimation problems.; NaNs produced"),
     "^Few studies fall .* unreliable[.]$")
 })
 
@@ -381,11 +381,11 @@ test_that("moderator tests leave out effects without a value, including (Missing
 })
 
 test_that("narrow selections get plain reasons and consistent footnotes", {
-  expect_match(metaUI:::metaUI_reader_message("Single-level factor(s) found in 'random' argument. Corresponding 'sigma2' value(s) fixed to 0."), "only one study")
-  expect_match(metaUI:::metaUI_reader_message("Lapack routine dgesv: system is exactly singular: U[1,1] = 0"), "too little variation")
-  expect_match(metaUI:::metaUI_reader_message("There must be at least 10 z-scores in the fitting range but a much larger number is recommended."), "^Needs at least 10")
+  expect_match(metaUI:::metaUI_visitor_message("Single-level factor(s) found in 'random' argument. Corresponding 'sigma2' value(s) fixed to 0."), "only one study")
+  expect_match(metaUI:::metaUI_visitor_message("Lapack routine dgesv: system is exactly singular: U[1,1] = 0"), "too little variation")
+  expect_match(metaUI:::metaUI_visitor_message("There must be at least 10 z-scores in the fitting range but a much larger number is recommended."), "^Needs at least 10")
   both <- "p-value intervals contains no effect sizes; p-value intervals contains three or fewer effect sizes"
-  expect_identical(metaUI:::metaUI_reader_warnings(both), "No studies fall in one of the p-value ranges the model compares, so its estimate is unstable.")
+  expect_identical(metaUI:::metaUI_visitor_warnings(both), "No studies fall in one of the p-value ranges the model compares, so its estimate is unstable.")
   expect_identical(metaUI:::fmt_p(0.561, include_equal = FALSE), ".561")
   expect_identical(metaUI:::fmt_p(0.561), "= .561")
 })

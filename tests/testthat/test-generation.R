@@ -64,7 +64,7 @@ test_that("headless app loads and runs the generated server", {
     expect_identical(estimatesfiltered()$fit_es, table$fit_es)
     expect_match(output$effectestimate, "95% CI")
   })
-  # A separate reader starts with a separate cache.
+  # A separate visitor starts with a separate cache.
   shiny::testServer(env$server, {
     session$setInputs(outliers_z_scores = c(-10, 10), go = 1)
     expect_false(estimatesreactive()$cache_hit)
@@ -159,7 +159,7 @@ test_that("restored filters disclose uploaded rows outside the saved selection",
   wd <- getwd(); on.exit(setwd(wd), add = TRUE); setwd(root)
   env <- new.env(parent = globalenv()); sys.source("global.R", env)
   shiny::testServer(env$server, {
-    # A range the reader narrowed keeps added rows outside it out, and says so.
+    # A range the visitor narrowed keeps added rows outside it out, and says so.
     session$setInputs(outliers_z_scores = c(-10, 10), metaUI__filter_Year = c(2002, 2016), metaUI__filter_Year_include_NA = TRUE, go = 1)
     session$setInputs(uploadData = list(datapath = file, name = "new-year.xlsx"), executeUpload = 1, go = 2)
     expect_equal(nrow(df_filtered()), 15)
@@ -282,7 +282,7 @@ test_that("authors can declare one primary model that is never substituted", {
       card <- as.character(output$primary_estimate$html)
       table <- output$effectestimate
       # The headline names the model only when it has no estimate; otherwise the first table row does.
-      # The declared model is listed first in the reader table.
+      # The declared model is listed first in the visitor table.
       expect_match(table, paste0('<tbody><tr class="metaui-primary-row"><td>', primary), fixed = TRUE)
       if (primary == "P-uniform star") {
         expect_match(card, "Not estimated for this selection: ")

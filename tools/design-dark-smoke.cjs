@@ -24,7 +24,7 @@ async function readable(locator,label,pseudo=null) {
   for(const style of styles){assert(ratio(style.foreground,style.background)>=4.5,label+' contrast: '+JSON.stringify(style));assert.equal(style.opacity,1,label+" must be fully opaque");if(pseudo)assert.match(style.content,/\u2191|\u2193|\u2195/u,label+" must render a sort arrow");}
   return styles;
 }
-// The Update button dims while the server works on the reader's own request (not on background tabs).
+// The Update button dims while the server works on the visitor's own request (not on background tabs).
 // Its resting state is what must be readable, so wait until the app has stayed at rest for a moment.
 async function resting() {
   const dimmed=()=>page.evaluate(()=>{const c=document.documentElement.classList;return c.contains('shiny-busy')&&!c.contains('metaui-background');});

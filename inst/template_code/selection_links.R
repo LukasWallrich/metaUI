@@ -1,4 +1,4 @@
-# Links contain only a built-dataset identity and validated reader selections, readable as
+# Links contain only a built-dataset identity and validated visitor selections, readable as
 # written: ?metaui=<data key>&country=Kuwait,Qatar&industry-sector!=Other&year=1990,2010.
 # A filter is named by its label; "name=a,b" keeps those levels and "name!=a,b" keeps all others
 # (whichever is shorter); a range gives its two ends; "name-missing=no" leaves out effects without

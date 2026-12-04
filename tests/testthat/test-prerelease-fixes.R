@@ -69,7 +69,7 @@ test_that("default models apply small-sample corrections", {
   expect_warning(rve <- metaUI:::metaUI_rve_fit(d), "below 4")
   expect_lt(rve$reg_table$dfs, 4)
   expect_equal(as.numeric(metaUI:::metaUI_multilevel_fit(d)$ddf), 2) # three studies: containment df = 3 - 1
-  expect_match(metaUI:::metaUI_reader_message("Small-sample degrees of freedom below 4 (df = 1.6)"), "unreliable")
+  expect_match(metaUI:::metaUI_visitor_message("Small-sample degrees of freedom below 4 (df = 1.6)"), "unreliable")
 })
 
 test_that("na.rm = TRUE drops rows missing a filter, p or N, and ignores unmapped columns", {
@@ -379,7 +379,7 @@ test_that("third review: I2, uploads with text IDs, plain messages for one effec
   upload$metaUI__effect_id <- NULL
   expect_no_error(metaUI:::metaUI_validate_upload(upload, d))
   # Package messages for a one-effect selection read plainly.
-  expect_identical(metaUI:::metaUI_reader_message("Processing terminated since k <= 1."), "Needs at least two effects.")
+  expect_identical(metaUI:::metaUI_visitor_message("Processing terminated since k <= 1."), "Needs at least two effects.")
   one <- data.frame(Model = "RE", status = "ok", es = .3, LCL = .1, UCL = .5, k = 1, aggregated = TRUE, interval_type = "Confidence interval", warnings = "", reason = "")
   expect_match(metaUI:::metaUI_estimates_html(one, studies = 1), 'metaui-unit">study<', fixed = TRUE)
 })

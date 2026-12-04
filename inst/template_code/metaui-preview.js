@@ -40,7 +40,7 @@
     if (event.data !== 'metaui-live-ready') return;
     finished = true; clearTimeout(timer);
     if (status) status.remove();
-    // Match the scroll position where possible; avoid stealing focus from readers.
+    // Match the scroll position where possible; avoid stealing focus from visitors.
     try { live.contentWindow.scrollTo(0, preview.contentWindow.scrollY); } catch (e) {}
     var focused = document.activeElement === preview;
     root.inert = false; style.remove(); preview.remove();

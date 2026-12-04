@@ -28,7 +28,7 @@
   --metaui-mark-y: calc(var(--metaui-row) + .65rem);
 }
 
-/* Dark mode, for the default design only. It follows the reader's system setting, and
+/* Dark mode, for the default design only. It follows the visitor's system setting, and
    data-theme="light" or "dark" on <html> forces either. An app_design() theme (app-design.css)
    and the designer's preview (metaui-design/) keep their own colours. The server draws
    plots in matching dark colours (metaui.js tells it the scheme). */
@@ -803,7 +803,7 @@ a:focus-visible, .btn:focus-visible, summary:focus-visible, .nav-tabs > li > a:f
 @media (prefers-reduced-motion: reduce) { .btn, .metaui-help > summary::before, .metaui-selection-details > summary::before { transition: none; } }
 
 /* Tabs not yet drawn for this selection: laid out off-screen while they render in the
-   background, and covered by one message if the reader opens them before they are ready. */
+   background, and covered by one message if the visitor opens them before they are ready. */
 .tab-content { position: relative; }
 /* No height and clipped, so the page does not grow while a long tab draws; its width (set in
    metaui.js) still sizes the plots inside it. */
@@ -821,7 +821,7 @@ a:focus-visible, .btn:focus-visible, summary:focus-visible, .nav-tabs > li > a:f
 .dataTables_wrapper .metaui-dt-bottom { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin-top: 8px; }
 .dataTables_wrapper .metaui-dt-bottom > div { float: none !important; padding: 0 !important; }
 
-/* The study a reader searched for in the forest plot. */
+/* The study a visitor searched for in the forest plot. */
 .metaui-forest-find { max-width: 420px; margin: 4px 0 10px; }
 table.metaui-forest tr.metaui-found > td { background: var(--metaui-tint); }
 table.metaui-forest tr.metaui-found > td:first-child { box-shadow: inset 3px 0 0 var(--metaui-accent); }

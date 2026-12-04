@@ -94,7 +94,7 @@ function reproduce(script, workbook, selected) {
   assert((await page.locator('#effectestimate').innerText()).includes('Not estimated:'));
   await page.locator('#go').click();
   await page.waitForFunction(()=>/Reused|Precomputed/.test(document.querySelector('#calculation_status')?.textContent));
-  // Tabs are drawn in the background, so a reader who waits opens them finished.
+  // Tabs are drawn in the background, so a visitor who waits opens them finished.
   await page.waitForFunction(()=>document.querySelector('#sample_overview table'),null,{timeout:120000});
   await page.waitForFunction(()=>!document.querySelector('.metaui-preloading')&&!document.documentElement.classList.contains('metaui-background'),null,{timeout:120000});
   await page.getByRole('tab',{name:'Sample',exact:true}).click();

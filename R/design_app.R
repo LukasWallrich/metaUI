@@ -27,7 +27,7 @@ design_app <- function(design = app_design()) {
         shiny::div(class = "designer-colours", picker("accent", "Accent"), picker("text", "Text"),
           picker("background", "Page"), picker("surface", "Panels")),
         shiny::selectInput("font", "Interface font", c("Source Sans (bundled)" = "source", "System sans" = "system", "Arial" = "arial", "Verdana" = "verdana", "Georgia" = "georgia"), initial$font, selectize = FALSE),
-        shiny::p(class = "designer-note", "Source Sans ships with the app. Other fonts come from each reader's device and may be substituted."),
+        shiny::p(class = "designer-note", "Source Sans ships with the app. Other fonts come from each visitor's device and may be substituted."),
         shiny::sliderInput("text_size", "Text size (px)", 14, 20, value = initial$text_size, step = 1),
         shiny::radioButtons("spacing", "Spacing", c("Comfortable" = "comfortable", "Compact" = "compact"), initial$spacing, inline = TRUE),
         shiny::sliderInput("radius", "Corners (px)", 0, 16, value = initial$radius, step = 1),

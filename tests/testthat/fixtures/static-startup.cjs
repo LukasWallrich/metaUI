@@ -55,7 +55,7 @@ function bridge(mode, search = '') {
     setInterval(fn) {interval = fn; return 2;}, clearInterval() {intervalCleared = true;}};
   vm.runInNewContext(fs.readFileSync(path.join(templates, 'metaui-static.js'), 'utf8'), context);
   interval();
-  // A selection link hands over at once: the reader's selection, not the full data, is analyzed.
+  // A selection link hands over at once: the visitor's selection, not the full data, is analyzed.
   if (search) {assert.deepEqual(messages, ['metaui-live-ready']); assert.equal(clicked, 0); return;}
   if (['busy', 'disconnected'].includes(mode)) {assert.deepEqual(messages, []); deadline();}
   assert.deepEqual(messages, [mode === 'disconnected' ? 'metaui-startup-failed' : 'metaui-live-ready']);

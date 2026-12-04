@@ -491,7 +491,7 @@ generate_shiny <- function(dataset, dataset_name, eff_size_type_label = NA,
   writeLines(ui, file.path(save_to_folder, "ui.R"))
   writeLines(server, file.path(save_to_folder, "server.R"))
   writeLines(c(generate_global.R(eff_size_type_label, uses_meta), "",
-    "# Draw one small plot when the app starts, so that the first reader's plots do not wait for",
+    "# Draw one small plot when the app starts, so that the first visitor's plots do not wait for",
     "# the graphics packages to load and compile.",
     "invisible(tryCatch(local({ p <- tempfile(fileext = \".png\"); on.exit(unlink(p), add = TRUE); shiny::plotPNG(function() print(ggplot2::ggplot(data.frame(x = 1:3), ggplot2::aes(x)) + ggplot2::geom_histogram(bins = 3)),",
     "  p, width = 60, height = 40) }), error = function(e) NULL))"), file.path(save_to_folder, "global.R"))

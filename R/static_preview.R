@@ -163,12 +163,12 @@ static_default_inputs <- function(env) {
   defaults
 }
 
-# The default analysis, fitted once at build by the generated server itself, so that readers
+# The default analysis, fitted once at build by the generated server itself, so that visitors
 # see it at once. Failure is not fatal: the app then fits it when first opened.
 opening_precompute <- function(app_dir, enabled = TRUE) {
   path <- file.path(app_dir, "opening_results.rds")
   unlink(path)
-  # An app that opts out of caching fits afresh for every reader, including at opening.
+  # An app that opts out of caching fits afresh for every visitor, including at opening.
   if (!enabled) return(invisible(FALSE))
   restore_blas <- metaUI_blas_restorer() # the setting before global.R runs
   on.exit(restore_blas(), add = TRUE)

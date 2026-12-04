@@ -229,7 +229,7 @@ test_that("double-escaped IDs are decoded once for alternatives and study detail
   expect_setequal(info$study, c("A &lt; B", "C & D"))
 })
 
-test_that("readers get precomputed default results that match a fresh fit", {
+test_that("visitors get precomputed default results that match a fresh fit", {
   path <- tempfile(); on.exit(unlink(path, recursive = TRUE))
   generate_shiny(prepared(), "Opening", save_to_folder = path, launch_app = FALSE)
   expect_true(file.exists(file.path(path, "opening_results.rds")))

@@ -251,7 +251,7 @@ metaUI_inverted_abstract <- function(index) {
   trimws(gsub("[[:space:]]+", " ", paste(words[order(positions)], collapse = " ")))
 }
 
-# Keeps the abstract only when the policy allows it; reader-facing note otherwise.
+# Keeps the abstract only when the policy allows it; visitor-facing note otherwise.
 metaUI_apply_abstract_policy <- function(record, abstracts) {
   if (record$status != "found") return(record)
   licensed <- !is.na(record$abstract_licence)

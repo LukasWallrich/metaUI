@@ -345,7 +345,7 @@ metaUI_reference_html <- function(reference, bibtex = NULL) {
 
 metaUI_copy_icon <- '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><rect x="5.5" y="5.5" width="8.5" height="8.5" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M10.5 5.5V3.5A1.5 1.5 0 0 0 9 2H3.5A1.5 1.5 0 0 0 2 3.5V9a1.5 1.5 0 0 0 1.5 1.5h2" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>'
 
-# Reader-facing study details from the authors' study information (see fetch_study_metadata()).
+# Visitor-facing study details from the authors' study information (see fetch_study_metadata()).
 # Returns HTML strings, one per row of `info`; every value is escaped.
 metaUI_study_details <- function(info) {
   vapply(seq_len(nrow(info)), function(i) {

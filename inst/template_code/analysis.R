@@ -68,7 +68,7 @@ metaUI_label_spot <- function(spots, width, height, obstacles, pad = 0) {
   spots[which.min(inside), , drop = FALSE]
 }
 
-# How each fitting scale is shown to readers. Correlations are fitted as Fisher z and shown as r;
+# How each fitting scale is shown to visitors. Correlations are fitted as Fisher z and shown as r;
 # odds and risk ratios are fitted as logs and shown as ratios, with no effect at 1. Slopes,
 # variances and test statistics have no equivalent on the shown scale and stay on the fitting
 # scale, named by `fit` (HTML) where it differs from the shown one.
@@ -463,7 +463,7 @@ metaUI_count_unit <- function(row, studies = NA) {
 }
 
 # Plain wording for the reasons and warnings that model packages give; downloads keep the original text.
-metaUI_reader_messages <- c(
+metaUI_visitor_messages <- c(
   "Minimal number of three studies" = "Needs at least three studies.",
   "computationally singular" = "This selection has too little variation to fit the model.",
   "Missing model interval" = "The model gave an estimate but no interval.",
@@ -487,26 +487,26 @@ metaUI_reader_messages <- c(
   "Processing terminated since k <= 1" = "Needs at least two effects.",
   "non-conformable arguments" = "The model could not be fitted to so few effects.",
   "Small-sample degrees of freedom below 4" = "Too few studies for robust variance estimation (small-sample degrees of freedom below 4): its interval and p-value are unreliable.")
-metaUI_reader_message <- function(x) {
-  hit <- names(metaUI_reader_messages)[vapply(names(metaUI_reader_messages), grepl, logical(1), x = x, fixed = TRUE)]
-  if (length(hit)) unname(metaUI_reader_messages[hit[1]]) else x
+metaUI_visitor_message <- function(x) {
+  hit <- names(metaUI_visitor_messages)[vapply(names(metaUI_visitor_messages), grepl, logical(1), x = x, fixed = TRUE)]
+  if (length(hit)) unname(metaUI_visitor_messages[hit[1]]) else x
 }
 # A failed row leads with the warning that explains it, when the package gave one.
-metaUI_reader_reason <- function(reason, warnings = "") {
+metaUI_visitor_reason <- function(reason, warnings = "") {
   parts <- if (nzchar(warnings)) strsplit(warnings, "; ", fixed = TRUE)[[1]] else character()
-  explained <- vapply(parts, function(w) startsWith(metaUI_reader_message(w), "Needs"), logical(1))
-  if (any(explained)) metaUI_reader_message(parts[explained][1]) else metaUI_reader_message(reason)
+  explained <- vapply(parts, function(w) startsWith(metaUI_visitor_message(w), "Needs"), logical(1))
+  if (any(explained)) metaUI_visitor_message(parts[explained][1]) else metaUI_visitor_message(reason)
 }
 # A failed row's reason already says that its standard errors could not be computed.
-metaUI_reader_warnings <- function(warnings, failed = FALSE) {
+metaUI_visitor_warnings <- function(warnings, failed = FALSE) {
   parts <- strsplit(warnings, "; ", fixed = TRUE)[[1]]
   if (failed) parts <- parts[!grepl("NaNs produced", parts, fixed = TRUE)]
   # "No effects in a range" already covers "few effects in a range".
   if (any(grepl("contains no effect sizes", parts, fixed = TRUE))) parts <- parts[!grepl("three or fewer effect sizes", parts, fixed = TRUE)]
-  paste(unique(vapply(parts, metaUI_reader_message, character(1))), collapse = " ")
+  paste(unique(vapply(parts, metaUI_visitor_message, character(1))), collapse = " ")
 }
 
-# Reader table of model estimates: one row per model, every model named, with reasons
+# Visitor-facing table of model estimates: one row per model, every model named, with reasons
 # where a model was not estimated. Downloads keep the full table.
 # independent: every study contributes one effect, so effect-level and study-level models use the
 # same data and the multilevel model is the standard random-effects model.
@@ -527,8 +527,8 @@ metaUI_estimates_html <- function(table, first = integer(), axis_title = "Effect
   # Warnings are footnotes, so that one long message does not break the rows.
   # A failed row whose reason is its warning needs no footnote.
   # A warning that becomes empty in plain words (it only repeated the failure) gets no footnote.
-  note_text <- vapply(seq_len(nrow(table)), function(i) if (nzchar(table$warnings[i])) metaUI_reader_warnings(table$warnings[i], table$status[i] != "ok") else "", character(1))
-  warned <- order[nzchar(note_text[order]) & (table$status[order] == "ok" | vapply(order, function(i) !startsWith(metaUI_reader_reason("", table$warnings[i]), "Needs"), logical(1)))]
+  note_text <- vapply(seq_len(nrow(table)), function(i) if (nzchar(table$warnings[i])) metaUI_visitor_warnings(table$warnings[i], table$status[i] != "ok") else "", character(1))
+  warned <- order[nzchar(note_text[order]) & (table$status[order] == "ok" | vapply(order, function(i) !startsWith(metaUI_visitor_reason("", table$warnings[i]), "Needs"), logical(1)))]
   rows <- vapply(order, function(i) {
     row <- table[i, ]
     ok <- row$status == "ok"
@@ -550,7 +550,7 @@ metaUI_estimates_html <- function(table, first = integer(), axis_title = "Effect
     if (k_shown == "1") unit <- c(studies = "study", effects = "effect", "")[[if (unit %in% c("studies", "effects")) unit else 3L]]
     track <- if (ok && i %in% clipped) paste0('<td class="metaui-track-cell">', metaUI_track_clipped(scale, row$es, row$LCL, row$UCL, band, ref), "</td>")
       else if (ok) paste0('<td class="metaui-track-cell">', metaUI_track_row(scale, row$es, row$LCL, row$UCL, band, ref = ref, diamond = TRUE), "</td>")
-      else paste0('<td class="metaui-reason-cell"><b>', "Not estimated:</b> ", esc(metaUI_reader_reason(row$reason, row$warnings)), "</td>")
+      else paste0('<td class="metaui-reason-cell"><b>', "Not estimated:</b> ", esc(metaUI_visitor_reason(row$reason, row$warnings)), "</td>")
     position <- match(i, order)
     opens_group <- !independent && !(i %in% first) && (position == length(first) + 1L || table$aggregated[order[position - 1L]] != row$aggregated)
     # Methods explains the two levels; the headings stay short enough for one line on phones.
@@ -608,7 +608,7 @@ metaUI_forest_order <- function(rows, studies = NULL, sort = "name") {
   groups$values[metaUI_forest_sorted(groups, starts, effects, studies, sort)]
 }
 
-# found: a study the reader searched for, marked so that it stands out on its page.
+# found: a study the visitor searched for, marked so that it stands out on its page.
 metaUI_forest_html <- function(rows, axis_title, studies = NULL, details = NULL, page = 1L, sort = "name", page_size = 50L, found = NULL, ratio = FALSE) {
   fmt <- function(x, digits = 2L) metaUI_minus(formatC(x, format = "f", digits = digits))
   esc <- function(x) htmltools::htmlEscape(as.character(x))
@@ -1407,7 +1407,7 @@ metaUI_validate_prepared <- function(df) {
   invisible(TRUE)
 }
 
-# What a reader may change in the workbook's dataset sheet. "Edit": read on upload. "Derived":
+# What a visitor may change in the workbook's dataset sheet. "Edit": read on upload. "Derived":
 # recomputed from the edited columns on upload, so edits to them are ignored. "Fixed": the same in
 # every row. "Other": carried with the data; the default models do not use them.
 metaUI_upload_roles <- function(built) {
@@ -1523,7 +1523,7 @@ metaUI_workbook_instructions <- function(built) {
     data.frame(Column = roles$column, Role = roles$role, Notes = roles$notes, stringsAsFactors = FALSE))
 }
 
-# Workbook rows, as a reader sees them: row 1 holds the column names.
+# Workbook rows, as a visitor sees them: row 1 holds the column names.
 metaUI_upload_rows <- function(bad) {
   rows <- which(bad) + 1L
   paste0(if (length(rows) > 1L) "rows " else "row ", paste(utils::head(rows, 5L), collapse = ", "), if (length(rows) > 5L) ", ..." else "")
@@ -1669,7 +1669,7 @@ metaUI_pcurve_fit <- function(df, selection = "first") {
   mod
 }
 
-# Forest rows retain fitting-scale values and add the reader-facing scale.
+# Forest rows retain fitting-scale values and add the visitor-facing scale.
 # Effect intervals are normal sampling intervals, not shrunk predictions.
 # Summaries are the unaggregated default multilevel/RVE fits, found by their code
 # (`models` rows align with `estimates`) so renamed models are kept.
@@ -1944,13 +1944,13 @@ metaUI_loo_refit <- function(df, spec, correlation = .6, aggregation = "unweight
   out
 }
 
-# The reader's table: the estimate with each study (or source) left out, on the display scale, sorted
+# The visitor's table: the estimate with each study (or source) left out, on the display scale, sorted
 # by how far it moves. `change_se` is that move in standard errors of the full estimate (fitting
 # scale). Flags mark whether the interval stops (or starts) excluding zero, and whether the estimate
-# moves across the reader's bound (display scale), compared with all studies. `full` holds es, LCL
+# moves across the visitor's bound (display scale), compared with all studies. `full` holds es, LCL
 # and UCL, and where known se, PI_LCL, PI_UCL and tau, on the fitting scale. Refits also give each
 # prediction interval (display scale) and tau (fitting scale).
-# The reader's bound on the display scale (metaUI_bounds: -b to b, or 1/b to b for ratios), whether an
+# The visitor's bound on the display scale (metaUI_bounds: -b to b, or 1/b to b for ratios), whether an
 # estimate lies beyond it (on the bound counts as beyond), and how the text names it.
 metaUI_loo_bound <- function(bound, ratio = FALSE) {
   band <- metaUI_bounds(bound, ratio)
@@ -1982,7 +1982,7 @@ metaUI_leave_one_out <- function(estimates, full, df, bound = NULL) {
   out
 }
 
-# The reader's view of metaUI_leave_one_out(): the estimate with all studies, then the first `show`
+# The visitor's view of metaUI_leave_one_out(): the estimate with all studies, then the first `show`
 # rows (largest change first), drawn on the axis of the model table. `full` is on the display scale;
 # ratios (odds and risk ratios) are drawn on a log axis around 1.
 metaUI_loo_html <- function(table, full, axis_title = "Effect size", bound = NULL, show = 10L, unit = "study", interval = "95% CI", ratio = FALSE) {

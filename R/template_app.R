@@ -363,7 +363,7 @@ generate_ui <- function(data, dataset_name, about, filter_popups, opts = list())
           {if (length(metaUI_computation_specs(data))) \'tabPanel("Effect computations", results_panel(p(class = "metaui-note", "The selected effects under each author-defined computation, from the effect-level summary models only (multilevel and RVE, or the random-effects model). The z-score filter uses the primary computation."), div(class = "metaui-scroll", tableOutput("computation_comparison")))),\' else ""}
           {generate_mod_tab(data, any_filters)}
           tabPanel("Forest plot", results_panel(div(class = "metaui-forest-tab", tags$h3("Effects by study"), uiOutput("forest_panel"),
-            # Readers looking for one study jump to its page, where it is marked.
+            # Visitors looking for one study jump to its page, where it is marked.
             div(class = "metaui-forest-find", selectizeInput("forest_find", "Find a study", choices = NULL,
               options = list(placeholder = "Type part of a name", maxOptions = 50)),
               htmltools::tagAppendAttributes(uiOutput("forest_found"), `aria-live` = "polite")),
@@ -419,7 +419,7 @@ glue_string <- ('
     shade = "<<if (is.null(opts$design)) "#f0f2f4" else design_mix(opts$design$text, opts$design$surface, .07)>>",
     bars = "<<if (is.null(opts$design)) "#b4bcc4" else design_mix(opts$design$text, opts$design$surface, .32)>>",
     attention = "<<if (is.null(opts$design)) "#8a4b00" else opts$design$accent>>")
-  # Readers whose browser asks for dark colours (metaui.js sends metaui_dark) see plots drawn dark.
+  # Visitors whose browser asks for dark colours (metaui.js sends metaui_dark) see plots drawn dark.
   plot_colours_dark <- <<if (is.null(opts$design)) \'metaUI_plot_colours(accent = "#6cc4a1", ink = "#e3e7ea", grid = "#2c333a", background = "#191c20", slate = "#a1acb6", shade = "#23292f", bars = "#5f6a75", attention = "#f0a765")\' else "plot_colours">>
   plot_palette <- reactive(if (isTRUE(input$metaui_dark)) plot_colours_dark else plot_colours)
   # Odds and risk ratios are fitted as logs and shown as ratios, on log axes around 1.
@@ -495,7 +495,7 @@ glue_string <- ('
     shinyjs::toggleState("go", condition = length(input[["outliers_z_scores"]]) == 2L && !identical(pending_rows(), 0L))
   })
 
-  # Readers land on results: the default analysis starts once the inputs are ready.
+  # Visitors land on results: the default analysis starts once the inputs are ready.
   # Restored links and uploads run their own analysis after restoring their filters.
   opening_run <- reactiveVal(FALSE)
   observeEvent(input[["outliers_z_scores"]], {
@@ -673,7 +673,7 @@ glue_string <- ('
     fit_cached(df, models_to_run, correlation_dependent, aggregation_method[1])
   })
 
-  # Results replace the opening view only when they exist, so readers never see empty sections.
+  # Results replace the opening view only when they exist, so visitors never see empty sections.
   output$metaui_ready <- reactive({
     req(isTruthy(input$go))
     if (nrow(df_filtered())) try(estimatesreactive(), silent = TRUE)
@@ -715,7 +715,7 @@ glue_string <- ('
     esc <- function(x) htmltools::htmlEscape(as.character(x))
     if (!"es" %in% names(table))
       return(paste0(\'<table class="table"><thead><tr><th>Note</th></tr></thead><tbody>\',
-        paste0("<tr><td>", esc(vapply(table$reason, metaUI_reader_message, character(1))), "</td></tr>", collapse = ""),
+        paste0("<tr><td>", esc(vapply(table$reason, metaUI_visitor_message, character(1))), "</td></tr>", collapse = ""),
         "</tbody></table>"))
     ok <- table$status == "ok"
     digits <- metaUI_digits(table$LCL[ok], table$UCL[ok])
@@ -724,8 +724,8 @@ glue_string <- ('
     default_ci <- length(types) == 1L && identical(types, "Confidence interval (coverage model-dependent)")
     interval_head <- if (default_ci) ci_label else "Interval"
     warn_raw <- if ("warnings" %in% names(table)) ifelse(is.na(table$warnings), "", as.character(table$warnings)) else rep("", nrow(table))
-    note_text <- vapply(seq_len(nrow(table)), function(i) if (nzchar(warn_raw[i])) metaUI_reader_warnings(warn_raw[i], !ok[i]) else "", character(1))
-    warned <- which(nzchar(note_text) & (ok | vapply(seq_len(nrow(table)), function(i) !startsWith(metaUI_reader_reason("", warn_raw[i]), "Needs"), logical(1))))
+    note_text <- vapply(seq_len(nrow(table)), function(i) if (nzchar(warn_raw[i])) metaUI_visitor_warnings(warn_raw[i], !ok[i]) else "", character(1))
+    warned <- which(nzchar(note_text) & (ok | vapply(seq_len(nrow(table)), function(i) !startsWith(metaUI_visitor_reason("", warn_raw[i]), "Needs"), logical(1))))
     num <- \' style="text-align:right;white-space:nowrap;"\'
     rows <- vapply(seq_len(nrow(table)), function(i) {
       mark <- if (i %in% warned) paste0(\'<sup class="metaui-note-mark">\', match(i, warned), "</sup>") else ""
@@ -739,7 +739,7 @@ glue_string <- ('
         k_cell <- if (is.finite(table$k[i]))
           paste0("<td", num, ">", format(table$k[i], big.mark = ",", trim = TRUE), "</td>") else "<td></td>"
       } else {
-        est_cell <- paste0("<td>Not estimated: ", esc(metaUI_reader_reason(table$reason[i], warn_raw[i])), "</td>")
+        est_cell <- paste0("<td>Not estimated: ", esc(metaUI_visitor_reason(table$reason[i], warn_raw[i])), "</td>")
         ci_cell <- "<td></td>"
         k_cell <- "<td></td>"
       }
@@ -773,7 +773,7 @@ glue_string <- ('
     esc <- function(x) htmltools::htmlEscape(as.character(x))
     if (!"median" %in% names(table))
       return(paste0(\'<table class="table"><thead><tr><th>Note</th></tr></thead><tbody>\',
-        paste0("<tr><td>", esc(vapply(table$reason, metaUI_reader_message, character(1))), "</td></tr>", collapse = ""),
+        paste0("<tr><td>", esc(vapply(table$reason, metaUI_visitor_message, character(1))), "</td></tr>", collapse = ""),
         "</tbody></table>"))
     df <- df_filtered()
     digits <- metaUI_digits(table$LCL, table$UCL)
@@ -788,7 +788,7 @@ glue_string <- ('
         est <- paste0("<td", num, ">", f(table$median[i]), " [", f(table$LCL[i]), ", ", f(table$UCL[i]), "]</td>")
         tau <- paste0("<td", num, ">", metaUI_minus(formatC(table$tau_median[i], format = "f", digits = 3)), "</td>")
       } else {
-        est <- paste0("<td>Not estimated: ", esc(metaUI_reader_message(table$reason[i])), "</td>")
+        est <- paste0("<td>Not estimated: ", esc(metaUI_visitor_message(table$reason[i])), "</td>")
         tau <- "<td></td>"
       }
       paste0("<tr><td>", esc(prior), "</td>", est, tau, "</tr>")
@@ -839,7 +839,7 @@ glue_string <- ('
       metaUI__df$metaUI__display_scale[1], known_interval_models),
       error = function(e) data.frame(assessment = "Not assessed", reason = conditionMessage(e), bound = input$sesoi))
   })
-  # Downloads keep every column; the reader sees what the chosen bound decides.
+  # Downloads keep every column; the visitor sees what the chosen bound decides.
   output$equivalence <- renderTable({
     table <- interval_assessment()
     # Without a valid bound there is nothing to tabulate; the reason is given below.
@@ -919,7 +919,7 @@ glue_string <- ('
     div(class = "metaui-primary", role = "region", `aria-label` = "Primary analysis",
       if (row$status == "ok") tags$p(class = "metaui-primary-value", HTML(paste0("Estimated effect: ", metaUI_label_html(if (metaUI__df$metaUI__es_type[1] == "ZCOR") "r" else metaUI_eff_size_type_label), " = <b>", fmt(row$es), "</b>, ",
         if (is.na(row$LCL) || is.na(row$UCL)) "no interval reported" else paste0(interval, "\\u00a0[", fmt(row$LCL), ", ", fmt(row$UCL), "]"))))
-      else tags$p(class = "metaui-primary-gap", tags$b("Not estimated for this selection: "), metaUI_reader_reason(row$reason, row$warnings), " The app does not substitute another model."),
+      else tags$p(class = "metaui-primary-gap", tags$b("Not estimated for this selection: "), metaUI_visitor_reason(row$reason, row$warnings), " The app does not substitute another model."),
       # The headline already gives the sign and the interval; this adds what it cannot.
       { reading <- if (row$status == "ok") trimws(paste0(
           { others <- table[-index[1], , drop = FALSE]; others <- others[others$status == "ok", , drop = FALSE]
@@ -939,7 +939,7 @@ glue_string <- ('
           if (metaUI__df$metaUI__es_type[1] == "ZCOR" && !tolower(metaUI_eff_size_type_label) %in% c("r", "correlation r", "correlation")) paste0(" Effects are correlations: ", metaUI_eff_size_type_label, ".") else
           if (ratio_scale) paste0(" Effects are ", metaUI_scale(metaUI__df$metaUI__es_type[1])$name, "s: 1 means no difference between the groups.") else ""))
         if (nzchar(label)) tags$p(class = "metaui-primary-label", label) },
-      if (row$status == "ok" && nzchar(row$warnings)) tags$p(class = "metaui-primary-warning", paste("Warnings:", metaUI_reader_warnings(row$warnings))),
+      if (row$status == "ok" && nzchar(row$warnings)) tags$p(class = "metaui-primary-warning", paste("Warnings:", metaUI_visitor_warnings(row$warnings))),
       few_studies(row$status == "ok"))
   })
 
@@ -1183,7 +1183,7 @@ glue_string <- ('
   })
 
 
-  # While the reader has not picked a moderator, the default moves to the first one that varies in the selection.
+  # While the visitor has not picked a moderator, the default moves to the first one that varies in the selection.
   moderator_default <- <<paste(deparse(filter_cols[1]), collapse = "")>>
   moderator_picked <- reactiveVal(FALSE)
   observeEvent(input$moderator, if (!identical(input$moderator, moderator_default) && !identical(input$moderator, isolate(moderator_auto()))) moderator_picked(TRUE), ignoreInit = TRUE)
@@ -1376,7 +1376,7 @@ glue_string <- ('
     source <- heterogeneity_source()
     if (inherits(source$fit, "error")) shiny::validate(shiny::need(FALSE, if (nrow(df_filtered()) < 2L)
       "Heterogeneity needs at least two effects; widen the selection." else
-      paste("Heterogeneity could not be estimated for this selection:", metaUI_reader_reason(conditionMessage(source$fit), ""))))
+      paste("Heterogeneity could not be estimated for this selection:", metaUI_visitor_reason(conditionMessage(source$fit), ""))))
     source
   })
 
@@ -1563,7 +1563,7 @@ glue_string <- ('
   output$eggers <- renderTable({
     eggers <- eggers_fit()
     shiny::validate(shiny::need(!inherits(eggers, "error"),
-      if (inherits(eggers, "error")) paste("Egger\'s test could not be computed:", metaUI_reader_message(conditionMessage(eggers))) else ""))
+      if (inherits(eggers, "error")) paste("Egger\'s test could not be computed:", metaUI_visitor_message(conditionMessage(eggers))) else ""))
     shiny::validate(shiny::need(!is.null(eggers$estimate),
       "Egger test requires at least three studies."))
     shiny::validate(shiny::need(is.finite(eggers$estimate[1]),
@@ -1606,7 +1606,7 @@ glue_string <- ('
     # pcurve() draws as it computes; its drawing goes nowhere, the plot below uses its values.
     grDevices::pdf(NULL)
     result <- tryCatch(pcurve(selected, effect.estimation = FALSE, compact = TRUE, accent = plot_colours$accent), error = function(e) e, finally = grDevices::dev.off())
-    validate(need(!inherits(result, "error"), if (inherits(result, "error")) paste("Not estimated:", metaUI_reader_message(conditionMessage(result))) else ""))
+    validate(need(!inherits(result, "error"), if (inherits(result, "error")) paste("Not estimated:", metaUI_visitor_message(conditionMessage(result))) else ""))
     pcurve_notes(list(stats = result$stats, text = c(result$notes, paste0(attr(selected, "direction_exclusions"), " further results were excluded because they ran against the expected direction.")),
       present = result$EvidencePresent, absent = result$EvidenceAbsent))
     metaUI_pcurve_plot(result$PlotData, plot_colours)
@@ -1632,7 +1632,7 @@ glue_string <- ('
 
   output$zcurve_warnings <- renderText({
     value <- zcurve_fit()
-    paste(if (inherits(value$result, "error")) paste("Not estimated:", metaUI_reader_message(conditionMessage(value$result))) else "",
+    paste(if (inherits(value$result, "error")) paste("Not estimated:", metaUI_visitor_message(conditionMessage(value$result))) else "",
           if (length(value$warnings)) paste(if (length(value$warnings) == 1L) "Warning:" else "Warnings:", gsub("EDR", "the expected discovery rate", paste(vapply(value$warnings, function(w)
             # zcurve gives this warning below 300 significant results; say so.
             if (startsWith(w, "The z-curve method is meant for large samples")) paste0("Only ", value$result$N_sig, " of the tests are significant. Z-curve is meant for at least 300, so with fewer its expected discovery rate can be biased.") else w,
@@ -1697,7 +1697,7 @@ glue_string <- ('
   # DISTRIBUTION OF EFFECTS -------------------------------------------------
   output$distribution_note <- renderUI({
     centre <- mean(metaUI__df$metaUI__effect_size)
-    # The mean stays in the formula even when it rounds to zero, so that readers see it is subtracted.
+    # The mean stays in the formula even when it rounds to zero, so that visitors see it is subtracted.
     numerator <- paste0("(effect ", if (centre < 0) "+" else metaUI_minus("-"), " ", formatC(abs(centre), format = "f", digits = 2), ")")
     p(class = "metaui-note", HTML(paste0("The Exclude extreme effects filter uses <i>z</i> = (effect ", metaUI_minus("-"), " mean of all effects in the full dataset) / their SD = ", numerator, " / ",
       round_(sd(metaUI__df$metaUI__effect_size), 2), if (nzchar(metaUI_scale(metaUI__df$metaUI__es_type[1])$fit)) paste0(", on the ", metaUI_scale(metaUI__df$metaUI__es_type[1])$fit, " scale") else "", ".")))
@@ -1733,7 +1733,7 @@ glue_string <- ('
   # LEAVE ONE STUDY OUT -----------------------------------------------------
   # From the primary model when it is a metafor model whose estimate the per-study pieces reproduce
   # (metaUI_loo_blocks); otherwise from the multilevel model, which is named. Drawn with this tab.
-  # Readers can leave out one study or, where sources (articles) are given, one source at a time.
+  # Visitors can leave out one study or, where sources (articles) are given, one source at a time.
   loo_source <- reactive({
     df <- df_filtered()
     results <- estimatesreactive()
@@ -1750,7 +1750,7 @@ glue_string <- ('
       spec = models_to_run[i, , drop = FALSE], seconds = table$fit_seconds[i] * slower, model = table$Model[i],
       interval = metaUI_loo_interval_label(if (is.null(table$interval_type)) NA_character_ else table$interval_type[i]))
     primary <- primary_index(table)
-    # The model whose refits the reader can ask for: the primary model, or without one the multilevel model
+    # The model whose refits the visitor can ask for: the primary model, or without one the multilevel model
     # (the standard random-effects model when every study has one effect).
     multilevel <- which(models_to_run$code %in% c(metaUI_code_multilevel, metaUI_code_random) & !models_to_run$aggregated & table$status == "ok")
     target <- if (length(primary)) primary[1] else if (length(multilevel)) multilevel[1] else integer()
@@ -1761,13 +1761,13 @@ glue_string <- ('
     multilevel <- multilevel[vapply(multilevel, usable, logical(1))]
     if (length(multilevel)) return(c(from_row(multilevel[1]), list(primary = FALSE, why = why, refit = refit)))
     fit <- tryCatch(metaUI_multilevel_fit(df, correlation_dependent), error = function(e) e)
-    if (inherits(fit, "error")) return(list(error = paste("The multilevel model could not be fitted:", metaUI_reader_reason(conditionMessage(fit), ""))))
+    if (inherits(fit, "error")) return(list(error = paste("The multilevel model could not be fitted:", metaUI_visitor_reason(conditionMessage(fit), ""))))
     pred <- tryCatch(suppressWarnings(stats::predict(fit)), error = function(e) NULL)
     full <- c(es = as.numeric(fit$b), LCL = fit$ci.lb, UCL = fit$ci.ub, se = fit$se,
       PI_LCL = if (is.null(pred$pi.lb)) NA_real_ else pred$pi.lb, PI_UCL = if (is.null(pred$pi.ub)) NA_real_ else pred$pi.ub, tau = sqrt(sum(fit$sigma2)))
     list(loo = metaUI_loo_blocks(fit, df, full), full = full, model = "Random-Effects Multilevel Model", primary = FALSE, why = why, refit = refit)
   })
-  # What is left out: "study", or "source" when the reader asks and every study has one source.
+  # What is left out: "study", or "source" when the visitor asks and every study has one source.
   # Studies without a source label count as sources of their own.
   loo_units <- reactive({
     df <- df_filtered()
@@ -1779,7 +1779,7 @@ glue_string <- ('
     list(unit = "source", groups = groups, problem = NULL)
   })
   loo_unit_count <- function(df, units) length(unique(metaUI_loo_unit_of(df$metaUI__study_id, units$groups)))
-  # Refits run without asking when they finish within a few seconds; slower ones wait for the reader,
+  # Refits run without asking when they finish within a few seconds; slower ones wait for the visitor,
   # with a time estimate, and the slowest are not offered. Estimates use refits timed where the app runs.
   loo_quick_seconds <- 3
   loo_longest_seconds <- 600
@@ -1943,7 +1943,7 @@ glue_string <- ('
     qs <- quantile(effects, c(.25, .5, .75))
     bounds <- c(qs[[1]] - 1.5 * diff(qs[c(1, 3)]), qs[[3]] + 1.5 * diff(qs[c(1, 3)]))
     outliers <- df[effects < bounds[1] | effects > bounds[2], , drop = FALSE]
-    # Which effects stand out is settled on the fitting scale; the plot shows them as readers read them.
+    # Which effects stand out is settled on the fitting scale; the plot shows them as visitors read them.
     z <- outliers$metaUI__es_z # the z the filter uses
     # Ratios are binned and drawn on the log scale, with the axis and values given as ratios.
     if (!ratio_scale) {
@@ -2087,7 +2087,7 @@ glue_string <- ('
       return()
     }
     upload <- tryCatch({
-      # The reader sees the file problem, not a server path inside a package error.
+      # The visitor sees the file problem, not a server path inside a package error.
       sheets <- tryCatch(readxl::excel_sheets(input$uploadData$datapath),
         error = function(e) stop("This file is not an Excel workbook (.xlsx). Upload a workbook downloaded from this app.", call. = FALSE))
       if (!all(c("dataset", "filters") %in% sheets)) stop("The workbook needs the dataset and filters sheets of a workbook downloaded from this app.", call. = FALSE)
@@ -2293,7 +2293,7 @@ glue_string <- ('
   })
   observeEvent(list(input$go, input$sesoi), {
     req(isTruthy(input$go))
-    # The opening analysis is the default selection, so the address stays as the reader typed it.
+    # The opening analysis is the default selection, so the address stays as the visitor typed it.
     if (opening_run() && identical(as.integer(input$go), 1L) && !isTruthy(input$sesoi)) return()
     query <- tryCatch(selection_query(), error = function(e) NULL)
     updateQueryString(if (is.null(query)) "?" else query, mode = "replace", session = session)
