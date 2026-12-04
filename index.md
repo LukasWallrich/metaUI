@@ -34,14 +34,15 @@ still have the flexibility to tailor the display in line with their
 interests and requirements. Scientific and licensing limits are
 documented below; feedback and contributions are welcome.
 
-## What readers see
+## What an app looks like
 
 The screenshots below show an app built with the default models from the
 bundled facial-feedback data of Coles et al. (2019;
 `inst/extdata/coles2019.csv`, MIT licence), with 286 effects from 138
-studies. Readers narrow the data with the filters on the left and press
-**Update results**. The **Summary** leads with the authors’ primary
-model and draws each estimator’s 95% interval on a shared axis.
+studies. Readers (here, the people using an app) narrow the data with
+the filters on the left and press **Update results**. The **Summary**
+leads with the authors’ primary model and draws each estimator’s 95%
+interval on a shared axis.
 
 ![Summary tab of a metaUI app: the primary multilevel estimate, followed
 by robust variance estimation and publication-bias-adjusted estimators
