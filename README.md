@@ -11,12 +11,12 @@ The motivation for the package came from the fact that meta-analyses are based o
 
 The idea came from researchers who have created similar web apps for their meta-analyses that have been well received, yet they require substantial time investment and advanced coding skills to create. With metaUI, researchers can get a working app very swiftly – while they still have the flexibility to tailor the display in line with their interests and requirements. Scientific and licensing limits are documented below; feedback and contributions are welcome.
 
-## What readers see
+## What an app looks like
 
 The screenshots below show an app built with the default models from the bundled
 facial-feedback data of Coles et al. (2019; `inst/extdata/coles2019.csv`, MIT licence),
-with 286 effects from 138 studies. Readers narrow the data with the filters on the
-left and press **Update results**. The **Summary** leads with the authors' primary model
+with 286 effects from 138 studies. Readers (here, the people using an app) narrow
+the data with the filters on the left and press **Update results**. The **Summary** leads with the authors' primary model
 and draws each estimator's 95% interval on a shared axis.
 
 <p><img src="man/figures/app-summary.png" alt="Summary tab of a metaUI app: the primary multilevel estimate, followed by robust variance estimation and publication-bias-adjusted estimators drawn as diamonds on a shared axis" width="100%"></p>
