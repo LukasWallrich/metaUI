@@ -5,6 +5,11 @@
 <meta http-equiv="X-UA-Compatible" content="IE=edge">
 <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
 <title>Create Shiny Apps for the Exploration of Meta-Analytic Datasets • metaUI</title>
+<!-- favicons --><link rel="icon" type="image/png" sizes="96x96" href="favicon-96x96.png">
+<link rel="icon" type="”image/svg+xml”" href="favicon.svg">
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
+<link rel="icon" sizes="any" href="favicon.ico">
+<link rel="manifest" href="site.webmanifest">
 <script src="deps/jquery-3.6.0/jquery-3.6.0.min.js"></script><meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
 <link href="deps/bootstrap-5.3.8/bootstrap.min.css" rel="stylesheet">
 <script src="deps/bootstrap-5.3.8/bootstrap.bundle.min.js"></script><link href="deps/font-awesome-6.5.2/css/all.min.css" rel="stylesheet">
@@ -64,6 +69,23 @@
 <p>The motivation for the package came from the fact that meta-analyses are based on rich datasets that can be analyzed in numerous ways, and it is unlikely that authors and readers will always agree on the “best ways” to analyze the data. Whether it comes to the choice of model (e.g., random versus fixed effects), the methods for assessing or adjusting for publication bias (e.g., z-curve, p-curve, PET/PEESE etc), or the moderators to be considered, disagreements are likely to arise. This can lead to the inclusion of lengthy robustness checks and alternative analyses that are time-consuming and difficult to digest. metaUI, as an R package that supports researchers in creating interactive Shiny web apps can help - these apps allow readers (and reviewers) to explore meta-analytic datasets in a variety of different ways. Apart from allowing readers (and reviewers) to assess the robustness and trustworthiness of results more comprehensively, metaUI apps allow users to assess the results that are most relevant to them, such as by filtering the dataset to focus on a specific group of participants, region, outcome variable, or research method. With the opportunity for users to download the dataset used and to upload alternatives, it will also facilitate the updating of meta-analyses.</p>
 <p>The idea came from researchers who have created similar web apps for their meta-analyses that have been well received, yet they require substantial time investment and advanced coding skills to create. With metaUI, researchers can get a working app very swiftly – while they still have the flexibility to tailor the display in line with their interests and requirements. Scientific and licensing limits are documented below; feedback and contributions are welcome.</p>
 <div class="section level2">
+<h2 id="what-readers-see">What readers see<a class="anchor" aria-label="anchor" href="#what-readers-see"></a>
+</h2>
+<p>The screenshots below show an app built with the default models from the bundled facial-feedback data of Coles et al. (2019; <code>inst/extdata/coles2019.csv</code>, MIT licence), with 286 effects from 138 studies. Readers narrow the data with the filters on the left and press <strong>Update results</strong>. The <strong>Summary</strong> leads with the authors’ primary model and draws each estimator’s 95% interval on a shared axis.</p>
+<p>
+<img src="reference/figures/app-summary.png" alt="Summary tab of a metaUI app: the primary multilevel estimate, followed by robust variance estimation and publication-bias-adjusted estimators drawn as diamonds on a shared axis" width="100%"></p>
+<p>The <strong>Forest plot</strong> pages through the studies, combines each study’s effects into one row that readers can expand, and offers PDF, PNG and CSV downloads.</p>
+<p>
+<img src="reference/figures/app-forest.png" alt="Forest plot tab: studies with their estimates and 95% intervals, the summary models at the top, and controls to search, sort and page" width="100%"></p>
+<p><strong>Moderation</strong> tests one moderator at a time in the primary model, with cluster-robust standard errors; categories with too few studies show estimates without intervals.</p>
+<p>
+<img src="reference/figures/app-moderation.png" alt="Moderation tab: an omnibus test for the stimulus type and an estimate for each category" width="100%"></p>
+<p><strong>Publication bias</strong> collects the funnel plot, Egger’s test, p-curve and z-curve. Further tabs describe the <strong>Sample</strong> (by effect, study or source), show <strong>Outlier diagnostics</strong> with leave-one-out influence, and document the analysis under <strong>About</strong>. In the default design, apps follow the reader’s dark-mode setting, and on phones the filters fold away and wide tables become cards.</p>
+<p>
+<img src="reference/figures/app-publication-bias.png" alt="Publication bias tab: a funnel plot of study-level effects with shaded significance regions" width="100%"></p>
+<!-- Regenerate the screenshots with tools/readme-fixture.R and tools/readme-screenshots.cjs. -->
+</div>
+<div class="section level2">
 <h2 id="installation">Installation<a class="anchor" aria-label="anchor" href="#installation"></a>
 </h2>
 <p>You can install the development version of metaUI from <a href="https://github.com/" class="external-link">GitHub</a> with:</p>
@@ -92,7 +114,7 @@
 <div class="section level3">
 <h3 id="default-models">Default models<a class="anchor" aria-label="anchor" href="#default-models"></a>
 </h3>
-<p>The default models estimate the average effect with a random-effects multilevel model and robust variance estimation, and explore publication bias with trim-and-fill, p-uniform*, a selection model and PET-PEESE. When every study in the data has one effect, one standard random-effects model (<code><a href="https://wviechtb.github.io/metafor/reference/rma.uni.html" class="external-link">metafor::rma.uni</a></code>, REML, Hartung-Knapp interval) replaces the multilevel model and robust variance estimation, which would otherwise nearly repeat it; pass <code>models = get_model_tibble()</code> to keep them. See <code><a href="articles/customise_models.html">vignette("customise_models")</a></code> to change the models.</p>
+<p>The default models estimate the average effect with a random-effects multilevel model and robust variance estimation, and explore publication bias with trim-and-fill, p-uniform*, a selection model and PET-PEESE. The multilevel model follows the correlated and hierarchical effects (CHE) approach: it assumes that sampling errors of effects from the same study correlate at .6, which <code>options = list(correlation_dependent = ...)</code> changes. The study-level estimators (trim-and-fill, p-uniform*, the selection model and PET-PEESE) use one unweighted average per study by default; <code>options = list(aggregation_method = ...)</code> selects <code>"unweighted"</code>, <code>"gls"</code> or <code>"first"</code> (see the Bayesian analysis section). When every study in the data has one effect, one standard random-effects model (<code><a href="https://wviechtb.github.io/metafor/reference/rma.uni.html" class="external-link">metafor::rma.uni</a></code>, REML, Hartung-Knapp interval) replaces the multilevel model and robust variance estimation, which would otherwise nearly repeat it; pass <code>models = get_model_tibble()</code> to keep them. See <code><a href="articles/customise_models.html">vignette("customise_models")</a></code> to change the models.</p>
 </div>
 <div class="section level3">
 <h3 id="primary-model">Primary model<a class="anchor" aria-label="anchor" href="#primary-model"></a>
@@ -156,7 +178,7 @@
 <pre><code><span><span class="va">METAUI_MAILTO</span><span class="op">=</span><span class="va">you</span><span class="op">@</span><span class="va">example.org</span>   <span class="co"># contact address Crossref asks for (its "polite" pool)</span></span>
 <span><span class="va">OPENALEX_API_KEY</span><span class="op">=</span><span class="va">your</span><span class="op">-</span><span class="va">key</span>       <span class="co"># free key: openalex.org, Settings &gt; API key; raises the rate limit</span></span></code></pre>
 <p>Crossref states that abstracts remain under publisher or author copyright, unlike the rest of its metadata. By default, the function therefore keeps an abstract only when the article is published under a Creative Commons licence (CC BY, with or without SA, ND or NC terms), CC0 or the Public Domain Mark, as recorded by Crossref or OpenAlex, and the app shows that licence beside it. All of these allow verbatim copies of the work in part. NonCommercial licences cover academic, non-commercial apps; for an app used commercially, set <code>abstracts = "exclude_nc"</code>. <code>abstracts = "all"</code> keeps every abstract found; authors who choose it are responsible for the right to republish them. Abstracts that authors add to the CSV are likewise their responsibility. This rule is a conservative default, not legal advice.</p>
-<p>The reference is shown in APA style with a button that copies it.</p>
+<p>The reference is shown in APA style with a button that copies it, and readers can download the references of the selected studies as text, BibTeX or Excel files.</p>
 </div>
 <div class="section level3">
 <h3 id="author-design-settings">Author design settings<a class="anchor" aria-label="anchor" href="#author-design-settings"></a>
@@ -253,7 +275,7 @@
 <div class="dev-status">
 <h2 data-toc-skip>Dev status</h2>
 <ul class="list-unstyled">
-<li><a href="https://github.com/LukasWallrich/metaUI/actions" class="external-link"><img src="https://github.com/LukasWallrich/metaUI/workflows/R-CMD-check/badge.svg" alt="R-CMD-check"></a></li>
+<li><a href="https://github.com/LukasWallrich/metaUI/actions/workflows/R-CMD-check.yaml" class="external-link"><img src="https://github.com/LukasWallrich/metaUI/actions/workflows/R-CMD-check.yaml/badge.svg" alt="R-CMD-check"></a></li>
 <li><a href="https://github.com/LukasWallrich/metaUI" class="external-link"><img src="https://img.shields.io/badge/Lifecycle-Maturing-007EC6" alt="Lifecycle:Maturing"></a></li>
 </ul>
 </div>

@@ -34,6 +34,44 @@ still have the flexibility to tailor the display in line with their
 interests and requirements. Scientific and licensing limits are
 documented below; feedback and contributions are welcome.
 
+## What readers see
+
+The screenshots below show an app built with the default models from the
+bundled facial-feedback data of Coles et al. (2019;
+`inst/extdata/coles2019.csv`, MIT licence), with 286 effects from 138
+studies. Readers narrow the data with the filters on the left and press
+**Update results**. The **Summary** leads with the authors’ primary
+model and draws each estimator’s 95% interval on a shared axis.
+
+![Summary tab of a metaUI app: the primary multilevel estimate, followed
+by robust variance estimation and publication-bias-adjusted estimators
+drawn as diamonds on a shared axis](reference/figures/app-summary.png)
+
+The **Forest plot** pages through the studies, combines each study’s
+effects into one row that readers can expand, and offers PDF, PNG and
+CSV downloads.
+
+![Forest plot tab: studies with their estimates and 95% intervals, the
+summary models at the top, and controls to search, sort and
+page](reference/figures/app-forest.png)
+
+**Moderation** tests one moderator at a time in the primary model, with
+cluster-robust standard errors; categories with too few studies show
+estimates without intervals.
+
+![Moderation tab: an omnibus test for the stimulus type and an estimate
+for each category](reference/figures/app-moderation.png)
+
+**Publication bias** collects the funnel plot, Egger’s test, p-curve and
+z-curve. Further tabs describe the **Sample** (by effect, study or
+source), show **Outlier diagnostics** with leave-one-out influence, and
+document the analysis under **About**. In the default design, apps
+follow the reader’s dark-mode setting, and on phones the filters fold
+away and wide tables become cards.
+
+![Publication bias tab: a funnel plot of study-level effects with shaded
+significance regions](reference/figures/app-publication-bias.png)
+
 ## Installation
 
 You can install the development version of metaUI from
@@ -121,8 +159,15 @@ correlations. No public deployment is automatic.
 The default models estimate the average effect with a random-effects
 multilevel model and robust variance estimation, and explore publication
 bias with trim-and-fill, p-uniform\*, a selection model and PET-PEESE.
-When every study in the data has one effect, one standard random-effects
-model
+The multilevel model follows the correlated and hierarchical effects
+(CHE) approach: it assumes that sampling errors of effects from the same
+study correlate at .6, which
+`options = list(correlation_dependent = ...)` changes. The study-level
+estimators (trim-and-fill, p-uniform\*, the selection model and
+PET-PEESE) use one unweighted average per study by default;
+`options = list(aggregation_method = ...)` selects `"unweighted"`,
+`"gls"` or `"first"` (see the Bayesian analysis section). When every
+study in the data has one effect, one standard random-effects model
 ([`metafor::rma.uni`](https://wviechtb.github.io/metafor/reference/rma.uni.html),
 REML, Hartung-Knapp interval) replaces the multilevel model and robust
 variance estimation, which would otherwise nearly repeat it; pass
@@ -344,7 +389,9 @@ found; authors who choose it are responsible for the right to republish
 them. Abstracts that authors add to the CSV are likewise their
 responsibility. This rule is a conservative default, not legal advice.
 
-The reference is shown in APA style with a button that copies it.
+The reference is shown in APA style with a button that copies it, and
+readers can download the references of the selected studies as text,
+BibTeX or Excel files.
 
 ### Author design settings
 
