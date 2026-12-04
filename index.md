@@ -1,7 +1,7 @@
 # metaUI
 
 The metaUI package allows users to quickly create powerful and
-customisable Shiny web apps that allow readers to explore a
+customisable Shiny web apps that allow visitors to explore a
 meta-analytic dataset in depth. They can explore the impact of different
 analytical choices, see results for subgroups of particular interest,
 and even modify and update the underlying dataset.
@@ -16,15 +16,15 @@ moderators to be considered, disagreements are likely to arise. This can
 lead to the inclusion of lengthy robustness checks and alternative
 analyses that are time-consuming and difficult to digest. metaUI, as an
 R package that supports researchers in creating interactive Shiny web
-apps can help - these apps allow readers (and reviewers) to explore
-meta-analytic datasets in a variety of different ways. Apart from
-allowing readers (and reviewers) to assess the robustness and
-trustworthiness of results more comprehensively, metaUI apps allow users
-to assess the results that are most relevant to them, such as by
-filtering the dataset to focus on a specific group of participants,
+apps can help - these apps allow visitors (including reviewers) to
+explore meta-analytic datasets in a variety of different ways. Apart
+from allowing visitors (including reviewers) to assess the robustness
+and trustworthiness of results more comprehensively, metaUI apps allow
+visitors to assess the results that are most relevant to them, such as
+by filtering the dataset to focus on a specific group of participants,
 region, outcome variable, or research method. With the opportunity for
-users to download the dataset used and to upload alternatives, it will
-also facilitate the updating of meta-analyses.
+visitors to download the dataset used and to upload alternatives, it
+will also facilitate the updating of meta-analyses.
 
 The idea came from researchers who have created similar web apps for
 their meta-analyses that have been well received, yet they require
@@ -39,17 +39,16 @@ documented below; feedback and contributions are welcome.
 The screenshots below show an app built with the default models from the
 bundled facial-feedback data of Coles et al. (2019;
 `inst/extdata/coles2019.csv`, MIT licence), with 286 effects from 138
-studies. Readers (here, the people using an app) narrow the data with
-the filters on the left and press **Update results**. The **Summary**
-leads with the authors’ primary model and draws each estimator’s 95%
-interval on a shared axis.
+studies. Visitors narrow the data with the filters on the left and press
+**Update results**. The **Summary** leads with the authors’ primary
+model and draws each estimator’s 95% interval on a shared axis.
 
 ![Summary tab of a metaUI app: the primary multilevel estimate, followed
 by robust variance estimation and publication-bias-adjusted estimators
 drawn as diamonds on a shared axis](reference/figures/app-summary.png)
 
 The **Forest plot** pages through the studies, combines each study’s
-effects into one row that readers can expand, and offers PDF, PNG and
+effects into one row that visitors can expand, and offers PDF, PNG and
 CSV downloads.
 
 ![Forest plot tab: studies with their estimates and 95% intervals, the
@@ -67,7 +66,7 @@ for each category](reference/figures/app-moderation.png)
 z-curve. Further tabs describe the **Sample** (by effect, study or
 source), show **Outlier diagnostics** with leave-one-out influence, and
 document the analysis under **About**. In the default design, apps
-follow the reader’s dark-mode setting, and on phones the filters fold
+follow the visitor’s dark-mode setting, and on phones the filters fold
 away and wide tables become cards.
 
 ![Publication bias tab: a funnel plot of study-level effects with shaded
@@ -212,7 +211,7 @@ heterogeneity (*I*² and τ).
 ### Fit reuse and performance
 
 Generated apps reuse compatible fitted objects and retain three recent
-exact fit selections per reader session; `cache_hit` discloses reuse.
+exact fit selections per visitor session; `cache_hit` discloses reuse.
 Custom models default to no cache. Pass
 `options = list(fit_cache_entries = 0)` to
 [`generate_shiny()`](https://lukaswallrich.github.io/metaUI/reference/generate_shiny.md)
@@ -225,10 +224,10 @@ After each Update, an app also prepares the other result tabs in the
 background, including the Moderation tab, which adds the moderator to
 the primary model and refits it. On large dependent data (thousands of
 effects) one Update can then take two full model fits, during which a
-single R process serves no other reader. For apps that several people
+single R process serves no other visitor. For apps that several people
 use at once, run more than one R process (for example, several workers
 on Posit Connect or shinyapps.io), or publish a static version
-(experimental; below), where each reader computes in their own browser.
+(experimental; below), where each visitor computes in their own browser.
 
 ### Downloads, uploads and reproduction code
 
@@ -238,14 +237,14 @@ selection is restored on re-upload but cannot be analysed: the app says
 that no effects match the filters and labels the results still shown as
 those for the previous selection.
 
-Readers can update the data: the workbook’s first sheet, `instructions`,
-marks which dataset columns to edit (study, effect ID, the effect size
-and variance as supplied, optional p, N and source fields, and filters)
-and which are derived. On upload the app recomputes the derived columns
-(fitting-scale effect and variance, SE and z-score), numbers new
-effects, and adds new categories to their filters.
+Visitors can update the data: the workbook’s first sheet,
+`instructions`, marks which dataset columns to edit (study, effect ID,
+the effect size and variance as supplied, optional p, N and source
+fields, and filters) and which are derived. On upload the app recomputes
+the derived columns (fitting-scale effect and variance, SE and z-score),
+numbers new effects, and adds new categories to their filters.
 
-After an analysis, readers can download an R script or a Quarto file
+After an analysis, visitors can download an R script or a Quarto file
 that reproduces the applied selection (filters, missing-value choices,
 effect-size computation and equivalence bound) and the model rows on the
 Summary tab. The code reads the workbook from the same analysis, so it
@@ -275,7 +274,7 @@ computation inputs; their session-specific data are not encoded in URLs.
 
 ### Practical equivalence and forest exports
 
-Summary includes an interval assessment for a reader-chosen symmetric
+Summary includes an interval assessment for a visitor-chosen symmetric
 smallest effect size of interest, on the displayed SMD, r or ratio scale
 (for ratios, a bound x means 1/x to x). No bound is assumed. The strict
 containment criterion uses each model’s 90% interval (two one-sided
@@ -298,10 +297,10 @@ Authors can supply up to five alternative computations in
 `es_field`, `variance` or `se`, `es_type`, `variance_scale` for
 correlations, and a `justification`. `primary_label` names the original
 computation. All alternatives use the same effects and fitting scale.
-Readers apply a computation with Update results; the comparison tab fits
-the configured effect-level summary models (multilevel and RVE, or the
-random-effects model) for the same selection. The descriptive z filter
-and source p-values remain anchored to the primary computation.
+Visitors apply a computation with Update results; the comparison tab
+fits the configured effect-level summary models (multilevel and RVE, or
+the random-effects model) for the same selection. The descriptive z
+filter and source p-values remain anchored to the primary computation.
 
 ### Bayesian analysis
 
@@ -336,7 +335,7 @@ al.](https://doi.org/10.1002/jrsm.1475) for the prior rationale.
 
 ### Study details
 
-Readers can open a row in the list of effect sizes to see the study’s
+Visitors can open a row in the list of effect sizes to see the study’s
 reference and, where permitted, its abstract. Authors supply the details
 as `generate_shiny(study_info = ...)` or as a `study_info` CSV in a
 schema version 2 configuration: one row per study, with a `study` column
@@ -391,7 +390,7 @@ them. Abstracts that authors add to the CSV are likewise their
 responsibility. This rule is a conservative default, not legal advice.
 
 The reference is shown in APA style with a button that copies it, and
-readers can download the references of the selected studies as text,
+visitors can download the references of the selected studies as text,
 BibTeX or Excel files.
 
 ### Author design settings
@@ -426,15 +425,15 @@ not restyle an app: rebuild with the settings, or edit the CSS. These
 apps do not need the helper or metaUI installed to run. The design
 changes interface styling and plot colours, not models or selections.
 The default fonts, Source Sans and Source Serif, ship inside each app
-under the SIL Open Font License. The other fonts come from each reader’s
-device, with explicit fallbacks; no font files from the author’s machine
-are needed for deployment. System sans uses the device interface font.
-Named fonts such as Georgia may be substituted on other devices. These
-choices do not require font downloads, though the underlying Bootstrap
-theme may still request external stylesheets. The contrast check covers
-text and accent against page, panel and derived tinted backgrounds, not
-an accessibility audit of author-supplied HTML or arbitrary Bootstrap
-themes.
+under the SIL Open Font License. The other fonts come from each
+visitor’s device, with explicit fallbacks; no font files from the
+author’s machine are needed for deployment. System sans uses the device
+interface font. Named fonts such as Georgia may be substituted on other
+devices. These choices do not require font downloads, though the
+underlying Bootstrap theme may still request external stylesheets. The
+contrast check covers text and accent against page, panel and derived
+tinted backgrounds, not an accessibility audit of author-supplied HTML
+or arbitrary Bootstrap themes.
 
 ## Publishing without a server (experimental)
 
@@ -474,12 +473,12 @@ welcome as [issues](https://github.com/LukasWallrich/metaUI/issues).
 
 - **Meta-regression with several moderators.** Moderation takes one
   moderator at a time. With sparse categories and correlated moderators,
-  a reader-built model with several of them invites searching for a
+  a visitor-built model with several of them invites searching for a
   significant combination, and fair use would need model-building
   controls and warnings beyond the scope of an exploration app.
 - **Cumulative meta-analysis.** Showing how the estimate changed as
   studies accumulated mainly serves the history of a literature rather
-  than readers’ questions about subsets of it.
+  than visitors’ questions about subsets of it.
 
 ## Sources
 

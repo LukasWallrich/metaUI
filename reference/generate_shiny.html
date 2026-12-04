@@ -93,7 +93,7 @@ this must assign the tibble to a variable called models_to_run (i.e. using &lt;-
 <dt id="arg-primary-model">primary_model<a class="anchor" aria-label="anchor" href="#arg-primary-model"></a></dt>
 <dd><p>Optional name of the one model (a <code>name</code> in <code>models</code>) that the authors treat as their
 primary analysis. Generated apps show it first and label the other rows as explorations. If it cannot be
-estimated for a reader's selection, the app reports why and does not substitute another model. The default,
+estimated for a visitor's selection, the app reports why and does not substitute another model. The default,
 <code>NULL</code>, declares no primary model, and the app then says that it does not choose between estimators.</p></dd>
 
 
@@ -136,8 +136,8 @@ a character vector with all packages to display.</p></dd>
 <dt id="arg-options">options<a class="anchor" aria-label="anchor" href="#arg-options"></a></dt>
 <dd><p>List of more detailed options to customise your app. They all have sensible defaults and are thus rarely needed.</p><ul><li><p><code>max_forest_plot_rows</code> Numeric. How many effects fit on one page of the forest plot's PDF download, which holds every selected study? Defaults to 60; a study with more effects gets a page of its own. The plot on screen shows 50 studies to a page, and its PNG download the page shown.</p></li>
 <li><p><code>shiny_theme</code> Character. One of the shinythemes that style the app. Defaults to "yeti", see <code><a href="https://rdrr.io/pkg/shinythemes/man/shinythemes.html" class="external-link">?shinythemes::shinythemes</a></code> for all options.</p></li>
-<li><p><code>intro</code> Optional HTML shown under the title: one or two sentences stating the question and, for readers new to the scale, what positive values mean.</p></li>
-<li><p><code>fit_cache_entries</code> Integer 0 to 3. Recent exact selections per reader session; 0 disables caching. Defaults to 3 for default models and 0 for custom code.</p></li>
+<li><p><code>intro</code> Optional HTML shown under the title: one or two sentences stating the question and, for visitors new to the scale, what positive values mean.</p></li>
+<li><p><code>fit_cache_entries</code> Integer 0 to 3. Recent exact selections per visitor session; 0 disables caching. Defaults to 3 for default models and 0 for custom code.</p></li>
 <li><p><code>selection_list_threshold</code> Numeric. From how many filter levels should a selection box be shown instead of check boxes? Defaults to 6.</p></li>
 <li><p><code>correlation_dependent</code> Numeric, at least 0 and below 1. The assumed correlation between the sampling errors of effects from the same study, used to compute the sampling variance of study-level averages, in the multilevel (CHE) model and for the RVE weights. Defaults to .6.</p></li>
 <li><p><code>aggregation_method</code> Character. How multiple effects from the same study are combined for study-level models (bias analyses, the opt-in Bayesian model) and combined forest-plot rows: <code>"unweighted"</code> (default; unweighted study-level mean with correlated sampling variance, Borenstein et al., 2009, matching <code>metafor::aggregate.escalc(..., weighted = FALSE)</code>), <code>"gls"</code> (inverse-covariance GLS average, matching <code>metafor::aggregate.escalc(..., weighted = TRUE)</code>; assumes zero within-study heterogeneity and warns when negative weights arise), or <code>"first"</code> (first selected effect per study).</p></li>
@@ -157,12 +157,12 @@ a character vector with all packages to display.</p></dd>
 
 
 <dt id="arg-study-info">study_info<a class="anchor" aria-label="anchor" href="#arg-study-info"></a></dt>
-<dd><p>Optional study information shown to readers: a data frame (or CSV path) with one row per
+<dd><p>Optional study information shown to visitors: a data frame (or CSV path) with one row per
 study and a <code>study</code> column matching the study IDs, as returned by <code><a href="fetch_study_metadata.html">fetch_study_metadata()</a></code> or written by the
 authors. Recognised columns: <code>doi</code>, <code>url</code>, <code>title</code>, <code>authors</code> (separated by "; "), <code>year</code>, <code>journal</code>, <code>volume</code>,
 <code>issue</code>, <code>pages</code>, <code>reference</code> (the full reference as text), <code>bibtex</code> (a BibTeX entry), <code>abstract</code> (paragraphs separated by blank lines), <code>abstract_licence</code> (licence URL),
 <code>abstract_note</code>, <code>metadata_source</code>, <code>retrieved</code>, plus <code>status</code> and <code>abstract_policy</code> from the lookup. Studies in
-the effect-size list then open a details row, and readers can download the references for their selection. It is stored in the app; the app never fetches metadata. Include
+the effect-size list then open a details row, and visitors can download the references for their selection. It is stored in the app; the app never fetches metadata. Include
 only abstracts you may republish.</p></dd>
 
 

@@ -8,7 +8,7 @@ Colours must be opaque six-digit hex values. Text and accent colours
 must have at least 4.5:1 contrast against the page, panels and derived
 tints. The default font is the open-licensed Source Sans and Source
 Serif pair, which ships inside each app. The other fonts come from each
-reader's device, use fallbacks and may be substituted on other
+visitor's device, use fallbacks and may be substituted on other
 platforms.
 
 ## Usage

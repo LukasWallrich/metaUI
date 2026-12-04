@@ -70,7 +70,7 @@ unreleased 0.1.2 development versions.
   `generate_shiny(static_folder = ...)`, JSON `static_folder`, and
   [`export_static()`](https://lukaswallrich.github.io/metaUI/reference/export_static.md)
   publish generated apps as static `shinylive`/webR sites that run in
-  the reader’s browser without a Shiny server. Precomputed Summary
+  the visitor’s browser without a Shiny server. Precomputed Summary
   results appear immediately while webR loads; selection links,
   downloads, and mobile layout work inside the static frame;
   `include_sources = TRUE` bundles copyleft source archives for deposits
@@ -111,14 +111,14 @@ unreleased 0.1.2 development versions.
   `bayesmeta` required, sub-second even at 646 studies natively and in
   webR, no default study cap; `validation/bayesian-grid.md`).
 - **Leave-one-out influence diagnostics:** Under **Outlier
-  diagnostics**, readers can inspect the average effect leaving out each
-  study (or source, when `article_label` is provided) in turn, with
+  diagnostics**, visitors can inspect the average effect leaving out
+  each study (or source, when `article_label` is provided) in turn, with
   changes in standard errors, flags when the CI crosses the null or the
   estimate crosses a chosen equivalence bound, CSV export, fast WLS
   updates for large selections, and automatic or on-demand full refits
   reporting changes in the prediction interval or τ
   (`validation/leave-one-out.md`).
-- **Reproducible code export:** Readers can download a standalone R
+- **Reproducible code export:** Visitors can download a standalone R
   script or Quarto (`.qmd`) file that reproduces the applied selection
   (filters, missing-value choices, effect computation, and equivalence
   bound) and Summary model rows from the downloaded workbook without
@@ -131,14 +131,14 @@ unreleased 0.1.2 development versions.
   time (with CSV caching and open-licence filtering for abstracts) or
   supply your own table via `study_info`. Studies in the Sample table
   expand to show APA-formatted references (with copy buttons), DOI
-  links, and permitted abstracts, and readers can download selected
+  links, and permitted abstracts, and visitors can download selected
   references as `.txt`, `.bib`, or `.xlsx`. Generated apps never query
   external services.
 - **Alternative effect-size computations:** Supply up to five
   author-defined computations via `prepare_data(alternatives = ...)`,
   compared on a dedicated tab with shared effect identities, provenance,
   and workbook/link restoration.
-- **Practical equivalence assessment:** Readers can enter a symmetric
+- **Practical equivalence assessment:** Visitors can enter a symmetric
   smallest effect size of interest on the displayed scale (no default)
   to assess each model’s 90% interval (matching two one-sided tests at
   .05 for frequentist intervals, or at least 90% posterior probability
@@ -176,12 +176,12 @@ unreleased 0.1.2 development versions.
   `metafor::aggregate.escalc(..., weighted = FALSE)`), avoiding negative
   weights and attenuation bias under within-study heterogeneity. Authors
   opting into `options$aggregation_method = "gls"` receive build-time
-  warnings, `validation.json` diagnostics, and reader notes in Methods
-  and the Forest plot whenever negative GLS weights occur. Numeric study
-  IDs now sort numerically in the Forest plot and study search.
-  Univariate ML/REML helpers retry once with damped Fisher scoring on
-  convergence failure, and leave-one-out shortcuts reject trim-and-fill
-  fits even when zero studies are imputed.
+  warnings, `validation.json` diagnostics, and notes for visitors in
+  Methods and the Forest plot whenever negative GLS weights occur.
+  Numeric study IDs now sort numerically in the Forest plot and study
+  search. Univariate ML/REML helpers retry once with damped Fisher
+  scoring on convergence failure, and leave-one-out shortcuts reject
+  trim-and-fill fits even when zero studies are imputed.
 - **Correlated and hierarchical effects (CHE) default multilevel
   model:** The default multilevel model correlates sampling errors
   within studies at `options$correlation_dependent` (default 0.6) via
@@ -228,7 +228,7 @@ unreleased 0.1.2 development versions.
 
 ### Generated app interface and accessibility
 
-- **Redesigned reader interface:** Generated apps open directly on
+- **Redesigned visitor interface:** Generated apps open directly on
   build-time precomputed results (`opening_results.rds`, invalidated
   automatically if app files or R/model package versions change) with
   **Update results** quiet until filters change. The Summary leads with

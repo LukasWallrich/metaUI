@@ -126,8 +126,8 @@ prepare_data(
 - keep_missing_level:
 
   Logical. Should a `(Missing)`-level be kept even for filters that do
-  not have missing values? Might be advisable when you expect users to
-  upload new data with missing values. Defaults to FALSE.
+  not have missing values? Might be advisable when you expect visitors
+  to upload new data with missing values. Defaults to FALSE.
 
 - es_id:
 

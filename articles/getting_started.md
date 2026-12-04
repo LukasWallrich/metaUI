@@ -134,7 +134,7 @@ generate_shiny(app_data,
                eff_size_type_label = "Hedges g (negative = improvement)",
                save_to_folder = "my_app_folder",
                citation = "Dannheim et al. (2025). doi:10.5271/sjweh.4219. CC-BY-4.0. Reanalysis, not author endorsement.")
-# add your own contact address via `contact = "..."` if you want readers to reach you
+# add your own contact address via `contact = "..."` if you want visitors to reach you
 ```
 
 If one model is your primary analysis, name it with `primary_model`,
@@ -143,10 +143,10 @@ using the model’s `name` exactly as it appears in the models tibble or
 datasets with one effect per study like this one, or
 `primary_model = "Random-Effects Multilevel Model"` when studies
 contribute multiple effects). The app shows that model first and labels
-the other rows as explorations. If it cannot be estimated for a reader’s
-selection, the app says why and does not substitute another model.
-Without `primary_model`, the app states that it does not choose between
-estimators. The declaration is stored in the generated
+the other rows as explorations. If it cannot be estimated for a
+visitor’s selection, the app says why and does not substitute another
+model. Without `primary_model`, the app states that it does not choose
+between estimators. The declaration is stored in the generated
 `labels_and_options.R` and in `validation.json`.
 
 When you run this, the app will be saved to a new folder, in this case
@@ -193,7 +193,7 @@ or configured headlessly from JSON with
   `fetch_study_metadata(app_data, cache = "study-metadata.csv")` while
   authoring and pass `study_info = info` to
   [`generate_shiny()`](https://lukaswallrich.github.io/metaUI/reference/generate_shiny.md).
-  Readers can then expand study rows for APA references, DOI links and
+  Visitors can then expand study rows for APA references, DOI links and
   openly licensed abstracts, and download references as text, BibTeX or
   Excel.
 - **Bayesian analysis and alternative computations:** Pass
@@ -202,7 +202,7 @@ or configured headlessly from JSON with
   to add a study-level Bayesian normal-normal model (computed via grid
   quadrature, with prior sensitivity), or supply up to five alternative
   effect-size computations via `prepare_data(..., alternatives = ...)`.
-- **Reproducible exploration:** Every generated app lets readers copy a
+- **Reproducible exploration:** Every generated app lets visitors copy a
   shareable selection link, download the data and results as an `.xlsx`
   workbook (which can be edited and uploaded back), download an R script
   or Quarto file that reproduces the applied selection without `metaUI`,
@@ -224,7 +224,7 @@ rsconnect::deployApp(appDir = "my_app_folder")
 ```
 
 Alternatively, you can publish the app as a **static website**
-(experimental; no Shiny server needed — runs R in the reader’s browser
+(experimental; no Shiny server needed — runs R in the visitor’s browser
 via `shinylive`/WebAssembly). Install the suggested `shinylive` package
 first (`install.packages("shinylive")`), then use `static_folder` or
 [`export_static()`](https://lukaswallrich.github.io/metaUI/reference/export_static.md):

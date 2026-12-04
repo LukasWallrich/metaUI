@@ -186,7 +186,7 @@ that the app should be saved to</strong>.</p>
 <span>               eff_size_type_label <span class="op">=</span> <span class="st">"Hedges g (negative = improvement)"</span>,</span>
 <span>               save_to_folder <span class="op">=</span> <span class="st">"my_app_folder"</span>,</span>
 <span>               citation <span class="op">=</span> <span class="st">"Dannheim et al. (2025). doi:10.5271/sjweh.4219. CC-BY-4.0. Reanalysis, not author endorsement."</span><span class="op">)</span></span>
-<span><span class="co"># add your own contact address via `contact = "..."` if you want readers to reach you</span></span></code></pre></div>
+<span><span class="co"># add your own contact address via `contact = "..."` if you want visitors to reach you</span></span></code></pre></div>
 <p>If one model is your primary analysis, name it with
 <code>primary_model</code>, using the model’s <code>name</code> exactly
 as it appears in the models tibble or <code>models.R</code> (for example
@@ -195,7 +195,7 @@ one effect per study like this one, or
 <code>primary_model = "Random-Effects Multilevel Model"</code> when
 studies contribute multiple effects). The app shows that model first and
 labels the other rows as explorations. If it cannot be estimated for a
-reader’s selection, the app says why and does not substitute another
+visitor’s selection, the app says why and does not substitute another
 model. Without <code>primary_model</code>, the app states that it does
 not choose between estimators. The declaration is stored in the
 generated <code>labels_and_options.R</code> and in
@@ -239,7 +239,7 @@ radii, then pass the resulting <code><a href="../reference/app_design.html">app_
 <code>prepare_data(..., url = ...)</code> maps a DOI column, call
 <code>fetch_study_metadata(app_data, cache = "study-metadata.csv")</code>
 while authoring and pass <code>study_info = info</code> to
-<code><a href="../reference/generate_shiny.html">generate_shiny()</a></code>. Readers can then expand study rows for
+<code><a href="../reference/generate_shiny.html">generate_shiny()</a></code>. Visitors can then expand study rows for
 APA references, DOI links and openly licensed abstracts, and download
 references as text, BibTeX or Excel.</li>
 <li>
@@ -251,7 +251,7 @@ sensitivity), or supply up to five alternative effect-size computations
 via <code>prepare_data(..., alternatives = ...)</code>.</li>
 <li>
 <strong>Reproducible exploration:</strong> Every generated app lets
-readers copy a shareable selection link, download the data and results
+visitors copy a shareable selection link, download the data and results
 as an <code>.xlsx</code> workbook (which can be edited and uploaded
 back), download an R script or Quarto file that reproduces the applied
 selection without <code>metaUI</code>, and inspect leave-one-out
@@ -270,7 +270,7 @@ Then you can run the following to deploy your app:</p>
 <code class="sourceCode R"><span><span class="fu">rsconnect</span><span class="fu">::</span><span class="fu">deployApp</span><span class="op">(</span>appDir <span class="op">=</span> <span class="st">"my_app_folder"</span><span class="op">)</span></span></code></pre></div>
 <p>Alternatively, you can publish the app as a <strong>static
 website</strong> (experimental; no Shiny server needed — runs R in the
-reader’s browser via <code>shinylive</code>/WebAssembly). Install the
+visitor’s browser via <code>shinylive</code>/WebAssembly). Install the
 suggested <code>shinylive</code> package first
 (<code>install.packages("shinylive")</code>), then use
 <code>static_folder</code> or <code><a href="../reference/export_static.html">export_static()</a></code>:</p>

@@ -69,7 +69,7 @@ generate_shiny(
   Optional name of the one model (a `name` in `models`) that the authors
   treat as their primary analysis. Generated apps show it first and
   label the other rows as explorations. If it cannot be estimated for a
-  reader's selection, the app reports why and does not substitute
+  visitor's selection, the app reports why and does not substitute
   another model. The default, `NULL`, declares no primary model, and the
   app then says that it does not choose between estimators.
 
@@ -145,12 +145,12 @@ generate_shiny(
     for all options.
 
   - `intro` Optional HTML shown under the title: one or two sentences
-    stating the question and, for readers new to the scale, what
+    stating the question and, for visitors new to the scale, what
     positive values mean.
 
   - `fit_cache_entries` Integer 0 to 3. Recent exact selections per
-    reader session; 0 disables caching. Defaults to 3 for default models
-    and 0 for custom code.
+    visitor session; 0 disables caching. Defaults to 3 for default
+    models and 0 for custom code.
 
   - `selection_list_threshold` Numeric. From how many filter levels
     should a selection box be shown instead of check boxes? Defaults to
@@ -200,7 +200,7 @@ generate_shiny(
 
 - study_info:
 
-  Optional study information shown to readers: a data frame (or CSV
+  Optional study information shown to visitors: a data frame (or CSV
   path) with one row per study and a `study` column matching the study
   IDs, as returned by
   [`fetch_study_metadata()`](https://lukaswallrich.github.io/metaUI/reference/fetch_study_metadata.md)
@@ -210,7 +210,7 @@ generate_shiny(
   entry), `abstract` (paragraphs separated by blank lines),
   `abstract_licence` (licence URL), `abstract_note`, `metadata_source`,
   `retrieved`, plus `status` and `abstract_policy` from the lookup.
-  Studies in the effect-size list then open a details row, and readers
+  Studies in the effect-size list then open a details row, and visitors
   can download the references for their selection. It is stored in the
   app; the app never fetches metadata. Include only abstracts you may
   republish.
