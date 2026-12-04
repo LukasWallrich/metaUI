@@ -24,7 +24,7 @@
 #' filters then get no `(Missing)` level) or in the p-value or sample size when these are given; other columns of `data` are ignored. This might often be unnecessary. Conversely, setting this to FALSE might lead to issues in the model - unless you post-process the data
 #' or change the models and analyses to be included in the app. Invalid required inputs with FALSE cause an error.
 #' @param arrange_filters Character. How should the filters be arranged in the app? Options are "given" by the `filters` argument, "alphabetical" (by label) or "leave" (as they are in the dataset). Defaults to "given".
-#' @param keep_missing_level Logical. Should a `(Missing)`-level be kept even for filters that do not have missing values? Might be advisable when you expect users to upload new data with missing values. Defaults to FALSE.
+#' @param keep_missing_level Logical. Should a `(Missing)`-level be kept even for filters that do not have missing values? Might be advisable when you expect visitors to upload new data with missing values. Defaults to FALSE.
 #'
 #' @param categorical_filters Explicitly convert named filter columns to factors with radix-sorted levels. Useful for CSV/JSON builds.
 #' @param es_id Optional column with unique effect IDs within each study. Defaults to input row IDs.

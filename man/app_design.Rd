@@ -40,7 +40,7 @@ Create settings for \code{\link[=generate_shiny]{generate_shiny()}} or \code{\li
 opaque six-digit hex values. Text and accent colours must have at least 4.5:1
 contrast against the page, panels and derived tints. The default font is the
 open-licensed Source Sans and Source Serif pair, which ships inside each app.
-The other fonts come from each reader's device, use fallbacks and may be
+The other fonts come from each visitor's device, use fallbacks and may be
 substituted on other platforms.
 }
 \examples{

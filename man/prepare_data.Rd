@@ -63,7 +63,7 @@ or change the models and analyses to be included in the app. Invalid required in
 
 \item{arrange_filters}{Character. How should the filters be arranged in the app? Options are "given" by the \code{filters} argument, "alphabetical" (by label) or "leave" (as they are in the dataset). Defaults to "given".}
 
-\item{keep_missing_level}{Logical. Should a \code{(Missing)}-level be kept even for filters that do not have missing values? Might be advisable when you expect users to upload new data with missing values. Defaults to FALSE.}
+\item{keep_missing_level}{Logical. Should a \code{(Missing)}-level be kept even for filters that do not have missing values? Might be advisable when you expect visitors to upload new data with missing values. Defaults to FALSE.}
 
 \item{es_id}{Optional column with unique effect IDs within each study. Defaults to input row IDs.}
 

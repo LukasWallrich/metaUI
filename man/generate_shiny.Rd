@@ -35,7 +35,7 @@ this must assign the tibble to a variable called models_to_run (i.e. using <-).}
 
 \item{primary_model}{Optional name of the one model (a \code{name} in \code{models}) that the authors treat as their
 primary analysis. Generated apps show it first and label the other rows as explorations. If it cannot be
-estimated for a reader's selection, the app reports why and does not substitute another model. The default,
+estimated for a visitor's selection, the app reports why and does not substitute another model. The default,
 \code{NULL}, declares no primary model, and the app then says that it does not choose between estimators.}
 
 \item{filter_popups}{Named list of expandable filter-help content. Plain text is escaped; wrap trusted HTML in \code{\link[htmltools:HTML]{htmltools::HTML()}}, for example \code{list(Year = htmltools::HTML("<i>Note:</i> Data collection year."))}.}
@@ -62,8 +62,8 @@ a character vector with all packages to display.}
 \itemize{
 \item \code{max_forest_plot_rows} Numeric. How many effects fit on one page of the forest plot's PDF download, which holds every selected study? Defaults to 60; a study with more effects gets a page of its own. The plot on screen shows 50 studies to a page, and its PNG download the page shown.
 \item \code{shiny_theme} Character. One of the shinythemes that style the app. Defaults to "yeti", see \code{?shinythemes::shinythemes} for all options.
-\item \code{intro} Optional HTML shown under the title: one or two sentences stating the question and, for readers new to the scale, what positive values mean.
-\item \code{fit_cache_entries} Integer 0 to 3. Recent exact selections per reader session; 0 disables caching. Defaults to 3 for default models and 0 for custom code.
+\item \code{intro} Optional HTML shown under the title: one or two sentences stating the question and, for visitors new to the scale, what positive values mean.
+\item \code{fit_cache_entries} Integer 0 to 3. Recent exact selections per visitor session; 0 disables caching. Defaults to 3 for default models and 0 for custom code.
 \item \code{selection_list_threshold} Numeric. From how many filter levels should a selection box be shown instead of check boxes? Defaults to 6.
 \item \code{correlation_dependent} Numeric, at least 0 and below 1. The assumed correlation between the sampling errors of effects from the same study, used to compute the sampling variance of study-level averages, in the multilevel (CHE) model and for the RVE weights. Defaults to .6.
 \item \code{aggregation_method} Character. How multiple effects from the same study are combined for study-level models (bias analyses, the opt-in Bayesian model) and combined forest-plot rows: \code{"unweighted"} (default; unweighted study-level mean with correlated sampling variance, Borenstein et al., 2009, matching \code{metafor::aggregate.escalc(..., weighted = FALSE)}), \code{"gls"} (inverse-covariance GLS average, matching \code{metafor::aggregate.escalc(..., weighted = TRUE)}; assumes zero within-study heterogeneity and warns when negative weights arise), or \code{"first"} (first selected effect per study).
@@ -75,12 +75,12 @@ a character vector with all packages to display.}
 
 \item{design}{Optional settings from \code{\link[=app_design]{app_design()}}. Use \code{\link[=design_app]{design_app()}} to preview and export them.}
 
-\item{study_info}{Optional study information shown to readers: a data frame (or CSV path) with one row per
+\item{study_info}{Optional study information shown to visitors: a data frame (or CSV path) with one row per
 study and a \code{study} column matching the study IDs, as returned by \code{\link[=fetch_study_metadata]{fetch_study_metadata()}} or written by the
 authors. Recognised columns: \code{doi}, \code{url}, \code{title}, \code{authors} (separated by "; "), \code{year}, \code{journal}, \code{volume},
 \code{issue}, \code{pages}, \code{reference} (the full reference as text), \code{bibtex} (a BibTeX entry), \code{abstract} (paragraphs separated by blank lines), \code{abstract_licence} (licence URL),
 \code{abstract_note}, \code{metadata_source}, \code{retrieved}, plus \code{status} and \code{abstract_policy} from the lookup. Studies in
-the effect-size list then open a details row, and readers can download the references for their selection. It is stored in the app; the app never fetches metadata. Include
+the effect-size list then open a details row, and visitors can download the references for their selection. It is stored in the app; the app never fetches metadata. Include
 only abstracts you may republish.}
 
 \item{static_folder}{Optional destination folder for a static shinylive site. Requires

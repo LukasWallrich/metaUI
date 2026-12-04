@@ -40,7 +40,7 @@ The path of the exported app, invisibly.
 }
 \description{
 Converts an app folder written by \code{\link[=generate_shiny]{generate_shiny()}} or \code{\link[=build_app]{build_app()}} into
-static files that run R in the reader's browser through 'shinylive'
+static files that run R in the visitor's browser through 'shinylive'
 (WebAssembly R). The result can be served by any static web host that
 supports HTTPS, such as GitHub Pages, or opened from \code{localhost}; no Shiny
 server is needed.
@@ -57,10 +57,10 @@ writes \code{STATIC-NOTICE.md} and \code{bundled-packages.csv} with the versions
 licences of the bundled software.
 
 By default, the generated server computes the initial Summary at export time.
-Readers see these results with disabled controls while the interactive app loads.
+Visitors see these results with disabled controls while the interactive app loads.
 Selection links skip the preview. Export provenance is stored in
-\code{metaui-preview/provenance.json}. Readers download about 140 MB; models fit
-more slowly than on a server. The dataset is shipped to every reader, so only
+\code{metaui-preview/provenance.json}. Visitors download about 140 MB; models fit
+more slowly than on a server. The dataset is shipped to every visitor, so only
 export data that may be published.
 
 When apps share \code{dest_dir}, their package inventories, notices and About

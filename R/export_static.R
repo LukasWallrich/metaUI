@@ -1,7 +1,7 @@
 #' Export a generated app as a static website (experimental)
 #'
 #' Converts an app folder written by [generate_shiny()] or [build_app()] into
-#' static files that run R in the reader's browser through 'shinylive'
+#' static files that run R in the visitor's browser through 'shinylive'
 #' (WebAssembly R). The result can be served by any static web host that
 #' supports HTTPS, such as GitHub Pages, or opened from `localhost`; no Shiny
 #' server is needed.
@@ -13,10 +13,10 @@
 #' licences of the bundled software.
 #'
 #' By default, the generated server computes the initial Summary at export time.
-#' Readers see these results with disabled controls while the interactive app loads.
+#' Visitors see these results with disabled controls while the interactive app loads.
 #' Selection links skip the preview. Export provenance is stored in
-#' `metaui-preview/provenance.json`. Readers download about 140 MB; models fit
-#' more slowly than on a server. The dataset is shipped to every reader, so only
+#' `metaui-preview/provenance.json`. Visitors download about 140 MB; models fit
+#' more slowly than on a server. The dataset is shipped to every visitor, so only
 #' export data that may be published.
 #'
 #' When apps share `dest_dir`, their package inventories, notices and About
