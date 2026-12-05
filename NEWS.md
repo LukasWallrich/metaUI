@@ -1,3 +1,7 @@
+# metaUI 0.2.0.9003
+
+- `generate_shiny()` gains `options = list(prediction_level = 95)`, which sets the level (in percent) of the prediction intervals of the intercept-only metafor models. The Summary, the leave-one-out diagnostics, the technical record and the code export all use and state it.
+
 # metaUI 0.2.0.9002
 
 - The build checklist flags a custom primary model that gives the same estimate and interval as another effect-level model, such as the default multilevel model, since every update then fits the same model twice.
