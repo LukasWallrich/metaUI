@@ -85,7 +85,7 @@ test_that("GLS negative-weight diagnostics flag Coles Study 117 and Aksayli BHHR
     control = list(stepadj = .5, maxiter = 1000))
   expect_equal(as.numeric(uni_aks$b), as.numeric(ref_aks$b), tolerance = 1e-10)
   expect_equal(uni_aks$tau2, ref_aks$tau2, tolerance = 1e-10)
-  tf_aks <- metaUI:::metaUI_fit_models(d_aks, get_model_tibble()[3, ], correlation = 0.6, aggregation = "unweighted")$table
+  tf_aks <- metaUI:::metaUI_fit_models(d_aks, metaui_default_models()[3, ], correlation = 0.6, aggregation = "unweighted")$table
   tf_ref <- metaUI:::metaUI_trimfill(agg_aks, control = list(stepadj = .5, maxiter = 1000))
   expect_identical(tf_aks$status, "ok")
   expect_equal(tf_aks$es, 0.261, tolerance = 1e-2)
@@ -134,7 +134,7 @@ test_that("options$aggregation_method works through generate_shiny, build_app, s
   on.exit(unlink(dir_bhhr, recursive = TRUE), add = TRUE)
   expect_warning(
     generate_shiny(d, "BHHR app", save_to_folder = dir_bhhr, launch_app = FALSE,
-      models = get_model_tibble()[c(1, 3, 6), ], bayesian = list(enabled = TRUE),
+      models = metaui_default_models()[c(1, 3, 6), ], bayesian = list(enabled = TRUE),
       options = list(correlation_dependent = 0.8)),
     NA
   )
@@ -149,7 +149,7 @@ test_that("options$aggregation_method works through generate_shiny, build_app, s
   on.exit(unlink(dir_gls, recursive = TRUE), add = TRUE)
   expect_warning(
     generate_shiny(d, "GLS app", save_to_folder = dir_gls, launch_app = FALSE,
-      models = get_model_tibble()[c(1, 3, 6), ], bayesian = list(enabled = TRUE),
+      models = metaui_default_models()[c(1, 3, 6), ], bayesian = list(enabled = TRUE),
       options = list(correlation_dependent = 0.8, aggregation_method = "gls")),
     "GLS study-level aggregation assigns negative weights"
   )

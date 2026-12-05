@@ -11,7 +11,8 @@ reference:
       - build_app
   - title: Customise models and appearance
     contents:
-      - get_model_tibble
+      - metaui_model
+      - metaui_default_models
       - app_design
       - design_app
   - title: Publish and enrich study metadata

@@ -52,7 +52,7 @@ test_that("counts give metafor::escalc's log ratios, including its correction fo
 test_that("ratio estimates match metafor on the log scale and are shown exponentiated", {
   skip_without_app_packages()
   d <- bcg_prepared("OR", direction = "negative")
-  result <- metaUI:::metaUI_fit_models(d, get_model_tibble())
+  result <- metaUI:::metaUI_fit_models(d, metaui_default_models())
   table <- result$table
   ml <- metafor::rma.mv(d$metaUI__effect_size, d$metaUI__variance, random = ~ 1 | metaUI__study_id/metaUI__effect_id,
     data = d, test = "t", dfs = "contain", method = "REML", sparse = TRUE)
@@ -72,7 +72,7 @@ test_that("ratio estimates match metafor on the log scale and are shown exponent
   ref <- metafor::rma.uni(yi = agg$metaUI__effect_size, sei = agg$metaUI__se, method = "ML", test = "knha")
   expect_equal(as.numeric(uni$b), as.numeric(ref$b), tolerance = 1e-8)
   # Without a direction, the selection models say why; p-curve estimates stay d-only.
-  unspecified <- metaUI:::metaUI_fit_models(bcg_prepared("RR"), get_model_tibble())$table
+  unspecified <- metaUI:::metaUI_fit_models(bcg_prepared("RR"), metaui_default_models())$table
   expect_equal(unspecified$status[unspecified$Model == "P-uniform star"], "unsupported")
   expect_equal(metaUI:::metaUI_visitor_reason(metaUI:::metaUI_model_reason(list(name = "P-Curve (first value)", code = metaUI:::metaUI_default_code[["P-Curve (first value)"]]), d)),
     "Available only for standardized mean differences.")

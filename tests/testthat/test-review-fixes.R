@@ -1,7 +1,9 @@
-test_that("to_tribble round-trips code with backslashes and quotes", {
-  x <- tibble::tibble(name = "m", code = "grepl(\"^\\\\s*$\", x) && 'a' != \"b\"")
-  back <- eval(parse(text = metaUI:::to_tribble(x)))
-  expect_identical(back$code, x$code)
+test_that("models.R round-trips code and labels with backslashes and quotes", {
+  x <- metaui_model("m \"quoted\" \\ name", fit = if (grepl("^\\s*$", x) && 'a' != "b") stop("blank") else fit(df),
+    extract = "rma", interval_type = "95% \"CI\"", description = "A \\ backslash")
+  env <- new.env(); env$metaui_model <- metaui_model
+  eval(parse(text = metaUI:::metaUI_models_code(x)), env)
+  expect_identical(env$models_to_run, x)
 })
 
 test_that("a widened range keeps every new value inside once stored as text", {
@@ -29,7 +31,7 @@ test_that("trim-and-fill reports observed studies, RVE effects, with units", {
   d <- data.frame(study = rep(paste0("S", 1:12), each = 2), v = runif(24, .005, .08))
   d$g <- .3 + 2 * sqrt(d$v) + rnorm(24, 0, sqrt(d$v))
   prepared <- prepare_data(d, "study", "g", "v", direction = "positive")
-  models <- get_model_tibble()
+  models <- metaui_default_models()
   table <- metaUI:::metaUI_fit_models(prepared, models[models$name %in% c("Robust Variance Estimation", "Trim-and-fill"), ])$table
   tf <- table[table$Model == "Trim-and-fill", ]
   expect_identical(tf$status, "ok")
@@ -50,6 +52,6 @@ test_that("I-squared of the CHE model uses the full sampling covariance, as meta
   P <- W - W %*% X %*% solve(t(X) %*% W %*% X) %*% t(X) %*% W
   reference <- 100 * sum(fit$sigma2) / (sum(fit$sigma2) + (fit$k - fit$p) / sum(diag(P)))
   expect_equal(metaUI:::metaUI_heterogeneity(fit, d)$I2, reference, tolerance = 1e-10)
-  cached <- metaUI:::metaUI_fit_models(d, get_model_tibble()[1, ])$components[[1]]
+  cached <- metaUI:::metaUI_fit_models(d, metaui_default_models()[1, ])$components[[1]]
   expect_equal(metaUI:::metaUI_heterogeneity(cached, d)$I2, reference, tolerance = 1e-8)
 })

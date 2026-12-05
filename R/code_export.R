@@ -19,6 +19,42 @@ metaUI_code_string <- function(x) {
   paste(deparse(as.character(x), width.cutoff = 500L), collapse = "")
 }
 
+# Text of models.R for a model table: one metaui_model() call per row, naming a preset and
+# only the fields that differ from it, so parsing the text gives the same table.
+metaUI_models_code <- function(models) {
+  fields <- c("es", "LCL", "UCL", "k", "LCL90", "UCL90")
+  continue <- function(x, by) gsub("\n", paste0("\n", by), x)
+  calls <- vapply(seq_len(nrow(models)), function(i) {
+    m <- as.list(models[i, , drop = FALSE])
+    preset <- if (is.na(m$extract)) NULL else vapply(metaUI_extract_presets[[m$extract]], metaUI_format_code, character(1))
+    values <- vapply(fields, function(f) if (is.na(m[[f]])) "NA" else m[[f]], character(1))
+    shown <- if (is.null(preset)) fields[!(fields %in% c("LCL90", "UCL90") & is.na(unlist(m[fields])))] else
+      fields[values != preset[fields]]
+    extraction <- c(if (!is.null(preset)) paste0("extract = ", metaUI_code_string(m$extract)),
+      if (length(shown)) paste0(shown, " = ", values[shown]))
+    one_line <- paste(extraction, collapse = ", ")
+    extraction <- if (nchar(one_line) <= 74L && !grepl("\n", one_line)) one_line else continue(extraction, "    ")
+    paste0("  metaui_model(", metaUI_code_string(m$name), if (isTRUE(m$aggregated)) ", aggregated = TRUE", ",\n",
+      paste0("    ", c(paste0("fit = ", continue(m$code, "    ")), extraction,
+        if (!is.na(m$interval_type)) paste0("interval_type = ", metaUI_code_string(m$interval_type)),
+        if (!is.na(m$description)) paste0("description = ", metaUI_code_string(m$description))), collapse = ",\n"), ")")
+  }, character(1))
+  paste(c(
+    "# The models the app compares, one metaui_model() call each. The app fits each model to `df`,",
+    "# the visitor's selection (mapped columns carry the metaUI__ prefix; aggregated = TRUE gives one",
+    "# row per study), and reads the estimate, 95% interval (LCL, UCL), count (k) and 90% interval",
+    "# (LCL90, UCL90, for the equivalence assessment) from the fitted object `mod`.",
+    "# extract = \"rma\" or \"robu\" reads them as for an intercept-only metafor or robumeta model",
+    "# (metaUI_extract_presets in analysis.R); fields named after it replace the preset's code.",
+    "# LCL90 = NA, UCL90 = NA leaves a model out of the equivalence assessment. Shared settings such",
+    "# as correlation_dependent are in labels_and_options.R. Define helper functions above",
+    "# models_to_run; metaui_model() is defined in analysis.R.",
+    "",
+    "models_to_run <- dplyr::bind_rows(",
+    paste(calls, collapse = ",\n\n"),
+    ")"), collapse = "\n")
+}
+
 # Top-level assignments of an R file, with their source text (comments kept).
 metaUI_code_definitions <- function(files) {
   defs <- list()
@@ -84,8 +120,8 @@ metaUI_reproduction_code <- function(format = c("R", "qmd"), applied, filters, s
     identical(check$models_to_run, models)
   }, error = function(e) FALSE))
   models_note <- if (unchanged) "Copied unchanged from the app's models.R." else
-    "The app's models.R could not be read or no longer matches the models the app loaded, so this table is the loaded specification; helper code from models.R is not included."
-  if (!unchanged) models_text <- paste0("models_to_run <- ", paste(deparse(as.data.frame(models), width.cutoff = 500L), collapse = "\n"))
+    "The app's models.R could not be read or no longer matches the models the app loaded, so these are the loaded specifications; helper code from models.R is not included."
+  if (!unchanged) models_text <- metaUI_models_code(models)
 
   # Fitting functions reachable from the engine, the model code and models.R.
   files <- file.path(app_dir, c("helpers.R", "analysis.R", "computations.R", "bayesian.R", "dmetar_contributions.R"))
@@ -150,8 +186,8 @@ metaUI_reproduction_code <- function(format = c("R", "qmd"), applied, filters, s
   primary_text <- if (is.null(settings$primary_model)) "The authors chose no primary model; the rows are alternative estimators." else
     paste0("The authors chose \"", settings$primary_model, "\" as their primary analysis. Other rows are explorations.")
   models_section <- section("Model specifications",
-    c(paste(models_note, "Each row names a model, whether it uses study-level (aggregated) data, the code that fits it to `df`,",
-      "and the expressions that extract the estimate, interval limits and k from the fitted object `mod`."), primary_text),
+    c(paste(models_note, "Each metaui_model() call names a model, says whether it uses study-level (aggregated) data, gives the code that fits it to `df`,",
+      "and says how the estimate, interval limits and k are read from the fitted object `mod` (`extract` names a preset in metaUI_extract_presets)."), primary_text),
     c(models_text, paste0("primary_model <- ", if (is.null(settings$primary_model)) "NULL" else metaUI_code_string(settings$primary_model))),
     "models")
 

@@ -239,7 +239,7 @@ test_that("stale reports and explicitly overwritten model files are handled", {
   path<-tempfile();on.exit(unlink(path,recursive=TRUE))
   generate_shiny(d,"fixture",save_to_folder=path,launch_app=FALSE)
   modelpath<-tempfile(fileext=".R");on.exit(unlink(modelpath),add=TRUE)
-  code<-metaUI:::generate_models.R(get_model_tibble()[1:2,])
+  code<-metaUI:::metaUI_models_code(metaui_default_models()[1:2,])
   writeLines(c("# explicit replacement",code),modelpath)
   generate_shiny(d,"fixture",models=modelpath,save_to_folder=path,launch_app=FALSE,overwrite=TRUE)
   expect_identical(readLines(file.path(path,"models.R"))[1],"# explicit replacement")

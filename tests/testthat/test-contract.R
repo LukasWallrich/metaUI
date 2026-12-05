@@ -31,7 +31,7 @@ test_that("true per-effect nesting and RVE agree with independent R fits", {
   rve <- robumeta::robu(yi ~ 1, data = x, studynum = study, var.eff.size = vi, rho = .6, small = TRUE)
   expect_equal(r$fit_es, c(as.numeric(ref$b), as.numeric(rve$reg_table$b.r)), tolerance = 1e-8)
   rve3 <- robumeta::robu(yi ~ 1, data = x, studynum = study, var.eff.size = vi, rho = .3, small = TRUE)
-  r3 <- metaUI:::metaUI_fit_models(d, get_model_tibble()[1:2, ], correlation = .3)$table
+  r3 <- metaUI:::metaUI_fit_models(d, metaui_default_models()[1:2, ], correlation = .3)$table
   expect_equal(r3$fit_LCL[2], rve3$reg_table$CI.L, tolerance = 1e-8)
   expect_equal(r$fit_LCL, c(ref$ci.lb, rve$reg_table$CI.L), tolerance = 1e-8)
   expect_equal(r$status, c("ok", "ok"))
@@ -85,7 +85,7 @@ test_that("correlation scales are explicit and backtransform exactly once", {
 })
 
 test_that("directional models require direction; failure is explicit", {
-  d <- prepared(); m <- get_model_tibble()
+  d <- prepared(); m <- metaui_default_models()
   r <- fit(d, m)$table
   expect_equal(r$status[4:5], c("unsupported", "unsupported"))
   expect_match(r$reason[4], "explicit")
@@ -98,8 +98,8 @@ test_that("directional models require direction; failure is explicit", {
 })
 
 test_that("PET and PEESE reflect signs without choosing direction", {
-  x <- fixture(); positive <- fit(prepared(x), get_model_tibble()[6:7, ])$table
-  x$yi <- -x$yi; negative <- fit(prepared(x), get_model_tibble()[6:7, ])$table
+  x <- fixture(); positive <- fit(prepared(x), metaui_default_models()[6:7, ])$table
+  x$yi <- -x$yi; negative <- fit(prepared(x), metaui_default_models()[6:7, ])$table
   expect_equal(negative$es, -positive$es, tolerance = 1e-8)
   expect_equal(negative$LCL, -positive$UCL, tolerance = 1e-8)
 })
@@ -107,7 +107,7 @@ test_that("PET and PEESE reflect signs without choosing direction", {
 test_that("directional bias fits match explicitly oriented reference fits", {
   x <- fixture(); x$yi <- x$yi + .45
   d <- prepared(x, direction="positive"); a <- metaUI:::metaUI_aggregate(d)
-  m <- get_model_tibble()[4:5, ]
+  m <- metaui_default_models()[4:5, ]
   plus <- fit(d, m)$table
   ref_p <- puniform::puni_star(yi=a$metaUI__effect_size,vi=a$metaUI__variance,alpha=.05,side="right",method="ML",boot=FALSE)
   ref_s <- suppressWarnings(weightr::weightfunct(a$metaUI__effect_size,a$metaUI__variance,steps=c(.025,1),fe=FALSE))
@@ -162,7 +162,7 @@ test_that("p-curve selection has an explicit direction and model-specific N", {
 })
 
 test_that("failed extraction cannot leave an apparently usable effect", {
-  m <- get_model_tibble()[1, ]; m$UCL <- 'Inf'
+  m <- metaui_default_models()[1, ]; m$UCL <- 'Inf'
   r <- fit(prepared(),m)$table
   expect_equal(r$status,"failed"); expect_true(is.na(r$es)); expect_true(is.na(r$fit_es))
 })

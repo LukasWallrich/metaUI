@@ -23,6 +23,8 @@ NULL
 utils::globalVariables(".")
 # Declare models_to_run as global variable, since it can be created as such by user
 utils::globalVariables(c("models_to_run", "n", "Count"))
+# metaui_model() captures model code unevaluated; these names exist only when the app fits a model.
+utils::globalVariables(c("mod", "metaUI__effect_size", "metaUI__variance", "aggregated"))
 
 my_assign <- function(name, value, envir = 1L) assign(name, value, pos = envir)
 

@@ -50,7 +50,7 @@ test_that("author helpers return nothing outside preview_app()", {
 })
 
 test_that("the checklist names custom models whose interval label states no coverage", {
-  models <- get_model_tibble()
+  models <- metaui_default_models()
   models$interval_type <- c("Confidence interval", "95% CI (cluster-robust)", "Confidence interval (coverage model-dependent)", rep(NA, nrow(models) - 3L))
   custom <- data.frame(name = c("Mine", "Copied", "Labelled", "Spelled"), code = c("fit_a(df)", "fit_b(df)", "fit_c(df)", "fit_d(df)"),
     interval_type = c(NA, "Confidence interval (coverage model-dependent)", "90 % interval", "95 percent confidence interval"))
@@ -66,7 +66,7 @@ test_that("the checklist names custom models whose interval label states no cove
   raw <- data.frame(study = letters[1:6], d = c(.1, .3, -.1, .4, .2, .5), vi = c(.02, .03, .02, .04, .01, .05))
   d <- prepare_data(raw, "study", "d", variance = "vi")
   build <- function(type) {
-    m <- get_model_tibble(one_effect_per_study = TRUE)[1, ]
+    m <- metaui_default_models(one_effect_per_study = TRUE)[1, ]
     m$name <- "My REML model"; m$interval_type <- type
     root <- tempfile()
     suppressMessages(generate_shiny(d, "Coverage", models = m, primary_model = m$name, save_to_folder = root, launch_app = FALSE))

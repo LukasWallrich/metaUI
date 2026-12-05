@@ -8,7 +8,7 @@ generate_shiny(
   dataset,
   dataset_name,
   eff_size_type_label = NA,
-  models = get_model_tibble,
+  models = metaui_default_models,
   primary_model = NULL,
   filter_popups = list(),
   save_to_folder = NA,
@@ -29,9 +29,11 @@ generate_shiny(
 
 \item{eff_size_type_label}{The label to be used to describe the effect size. If NA, uses \code{"Standardized mean difference"} for SMDs, \code{"Correlation r"} for correlations, and \code{"Odds ratio"} or \code{"Risk ratio"} for ratios.}
 
-\item{models}{The models to be included in the app. Can either be a function to call, a tibble, or the path to a file. Custom models can add an \code{interval_type} column naming their interval and its coverage, such as "95\% confidence interval"; the app shows it as written, and otherwise says that the interval's type and coverage are unknown. \code{LCL90} and \code{UCL90} columns give the 90\% interval used by the equivalence assessment; a model without them is not assessed there. A \code{description} column gives a sentence that the app's Methods section shows for that model. If you want to change the default models, have a look at the vignette and/or the \code{\link[=get_model_tibble]{get_model_tibble()}} documentation.
-Passing a file (e.g. "my_models.R") is particularly helpful if you include helper functions and save the app. If so,
-this must assign the tibble to a variable called models_to_run (i.e. using <-).}
+\item{models}{The models to compare in the app: \code{\link[=metaui_model]{metaui_model()}} rows combined with \code{\link[dplyr:bind_rows]{dplyr::bind_rows()}}
+(for example with \code{\link[=metaui_default_models]{metaui_default_models()}}), a function returning them, or the path to an R file that assigns them to
+\code{models_to_run}, such as the \code{models.R} of an earlier build. A file is copied into the app as it is, so it keeps
+helper functions defined above \code{models_to_run}; it runs in the app without metaUI, so call \code{metaui_model()}
+without the \verb{metaUI::} prefix. See \code{vignette("customise_models")}.}
 
 \item{primary_model}{Optional name of the one model (a \code{name} in \code{models}) that the authors treat as their
 primary analysis. Generated apps show it first and label the other rows as explorations. If it cannot be
@@ -71,7 +73,7 @@ a character vector with all packages to display.}
 
 \item{overwrite}{Explicit opt-in to replace generated files in a nonempty destination, including files edited since the last build. Unrelated files are retained.}
 
-\item{bayesian}{NULL (default), or list(enabled = TRUE, tau_scale = .5). Adds a deterministic study-level normal-normal model with a flat prior on the mean and a half-normal heterogeneity prior, computed by grid quadrature over the heterogeneity (no extra package needed). Correlation default tau_scale is .25 on Fisher z. An optional \code{max_studies} (integer, at least 2) caps the number of studies; by default there is no cap. Sensitivity analyses use half and double the scale. Cannot be combined with a \code{models} file path; supply a tibble or \code{get_model_tibble} instead.}
+\item{bayesian}{NULL (default), or list(enabled = TRUE, tau_scale = .5). Adds a deterministic study-level normal-normal model with a flat prior on the mean and a half-normal heterogeneity prior, computed by grid quadrature over the heterogeneity (no extra package needed). Correlation default tau_scale is .25 on Fisher z. An optional \code{max_studies} (integer, at least 2) caps the number of studies; by default there is no cap. Sensitivity analyses use half and double the scale. Cannot be combined with a \code{models} file path; supply \code{\link[=metaui_model]{metaui_model()}} rows or \link{metaui_default_models} instead.}
 
 \item{design}{Optional settings from \code{\link[=app_design]{app_design()}}. Use \code{\link[=design_app]{design_app()}} to preview and export them.}
 

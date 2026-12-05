@@ -127,7 +127,7 @@ test_that("links made before a data update apply what still fits and say what ch
 
 test_that("the table marks the conditional PET-PEESE estimate and notes trim-and-fill moving away from zero", {
   skip_without_app_packages()
-  models <- get_model_tibble()
+  models <- metaui_default_models()
   models <- models[models$name %in% c("Trim-and-fill", "Precision Effect Test", "Precision Effect Estimate using Standard Error"), ]
   one_per_study <- function(yi, se, direction) prepare_data(data.frame(study = paste0("S", seq_along(yi)), id = 1, yi = yi, vi = se^2),
     "study", "yi", variance = "vi", es_id = "id", direction = direction)
@@ -200,7 +200,7 @@ test_that("one effect per study: one random-effects model replaces multilevel an
   skip_without_app_packages()
   set.seed(2); x <- data.frame(study = paste0("S", 1:12), yi = rnorm(12, .3, .2), vi = runif(12, .01, .05))
   d <- prepare_data(x, "study", "yi", variance = "vi")
-  models <- get_model_tibble(one_effect_per_study = TRUE)
+  models <- metaui_default_models(one_effect_per_study = TRUE)
   expect_identical(models$name[1], "Random-Effects Model")
   expect_false(any(c("Random-Effects Multilevel Model", "Robust Variance Estimation") %in% models$name))
   fit <- metaUI:::metaUI_fit_models(d, models)
@@ -215,8 +215,8 @@ test_that("one effect per study: one random-effects model replaces multilevel an
   # Passing the tibble keeps the multilevel model and RVE; nested selections that happen to be
   # independent mark RVE as close to the random-effects model.
   path2 <- tempfile()
-  expect_no_message(generate_shiny(d, "Independent", models = get_model_tibble(), save_to_folder = path2, launch_app = FALSE), message = "one random-effects model")
-  table <- metaUI:::metaUI_fit_models(d, get_model_tibble()[1:2, ])$table
+  expect_no_message(generate_shiny(d, "Independent", models = metaui_default_models(), save_to_folder = path2, launch_app = FALSE), message = "one random-effects model")
+  table <- metaUI:::metaUI_fit_models(d, metaui_default_models()[1:2, ])$table
   expect_match(metaUI:::metaUI_estimates_html(table, independent = TRUE), "differs mainly in using a robust standard error", fixed = TRUE)
 })
 
@@ -264,7 +264,7 @@ test_that("review fixes on #54: counts, nested data, empty counts, non-ASCII IDs
   cells <- metaUI:::metaUI_count_effects(data.frame(a = c(4, 4.5), b = 10, c = 3, d = 10), c(ai = "a", bi = "b", ci = "c", di = "d"), "OR")
   expect_identical(cells$invalid, c(FALSE, TRUE))
   # The plain random-effects model cannot take nested data.
-  expect_error(generate_shiny(prepared(), "nested", models = get_model_tibble(one_effect_per_study = TRUE), launch_app = FALSE), "treats effects as independent")
+  expect_error(generate_shiny(prepared(), "nested", models = metaui_default_models(one_effect_per_study = TRUE), launch_app = FALSE), "treats effects as independent")
   # Accented or non-Latin labels keep distinct input IDs; ASCII IDs are unchanged.
   ids <- metaUI:::metaUI_filter_id(c("metaUI__filter_Größe", "metaUI__filter_Grüße", "metaUI__filter_国家", "metaUI__filter_Dose (mg)"))
   expect_false(anyDuplicated(ids) > 0)

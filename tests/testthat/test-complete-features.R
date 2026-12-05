@@ -123,7 +123,7 @@ test_that("standalone alternative results and download provenance survive restor
   path <- tempfile(); on.exit(unlink(path,recursive=TRUE))
   x <- fixture();x$alt <- x$yi*.9;x$year <- rep(2001:2008,each=2)
   d <- prepared(x,filters="year",alternatives=list(Corrected=list(es_field="alt",variance="vi",es_type="SMD",justification="Illustrative correction")))
-  generate_shiny(d,"Alternative state fixture",save_to_folder=path,launch_app=FALSE,models=get_model_tibble()[1:2,])
+  generate_shiny(d,"Alternative state fixture",save_to_folder=path,launch_app=FALSE,models=metaui_default_models()[1:2,])
   wd <- getwd();on.exit(setwd(wd),add=TRUE);setwd(path)
   env <- new.env(parent=globalenv());sys.source("global.R",env)
   shiny::testServer(env$server,{

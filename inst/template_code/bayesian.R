@@ -95,11 +95,11 @@ metaUI_bayesian_grid <- function(y, sigma, tau_scale, n = 2000L, cut = 40) {
 }
 
 metaUI_bayesian_spec <- function(options) {
-  tibble::tibble(name = "Bayesian normal-normal model", aggregated = TRUE,
-    es = "mod$qposterior(mu.p = .5)", LCL = "mod$qposterior(mu.p = .025)", UCL = "mod$qposterior(mu.p = .975)",
-    LCL90 = "mod$qposterior(mu.p = .05)", UCL90 = "mod$qposterior(mu.p = .95)", k = "length(mod$y)", code = paste0("metaUI_bayesian_fit(df, tau_scale = ",
-      format(options$tau_scale, digits = 17, decimal.mark = "."),
-      if (!is.null(options$max_studies)) paste0(", max_studies = ", options$max_studies), ")"))
+  fit <- bquote(metaUI_bayesian_fit(df, tau_scale = .(options$tau_scale)))
+  if (!is.null(options$max_studies)) fit$max_studies <- options$max_studies
+  metaui_model("Bayesian normal-normal model", aggregated = TRUE, fit = !!fit,
+    es = mod$qposterior(mu.p = .5), LCL = mod$qposterior(mu.p = .025), UCL = mod$qposterior(mu.p = .975),
+    k = length(mod$y), LCL90 = mod$qposterior(mu.p = .05), UCL90 = mod$qposterior(mu.p = .95))
 }
 
 metaUI_bayesian_sensitivity <- function(df, options, primary = NULL) {

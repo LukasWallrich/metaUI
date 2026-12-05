@@ -1,90 +1,67 @@
-#' Get model specifications
+#' Default models
 #'
-#' This function contains the model specifications that will be compared in the Shiny app.
-#' If you want to maintain the default, just call [generate_shiny()] without specifying the models argument.
-#' If you want to change the default models, have a look at the vignette and/or the source code of this function
-#' (by running \code{get_model_tibble} in the console) and modify it accordingly.
+#' The models that a generated app compares unless the authors choose others: a random-effects
+#' multilevel model and robust variance estimation for the average effect, and trim-and-fill,
+#' p-uniform*, a selection model and PET-PEESE to explore publication bias. Each is a
+#' [metaui_model()] row, so authors can filter them by `name`, combine them with their own
+#' models through [dplyr::bind_rows()], and read their code by printing this function.
 #'
 #' @param one_effect_per_study If `TRUE`, the multilevel model and robust variance estimation
 #'   are replaced by one standard random-effects model (`metafor::rma.uni`, REML, Hartung-Knapp
 #'   interval). [generate_shiny()] uses this when every study in the data has one effect, and refuses it
 #'   for data in which a study has several effects.
-#' @return A tibble with the models to be included in the app - including details on how to estimate them
-#'   and how to extract the relevant information from the model output.
+#' @return A model table (class `metaui_models`) with one row per model.
 #' @export
 #' @examples
-#' # Run the function to get the models
-#' mod <- get_model_tibble()
-#' # Modify them as desired
-#' mod$name[1] <- "RE 2-level model"
-#' # Then use when generating the app
+#' models <- metaui_default_models()
+#' models$name
+#' # Keep the average-effect models only, and add your own model first
+#' mine <- metaui_model("Random-effects model (REML)", extract = "rma",
+#'   fit = metafor::rma(yi = metaUI__effect_size, vi = metaUI__variance, data = df),
+#'   interval_type = "95% confidence interval (Wald)")
+#' models <- dplyr::bind_rows(mine, dplyr::filter(models, !aggregated))
 #' if (exists("app_data")) {
-#'   generate_shiny(app_data,
-#'     dataset_name = "Your meta-analysis",
-#'     models = mod,
-#'     eff_size_type_label = "Declared effect scale")
+#'   generate_shiny(app_data, dataset_name = "Your meta-analysis", models = models,
+#'     primary_model = "Random-effects model (REML)")
 #' }
-
-get_model_tibble <- function(one_effect_per_study = FALSE) {
-
-        models_to_run <- tibble::tribble(
-        ~name, ~aggregated, ~es, ~LCL, ~UCL, ~k,
-            "Random-Effects Multilevel Model", FALSE, "mod$b", "mod$ci.lb", "mod$ci.ub", "mod$k",
-            "Robust Variance Estimation", FALSE, "as.numeric(mod$reg_table$b.r)", "mod$reg_table$CI.L", "mod$reg_table$CI.U", "sum(mod$k)",
-            "Trim-and-fill", TRUE, "mod$b", "mod$ci.lb", "mod$ci.ub", "mod$k - mod$k0",
-            "P-uniform star", TRUE, "mod$est", "mod$ci.lb", "mod$ci.ub", "mod$k",
-            "Hedges-Vevea Selection Model", TRUE, "as.numeric(mod$output_adj$par[2])", "mod$ci.lb_adj[2]", "mod$ci.ub_adj[2]", "mod$k",
-            # P-curve estimates are off by default. They are Cohen's d (SMD data only), signed by
-            # the declared direction, not by another model. Fisher's z is about d/2, so a d estimate
-            # reads as roughly double next to Fisher's z estimates.
-            #"P-Curve (first value)", FALSE, "mod$dEstimate", NA, NA, "mod$kAnalyzed",
-            #"P-Curve (last value)", FALSE, "mod$dEstimate", NA, NA, "mod$kAnalyzed",
-            "Precision Effect Test", TRUE, "as.numeric(mod$coefficients[1])", "confint(mod)[1, 1]", "confint(mod)[1, 2]", "mod$df+2",
-            "Precision Effect Estimate using Standard Error", TRUE, "as.numeric(mod$coefficients[1])", "confint(mod)[1, 1]", "confint(mod)[1, 2]", "mod$df+2"
-        )
-
-        # 90% intervals, used only for the equivalence assessment (two one-sided tests at .05).
-        # A model without them is not assessed there.
-        models_90 <- tibble::tribble(
-        ~name, ~LCL90, ~UCL90,
-            "Random-Effects Multilevel Model", "predict(mod, level = 90)$ci.lb", "predict(mod, level = 90)$ci.ub",
-            "Robust Variance Estimation", "mod$reg_table$b.r - qt(.95, mod$reg_table$dfs) * mod$reg_table$SE", "mod$reg_table$b.r + qt(.95, mod$reg_table$dfs) * mod$reg_table$SE",
-            "Trim-and-fill", "predict(mod, level = 90)$ci.lb", "predict(mod, level = 90)$ci.ub",
-            "P-uniform star", "metaUI_puni_star_interval(mod, df)[1]", "metaUI_puni_star_interval(mod, df)[2]",
-            "Hedges-Vevea Selection Model", "mod$output_adj$par[2] - qnorm(.95) * (mod$ci.ub_adj[2] - mod$ci.lb_adj[2]) / (2 * qnorm(.975))",
-              "mod$output_adj$par[2] + qnorm(.95) * (mod$ci.ub_adj[2] - mod$ci.lb_adj[2]) / (2 * qnorm(.975))",
-            "Precision Effect Test", "confint(mod, level = .9)[1, 1]", "confint(mod, level = .9)[1, 2]",
-            "Precision Effect Estimate using Standard Error", "confint(mod, level = .9)[1, 1]", "confint(mod, level = .9)[1, 2]"
-        )
-        models_to_run <- dplyr::left_join(models_to_run, models_90, by = "name")
-
-        models_code <- tibble::tribble(
-        ~name, ~code,
-            "Random-Effects Multilevel Model", metaUI_code_multilevel,
-            "Robust Variance Estimation", metaUI_code_rve,
-            "Trim-and-fill", metaUI_default_code[["Trim-and-fill"]],
-            "P-uniform star", metaUI_default_code[["P-uniform star"]],
-            "Hedges-Vevea Selection Model", metaUI_default_code[["Hedges-Vevea Selection Model"]],
-            "P-Curve (first value)", metaUI_default_code[["P-Curve (first value)"]],
-            "P-Curve (last value)", metaUI_default_code[["P-Curve (last value)"]],
-            "Precision Effect Test", metaUI_default_code[["Precision Effect Test"]],
-            "Precision Effect Estimate using Standard Error", metaUI_default_code[["Precision Effect Estimate using Standard Error"]]
-        )
-
-        # Can set up any helper functions for use in models_code (or to extract data in models_to_run)
-        # Put helpers in the author model file; generated apps source it locally.
-        # The two default fit helpers are in the editable analysis.R file.
-
-        models_to_run <- models_to_run %>% dplyr::left_join(models_code, by = "name")
-        # With one effect per study, the multilevel model is the standard random-effects model and
-        # RVE adds little, so one random-effects row replaces both.
-        if (isTRUE(one_effect_per_study)) {
-          random <- tibble::tibble(name = "Random-Effects Model", aggregated = FALSE, es = "mod$b", LCL = "mod$ci.lb", UCL = "mod$ci.ub", k = "mod$k",
-            LCL90 = "predict(mod, level = 90)$ci.lb", UCL90 = "predict(mod, level = 90)$ci.ub", code = metaUI_code_random)
-          models_to_run <- dplyr::bind_rows(random, models_to_run[!models_to_run$code %in% c(metaUI_code_multilevel, metaUI_code_rve), ])
-        }
-
-        # Keep this at the end of the file!
-        models_to_run
-
+metaui_default_models <- function(one_effect_per_study = FALSE) {
+  # With one effect per study, the multilevel model is the standard random-effects model and
+  # RVE adds little, so one random-effects row replaces both.
+  average <- if (isTRUE(one_effect_per_study)) {
+    metaui_model("Random-Effects Model",
+      fit = metaUI_univariate(df$metaUI__effect_size, df$metaUI__se, method = "REML"),
+      extract = "rma")
+  } else dplyr::bind_rows(
+    metaui_model("Random-Effects Multilevel Model", fit = metaUI_multilevel_fit(df), extract = "rma"),
+    metaui_model("Robust Variance Estimation", fit = metaUI_rve_fit(df), extract = "robu")
+  )
+  # The bias models use one row per study. Their 90% intervals serve only the equivalence
+  # assessment (two one-sided tests at .05).
+  dplyr::bind_rows(average,
+    metaui_model("Trim-and-fill", aggregated = TRUE, fit = metaUI_trimfill(df),
+      extract = "rma", k = mod$k - mod$k0),
+    metaui_model("P-uniform star", aggregated = TRUE,
+      fit = puniform::puni_star(yi = df$metaUI__effect_size, vi = df$metaUI__variance,
+        alpha = .05, side = "right", method = "ML", boot = FALSE),
+      es = mod$est, LCL = mod$ci.lb, UCL = mod$ci.ub, k = mod$k,
+      LCL90 = metaUI_puni_star_interval(mod, df)[1], UCL90 = metaUI_puni_star_interval(mod, df)[2]),
+    metaui_model("Hedges-Vevea Selection Model", aggregated = TRUE,
+      fit = weightr::weightfunct(df$metaUI__effect_size, df$metaUI__variance, steps = c(0.025, 1), fe = FALSE),
+      es = as.numeric(mod$output_adj$par[2]), LCL = mod$ci.lb_adj[2], UCL = mod$ci.ub_adj[2], k = mod$k,
+      LCL90 = mod$output_adj$par[2] - qnorm(.95) * (mod$ci.ub_adj[2] - mod$ci.lb_adj[2]) / (2 * qnorm(.975)),
+      UCL90 = mod$output_adj$par[2] + qnorm(.95) * (mod$ci.ub_adj[2] - mod$ci.lb_adj[2]) / (2 * qnorm(.975))),
+    # P-curve estimates are off by default. They are Cohen's d (SMD data only), signed by the
+    # declared direction, not by another model. Fisher's z is about d/2, so a d estimate reads
+    # as roughly double next to Fisher's z estimates. To add them:
+    # metaui_model("P-Curve (first value)", fit = metaUI_pcurve_fit(df, "first"),
+    #   es = mod$dEstimate, LCL = NA, UCL = NA, k = mod$kAnalyzed)
+    metaui_model("Precision Effect Test", aggregated = TRUE,
+      fit = lm(metaUI__effect_size ~ sqrt(metaUI__variance), data = df, weights = 1 / metaUI__variance),
+      es = as.numeric(mod$coefficients[1]), LCL = confint(mod)[1, 1], UCL = confint(mod)[1, 2], k = mod$df + 2,
+      LCL90 = confint(mod, level = .9)[1, 1], UCL90 = confint(mod, level = .9)[1, 2]),
+    metaui_model("Precision Effect Estimate using Standard Error", aggregated = TRUE,
+      fit = lm(metaUI__effect_size ~ metaUI__variance, data = df, weights = 1 / metaUI__variance),
+      es = as.numeric(mod$coefficients[1]), LCL = confint(mod)[1, 1], UCL = confint(mod)[1, 2], k = mod$df + 2,
+      LCL90 = confint(mod, level = .9)[1, 1], UCL90 = confint(mod, level = .9)[1, 2])
+  )
 }

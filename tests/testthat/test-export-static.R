@@ -84,7 +84,7 @@ test_that("precomputation uses the app server and writes an inert Summary", {
   raw$group <- factor(rep(c("A", "B"), 8))
   data <- prepared(raw, filters = c("year", "group"))
   generate_shiny(data, "Preview fixture", save_to_folder = app, launch_app = FALSE,
-    primary_model = get_model_tibble()$name[1], filter_popups = list(year = "Year help"))
+    primary_model = metaui_default_models()$name[1], filter_popups = list(year = "Year help"))
   ui_path <- file.path(app, "ui.R")
   writeLines(c("author_ui <- {", readLines(ui_path), "}",
     'shiny::tagList(author_ui, shiny::tags$div(class = "download-container upload-container custom-load-container shiny-spinner-placeholder-custom", "Author preview content"))'), ui_path)

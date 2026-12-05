@@ -74,7 +74,7 @@ test_that("the fast route covers correlated sampling errors and study-level mode
   expect_match(metaUI:::metaUI_loo_blocks(crossed, d, c(crossed$b, crossed$ci.lb, crossed$ci.ub))$reason, "different studies")
 
   # metaUI_fit_models keeps the blocks for metafor models only.
-  fits <- metaUI:::metaUI_fit_models(d, get_model_tibble()[1:3, ])
+  fits <- metaUI:::metaUI_fit_models(d, metaui_default_models()[1:3, ])
   expect_null(fits$loo[[1]]$reason)
   expect_null(fits$loo[[2]])
   expect_false(is.null(fits$loo[[3]]$reason))
@@ -97,7 +97,7 @@ test_that("leaving out a source drops all its studies, in the fast route and in 
   # Studies without a source are sources of their own.
   expect_equal(metaUI:::metaUI_loo_unit_of(c("S1", "S9"), c(S1 = "A", S9 = NA)), c("A", "S9"))
 
-  slow <- metaUI:::metaUI_loo_refit(d, get_model_tibble()[1, ], studies = "A", groups = groups)
+  slow <- metaUI:::metaUI_loo_refit(d, metaui_default_models()[1, ], studies = "A", groups = groups)
   refit <- metaUI:::metaUI_multilevel_fit(rest)
   pred <- stats::predict(refit)
   expect_equal(unlist(slow[1, c("es", "LCL", "UCL", "se", "PI_LCL", "PI_UCL", "tau")], use.names = FALSE),
@@ -116,16 +116,16 @@ test_that("leaving out a source drops all its studies, in the fast route and in 
 
 test_that("the refit route equals refitting the model without each study", {
   d <- prepare_data(loo_fixture(), "study", "yi", variance = "vi", es_id = "id")
-  slow <- metaUI:::metaUI_loo_refit(d, get_model_tibble()[1, ], studies = c("S6", "S2"))
+  slow <- metaUI:::metaUI_loo_refit(d, metaui_default_models()[1, ], studies = c("S6", "S2"))
   for (s in c("S6", "S2")) {
     fit <- metaUI:::metaUI_multilevel_fit(d[d$metaUI__study_id != s, ])
     expect_equal(unlist(slow[slow$study == s, c("es", "LCL", "UCL")], use.names = FALSE), c(as.numeric(fit$b), fit$ci.lb, fit$ci.ub), tolerance = 1e-8)
   }
   expect_equal(slow$effects, c(4L, 2L))
   # The budget stops the refits after the first that exceeds it.
-  expect_equal(nrow(metaUI:::metaUI_loo_refit(d, get_model_tibble()[1, ], budget = 0)), 1L)
+  expect_equal(nrow(metaUI:::metaUI_loo_refit(d, metaui_default_models()[1, ], budget = 0)), 1L)
   # Any model can be refitted, RVE included.
-  rve <- metaUI:::metaUI_loo_refit(d, get_model_tibble()[2, ], correlation = .6, studies = "S1")
+  rve <- metaUI:::metaUI_loo_refit(d, metaui_default_models()[2, ], correlation = .6, studies = "S1")
   expect_equal(rve$status, "ok")
 })
 
@@ -159,7 +159,7 @@ test_that("a generated app shows the leave-one-out table for the primary model, 
   skip_on_cran() # builds an app; CI runs it
   path <- tempfile(); on.exit(unlink(path, recursive = TRUE))
   d <- prepare_data(loo_fixture(), "study", "yi", variance = "vi", es_id = "id", article_label = "source")
-  models <- get_model_tibble()
+  models <- metaui_default_models()
   generate_shiny(d, "Leave one out", save_to_folder = path, launch_app = FALSE, models = models,
     primary_model = "Robust Variance Estimation")
   expect_true(all(vapply(c("server.R", "ui.R", "global.R"), function(f) is.expression(parse(file.path(path, f))), logical(1))))
@@ -230,7 +230,7 @@ test_that("a generated app shows the leave-one-out table for the primary model, 
 test_that("with one effect per study, the standard random-effects model is left out study by study", {
   x <- loo_fixture(); x <- x[!duplicated(x$study), ]
   d <- prepare_data(x, "study", "yi", variance = "vi", es_id = "id")
-  models <- get_model_tibble(one_effect_per_study = TRUE)
+  models <- metaui_default_models(one_effect_per_study = TRUE)
   i <- which(models$code == metaUI:::metaUI_code_random & !models$aggregated)
   fits <- metaUI:::metaUI_fit_models(d, models)
   expect_null(fits$loo[[i]]$reason)
@@ -247,7 +247,7 @@ test_that("source omissions report what cannot be estimated, keep unlabelled stu
   x <- loo_fixture(); x$source <- ifelse(x$study == "S9", "Other", "Big")
   d <- prepare_data(x, "study", "yi", variance = "vi", es_id = "id", article_label = "source")
   groups <- unique(data.frame(study = as.character(d$metaUI__study_id), source = d$metaUI__article_label))
-  slow <- metaUI:::metaUI_loo_refit(d, get_model_tibble()[1, ], studies = "Big", groups = stats::setNames(groups$source, groups$study))
+  slow <- metaUI:::metaUI_loo_refit(d, metaui_default_models()[1, ], studies = "Big", groups = stats::setNames(groups$source, groups$study))
   expect_equal(slow$status, "failed")
   expect_match(slow$reason, "fewer than two studies")
   expect_true(is.na(slow$es))
