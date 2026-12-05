@@ -79,6 +79,21 @@ metaUI_author_checks <- function(app_dir) {
     else if (table$status[i] == "ok" && nzchar(table$warnings[i]))
       add(paste0(table$Model[i], " gives a warning on the full data: ", metaUI_visitor_message(table$warnings[i])), "summary")
   }
+  # A custom primary model that reproduces another effect-level row (often the default multilevel model) is fitted twice
+  # on every update. Study-level rows are left out: trim-and-fill that fills nothing matches a study-level random-effects model.
+  primary <- labels$primary_model
+  if (!is.null(table) && length(primary) == 1L && sum(table$Model == primary) == 1L) {
+    specs <- report$models[match(table$Model, model_names)]
+    level <- vapply(specs, function(m) isTRUE(m$aggregated), logical(1))
+    code <- vapply(specs, function(m) if (is.null(m$code)) NA_character_ else gsub("\\s+", "", paste(m$code, collapse = "")), character(1))
+    p <- which(table$Model == primary)
+    same <- vapply(seq_len(nrow(table)), function(i) i != p && !level[i] && !level[p] && ((!is.na(code[p]) && identical(code[i], code[p])) ||
+      (table$status[i] == "ok" && table$status[p] == "ok" && identical(table$k[i], table$k[p]) &&
+        isTRUE(all.equal(c(table$es[i], table$LCL[i], table$UCL[i]), c(table$es[p], table$LCL[p], table$UCL[p]), tolerance = 1e-6)))), logical(1))
+    if (any(same))
+      add(paste0("The primary model \"", primary, "\" gives the same estimate and interval as ", quote_list(table$Model[same]),
+        " on the full data, so every update may fit the same model twice; on large data each fit can take seconds. If they are the same model, remove one of them from the models table."), "summary")
+  }
   if (is.null(labels$primary_model) && length(model_names))
     add(paste0("No primary model is set, so the Summary leads with no headline estimate. To lead with your main analysis, add ",
       "`primary_model = \"", model_names[1], "\"` (or another model name from `models.R`) to `generate_shiny()`."), "primary")
