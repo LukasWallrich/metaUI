@@ -87,6 +87,10 @@ test_that("exported code reproduces filtered, alternative, uploaded and empty se
     # Packages attached or used by the copied helpers count too, not only models.R.
     expect_true(all(c("metafor", "dplyr") %in% eval(call[[2]])))
     expect_match(code, "\n  dplyr = \"", fixed = TRUE)
+    # Without a P-curve model, neither pcurve() nor its packages travel with the code,
+    # although the default-code table quotes metaUI_pcurve_fit().
+    expect_false(grepl("pcurve <- function", code, fixed = TRUE))
+    expect_false(any(c("poibin", "stringr", "weightr") %in% eval(call[[2]])))
     expect_match(call[[3]], "^[0-9]{4}-[0-9]{2}-[0-9]{2}$")
     result <- run_export(runs[1], script, output$executeDownload)
     expect_equal(result$selected, 9)
@@ -201,4 +205,14 @@ test_that("code helpers write exact numbers and ignore packages named in comment
     "meta::trimfill(meta::metagen(TE = 1))")
   expect_identical(metaUI:::metaUI_code_packages(code), c("dplyr", "meta", "metafor"))
   expect_error(metaUI:::metaUI_code_packages("if (TRUE) {"))
+  # Quoted code is data: its functions and packages are not dependencies.
+  quoted <- "x <- quote(puniform::puni_star(1)); y <- metafor::rma(1)"
+  expect_identical(metaUI:::metaUI_code_packages(quoted, skip_quoted = TRUE), "metafor")
+  expect_identical(metaUI:::metaUI_code_packages(quoted), c("metafor", "puniform"))  # author code may eval() it
+  expect_setequal(metaUI:::metaUI_code_names(quote(vapply(list(a = quote(pcurve_fit(df))), fmt, character(1)))),
+    c("vapply", "list", "fmt", "character"))
+  expect_true("helper" %in% metaUI:::metaUI_code_names(quote(function(x, f = helper) x[, 1])))
+  defs <- metaUI:::metaUI_code_definitions(system.file("template_code", c("helpers.R", "analysis.R", "dmetar_contributions.R"), package = "metaUI"))
+  expect_false("pcurve" %in% names(metaUI:::metaUI_code_closure("metaUI_fit_models", defs)))
+  expect_true("pcurve" %in% names(metaUI:::metaUI_code_closure(c("metaUI_fit_models", "metaUI_pcurve_fit"), defs)))
 })
