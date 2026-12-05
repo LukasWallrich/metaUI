@@ -102,4 +102,5 @@ test_that("the checklist flags a custom primary model that reproduces a built-in
   expect_length(flagged, 1L)
   expect_match(flagged, "\"Random-Effects Multilevel Model\"", fixed = TRUE)
   expect_no_match(flagged, "Robust Variance Estimation", fixed = TRUE)
+  expect_no_match(flagged, "Trim-and-fill", fixed = TRUE)
 })
