@@ -169,14 +169,14 @@ metaUI_author_checks <- function(app_dir) {
 }
 
 # Models whose interval label states no coverage, such as "Confidence interval". The app shows a
-# custom model's `interval_type` as written and cannot know what its LCL and UCL cover. Default
-# estimators without a declared type are labelled with the app's 95% interval; skip_code leaves
-# out models labelled elsewhere (the Bayesian model).
+# custom model's `interval_type` as written and cannot know what its LCL and UCL cover. The app
+# shows its 95% label for a missing type or the package's default type, which is right only for
+# default estimators; skip_code leaves out models labelled elsewhere (the Bayesian model).
 metaUI_uncovered_intervals <- function(models, skip_code = NULL) {
   declared <- if ("interval_type" %in% names(models)) as.character(models$interval_type) else rep(NA_character_, nrow(models))
   known <- vapply(seq_len(nrow(models)), function(i) !is.na(metaUI_model_role(models[i, , drop = FALSE], NA_character_)), logical(1))
-  uncovered <- ifelse(is.na(declared), !known,
-    !grepl("[0-9] ?%", declared) & !startsWith(declared, "Confidence interval (coverage model-dependent)"))
+  default_type <- is.na(declared) | startsWith(ifelse(is.na(declared), "", declared), "Confidence interval (coverage model-dependent)")
+  uncovered <- ifelse(default_type, !known, !grepl("[0-9][[:space:]-]*(%|per ?cent)", declared, ignore.case = TRUE))
   models$name[uncovered & !models$code %in% skip_code]
 }
 

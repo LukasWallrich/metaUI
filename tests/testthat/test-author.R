@@ -51,12 +51,15 @@ test_that("author helpers return nothing outside preview_app()", {
 
 test_that("the checklist names custom models whose interval label states no coverage", {
   models <- get_model_tibble()
-  models$interval_type <- c("Confidence interval", "95% CI (cluster-robust)", rep(NA, nrow(models) - 2L))
-  custom <- data.frame(name = c("Mine", "Copied", "Labelled"), code = "my_fit(df)", interval_type = c(NA, "Confidence interval (coverage model-dependent)", "90 % interval"))
+  models$interval_type <- c("Confidence interval", "95% CI (cluster-robust)", "Confidence interval (coverage model-dependent)", rep(NA, nrow(models) - 3L))
+  custom <- data.frame(name = c("Mine", "Copied", "Labelled", "Spelled"), code = c("fit_a(df)", "fit_b(df)", "fit_c(df)", "fit_d(df)"),
+    interval_type = c(NA, "Confidence interval (coverage model-dependent)", "90 % interval", "95 percent confidence interval"))
   models <- dplyr::bind_rows(models, custom)
-  # Default estimators without a declared type are labelled 95% by the app; the Bayesian model is labelled elsewhere.
-  expect_identical(metaUI:::metaUI_uncovered_intervals(models, skip_code = "my_fit(df)"), models$name[1])
-  expect_identical(metaUI:::metaUI_uncovered_intervals(models), c(models$name[1], "Mine"))
+  # The app labels default estimators with a missing or default type 95%. A custom model with
+  # the default type ("Copied") would be labelled 95% too, though its coverage is unknown.
+  expect_identical(metaUI:::metaUI_uncovered_intervals(models), c(models$name[1], "Mine", "Copied"))
+  # The Bayesian model is labelled elsewhere.
+  expect_identical(metaUI:::metaUI_uncovered_intervals(models, skip_code = "fit_a(df)"), c(models$name[1], "Copied"))
 
   skip_on_cran() # builds an app; CI runs it
   skip_without_app_packages()
