@@ -121,27 +121,93 @@ include its verified source-reference row.</p>
 <p>Map the effect, uncertainty and study/effect identifiers explicitly.
 Direction is unspecified because a negative improvement convention does
 not itself declare a one-sided selection-model hypothesis. No moderator
-coding is invented here. For your own data, map documented
-numeric/factor moderators via <code>filters</code>.</p>
+coding is invented here. For your own data, map documented moderators
+via <code>filters</code>: numeric columns become range filters, and
+text, logical or factor columns become categories.</p>
 <div class="sourceCode" id="cb3"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">app_data</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/prepare_data.html">prepare_data</a></span><span class="op">(</span><span class="va">app_data</span>,</span>
 <span>  study_label <span class="op">=</span> <span class="st">"study"</span>, es_label <span class="op">=</span> <span class="st">"study"</span>, es_id <span class="op">=</span> <span class="st">"row_uid"</span>,</span>
-<span>  es_field <span class="op">=</span> <span class="st">"g"</span>, se <span class="op">=</span> <span class="st">"se_g"</span>, es_type <span class="op">=</span> <span class="st">"SMD"</span>, variance_scale <span class="op">=</span> <span class="st">"SMD"</span>,</span>
+<span>  es_field <span class="op">=</span> <span class="st">"g"</span>, se <span class="op">=</span> <span class="st">"se_g"</span>, es_type <span class="op">=</span> <span class="st">"SMD"</span>,</span>
 <span>  direction <span class="op">=</span> <span class="st">"unspecified"</span><span class="op">)</span></span></code></pre></div>
-<p>Correlation datasets need an explicit variance-scale contract:
-<code>COR</code> uses raw r and raw-r variances, then transforms once;
-<code>ZCOR</code> uses Fisher z and z-scale variances directly. Summary
-estimates back-transform to r, while diagnostics retain the fitting
-scale. If a normal Wald approximation is scientifically appropriate, its
-two-sided p-value is <code>2 * pnorm(-abs(effect / se))</code>; this is
-an approximation with declared assumptions, not a recovered source study
-p-value.</p>
+</div>
+<div class="section level2">
+<h2 id="build-and-run-the-app">Build and run the app<a class="anchor" aria-label="anchor" href="#build-and-run-the-app"></a>
+</h2>
+<p><code><a href="../reference/generate_shiny.html">generate_shiny()</a></code> writes the app to a folder and lists in
+the console what to check before publishing. <code><a href="../reference/preview_app.html">preview_app()</a></code>
+opens the app in your browser with the same notes beside the parts
+concerned, and a switch that shows where each text is set;
+<code><a href="https://rdrr.io/pkg/shiny/man/runApp.html" class="external-link">shiny::runApp()</a></code> opens it as visitors will see it. While the
+app runs, the R console is busy; stop the app (the Stop button in
+RStudio, or Escape) to return to it.</p>
+<div class="sourceCode" id="cb4"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">app_folder</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/generate_shiny.html">generate_shiny</a></span><span class="op">(</span><span class="va">app_data</span>,</span>
+<span>               dataset_name <span class="op">=</span> <span class="st">"Dannheim et al. (2025) - Mental health"</span>,</span>
+<span>               eff_size_type_label <span class="op">=</span> <span class="st">"Hedges g (negative = improvement)"</span>,</span>
+<span>               save_to_folder <span class="op">=</span> <span class="st">"my_app_folder"</span>,</span>
+<span>               citation <span class="op">=</span> <span class="st">"Dannheim et al. (2025). doi:10.5271/sjweh.4219. CC-BY-4.0. Reanalysis, not author endorsement."</span><span class="op">)</span></span>
+<span><span class="co"># add your own contact address via `contact = "..."` if you want visitors to reach you</span></span>
+<span><span class="fu"><a href="../reference/preview_app.html">preview_app</a></span><span class="op">(</span><span class="va">app_folder</span><span class="op">)</span></span></code></pre></div>
+<p>Run <code><a href="../reference/generate_shiny.html">generate_shiny()</a></code> again whenever you change the data
+or the options: it rebuilds the app in the same folder. If you have
+edited any of the generated files by hand since the last build, it stops
+and names them, so that the edits are not lost;
+<code>overwrite = TRUE</code> replaces them. Without
+<code>save_to_folder</code>, <code><a href="../reference/generate_shiny.html">generate_shiny()</a></code> builds into a
+temporary folder and opens the app straight away, which is handy for a
+first look.</p>
+<p>If one model is your primary analysis, name it with
+<code>primary_model</code>, using the model’s <code>name</code> exactly
+as it appears in the models tibble or <code>models.R</code> (for example
+<code>primary_model = "Random-Effects Model"</code> for datasets with
+one effect per study like this one, or
+<code>primary_model = "Random-Effects Multilevel Model"</code> when
+studies contribute multiple effects). The app shows that model first and
+labels the other rows as explorations. If it cannot be estimated for a
+visitor’s selection, the app says why and does not substitute another
+model. Without <code>primary_model</code>, the app states that it does
+not choose between estimators. The declaration is stored in the
+generated <code>labels_and_options.R</code> and in
+<code>validation.json</code>.</p>
+<p>To further customize the app, consider editing:</p>
+<ul>
+<li><p><code>models.R</code> to adjust the meta-analytic models that are
+compared on the main page. See <code><a href="../articles/customise_models.html">vignette("customise_models")</a></code>
+for instructions on how to do that.</p></li>
+<li><p><code>ui.R</code> to edit the user interface (e.g., labels or the
+About section) or to drop certain parts of the output apart from the
+main models (e.g., to display only a <em>z</em>-curve or only a
+<em>p</em>-curve),</p></li>
+<li><p><code>server.R</code> to modify other parts of the output (for
+instance, to use a different theme for the graphs),</p></li>
+<li><p><code>labels_and_options.R</code> to change the dynamically
+displayed text (e.g., the welcome message) and some fundamental options
+(e.g., for aggregating dependent effect sizes).</p></li>
+</ul>
+</div>
+<div class="section level2">
+<h2 id="other-effect-size-types">Other effect-size types<a class="anchor" aria-label="anchor" href="#other-effect-size-types"></a>
+</h2>
+<p>For correlations, the variances must be on the scale of the effects:
+<code>COR</code> takes raw r with r-scale variances and transforms them
+once to Fisher’s z; <code>ZCOR</code> takes Fisher z with z-scale
+variances and uses them directly. When <code>sample_size</code> is
+mapped, <code><a href="../reference/prepare_data.html">prepare_data()</a></code> checks the variances against (1 -
+r²)²/(N - 1) for r and 1/(N - 3) for z, and warns if they look like the
+other scale or if too few rows have N to check. If the variances are
+right as they are (for example, corrected for attenuation), confirm the
+scale with <code>variance_scale = "r"</code> (or <code>"z"</code>).
+Summary estimates back-transform to r, while diagnostics retain the
+fitting scale. If a normal Wald approximation is scientifically
+appropriate, its two-sided p-value is
+<code>2 * pnorm(-abs(effect / se))</code>; this is an approximation with
+declared assumptions, not a recovered source study p-value.</p>
 <p>Binary outcomes can be analysed as odds ratios
 (<code>es_type = "OR"</code>) or risk ratios
-(<code>es_type = "RR"</code>). Supply log ratios and their variances
-with <code>variance_scale = "log"</code>, as
-<code><a href="https://wviechtb.github.io/metafor/reference/escalc.html" class="external-link">metafor::escalc()</a></code> returns them, or the 2x2 counts:</p>
-<div class="sourceCode" id="cb4"><pre class="downlit sourceCode r">
+(<code>es_type = "RR"</code>). Supply log ratios and their log-scale
+variances, as <code><a href="https://wviechtb.github.io/metafor/reference/escalc.html" class="external-link">metafor::escalc()</a></code> returns them, or the 2x2
+counts:</p>
+<div class="sourceCode" id="cb5"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">bcg</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/prepare_data.html">prepare_data</a></span><span class="op">(</span><span class="fu">metadat</span><span class="fu">::</span><span class="va"><a href="https://wviechtb.github.io/metadat/reference/dat.bcg.html" class="external-link">dat.bcg</a></span>, <span class="st">"author"</span>, es_type <span class="op">=</span> <span class="st">"RR"</span>,</span>
 <span>  counts <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span>ai <span class="op">=</span> <span class="st">"tpos"</span>, bi <span class="op">=</span> <span class="st">"tneg"</span>, ci <span class="op">=</span> <span class="st">"cpos"</span>, di <span class="op">=</span> <span class="st">"cneg"</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
 <p>Counts are converted with <code><a href="https://wviechtb.github.io/metafor/reference/escalc.html" class="external-link">metafor::escalc()</a></code> and its
@@ -158,67 +224,6 @@ heterogeneity variances and Egger’s test stay on the log scale. The
 equivalence bound is a ratio <em>x</em>, assessed against 1/<em>x</em>
 and <em>x</em>. P-curve effect estimation remains limited to
 standardized mean differences.</p>
-</div>
-<div class="section level2">
-<h2 id="run-the-app">Run the app<a class="anchor" aria-label="anchor" href="#run-the-app"></a>
-</h2>
-<p>Now you are ready to launch a first version of the app. This is
-useful to see whether the data is read correctly, and to identify what
-customization you want to make … or if you just want to explore your
-dataset locally. After you run the line below, the app should open your
-web browser.</p>
-<div class="sourceCode" id="cb5"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="fu"><a href="../reference/generate_shiny.html">generate_shiny</a></span><span class="op">(</span><span class="va">app_data</span>,</span>
-<span>               dataset_name <span class="op">=</span> <span class="st">"Dannheim et al. (2025) - Mental health"</span>,</span>
-<span>               eff_size_type_label <span class="op">=</span> <span class="st">"Hedges g (negative = improvement)"</span>,</span>
-<span>               options <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>shiny_theme <span class="op">=</span> <span class="st">"sandstone"</span>, selection_list_threshold <span class="op">=</span> <span class="fl">3</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
-</div>
-<div class="section level2">
-<h2 id="save-the-app">Save the app<a class="anchor" aria-label="anchor" href="#save-the-app"></a>
-</h2>
-<p>To then create the Shiny app in a format that can be customized and
-deployed to shinyapps.io, you need to provide some more details
-regarding the information that should be displayed and <strong>the path
-that the app should be saved to</strong>.</p>
-<div class="sourceCode" id="cb6"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="fu"><a href="../reference/generate_shiny.html">generate_shiny</a></span><span class="op">(</span><span class="va">app_data</span>,</span>
-<span>               dataset_name <span class="op">=</span> <span class="st">"Dannheim et al. (2025) - Mental health"</span>,</span>
-<span>               eff_size_type_label <span class="op">=</span> <span class="st">"Hedges g (negative = improvement)"</span>,</span>
-<span>               save_to_folder <span class="op">=</span> <span class="st">"my_app_folder"</span>,</span>
-<span>               citation <span class="op">=</span> <span class="st">"Dannheim et al. (2025). doi:10.5271/sjweh.4219. CC-BY-4.0. Reanalysis, not author endorsement."</span><span class="op">)</span></span>
-<span><span class="co"># add your own contact address via `contact = "..."` if you want visitors to reach you</span></span></code></pre></div>
-<p>If one model is your primary analysis, name it with
-<code>primary_model</code>, using the model’s <code>name</code> exactly
-as it appears in the models tibble or <code>models.R</code> (for example
-<code>primary_model = "Random-Effects Model"</code> for datasets with
-one effect per study like this one, or
-<code>primary_model = "Random-Effects Multilevel Model"</code> when
-studies contribute multiple effects). The app shows that model first and
-labels the other rows as explorations. If it cannot be estimated for a
-visitor’s selection, the app says why and does not substitute another
-model. Without <code>primary_model</code>, the app states that it does
-not choose between estimators. The declaration is stored in the
-generated <code>labels_and_options.R</code> and in
-<code>validation.json</code>.</p>
-<p>When you run this, the app will be saved to a new folder, in this
-case <code>my_app_folder</code>. You can run
-<code>shiny::shinyAppDir("my_app_folder")</code> (specifying your
-folder) to run the Shiny app.</p>
-<p>To further customize the app, consider editing:</p>
-<ul>
-<li><p><code>models.R</code> to adjust the meta-analytic models that are
-compared on the main page. See <code><a href="../articles/customise_models.html">vignette("customise_models")</a></code>
-for instructions on how to do that.</p></li>
-<li><p><code>ui.R</code> to edit the user interface (e.g., labels or the
-About section) or to drop certain parts of the output apart from the
-main models (e.g., to display only a <em>z</em>-curve or only a
-<em>p</em>-curve),</p></li>
-<li><p><code>server.R</code> to modify other parts of the output (for
-instance, to use a different theme for the graphs),</p></li>
-<li><p><code>labels_and_options.R</code> to change the dynamically
-displayed text (e.g., the welcome message) and some fundamental options
-(e.g., for aggregating dependent effect sizes).</p></li>
-</ul>
 </div>
 <div class="section level2">
 <h2 id="further-authoring-options">Further authoring options<a class="anchor" aria-label="anchor" href="#further-authoring-options"></a>
@@ -266,7 +271,7 @@ platform with a free plan to start. Follow Posit’s setup instructions <a href=
 essence, you need to create an account, install the
 <code>rsconnect</code> package and authenticate within that package.
 Then you can run the following to deploy your app:</p>
-<div class="sourceCode" id="cb7"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb6"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu">rsconnect</span><span class="fu">::</span><span class="fu">deployApp</span><span class="op">(</span>appDir <span class="op">=</span> <span class="st">"my_app_folder"</span><span class="op">)</span></span></code></pre></div>
 <p>Alternatively, you can publish the app as a <strong>static
 website</strong> (experimental; no Shiny server needed — runs R in the
@@ -274,7 +279,7 @@ visitor’s browser via <code>shinylive</code>/WebAssembly). Install the
 suggested <code>shinylive</code> package first
 (<code>install.packages("shinylive")</code>), then use
 <code>static_folder</code> or <code><a href="../reference/export_static.html">export_static()</a></code>:</p>
-<div class="sourceCode" id="cb8"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb7"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="co"># Generate editable app and static site in one step:</span></span>
 <span><span class="fu"><a href="../reference/generate_shiny.html">generate_shiny</a></span><span class="op">(</span><span class="va">app_data</span>,</span>
 <span>               dataset_name <span class="op">=</span> <span class="st">"Dannheim et al. (2025) - Mental health"</span>,</span>

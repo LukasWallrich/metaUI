@@ -17,19 +17,29 @@ unreleased 0.1.2 development versions.
 - [`generate_shiny()`](https://lukaswallrich.github.io/metaUI/reference/generate_shiny.md)
   and
   [`build_app()`](https://lukaswallrich.github.io/metaUI/reference/build_app.md)
-  refuse a nonempty output folder unless `overwrite = TRUE`, protecting
-  hand edits to generated apps. With `overwrite = TRUE`, generated files
-  (including `www/metaui.css` and `www/metaui.js`) are replaced while
-  unrelated files are kept.
+  protect hand edits to generated apps. Building again into a folder
+  that holds an earlier build replaces it when none of the generated
+  files has been edited since (recorded in `.metaui-generated.json`);
+  otherwise the build stops and names the edited files. Any other
+  nonempty folder is refused. With `overwrite = TRUE`, generated files
+  (including `www/metaui.css` and `www/metaui.js`) are replaced, edited
+  or not, while unrelated files are kept.
 - Generated apps verify their dependencies at startup and record build
   versions in `dependencies.csv`, but no longer install packages
   automatically.
 - [`prepare_data()`](https://lukaswallrich.github.io/metaUI/reference/prepare_data.md)
-  enforces explicit effect-size and variance-scale contracts: `COR`
-  requires `variance_scale = "r"` (transformed once to Fisher’s *z* with
-  delta-method variance), `ZCOR` requires `variance_scale = "z"` (not
-  transformed twice), and directional bias models require an explicit
-  `direction` (`"positive"` or `"negative"`).
+  enforces effect-size and variance-scale contracts: `COR` takes r-scale
+  variances (transformed once to Fisher’s *z* with delta-method
+  variance), `ZCOR` takes Fisher-*z* variances (not transformed twice),
+  and directional bias models require an explicit `direction`
+  (`"positive"` or `"negative"`). `variance_scale` follows from
+  `es_type` and may be left out. For correlations with mapped sample
+  sizes,
+  [`prepare_data()`](https://lukaswallrich.github.io/metaUI/reference/prepare_data.md)
+  checks the variances against (1 − *r*²)²/(*N* − 1) and 1/(*N* − 3) and
+  warns when they look like the other scale, or when too few rows have
+  *N* for the check; stating `variance_scale` confirms the scale and
+  silences the warning.
 - Multilevel models nest effects within genuine per-effect IDs (`es_id`,
   defaulting to input row numbers); display labels may repeat. Summed
   sample sizes are no longer inferred.
@@ -56,8 +66,8 @@ unreleased 0.1.2 development versions.
 
 - **Odds and risk ratios:**
   [`prepare_data()`](https://lukaswallrich.github.io/metaUI/reference/prepare_data.md)
-  supports `es_type = "OR"` and `"RR"`, from log ratios
-  (`variance_scale = "log"`) or 2x2 counts (`counts`, converted with
+  supports `es_type = "OR"` and `"RR"`, from log ratios with log-scale
+  variances or 2x2 counts (`counts`, converted with
   [`metafor::escalc()`](https://wviechtb.github.io/metafor/reference/escalc.html)).
   Double-zero tables are excluded by default (`double_zero = "exclude"`,
   following the Cochrane Handbook) or kept with `double_zero = "keep"`.
@@ -86,6 +96,20 @@ unreleased 0.1.2 development versions.
   `study_info`, and 2x2 `counts` / `double_zero`; both versions support
   `design`, `primary_model`, `static_folder`, `eff_size_type_label`,
   `filter_popups`, `options`, and `about`.
+- **Author checklist and preview
+  ([`preview_app()`](https://lukaswallrich.github.io/metaUI/reference/preview_app.md)):**
+  After each build,
+  [`generate_shiny()`](https://lukaswallrich.github.io/metaUI/reference/generate_shiny.md)
+  lists what to check before publishing: analyses that cannot run (no
+  expected direction, models failing on the full data), a missing
+  primary model, introduction, citation or contact, study labels that
+  look like ID numbers, effects left out, filters with one value, many
+  missing values or single-study categories, unmapped columns that
+  visitors can download, and defaults worth confirming.
+  [`preview_app()`](https://lukaswallrich.github.io/metaUI/reference/preview_app.md)
+  runs the app with the same notes beside the parts concerned and a
+  switch that shows where each text is set; published apps never show
+  them.
 - **Author design helper
   ([`design_app()`](https://lukaswallrich.github.io/metaUI/reference/design_app.md),
   [`app_design()`](https://lukaswallrich.github.io/metaUI/reference/app_design.md)):**
@@ -160,9 +184,12 @@ unreleased 0.1.2 development versions.
   gains `options` (`intro`, `shiny_theme`, `max_forest_plot_rows`,
   `selection_list_threshold`, `correlation_dependent`,
   `aggregation_method`, `fit_cache_entries`) and validates them up
-  front.
+  front. Without `eff_size_type_label`, SMD apps are labelled
+  “Standardized mean difference” rather than “SMD”.
   [`prepare_data()`](https://lukaswallrich.github.io/metaUI/reference/prepare_data.md)
-  gains `arrange_filters`, `categorical_filters`, `es_id`, `counts`,
+  turns text and logical filter columns into categories (alphabetical
+  levels; make them factors first for another order), and gains
+  `arrange_filters`, `categorical_filters`, `es_id`, `counts`,
   `double_zero`, and HTML entity decoding (`&amp;`, `&#8211;`, etc.).
   Apps can be built without any filters or moderators. Custom model
   tables can supply `interval_type`, `LCL90`/`UCL90`, and `description`.

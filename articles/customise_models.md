@@ -84,10 +84,11 @@ with `options = list(aggregation_method = ...)` using one of
 or
 [`build_app()`](https://lukaswallrich.github.io/metaUI/reference/build_app.md));
 `df_agg` is exposed by the server but does not infer N or p-values.
-Editing those helpers requires restarting the app.
-`generate_shiny(overwrite=TRUE)` replaces all generated files, including
-`analysis.R`; build into a fresh folder and compare changes to preserve
-hand edits. It never clears unrelated files from the folder.
+Editing those helpers requires restarting the app. Building again into
+the same folder stops when generated files such as `analysis.R` have
+been edited, and names them; `generate_shiny(overwrite = TRUE)` replaces
+them, so build into a fresh folder and compare changes to preserve hand
+edits. It never clears unrelated files from the folder.
 
 ## A worked example: a correlated and hierarchical effects model
 

@@ -82,7 +82,7 @@ app never queries external services.</p>
 
 
 <dt id="arg-overwrite">overwrite<a class="anchor" aria-label="anchor" href="#arg-overwrite"></a></dt>
-<dd><p>Replace generated files in a nonempty output folder, as in
+<dd><p>Replace generated files in a nonempty output folder, including edited ones, as in
 <code><a href="generate_shiny.html">generate_shiny()</a></code>. Unrelated files are retained. Checked before any lookup.</p></dd>
 
 </dl></div>
@@ -112,6 +112,33 @@ editing; regenerating the app replaces edits to its generated files.</p>
 <span class="r-out co"><span class="r-pr">#&gt;</span> [1] TRUE TRUE</span>
 <span class="r-in"><span><span class="co"># \donttest{</span></span></span>
 <span class="r-in"><span><span class="fu">build_app</span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/file.path.html" class="external-link">file.path</a></span><span class="op">(</span><span class="va">root</span>, <span class="st">"tiny.json"</span><span class="op">)</span><span class="op">)</span></span></span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> Built the app in /tmp/RtmpVC1MTT/metaui-build-1be3b31d9f1/tiny-app (12 effects from 6 studies).</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> Before publishing, check:</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> - No expected direction is set, so P-uniform star, Hedges-Vevea Selection Model and</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span>   p-curve are not estimated, and PET-PEESE tests two-sided. If your hypothesis predicts</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span>   the direction of the effects, set direction = "positive" or "negative" in</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span>   prepare_data().</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> - No primary model is set, so the Summary leads with no headline estimate. To lead with</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span>   your main analysis, add primary_model = "Random-Effects Multilevel Model" (or another</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span>   model name from models.R) to generate_shiny().</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> - There is no introduction under the title. Say in one or two sentences what question</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span>   the app answers and what positive values mean, with options = list(intro = "...") in</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span>   generate_shiny().</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> - About gives no contact. Add contact = "..." to generate_shiny(); osf_link adds a link</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span>   to your data and materials.</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> - The app keeps 1 column that you did not map ("effect"), and visitors can download</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span>   them with the data. Remove any you do not want to share before prepare_data().</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> Worth considering:</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> - The effect-size label is the default, "Standardized mean difference". If your effects</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span>   are a specific index, such as Hedges' g, set eff_size_type_label in generate_shiny().</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> - No sample sizes are mapped, so the effect lists show no N. Map sample_size in</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span>   prepare_data() if you have them.</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> - Studies have no references for visitors to open. Map DOIs with url in prepare_data(),</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span>   then add study_info = fetch_study_metadata(data) to generate_shiny().</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> See these notes in the app with metaUI::preview_app("/tmp/RtmpVC1MTT/metaui-build-1be3b31d9f1/tiny-app").</span>
 <span class="r-in"><span><span class="co"># }</span></span></span>
 <span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/base/unlink.html" class="external-link">unlink</a></span><span class="op">(</span><span class="va">root</span>, recursive <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span></span>
 </code></pre></div>

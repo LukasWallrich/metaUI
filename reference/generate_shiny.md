@@ -44,8 +44,8 @@ generate_shiny(
 - eff_size_type_label:
 
   The label to be used to describe the effect size. If NA, uses
-  `"Correlation r"` for correlations, `"Odds ratio"` or `"Risk ratio"`
-  for ratios, and otherwise the effect type code from the dataset.
+  `"Standardized mean difference"` for SMDs, `"Correlation r"` for
+  correlations, and `"Odds ratio"` or `"Risk ratio"` for ratios.
 
 - models:
 
@@ -84,8 +84,10 @@ generate_shiny(
 - save_to_folder:
 
   Folder for the generated code and data. Defaults to NA, which uses a
-  temporary folder. A nonempty destination is refused unless overwrite =
-  TRUE. Prefer a fresh destination to preserve manual edits.
+  temporary folder. Running `generate_shiny()` again with the same
+  folder rebuilds the app there, as long as none of the generated files
+  has been edited since; otherwise a nonempty destination is refused
+  unless overwrite = TRUE.
 
 - launch_app:
 
@@ -175,8 +177,9 @@ generate_shiny(
 
 - overwrite:
 
-  Explicit opt-in to replace generated files in a nonempty destination.
-  Unrelated files are retained.
+  Explicit opt-in to replace generated files in a nonempty destination,
+  including files edited since the last build. Unrelated files are
+  retained.
 
 - bayesian:
 
@@ -251,5 +254,30 @@ folder <- tempfile("metaui-example-")
 generate_shiny(app_data, dataset_name = "Example", save_to_folder = folder,
                launch_app = FALSE)
 #> Every study has one effect, so the default models use one random-effects model (metafor::rma.uni, REML, Hartung-Knapp interval) instead of the multilevel model and robust variance estimation. To keep those, pass models = get_model_tibble().
+#> Built the app in /tmp/RtmpVC1MTT/metaui-example-1be326cf0b63 (6 effects from 6 studies).
+#> 
+#> Before publishing, check:
+#> - No expected direction is set, so P-uniform star, Hedges-Vevea Selection Model and
+#>   p-curve are not estimated, and PET-PEESE tests two-sided. If your hypothesis predicts
+#>   the direction of the effects, set direction = "positive" or "negative" in
+#>   prepare_data().
+#> - No primary model is set, so the Summary leads with no headline estimate. To lead with
+#>   your main analysis, add primary_model = "Random-Effects Model" (or another model name
+#>   from models.R) to generate_shiny().
+#> - There is no introduction under the title. Say in one or two sentences what question
+#>   the app answers and what positive values mean, with options = list(intro = "...") in
+#>   generate_shiny().
+#> - About gives no citation or contact. Add citation = "..." and contact = "..." to
+#>   generate_shiny(); osf_link adds a link to your data and materials.
+#> 
+#> Worth considering:
+#> - The effect-size label is the default, "Standardized mean difference". If your effects
+#>   are a specific index, such as Hedges' g, set eff_size_type_label in generate_shiny().
+#> - No sample sizes are mapped, so the effect lists show no N. Map sample_size in
+#>   prepare_data() if you have them.
+#> - Studies have no references for visitors to open. Map DOIs with url in prepare_data(),
+#>   then add study_info = fetch_study_metadata(data) to generate_shiny().
+#> 
+#> See these notes in the app with metaUI::preview_app("/tmp/RtmpVC1MTT/metaui-example-1be326cf0b63").
 unlink(folder, recursive = TRUE)
 ```

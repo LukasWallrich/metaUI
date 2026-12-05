@@ -103,7 +103,7 @@
 
 
 <dt id="arg-filters">filters<a class="anchor" aria-label="anchor" href="#arg-filters"></a></dt>
-<dd><p>Character. List of fields to use as filters - can be named if different labels should be displayed. Labels must be distinct, contain no backticks, and stay distinct when spaces and symbols are replaced by underscores (as in Shiny input IDs); a numeric filter needs at least one value.</p></dd>
+<dd><p>Character. List of fields to use as filters - can be named if different labels should be displayed, as in <code>c("Publication year" = "year")</code>. Numeric columns become range filters; text, logical and factor columns become categories. Labels must be distinct, contain no backticks, and stay distinct when spaces and symbols are replaced by underscores (as in Shiny input IDs); a numeric filter needs at least one value.</p></dd>
 
 
 <dt id="arg-url">url<a class="anchor" aria-label="anchor" href="#arg-url"></a></dt>
@@ -111,7 +111,7 @@
 
 
 <dt id="arg-es-type">es_type<a class="anchor" aria-label="anchor" href="#arg-es-type"></a></dt>
-<dd><p>Character. Input scale: SMD, COR (raw r), ZCOR (Fisher z), OR (log odds ratio) or RR (log risk ratio). COR needs r-scale variance and uses delta-method variance conversion; ZCOR needs z-scale variance. OR and RR take effects and variances on the log scale (<code>variance_scale = "log"</code>), as <code><a href="https://wviechtb.github.io/metafor/reference/escalc.html" class="external-link">metafor::escalc()</a></code> returns them, or 2x2 counts (<code>counts</code>); models are fitted on the log scale and results shown as ratios.</p></dd>
+<dd><p>Character. Input scale: SMD, COR (raw r), ZCOR (Fisher z), OR (log odds ratio) or RR (log risk ratio). COR needs r-scale variance and uses delta-method variance conversion; ZCOR needs z-scale variance. OR and RR take effects and variances on the log scale, as <code><a href="https://wviechtb.github.io/metafor/reference/escalc.html" class="external-link">metafor::escalc()</a></code> returns them, or 2x2 counts (<code>counts</code>); models are fitted on the log scale and results shown as ratios.</p></dd>
 
 
 <dt id="arg-article-label">article_label<a class="anchor" aria-label="anchor" href="#arg-article-label"></a></dt>
@@ -143,7 +143,11 @@ or change the models and analyses to be included in the app. Invalid required in
 
 
 <dt id="arg-variance-scale">variance_scale<a class="anchor" aria-label="anchor" href="#arg-variance-scale"></a></dt>
-<dd><p>Required for COR (r), ZCOR (z), and OR or RR given as log ratios (log); optional SMD for SMD.</p></dd>
+<dd><p>The scale of the supplied variances or SEs. Each <code>es_type</code> has one: "SMD" for SMD, "r" for COR,
+"z" for ZCOR and "log" for OR and RR, which is used when this is left empty. For correlations, metaUI checks the
+variances against the sample sizes, where these are mapped: r-scale variances are close to (1 - r^2)^2 / (N - 1),
+Fisher's z variances to 1 / (N - 3). It warns when they look like the other scale, or when too few rows have N for
+the check. Stating the scale confirms it and silences these warnings.</p></dd>
 
 
 <dt id="arg-direction">direction<a class="anchor" aria-label="anchor" href="#arg-direction"></a></dt>
@@ -151,11 +155,11 @@ or change the models and analyses to be included in the app. Invalid required in
 
 
 <dt id="arg-categorical-filters">categorical_filters<a class="anchor" aria-label="anchor" href="#arg-categorical-filters"></a></dt>
-<dd><p>Explicitly convert named filter columns to factors with radix-sorted levels. Useful for CSV/JSON builds.</p></dd>
+<dd><p>Filter columns to convert to factors with radix-sorted (alphabetical) levels. Text and logical filter columns are converted in this way without being named here; naming a factor here re-sorts its levels.</p></dd>
 
 
 <dt id="arg-alternatives">alternatives<a class="anchor" aria-label="anchor" href="#arg-alternatives"></a></dt>
-<dd><p>Named list of up to five author-defined effect computations. Each entry supplies es_field, variance or se, es_type, variance_scale when required, and a nonempty justification. Every computation must retain the same effects and converge on the same fitting scale.</p></dd>
+<dd><p>Named list of up to five author-defined effect computations. Each entry supplies es_field, variance or se, es_type, optionally variance_scale, and a nonempty justification. Every computation must retain the same effects and converge on the same fitting scale.</p></dd>
 
 
 <dt id="arg-primary-label">primary_label<a class="anchor" aria-label="anchor" href="#arg-primary-label"></a></dt>

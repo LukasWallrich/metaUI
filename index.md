@@ -90,12 +90,35 @@ names any that are missing.
 
 ## Getting started
 
-The best way to get started in RStudio is with the metaUI template - so
-in RStudio, go to `File -> New File -> R Markdown` then select
-`From Template` and `Create a metaUI Shiny app`. To see the template in
-the most readable format, select `Visual` just above the file that has
-opened to enter the Visual Editor. Then you can follow the step-by-step
-instructions.
+With one row per effect size, three calls build an app and open it:
+
+``` r
+
+library(metaUI)
+my_data <- prepare_data("effects.csv", study_label = "study", es_field = "g",
+                        variance = "v", es_type = "SMD",
+                        filters = c("Country" = "country", "Publication year" = "year"))
+app_folder <- generate_shiny(my_data, dataset_name = "My meta-analysis",
+                             save_to_folder = "my-app")
+preview_app(app_folder)
+```
+
+Numeric filter columns become range sliders, and text, logical and
+factor columns become categories.
+[`generate_shiny()`](https://lukaswallrich.github.io/metaUI/reference/generate_shiny.md)
+lists in the console what to check before publishing, such as analyses
+that cannot run without an expected direction, and
+[`preview_app()`](https://lukaswallrich.github.io/metaUI/reference/preview_app.md)
+shows the same notes in the app, beside the parts concerned. Published
+apps never show them. Run
+[`generate_shiny()`](https://lukaswallrich.github.io/metaUI/reference/generate_shiny.md)
+again after a change to rebuild the app in the same folder.
+
+For a guided version, use the metaUI template: in RStudio, go to
+`File -> New File -> R Markdown`, select `From Template` and
+`Create a metaUI Shiny app`, and switch to the `Visual` editor above the
+file. It walks through loading, tidying and mapping your data, building
+the app and putting it online.
 
 Outside R Studio, you can run
 `file.edit(system.file("rmarkdown/templates/create-a-metaui-shiny-app/skeleton/skeleton.Rmd", package = "metaUI"))`
@@ -143,11 +166,15 @@ no folder is supplied), interactive printing of the returned app
 launches Shiny and blocks the console until you stop the app. Assigning
 the app object to a variable postpones launch until you print it.
 
-Generation refuses a nonempty folder by default. p/N are optional for
-the primary models; directional models require explicit direction.
-COR/ZCOR require explicit variance scales. Odds and risk ratios
-(`es_type = "OR"` or `"RR"`) take log ratios with
-`variance_scale = "log"`, or 2x2 counts through `counts` (computed with
+Building again into the same folder replaces the earlier build, unless a
+generated file has been edited since; then the build stops and names it
+(`overwrite = TRUE` replaces it). Other nonempty folders are refused.
+p/N are optional for the primary models; directional models require
+explicit direction. COR takes r-scale and ZCOR Fisher-z variances; with
+sample sizes mapped, metaUI checks that the variances fit that scale and
+warns otherwise (`variance_scale` confirms it). Odds and risk ratios
+(`es_type = "OR"` or `"RR"`) take log ratios with log-scale variances,
+or 2x2 counts through `counts` (computed with
 [`metafor::escalc()`](https://wviechtb.github.io/metafor/reference/escalc.html));
 models are fitted to the log ratios and results are shown as ratios on
 log axes. Read the generated validation report before interpreting
@@ -294,13 +321,13 @@ displayed scales.
 
 Authors can supply up to five alternative computations in
 `prepare_data(alternatives = ...)`. Each named entry declares
-`es_field`, `variance` or `se`, `es_type`, `variance_scale` for
-correlations, and a `justification`. `primary_label` names the original
-computation. All alternatives use the same effects and fitting scale.
-Visitors apply a computation with Update results; the comparison tab
-fits the configured effect-level summary models (multilevel and RVE, or
-the random-effects model) for the same selection. The descriptive z
-filter and source p-values remain anchored to the primary computation.
+`es_field`, `variance` or `se`, `es_type`, optionally `variance_scale`,
+and a `justification`. `primary_label` names the original computation.
+All alternatives use the same effects and fitting scale. Visitors apply
+a computation with Update results; the comparison tab fits the
+configured effect-level summary models (multilevel and RVE, or the
+random-effects model) for the same selection. The descriptive z filter
+and source p-values remain anchored to the primary computation.
 
 ### Bayesian analysis
 

@@ -70,10 +70,12 @@ prepare_data(
 - filters:
 
   Character. List of fields to use as filters - can be named if
-  different labels should be displayed. Labels must be distinct, contain
-  no backticks, and stay distinct when spaces and symbols are replaced
-  by underscores (as in Shiny input IDs); a numeric filter needs at
-  least one value.
+  different labels should be displayed, as in
+  `c("Publication year" = "year")`. Numeric columns become range
+  filters; text, logical and factor columns become categories. Labels
+  must be distinct, contain no backticks, and stay distinct when spaces
+  and symbols are replaced by underscores (as in Shiny input IDs); a
+  numeric filter needs at least one value.
 
 - url:
 
@@ -85,8 +87,7 @@ prepare_data(
   Character. Input scale: SMD, COR (raw r), ZCOR (Fisher z), OR (log
   odds ratio) or RR (log risk ratio). COR needs r-scale variance and
   uses delta-method variance conversion; ZCOR needs z-scale variance. OR
-  and RR take effects and variances on the log scale
-  (`variance_scale = "log"`), as
+  and RR take effects and variances on the log scale, as
   [`metafor::escalc()`](https://wviechtb.github.io/metafor/reference/escalc.html)
   returns them, or 2x2 counts (`counts`); models are fitted on the log
   scale and results shown as ratios.
@@ -136,8 +137,14 @@ prepare_data(
 
 - variance_scale:
 
-  Required for COR (r), ZCOR (z), and OR or RR given as log ratios
-  (log); optional SMD for SMD.
+  The scale of the supplied variances or SEs. Each `es_type` has one:
+  "SMD" for SMD, "r" for COR, "z" for ZCOR and "log" for OR and RR,
+  which is used when this is left empty. For correlations, metaUI checks
+  the variances against the sample sizes, where these are mapped:
+  r-scale variances are close to (1 - r^2)^2 / (N - 1), Fisher's z
+  variances to 1 / (N - 3). It warns when they look like the other
+  scale, or when too few rows have N for the check. Stating the scale
+  confirms it and silences these warnings.
 
 - direction:
 
@@ -146,15 +153,16 @@ prepare_data(
 
 - categorical_filters:
 
-  Explicitly convert named filter columns to factors with radix-sorted
-  levels. Useful for CSV/JSON builds.
+  Filter columns to convert to factors with radix-sorted (alphabetical)
+  levels. Text and logical filter columns are converted in this way
+  without being named here; naming a factor here re-sorts its levels.
 
 - alternatives:
 
   Named list of up to five author-defined effect computations. Each
-  entry supplies es_field, variance or se, es_type, variance_scale when
-  required, and a nonempty justification. Every computation must retain
-  the same effects and converge on the same fitting scale.
+  entry supplies es_field, variance or se, es_type, optionally
+  variance_scale, and a nonempty justification. Every computation must
+  retain the same effects and converge on the same fitting scale.
 
 - primary_label:
 
