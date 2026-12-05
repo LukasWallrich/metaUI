@@ -106,7 +106,7 @@ test_that("an app fitted on r says so and draws the bias analyses on Fisher z", 
     expect_match(output$funnel_key$html, "Positions follow the Fisher <i>z</i> scale", fixed = TRUE)
     # Z-curve runs on Fisher z; this small selection has too few significant results, and nothing else may fail.
     zc <- zcurve_fit()$result
-    if (inherits(zc, "error")) expect_match(conditionMessage(zc), "There must be at least 10 z-scores in the fitting range", fixed = TRUE)
+    if (inherits(zc, "error")) expect_match(conditionMessage(zc), "There must be at least 10 (informative )?z-scores in the fitting range")
     code <- reproduction_code("R")
     expect_match(code, "Correlations are fitted on the r scale", fixed = TRUE)
     # Leaving out studies from a bias model, fitted on Fisher z, shows its refits as r from z; other models stay on r.
