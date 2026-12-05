@@ -91,10 +91,9 @@ test_that("the checklist flags a custom primary model that reproduces a built-in
   skip_without_app_packages()
   root <- tempfile(); on.exit(unlink(root, recursive = TRUE))
   # Different code, same model: the author's own call of the default multilevel fit.
-  own <- get_model_tibble()[1, ]
-  own$name <- "Our CHE model"; own$code <- "{ x <- df; metaUI_multilevel_fit(x) }"
-  own$description <- "Correlated and hierarchical effects."; own$interval_type <- "95% confidence interval"
-  models <- dplyr::bind_rows(get_model_tibble(), own)
+  own <- metaui_model("Our CHE model", fit = { x <- df; metaUI_multilevel_fit(x) }, extract = "rma",
+    interval_type = "95% confidence interval", description = "Correlated and hierarchical effects.")
+  models <- dplyr::bind_rows(metaui_default_models(), own)
   suppressMessages(generate_shiny(prepared(), "Duplicate", models = models, primary_model = "Our CHE model",
     save_to_folder = root, launch_app = FALSE))
   texts <- vapply(metaUI:::metaUI_author_checks(root)$items, `[[`, character(1), "text")

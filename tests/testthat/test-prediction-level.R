@@ -3,7 +3,7 @@
 test_that("metaUI_fit_models gives prediction intervals at the requested level", {
   skip_without_app_packages()
   d <- prepared()
-  models <- get_model_tibble()[1, ]
+  models <- metaui_default_models()[1, ]
   at95 <- metaUI:::metaUI_fit_models(d, models)$table
   at80 <- metaUI:::metaUI_fit_models(d, models, prediction_level = 80)$table
   mod <- metaUI:::metaUI_multilevel_fit(d)

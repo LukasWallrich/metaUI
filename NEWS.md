@@ -1,3 +1,7 @@
+# metaUI 0.2.0.9004
+
+- **Breaking: models are defined with `metaui_model()`.** Each model is one call with ordinary R code that fits it (`fit`, captured unevaluated, so shared settings such as `correlation_dependent` and helpers in `models.R` resolve in the app) and either an extraction preset for intercept-only fits (`extract = "rma"` or `"robu"`, with named overrides such as `k = mod$k - mod$k0`) or explicit `es`, `LCL`, `UCL`, `k`, `LCL90` and `UCL90` expressions. `LCL90 = NA, UCL90 = NA` leaves a model out of the equivalence assessment; intervals are never filled in by model class. `metaui_default_models()` replaces `get_model_tibble()`, and generated apps' `models.R` lists the models as `metaui_model()` calls with every extraction field written out and comments in `fit` kept where R kept the author's source (`metaui_model()` and the presets ship in the app's `analysis.R`, so apps and exported scripts still run without metaUI). `generate_shiny()` no longer accepts tables of code strings, and a models file may not call other metaUI functions.
+
 # metaUI 0.2.0.9003
 
 - `generate_shiny()` and `build_app()` gain the option `prediction_level` (default 95), which sets the level, in percent and strictly between 1 and 100, of the prediction intervals of the intercept-only metafor models. The Summary, the leave-one-out diagnostics, the technical record and the code export use and state it; the code export also prints the prediction intervals and checks them against the app.
@@ -8,7 +12,6 @@
 
 # metaUI 0.2.0.9001
 
-- **Breaking: models are defined with `metaui_model()`.** Each model is one call with ordinary R code that fits it (`fit`, captured unevaluated, so shared settings such as `correlation_dependent` and helpers in `models.R` resolve in the app) and either an extraction preset for intercept-only fits (`extract = "rma"` or `"robu"`, with named overrides such as `k = mod$k - mod$k0`) or explicit `es`, `LCL`, `UCL`, `k`, `LCL90` and `UCL90` expressions. `LCL90 = NA, UCL90 = NA` leaves a model out of the equivalence assessment; intervals are never filled in by model class. `metaui_default_models()` replaces `get_model_tibble()`, and generated apps' `models.R` lists the models as `metaui_model()` calls with every extraction field written out and comments in `fit` kept where R kept the author's source (`metaui_model()` and the presets ship in the app's `analysis.R`, so apps and exported scripts still run without metaUI). `generate_shiny()` no longer accepts tables of code strings, and a models file may not call other metaUI functions.
 - The Sample table labels the mapped p-value column "p" rather than "Reported p", since authors may have computed the p-values themselves.
 
 # metaUI 0.2.0.9000
