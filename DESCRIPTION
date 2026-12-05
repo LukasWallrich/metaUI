@@ -42,7 +42,7 @@ Imports:
 Suggests: 
     clubSandwich,
     DT,
-    ggplot2,
+    ggplot2 (>= 3.5.0),
     knitr,
     meta (>= 7.0-0),
     plotly,

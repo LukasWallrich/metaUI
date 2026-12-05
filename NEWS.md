@@ -57,6 +57,12 @@ This release consolidates all changes since 0.1.1, including the unreleased 0.1.
 
 ## Bug fixes
 
+- `prepare_data()` reads CSV headers as written, so `"Study ID"` maps directly; mappings written for R's syntactic names (`"Study.ID"`) still work. It always returns a tibble, and leaves out 2x2 tables with an empty group instead of giving them a continuity-corrected ratio.
+- Categorical moderators use treatment coding whatever the session's `options(contrasts = ...)`, so each category's estimate is its own.
+- A custom primary model's headline names the interval its authors declared (such as an 80% confidence interval) instead of calling it 95%; prediction intervals are requested at 95%.
+- Building an app no longer leaves `shiny` and `dplyr` attached to the author's session. `export_static()` keeps the previous site until the new export is complete, and names files in the app folder that metaUI did not write, since they are published too.
+- Generated apps need `ggplot2` 3.5.0 or later; the build and the app's startup check say so.
+- The bundled font subsets are renamed "metaUI Sans" and "metaUI Serif", as the SIL Open Font License requires for modified versions of fonts with a reserved name.
 - Fixed `prepare_data()` handling of `na.rm = TRUE` (ignores unmapped columns), `arrange_filters = "alphabetical"` (sorts by label), `NULL` optional mapping arguments (`url`, `article_label`, `es_label`), DOI prefix/whitespace normalisation, and non-ASCII/punctuation filter labels.
 - Fixed `se.from.p()` handling of `NA` inputs and inverted CIs for negative effect sizes, `pcurve()` restoration of graphical `par(mar)` and global options, and `metaUI_parse_crossref()` / `metaUI_normalise_doi()` edge cases.
 - Fixed `create_about()` handling of custom `list_packages` character vectors (including 1–2 packages) and `NULL` metadata fields, added input guards in `generate_shiny()`, and handled equal-SE selections cleanly in Egger's test.

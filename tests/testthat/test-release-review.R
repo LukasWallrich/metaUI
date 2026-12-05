@@ -68,3 +68,9 @@ test_that("a failed static export restores the previous site, and extra files ar
   expect_identical(readLines(file.path(site, "index.html")), "old site")
   expect_length(list.files(root, "^metaui-static-previous-"), 0L)
 })
+
+test_that("generated apps and the build check require ggplot2 3.5.0, which the forest plot needs", {
+  expect_true(grepl("packageVersion('ggplot2') < '3.5.0'", metaUI:::generate_global.R("g"), fixed = TRUE))
+  expect_identical(metaUI:::metaUI_app_minimums[["ggplot2"]], "3.5.0")
+  expect_match(as.character(utils::packageDescription("metaUI")$Suggests), "ggplot2 (>= 3.5.0)", fixed = TRUE)
+})

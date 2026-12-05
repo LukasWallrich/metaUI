@@ -11,7 +11,16 @@ redesigned accessible UI.
 
 ## R CMD check results
 
-0 errors | 0 warnings | 1 note (New submission; local `R CMD check --as-cran --no-manual` on Ubuntu 24.04, R 4.6.1).
+0 errors | 0 warnings | 1 note
+
+Local `R CMD check --as-cran` (with the PDF manual) on Ubuntu 24.04, R 4.6.1:
+
+* New submission, with the URL responses described under Notes.
+
+A second local note, that HTML validation was skipped because HTML Tidy is not
+installed, concerns the check machine only. Tests take about 75 seconds under
+CRAN settings; the tests that build and run several generated apps are skipped
+on CRAN and run on GitHub Actions.
 
 ## Test environments
 
@@ -25,8 +34,8 @@ redesigned accessible UI.
 * Packages used only by generated standalone Shiny apps are listed in `Suggests`.
   `generate_shiny()` checks them before building and stops with an install
   command if any are missing; examples and tests skip cleanly when they are
-  absent. Generated `global.R` checks them again and `dependencies.csv` records
-  versions.
+  absent (checked with those packages uninstalled). Generated `global.R`
+  checks them again and `dependencies.csv` records versions.
 * Bundled code, font, and dataset licences are documented in `inst/COPYRIGHTS`
   and `DESCRIPTION` (`Authors@R` and `Copyright: see file COPYRIGHTS`). The
   previous Barroso et al. (2021) CSV with unverifiable redistribution terms was
