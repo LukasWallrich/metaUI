@@ -1441,7 +1441,7 @@ metaUI_upload_roles <- function(built) {
     metaUI__es_label = "Label of the effect, shown in the forest plot. Optional.",
     metaUI__input_effect = paste0("Effect size as supplied (", scale, ")."),
     metaUI__input_variance = paste0("Sampling variance of that effect size, on the same scale: the square of its standard error."),
-    metaUI__pvalue = "Reported p-value. Optional.",
+    metaUI__pvalue = "p-value. Optional.",
     metaUI__N = "Sample size. Optional.",
     metaUI__url = "Web address or DOI of the source. Optional.",
     metaUI__article_label = "Source (article) of the study. Optional.")

@@ -364,7 +364,8 @@ test_that("filters with quoted levels and URL columns generate a working app", {
   x <- fixture(); x$group <- factor(rep(c("a", '"quoted" b'), 8))
   x$url <- rep(c("10.1234/abc", "https://example.org/?a=1&b=2"), 8)
   x$age <- seq(20.25, by = 1.5, length.out = 16)
-  generate_shiny(prepared(x, filters = c(Group = "group", Age = "age"), url = "url"), "Tiny synthetic fixture",
+  x$p <- seq(.01, .5, length.out = 16)
+  generate_shiny(prepared(x, filters = c(Group = "group", Age = "age"), url = "url", pvalue = "p"), "Tiny synthetic fixture",
     save_to_folder = path, launch_app = FALSE, date = "2026-10-05")
   server_code <- readLines(file.path(path, "server.R"))
   # dom = "t" hides the pager, so paging would silently drop levels beyond the 10th
@@ -381,6 +382,9 @@ test_that("filters with quoted levels and URL columns generate a working app", {
     expect_equal(nrow(df_filtered()), 16)
     # Numeric moderators are rounded to 2 decimals, effect sizes to 3
     expect_match(output$sample_table, "toFixed(2)", fixed = TRUE)
+    # The p column is labelled plainly: authors may have computed it rather than taken it from the report.
+    expect_match(output$sample_table, "<th>p<\\/th>", fixed = TRUE)
+    expect_no_match(output$sample_table, "Reported p", fixed = TRUE)
   })
 })
 
@@ -406,4 +410,21 @@ test_that("an unedited app folder is rebuilt in place; edited generated files ar
   other <- tempfile(); dir.create(other); on.exit(unlink(other, recursive = TRUE), add = TRUE)
   writeLines("x", file.path(other, "ui.R"))
   expect_error(generate_shiny(d, "Other", save_to_folder = other, launch_app = FALSE), "holds no app built")
+})
+
+test_that("a filter labelled p keeps its column next to the p-values", {
+  skip_on_cran() # builds an app; CI runs it
+  skip_without_app_packages()
+  path <- tempfile("metaui-app-"); on.exit(unlink(path, recursive = TRUE))
+  x <- fixture(); x$grp <- rep(c("a", "b"), 8); x$pv <- seq(.01, .5, length.out = 16)
+  suppressMessages(generate_shiny(prepared(x, filters = c(p = "grp"), pvalue = "pv"), "P filter", save_to_folder = path, launch_app = FALSE))
+  wd <- getwd(); on.exit(setwd(wd), add = TRUE); setwd(path)
+  env <- new.env(parent = globalenv()); suppressMessages(sys.source("global.R", env))
+  defaults <- metaUI:::static_default_inputs(env); attr(defaults, "z_slider") <- NULL
+  shiny::testServer(env$server, {
+    do.call(session$setInputs, defaults)
+    session$setInputs(go = 1)
+    expect_match(output$sample_table, "<th>p<\\/th>", fixed = TRUE)
+    expect_match(output$sample_table, "<th>p-value<\\/th>", fixed = TRUE)
+  })
 })
