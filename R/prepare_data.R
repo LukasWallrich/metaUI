@@ -73,7 +73,8 @@ prepare_data <- function(data, study_label, es_field = NULL, se = NULL, pvalue =
     # Read the file, keeping its headers as written ("Study ID", not "Study.ID").
     data <- read.csv(data, stringsAsFactors = FALSE, check.names = FALSE)
     # Mappings written for R's syntactic names, as earlier versions read them, still work.
-    wanted <- unlist(list(study_label, es_field, se, pvalue, sample_size, variance, filters, es_id, counts, url, article_label, es_label))
+    alt_columns <- lapply(alternatives, function(a) if (is.list(a)) a[intersect(names(a), c("es_field", "variance", "se", "sample_size", "pvalue", "counts"))])
+    wanted <- unlist(list(study_label, es_field, se, pvalue, sample_size, variance, filters, es_id, counts, url, article_label, es_label, alt_columns))
     wanted <- unique(wanted[is.character(wanted) & !is.na(wanted)])
     legacy <- make.names(names(data), unique = TRUE)
     use_legacy <- !wanted %in% names(data) & wanted %in% legacy

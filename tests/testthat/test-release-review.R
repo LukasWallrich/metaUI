@@ -23,6 +23,11 @@ test_that("CSV headers are mapped as written, and R's syntactic names still work
   legacy <- prepare_data(csv, "Study.ID", "Hedges.g", variance = "Sampling.variance")
   expect_equal(verbatim$metaUI__effect_size, c(.1, .3, .2))
   expect_equal(legacy$metaUI__effect_size, verbatim$metaUI__effect_size)
+  # Columns used only by an alternative computation are found by their syntactic names too.
+  writeLines(c("Study ID,Hedges g,Sampling variance,Corrected effect", "a,0.1,0.02,0.12", "b,0.3,0.03,0.33", "c,0.2,0.01,0.21"), csv)
+  alt <- list(Corrected = list(es_field = "Corrected.effect", variance = "Sampling.variance", es_type = "SMD", justification = "Attenuation-corrected"))
+  with_alt <- prepare_data(csv, "Study.ID", "Hedges.g", variance = "Sampling.variance", alternatives = alt)
+  expect_length(attr(with_alt, "metaUI_alternatives"), 1L)
 })
 
 test_that("prepare_data() returns a tibble with or without an effect label", {
