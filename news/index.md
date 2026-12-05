@@ -1,5 +1,25 @@
 # Changelog
 
+## metaUI 0.2.0.9000
+
+- Apps with custom models open on results fitted at build, as apps with
+  the package’s models do.
+  [`generate_shiny()`](https://lukaswallrich.github.io/metaUI/reference/generate_shiny.md)
+  gains `options = list(opening_results = FALSE)`, which fits the
+  default selection afresh for each visitor instead, for models that
+  draw random numbers or read data that can change; static sites built
+  with it have no saved Summary. Custom models still default to no
+  per-visitor cache (`fit_cache_entries = 0`).
+- A models table made only of unchanged rows of
+  [`get_model_tibble()`](https://lukaswallrich.github.io/metaUI/reference/get_model_tibble.md)
+  or its one-effect-per-study variant, such as a selection of them,
+  keeps the package-model defaults.
+- The documentation and the build checklist suggest custom
+  `interval_type` labels that state their coverage, such as “95%
+  confidence interval”, since the app shows them as written; the
+  suggested “Confidence interval” left the Summary headline without one.
+  The checklist names custom models whose label states no coverage.
+
 ## metaUI 0.2.0
 
 This release consolidates all changes since 0.1.1, including the
@@ -315,11 +335,6 @@ unreleased 0.1.2 development versions.
 - A custom primary model’s headline names the interval its authors
   declared (such as an 80% confidence interval) instead of calling it
   95%; prediction intervals are requested at 95%.
-- The documentation and the build checklist suggest custom
-  `interval_type` labels that state their coverage, such as “95%
-  confidence interval”, since the app shows them as written; the
-  suggested “Confidence interval” left the Summary headline without one.
-  The checklist names custom models whose label states no coverage.
 - Building an app no longer leaves `shiny` and `dplyr` attached to the
   author’s session.
   [`export_static()`](https://lukaswallrich.github.io/metaUI/reference/export_static.md)

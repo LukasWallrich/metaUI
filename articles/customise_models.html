@@ -24,7 +24,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">metaUI</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.2.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.2.0.9000</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -207,12 +207,31 @@ Dannheim example’s source-reference row), pass its name as
 later requires the same change in <code>labels_and_options.R</code>; the
 app reports a primary model it cannot find instead of picking
 another.</p>
-<p>Custom models default to
-<code>options=list(fit_cache_entries=0)</code>. Only explicitly opt
-deterministic code into a 1–3-entry session cache. Random models or code
-that reads external state must leave it disabled. A cache hit preserves
-the original fit times, warnings, and status, and is disclosed as
-<code>cache_hit</code>.</p>
+<p>Every app fits the default selection once when it is built, custom
+models included, and visitors see these opening results as soon as the
+app opens. The app stops using them once its R files other than
+<code>ui.R</code> (<code>models.R</code> among them), its data, or the
+versions of R and the default models’ packages change, and fits the
+default selection when it opens until you build it again. Other packages
+that your model code loads are not checked, so build the app again after
+updating them. If your models draw random numbers or read data that can
+change after the build, either say in their <code>description</code>
+that visitors see the results from the build, or set
+<code>options = list(opening_results = FALSE)</code> so that every
+visitor gets a fresh fit. With <code>static_folder</code>, that also
+leaves out the static site’s saved Summary, so visitors wait for the app
+to load before they see any results.</p>
+<p>Other selections are fitted while the visitor waits. Custom models
+default to <code>options = list(fit_cache_entries = 0)</code>, so each
+visitor’s session keeps none of these fits. Opt deterministic code into
+a session cache of 1 to 3 selections; random models or code that reads
+external state must leave it disabled. A cache hit preserves the
+original fit times, warnings, and status, and is disclosed as
+<code>cache_hit</code>. A models table whose rows are all unchanged rows
+of <code><a href="../reference/get_model_tibble.html">get_model_tibble()</a></code> or
+<code>get_model_tibble(one_effect_per_study = TRUE)</code>, such as a
+selection of them, counts as the package’s models and keeps the package
+defaults.</p>
 </div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>
     </nav></aside>

@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">metaUI</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.2.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.2.0.9000</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -36,6 +36,12 @@
       <small>Source: <a href="https://github.com/LukasWallrich/metaUI/blob/main/NEWS.md" class="external-link"><code>NEWS.md</code></a></small>
     </div>
 
+    <div class="section level2">
+<h2 class="pkg-version" data-toc-text="0.2.0.9000" id="metaui-0209000">metaUI 0.2.0.9000<a class="anchor" aria-label="anchor" href="#metaui-0209000"></a></h2>
+<ul><li>Apps with custom models open on results fitted at build, as apps with the package’s models do. <code><a href="../reference/generate_shiny.html">generate_shiny()</a></code> gains <code>options = list(opening_results = FALSE)</code>, which fits the default selection afresh for each visitor instead, for models that draw random numbers or read data that can change; static sites built with it have no saved Summary. Custom models still default to no per-visitor cache (<code>fit_cache_entries = 0</code>).</li>
+<li>A models table made only of unchanged rows of <code><a href="../reference/get_model_tibble.html">get_model_tibble()</a></code> or its one-effect-per-study variant, such as a selection of them, keeps the package-model defaults.</li>
+<li>The documentation and the build checklist suggest custom <code>interval_type</code> labels that state their coverage, such as “95% confidence interval”, since the app shows them as written; the suggested “Confidence interval” left the Summary headline without one. The checklist names custom models whose label states no coverage.</li>
+</ul></div>
     <div class="section level2">
 <h2 class="pkg-version" data-toc-text="0.2.0" id="metaui-020">metaUI 0.2.0<a class="anchor" aria-label="anchor" href="#metaui-020"></a></h2>
 <p>This release consolidates all changes since 0.1.1, including the unreleased 0.1.2 development versions.</p>
@@ -130,7 +136,6 @@
 <code><a href="../reference/prepare_data.html">prepare_data()</a></code> reads CSV headers as written, so <code>"Study ID"</code> maps directly; mappings written for R’s syntactic names (<code>"Study.ID"</code>) still work. It always returns a tibble, and leaves out 2x2 tables with an empty group instead of giving them a continuity-corrected ratio.</li>
 <li>Categorical moderators use treatment coding whatever the session’s <code>options(contrasts = ...)</code>, so each category’s estimate is its own.</li>
 <li>A custom primary model’s headline names the interval its authors declared (such as an 80% confidence interval) instead of calling it 95%; prediction intervals are requested at 95%.</li>
-<li>The documentation and the build checklist suggest custom <code>interval_type</code> labels that state their coverage, such as “95% confidence interval”, since the app shows them as written; the suggested “Confidence interval” left the Summary headline without one. The checklist names custom models whose label states no coverage.</li>
 <li>Building an app no longer leaves <code>shiny</code> and <code>dplyr</code> attached to the author’s session. <code><a href="../reference/export_static.html">export_static()</a></code> keeps the previous site until the new export is complete, and names files in the app folder that metaUI did not write, since they are published too.</li>
 <li>Generated apps need <code>ggplot2</code> 3.5.0 or later; the build and the app’s startup check say so.</li>
 <li>The bundled font subsets are renamed “metaUI Sans” and “metaUI Serif”, as the SIL Open Font License requires for modified versions of fonts with a reserved name.</li>

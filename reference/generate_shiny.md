@@ -151,9 +151,23 @@ generate_shiny(
     stating the question and, for visitors new to the scale, what
     positive values mean.
 
-  - `fit_cache_entries` Integer 0 to 3. Recent exact selections per
-    visitor session; 0 disables caching. Defaults to 3 for default
-    models and 0 for custom code.
+  - `fit_cache_entries` Integer 0 to 3. How many recent selections each
+    visitor session keeps fitted, so that returning to one does not fit
+    the models again; 0 turns this off. Defaults to 3 for the package's
+    models, including any selection of rows from
+    [`get_model_tibble()`](https://lukaswallrich.github.io/metaUI/reference/get_model_tibble.md),
+    and 0 for custom code, which may draw random numbers or read
+    external data.
+
+  - `opening_results` Logical. Fit the default selection when the app is
+    built, so that visitors see its results as soon as the app opens.
+    Defaults to TRUE, for custom models too. Set it to FALSE if your
+    models draw random numbers or read data that can change after the
+    build, and visitors should see a fresh fit instead; with
+    `static_folder` this also leaves out the static site's saved
+    Summary, which
+    [`export_static()`](https://lukaswallrich.github.io/metaUI/reference/export_static.md)
+    otherwise adds unless `precompute = FALSE`.
 
   - `selection_list_threshold` Numeric. From how many filter levels
     should a selection box be shown instead of check boxes? Defaults to
@@ -255,7 +269,7 @@ folder <- tempfile("metaui-example-")
 generate_shiny(app_data, dataset_name = "Example", save_to_folder = folder,
                launch_app = FALSE)
 #> Every study has one effect, so the default models use one random-effects model (metafor::rma.uni, REML, Hartung-Knapp interval) instead of the multilevel model and robust variance estimation. To keep those, pass models = get_model_tibble().
-#> Built the app in /tmp/RtmpIaL0YK/metaui-example-1be65003b9a8 (6 effects from 6 studies).
+#> Built the app in /tmp/RtmpJJYbYn/metaui-example-1bf064f3ccba (6 effects from 6 studies).
 #> 
 #> Before publishing, check:
 #> - No expected direction is set, so P-uniform star, Hedges-Vevea Selection Model and
@@ -279,6 +293,6 @@ generate_shiny(app_data, dataset_name = "Example", save_to_folder = folder,
 #> - Studies have no references for visitors to open. Map DOIs with url in prepare_data(),
 #>   then add study_info = fetch_study_metadata(data) to generate_shiny().
 #> 
-#> See these notes in the app with metaUI::preview_app("/tmp/RtmpIaL0YK/metaui-example-1be65003b9a8").
+#> See these notes in the app with metaUI::preview_app("/tmp/RtmpJJYbYn/metaui-example-1bf064f3ccba").
 unlink(folder, recursive = TRUE)
 ```

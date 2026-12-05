@@ -244,13 +244,19 @@ heterogeneity (*I*² and τ).
 
 ### Fit reuse and performance
 
-Generated apps reuse compatible fitted objects and retain three recent
-exact fit selections per visitor session; `cache_hit` discloses reuse.
-Custom models default to no cache. Pass
-`options = list(fit_cache_entries = 0)` to
+Generated apps open on results for the default selection that were
+fitted when the app was built, so visitors need not wait for the models;
+this holds for custom models too. Set
+`options = list(opening_results = FALSE)` in
+[`generate_shiny()`](https://lukaswallrich.github.io/metaUI/reference/generate_shiny.md)
+if your models draw random numbers or read data that can change, and
+every visitor should get a fresh fit. Apps also reuse compatible fitted
+objects and retain three recent exact fit selections per visitor
+session; `cache_hit` discloses reuse. Custom models default to no
+session cache. Pass `options = list(fit_cache_entries = 0)` to
 [`generate_shiny()`](https://lukaswallrich.github.io/metaUI/reference/generate_shiny.md)
 (or set `"options": {"fit_cache_entries": 0}` in the build JSON) to
-disable caching; keep it disabled for random models or code depending on
+disable it; keep it disabled for random models or code depending on
 external state. Uploads are validated, stored in session state, and
 clear prior cached results.
 

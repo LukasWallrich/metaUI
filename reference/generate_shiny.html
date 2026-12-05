@@ -11,7 +11,7 @@ on that folder, or modified by editing server.R, ui.R, global.R and models.R in 
 
     <a class="navbar-brand me-2" href="../index.html">metaUI</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.2.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.2.0.9000</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -137,7 +137,8 @@ a character vector with all packages to display.</p></dd>
 <dd><p>List of more detailed options to customise your app. They all have sensible defaults and are thus rarely needed.</p><ul><li><p><code>max_forest_plot_rows</code> Numeric. How many effects fit on one page of the forest plot's PDF download, which holds every selected study? Defaults to 60; a study with more effects gets a page of its own. The plot on screen shows 50 studies to a page, and its PNG download the page shown.</p></li>
 <li><p><code>shiny_theme</code> Character. One of the shinythemes that style the app. Defaults to "yeti", see <code><a href="https://rdrr.io/pkg/shinythemes/man/shinythemes.html" class="external-link">?shinythemes::shinythemes</a></code> for all options.</p></li>
 <li><p><code>intro</code> Optional HTML shown under the title: one or two sentences stating the question and, for visitors new to the scale, what positive values mean.</p></li>
-<li><p><code>fit_cache_entries</code> Integer 0 to 3. Recent exact selections per visitor session; 0 disables caching. Defaults to 3 for default models and 0 for custom code.</p></li>
+<li><p><code>fit_cache_entries</code> Integer 0 to 3. How many recent selections each visitor session keeps fitted, so that returning to one does not fit the models again; 0 turns this off. Defaults to 3 for the package's models, including any selection of rows from <code><a href="get_model_tibble.html">get_model_tibble()</a></code>, and 0 for custom code, which may draw random numbers or read external data.</p></li>
+<li><p><code>opening_results</code> Logical. Fit the default selection when the app is built, so that visitors see its results as soon as the app opens. Defaults to TRUE, for custom models too. Set it to FALSE if your models draw random numbers or read data that can change after the build, and visitors should see a fresh fit instead; with <code>static_folder</code> this also leaves out the static site's saved Summary, which <code><a href="export_static.html">export_static()</a></code> otherwise adds unless <code>precompute = FALSE</code>.</p></li>
 <li><p><code>selection_list_threshold</code> Numeric. From how many filter levels should a selection box be shown instead of check boxes? Defaults to 6.</p></li>
 <li><p><code>correlation_dependent</code> Numeric, at least 0 and below 1. The assumed correlation between the sampling errors of effects from the same study, used to compute the sampling variance of study-level averages, in the multilevel (CHE) model and for the RVE weights. Defaults to .6.</p></li>
 <li><p><code>aggregation_method</code> Character. How multiple effects from the same study are combined for study-level models (bias analyses, the opt-in Bayesian model) and combined forest-plot rows: <code>"unweighted"</code> (default; unweighted study-level mean with correlated sampling variance, Borenstein et al., 2009, matching <code>metafor::aggregate.escalc(..., weighted = FALSE)</code>), <code>"gls"</code> (inverse-covariance GLS average, matching <code>metafor::aggregate.escalc(..., weighted = TRUE)</code>; assumes zero within-study heterogeneity and warns when negative weights arise), or <code>"first"</code> (first selected effect per study).</p></li>
@@ -197,7 +198,7 @@ folder and re-export it with <code><a href="export_static.html">export_static()<
 <span class="r-in"><span><span class="fu">generate_shiny</span><span class="op">(</span><span class="va">app_data</span>, dataset_name <span class="op">=</span> <span class="st">"Example"</span>, save_to_folder <span class="op">=</span> <span class="va">folder</span>,</span></span>
 <span class="r-in"><span>               launch_app <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span></span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> Every study has one effect, so the default models use one random-effects model (metafor::rma.uni, REML, Hartung-Knapp interval) instead of the multilevel model and robust variance estimation. To keep those, pass models = get_model_tibble().</span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span> Built the app in /tmp/RtmpIaL0YK/metaui-example-1be65003b9a8 (6 effects from 6 studies).</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> Built the app in /tmp/RtmpJJYbYn/metaui-example-1bf064f3ccba (6 effects from 6 studies).</span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> Before publishing, check:</span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> - No expected direction is set, so P-uniform star, Hedges-Vevea Selection Model and</span>
@@ -221,7 +222,7 @@ folder and re-export it with <code><a href="export_static.html">export_static()<
 <span class="r-msg co"><span class="r-pr">#&gt;</span> - Studies have no references for visitors to open. Map DOIs with url in prepare_data(),</span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span>   then add study_info = fetch_study_metadata(data) to generate_shiny().</span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> </span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span> See these notes in the app with metaUI::preview_app("/tmp/RtmpIaL0YK/metaui-example-1be65003b9a8").</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> See these notes in the app with metaUI::preview_app("/tmp/RtmpJJYbYn/metaui-example-1bf064f3ccba").</span>
 <span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/base/unlink.html" class="external-link">unlink</a></span><span class="op">(</span><span class="va">folder</span>, recursive <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span></span>
 </code></pre></div>
     </div>
