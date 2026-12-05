@@ -206,7 +206,9 @@ test_that("code helpers write exact numbers and ignore packages named in comment
   expect_identical(metaUI:::metaUI_code_packages(code), c("dplyr", "meta", "metafor"))
   expect_error(metaUI:::metaUI_code_packages("if (TRUE) {"))
   # Quoted code is data: its functions and packages are not dependencies.
-  expect_identical(metaUI:::metaUI_code_packages("x <- quote(puniform::puni_star(1)); y <- metafor::rma(1)"), "metafor")
+  quoted <- "x <- quote(puniform::puni_star(1)); y <- metafor::rma(1)"
+  expect_identical(metaUI:::metaUI_code_packages(quoted, skip_quoted = TRUE), "metafor")
+  expect_identical(metaUI:::metaUI_code_packages(quoted), c("metafor", "puniform"))  # author code may eval() it
   expect_setequal(metaUI:::metaUI_code_names(quote(vapply(list(a = quote(pcurve_fit(df))), fmt, character(1)))),
     c("vapply", "list", "fmt", "character"))
   expect_true("helper" %in% metaUI:::metaUI_code_names(quote(function(x, f = helper) x[, 1])))

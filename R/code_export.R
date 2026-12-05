@@ -73,8 +73,9 @@ metaUI_code_definitions <- function(files) {
   defs
 }
 
-# Names an expression uses, except inside quote(): quoted code is data (e.g. the
-# default estimators' code in metaUI_default_code) and does not need its functions.
+# Names an expression uses, except inside quote(). Used only on metaUI's own code,
+# where quoted code is data (the default estimators' code in metaUI_default_code);
+# names in author code are collected in full.
 metaUI_code_names <- function(e) {
   if (is.name(e)) return(as.character(e))
   if (!is.call(e) && !is.pairlist(e)) return(character())
@@ -97,15 +98,19 @@ metaUI_code_closure <- function(roots, defs, exclude = character()) {
   defs[names(defs) %in% included]
 }
 
-# Packages named in code (pkg::f or library(pkg)); comments and quote() are ignored.
-metaUI_code_packages <- function(code) {
+# Packages named in code (pkg::f or library(pkg)); comments are ignored. With
+# skip_quoted, so is code inside quote(): metaUI's own code quotes the default
+# estimators as data. Author code may evaluate quoted code, so it keeps them.
+metaUI_code_packages <- function(code, skip_quoted = FALSE) {
   used <- unlist(lapply(code, function(x) {
     tokens <- utils::getParseData(parse(text = x, keep.source = TRUE))
-    # The call expression of each quote(): grandparent of its function-name token.
-    quoted <- tokens$parent[match(tokens$parent[tokens$token == "SYMBOL_FUNCTION_CALL" & tokens$text == "quote"], tokens$id)]
-    inside <- tokens$id %in% quoted
-    repeat { more <- inside | tokens$parent %in% tokens$id[inside]; if (identical(more, inside)) break; inside <- more }
-    tokens <- tokens[!inside, ]
+    if (skip_quoted) {
+      # The call expression of each quote(): grandparent of its function-name token.
+      quoted <- tokens$parent[match(tokens$parent[tokens$token == "SYMBOL_FUNCTION_CALL" & tokens$text == "quote"], tokens$id)]
+      inside <- tokens$id %in% quoted
+      repeat { more <- inside | tokens$parent %in% tokens$id[inside]; if (identical(more, inside)) break; inside <- more }
+      tokens <- tokens[!inside, ]
+    }
     calls <- which(tokens$token == "SYMBOL_FUNCTION_CALL" & tokens$text %in% c("library", "require"))
     attached <- vapply(calls, function(i) {
       after <- tokens[tokens$line1 == tokens$line1[i] & tokens$col1 > tokens$col2[i] & tokens$token %in% c("SYMBOL", "STR_CONST"), ]
@@ -359,9 +364,9 @@ metaUI_reproduction_code <- function(format = c("R", "qmd"), applied, filters, s
     "compare")
 
   sections <- list(packages, helper_section, models_section, data_section, selection_section, fit_section, equivalence_section, compare_section)
-  code <- unlist(lapply(sections, function(s) s$code))
+  code <- unlist(lapply(Filter(function(s) !identical(s$label, "functions"), sections), function(s) s$code))
   code <- paste(code[code != versions_placeholder], collapse = "\n")
-  used <- metaUI_code_packages(c(code, model_code))
+  used <- sort(union(metaUI_code_packages(c(code, model_code)), metaUI_code_packages(helper_section$code, skip_quoted = TRUE)))
   versions <- vapply(used, function(p) tryCatch(as.character(utils::packageVersion(p)), error = function(e) NA_character_), character(1))
   version_code <- paste0("app_versions <- c(", paste0("\n  ", used, " = ", vapply(versions, metaUI_code_string, character(1)), collapse = ","), ")")
   # groundhog loads the CRAN versions current on a date; the latest publication
