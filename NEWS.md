@@ -1,3 +1,7 @@
+# metaUI 0.2.0.9006
+
+- Exported reproduction code copies only the fitting functions and packages its models use. Code that metaUI quotes as data, such as the default estimators' code it uses to recognise renamed models, no longer counts, so apps without a P-curve model export no longer include `pcurve()` or require poibin and stringr (or puniform and weightr without those models).
+
 # metaUI 0.2.0.9005
 
 - **Breaking: models are defined with `metaui_model()`.** Each model is one call with ordinary R code that fits it (`fit`, captured unevaluated, so shared settings such as `correlation_dependent` and helpers in `models.R` resolve in the app) and either an extraction preset for intercept-only fits (`extract = "rma"` or `"robu"`, with named overrides such as `k = mod$k - mod$k0`) or explicit `es`, `LCL`, `UCL`, `k`, `LCL90` and `UCL90` expressions. `LCL90 = NA, UCL90 = NA` leaves a model out of the equivalence assessment; intervals are never filled in by model class. `metaui_default_models()` replaces `get_model_tibble()`, and generated apps' `models.R` lists the models as `metaui_model()` calls with every extraction field written out and comments in `fit` kept where R kept the author's source (`metaui_model()` and the presets ship in the app's `analysis.R`, so apps and exported scripts still run without metaUI). `generate_shiny()` no longer accepts tables of code strings, and a models file may not call other metaUI functions.

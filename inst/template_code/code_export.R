@@ -73,6 +73,17 @@ metaUI_code_definitions <- function(files) {
   defs
 }
 
+# Names an expression uses, except inside quote(): quoted code is data (e.g. the
+# default estimators' code in metaUI_default_code) and does not need its functions.
+metaUI_code_names <- function(e) {
+  if (is.name(e)) return(as.character(e))
+  if (!is.call(e) && !is.pairlist(e)) return(character())
+  if (is.call(e) && identical(e[[1]], as.name("quote"))) return(character())
+  out <- character()
+  for (i in seq_along(e)) if (!identical(e[[i]], quote(expr = ))) out <- c(out, metaUI_code_names(e[[i]]))
+  unique(out)
+}
+
 # Definitions reachable from `roots`, in file order.
 metaUI_code_closure <- function(roots, defs, exclude = character()) {
   included <- character()
@@ -81,15 +92,20 @@ metaUI_code_closure <- function(roots, defs, exclude = character()) {
     name <- queue[1]; queue <- queue[-1]
     if (name %in% c(included, exclude)) next
     included <- c(included, name)
-    queue <- c(queue, setdiff(intersect(all.names(defs[[name]]$expr), names(defs)), included))
+    queue <- c(queue, setdiff(intersect(metaUI_code_names(defs[[name]]$expr), names(defs)), included))
   }
   defs[names(defs) %in% included]
 }
 
-# Packages named in code (pkg::f or library(pkg)); comments are ignored.
+# Packages named in code (pkg::f or library(pkg)); comments and quote() are ignored.
 metaUI_code_packages <- function(code) {
   used <- unlist(lapply(code, function(x) {
     tokens <- utils::getParseData(parse(text = x, keep.source = TRUE))
+    # The call expression of each quote(): grandparent of its function-name token.
+    quoted <- tokens$parent[match(tokens$parent[tokens$token == "SYMBOL_FUNCTION_CALL" & tokens$text == "quote"], tokens$id)]
+    inside <- tokens$id %in% quoted
+    repeat { more <- inside | tokens$parent %in% tokens$id[inside]; if (identical(more, inside)) break; inside <- more }
+    tokens <- tokens[!inside, ]
     calls <- which(tokens$token == "SYMBOL_FUNCTION_CALL" & tokens$text %in% c("library", "require"))
     attached <- vapply(calls, function(i) {
       after <- tokens[tokens$line1 == tokens$line1[i] & tokens$col1 > tokens$col2[i] & tokens$token %in% c("SYMBOL", "STR_CONST"), ]
