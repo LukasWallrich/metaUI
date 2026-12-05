@@ -156,11 +156,14 @@ test_that("the session cache and fit reuse return a fit only for identical data,
   changed$variance$metaUI__variance[1] <- .05; changed$variance$metaUI__se[1] <- sqrt(.05)
   attr(changed$attribute, "new_provenance") <- "changed"
   changed$direction$metaUI__direction <- "negative"
-  for (altered in changed) expect_false(cache(altered, model)$cache_hit)
-  expect_false(cache(d, model, .5)$cache_hit)
-  expect_false(cache(d, model, .5, "first")$cache_hit)
+  # Each change is checked against a cache that still holds the unchanged fit.
+  primed <- function(...) { fresh <- cache_factory(3); fresh(d, model, ...); fresh }
+  for (altered in changed) expect_false(primed()(altered, model)$cache_hit)
+  expect_false(primed()(d, model, .5)$cache_hit)
+  expect_false(primed(.5)(d, model, .5, "first")$cache_hit)
   edited <- model; edited$code <- paste0(edited$code, " # author edit")
-  expect_false(cache(d, edited)$cache_hit)
+  expect_false(primed()(d, edited)$cache_hit)
+  expect_true(primed(.5, "first")(d, model, .5, "first")$cache_hit)
   models <- metaui_default_models()[1:2, ]; result <- fit(d, models)
   expect_identical(metaUI:::metaUI_reuse_fit(result, models, metaUI:::metaUI_code_multilevel, d, function() stop("unexpected refit")), result$fits[[1]])
   other <- d; other$metaUI__effect_size[1] <- .4

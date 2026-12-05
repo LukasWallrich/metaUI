@@ -55,7 +55,9 @@ test_that("copyleft packages get exact-version source links", {
   plan <- metaUI:::static_source_plan(bundled, "9.8.7", "6.5.4")
   expect_equal(vapply(plan, `[[`, "", "package"), c("gpl", "lgpl", "httpuv", "R", "webR"))
   expect_equal(plan[[1]]$urls, c("https://cloud.r-project.org/src/contrib/gpl_1.2.3.tar.gz", "https://cloud.r-project.org/src/contrib/Archive/gpl/gpl_1.2.3.tar.gz"))
+  expect_equal(plan[[3]]$urls, "https://github.com/r-wasm/httpuv/archive/5558cf7aa7dbc840ce2e2c52ed9e473075f002a3.tar.gz")
   expect_equal(plan[[4]]$urls, "https://cloud.r-project.org/src/base/R-9/R-9.8.7.tar.gz")
+  expect_equal(plan[[5]]$urls, "https://github.com/r-wasm/webr/archive/refs/tags/v6.5.4.tar.gz")
 })
 
 test_that("the static runtime starts, recovers and downloads without a browser", {
