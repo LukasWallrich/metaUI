@@ -315,6 +315,11 @@ unreleased 0.1.2 development versions.
 - A custom primary model’s headline names the interval its authors
   declared (such as an 80% confidence interval) instead of calling it
   95%; prediction intervals are requested at 95%.
+- The documentation and the build checklist suggest custom
+  `interval_type` labels that state their coverage, such as “95%
+  confidence interval”, since the app shows them as written; the
+  suggested “Confidence interval” left the Summary headline without one.
+  The checklist names custom models whose label states no coverage.
 - Building an app no longer leaves `shiny` and `dplyr` attached to the
   author’s session.
   [`export_static()`](https://lukaswallrich.github.io/metaUI/reference/export_static.md)

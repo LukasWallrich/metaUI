@@ -85,7 +85,7 @@ on that folder, or modified by editing server.R, ui.R, global.R and models.R in 
 
 
 <dt id="arg-models">models<a class="anchor" aria-label="anchor" href="#arg-models"></a></dt>
-<dd><p>The models to be included in the app. Can either be a function to call, a tibble, or the path to a file. Custom models can add an <code>interval_type</code> column naming their interval, such as "Confidence interval"; otherwise the app says that its type is unknown. <code>LCL90</code> and <code>UCL90</code> columns give the 90% interval used by the equivalence assessment; a model without them is not assessed there. A <code>description</code> column gives a sentence that the app's Methods section shows for that model. If you want to change the default models, have a look at the vignette and/or the <code><a href="get_model_tibble.html">get_model_tibble()</a></code> documentation.
+<dd><p>The models to be included in the app. Can either be a function to call, a tibble, or the path to a file. Custom models can add an <code>interval_type</code> column naming their interval and its coverage, such as "95% confidence interval"; the app shows it as written, and otherwise says that the interval's type and coverage are unknown. <code>LCL90</code> and <code>UCL90</code> columns give the 90% interval used by the equivalence assessment; a model without them is not assessed there. A <code>description</code> column gives a sentence that the app's Methods section shows for that model. If you want to change the default models, have a look at the vignette and/or the <code><a href="get_model_tibble.html">get_model_tibble()</a></code> documentation.
 Passing a file (e.g. "my_models.R") is particularly helpful if you include helper functions and save the app. If so,
 this must assign the tibble to a variable called models_to_run (i.e. using &lt;-).</p></dd>
 
@@ -197,7 +197,7 @@ folder and re-export it with <code><a href="export_static.html">export_static()<
 <span class="r-in"><span><span class="fu">generate_shiny</span><span class="op">(</span><span class="va">app_data</span>, dataset_name <span class="op">=</span> <span class="st">"Example"</span>, save_to_folder <span class="op">=</span> <span class="va">folder</span>,</span></span>
 <span class="r-in"><span>               launch_app <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span></span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> Every study has one effect, so the default models use one random-effects model (metafor::rma.uni, REML, Hartung-Knapp interval) instead of the multilevel model and robust variance estimation. To keep those, pass models = get_model_tibble().</span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span> Built the app in /tmp/RtmpdBZCh3/metaui-example-1bea18164b3e (6 effects from 6 studies).</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> Built the app in /tmp/RtmpIaL0YK/metaui-example-1be65003b9a8 (6 effects from 6 studies).</span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> Before publishing, check:</span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> - No expected direction is set, so P-uniform star, Hedges-Vevea Selection Model and</span>
@@ -221,7 +221,7 @@ folder and re-export it with <code><a href="export_static.html">export_static()<
 <span class="r-msg co"><span class="r-pr">#&gt;</span> - Studies have no references for visitors to open. Map DOIs with url in prepare_data(),</span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span>   then add study_info = fetch_study_metadata(data) to generate_shiny().</span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> </span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span> See these notes in the app with metaUI::preview_app("/tmp/RtmpdBZCh3/metaui-example-1bea18164b3e").</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> See these notes in the app with metaUI::preview_app("/tmp/RtmpIaL0YK/metaui-example-1be65003b9a8").</span>
 <span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/base/unlink.html" class="external-link">unlink</a></span><span class="op">(</span><span class="va">folder</span>, recursive <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span></span>
 </code></pre></div>
     </div>

@@ -126,10 +126,15 @@ of the 90% interval, used only by the equivalence assessment, where a
 90% interval inside the bounds corresponds to two one-sided tests at
 .05. A model without them is not assessed there.</li>
 <li>
-<code>interval_type</code> (optional): what the interval is, such as
-<code>"Confidence interval"</code>. Without it, the app labels a custom
-model’s interval “Author-defined interval (type and coverage
-unknown)”.</li>
+<code>interval_type</code> (optional): what the interval is and what
+it covers, such as <code>"95% confidence interval"</code> or
+<code>"95% CI (cluster-robust)"</code>. The app shows this label as
+written, in the Summary headline and, when models’ intervals differ,
+beside the model’s row, so state the coverage: metaUI cannot tell what a
+custom model’s <code>LCL</code> and <code>UCL</code> cover. Without it,
+the app labels a custom model’s interval “Author-defined interval (type
+and coverage unknown)”. The checklist after each build names custom
+models whose label gives no coverage.</li>
 <li>
 <code>description</code> (optional): a sentence that the app’s
 Methods section shows for the model.</li>
@@ -185,7 +190,7 @@ models:</p>
 <span><span class="st">                     obs = metaUI__effect_id, rho = 0.6, data = df),</span></span>
 <span><span class="st">  random = ~ 1 | metaUI__study_id/metaUI__effect_id,</span></span>
 <span><span class="st">  test = "t", dfs = "contain", data = df, method = "REML", sparse = TRUE)'</span></span>
-<span><span class="va">che</span><span class="op">$</span><span class="va">interval_type</span> <span class="op">&lt;-</span> <span class="st">"Confidence interval"</span></span>
+<span><span class="va">che</span><span class="op">$</span><span class="va">interval_type</span> <span class="op">&lt;-</span> <span class="st">"95% confidence interval"</span></span>
 <span><span class="va">che</span><span class="op">$</span><span class="va">description</span> <span class="op">&lt;-</span> <span class="st">"The paper's main analysis: random effects for studies and for effects within studies, with sampling errors of effects from the same study assumed to correlate at 0.6."</span></span>
 <span><span class="va">models</span> <span class="op">&lt;-</span> <span class="fu">dplyr</span><span class="fu">::</span><span class="fu"><a href="https://dplyr.tidyverse.org/reference/bind_rows.html" class="external-link">bind_rows</a></span><span class="op">(</span><span class="va">che</span>, <span class="va">models</span><span class="op">)</span></span>
 <span></span>

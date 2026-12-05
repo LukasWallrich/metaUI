@@ -51,9 +51,10 @@ generate_shiny(
 
   The models to be included in the app. Can either be a function to
   call, a tibble, or the path to a file. Custom models can add an
-  `interval_type` column naming their interval, such as "Confidence
-  interval"; otherwise the app says that its type is unknown. `LCL90`
-  and `UCL90` columns give the 90% interval used by the equivalence
+  `interval_type` column naming their interval and its coverage, such as
+  "95% confidence interval"; the app shows it as written, and otherwise
+  says that the interval's type and coverage are unknown. `LCL90` and
+  `UCL90` columns give the 90% interval used by the equivalence
   assessment; a model without them is not assessed there. A
   `description` column gives a sentence that the app's Methods section
   shows for that model. If you want to change the default models, have a
@@ -254,7 +255,7 @@ folder <- tempfile("metaui-example-")
 generate_shiny(app_data, dataset_name = "Example", save_to_folder = folder,
                launch_app = FALSE)
 #> Every study has one effect, so the default models use one random-effects model (metafor::rma.uni, REML, Hartung-Knapp interval) instead of the multilevel model and robust variance estimation. To keep those, pass models = get_model_tibble().
-#> Built the app in /tmp/RtmpdBZCh3/metaui-example-1bea18164b3e (6 effects from 6 studies).
+#> Built the app in /tmp/RtmpIaL0YK/metaui-example-1be65003b9a8 (6 effects from 6 studies).
 #> 
 #> Before publishing, check:
 #> - No expected direction is set, so P-uniform star, Hedges-Vevea Selection Model and
@@ -278,6 +279,6 @@ generate_shiny(app_data, dataset_name = "Example", save_to_folder = folder,
 #> - Studies have no references for visitors to open. Map DOIs with url in prepare_data(),
 #>   then add study_info = fetch_study_metadata(data) to generate_shiny().
 #> 
-#> See these notes in the app with metaUI::preview_app("/tmp/RtmpdBZCh3/metaui-example-1bea18164b3e").
+#> See these notes in the app with metaUI::preview_app("/tmp/RtmpIaL0YK/metaui-example-1be65003b9a8").
 unlink(folder, recursive = TRUE)
 ```

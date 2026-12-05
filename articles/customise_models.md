@@ -52,9 +52,14 @@ model object, called `mod`:
   only by the equivalence assessment, where a 90% interval inside the
   bounds corresponds to two one-sided tests at .05. A model without them
   is not assessed there.
-- `interval_type` (optional): what the interval is, such as
-  `"Confidence interval"`. Without it, the app labels a custom model’s
-  interval “Author-defined interval (type and coverage unknown)”.
+- `interval_type` (optional): what the interval is and what it covers,
+  such as `"95% confidence interval"` or `"95% CI (cluster-robust)"`.
+  The app shows this label as written, in the Summary headline and, when
+  models’ intervals differ, beside the model’s row, so state the
+  coverage: metaUI cannot tell what a custom model’s `LCL` and `UCL`
+  cover. Without it, the app labels a custom model’s interval
+  “Author-defined interval (type and coverage unknown)”. The checklist
+  after each build names custom models whose label gives no coverage.
 - `description` (optional): a sentence that the app’s Methods section
   shows for the model.
 
@@ -109,7 +114,7 @@ che$code <- 'metafor::rma.mv(
                      obs = metaUI__effect_id, rho = 0.6, data = df),
   random = ~ 1 | metaUI__study_id/metaUI__effect_id,
   test = "t", dfs = "contain", data = df, method = "REML", sparse = TRUE)'
-che$interval_type <- "Confidence interval"
+che$interval_type <- "95% confidence interval"
 che$description <- "The paper's main analysis: random effects for studies and for effects within studies, with sampling errors of effects from the same study assumed to correlate at 0.6."
 models <- dplyr::bind_rows(che, models)
 
