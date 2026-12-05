@@ -1056,7 +1056,8 @@ metaUI_fit_cache <- function(max_entries = 3L, limit = 3L, seed = NULL) {
   # The build's fit of the default selection (seed) answers even when the session keeps no fits of its own:
   # every visitor opens on it anyway. Apps that must fit afresh are built with opening_results = FALSE.
   entries <- if (is.null(seed)) list() else list(seed)
-  cached <- function(df, models, correlation = .6, aggregation = "unweighted") {
+  # The prediction level is fixed for an app, so it is not part of the key.
+  cached <- function(df, models, correlation = .6, aggregation = "unweighted", prediction_level = 95) {
     started <- proc.time()[["elapsed"]]
     key <- list(data = df, models = models, correlation = correlation, aggregation = aggregation)
     match <- which(vapply(entries, function(x) identical(x$key, key), logical(1)))
@@ -1066,7 +1067,7 @@ metaUI_fit_cache <- function(max_entries = 3L, limit = 3L, seed = NULL) {
       entries <<- c(list(entry), entries[-match[1]])
       result <- entry$value
     } else {
-      result <- metaUI_fit_models(df, models, correlation, aggregation)
+      result <- metaUI_fit_models(df, models, correlation, aggregation, prediction_level)
       if (max_entries > 0L) entries <<- utils::head(c(list(list(key = key, value = result)), entries), max_entries)
     }
     result$table$cache_hit <- hit
@@ -1257,7 +1258,7 @@ metaUI_model_reason <- function(spec, df) {
   NULL
 }
 
-metaUI_fit_models <- function(df, models, correlation = .6, aggregation = "unweighted") {
+metaUI_fit_models <- function(df, models, correlation = .6, aggregation = "unweighted", prediction_level = 95) {
   metaUI_validate_prepared(df)
   if (!nrow(df)) stop("No eligible rows remain after filtering.")
   df_agg <- metaUI_aggregate(df, correlation, aggregation)
@@ -1337,7 +1338,7 @@ metaUI_fit_models <- function(df, models, correlation = .6, aggregation = "unwei
         }
         # Where true effects are expected to lie: the prediction interval of intercept-only metafor models.
         if (inherits(env$mod, "rma") && is.null(env$mod$formula.mods) && NCOL(env$mod$X) == 1L) {
-          pred <- tryCatch(suppressWarnings(stats::predict(env$mod, level = 95)), error = function(e) NULL)
+          pred <- tryCatch(suppressWarnings(stats::predict(env$mod, level = prediction_level)), error = function(e) NULL)
           if (!is.null(pred$pi.lb) && all(is.finite(c(pred$pi.lb, pred$pi.ub)))) prediction <- if (reflected) -c(pred$pi.ub, pred$pi.lb) else c(pred$pi.lb, pred$pi.ub)
           tau <- sqrt(sum(if (inherits(env$mod, "rma.mv")) env$mod$sigma2 else env$mod$tau2))
         }
@@ -1936,7 +1937,7 @@ metaUI_loo_estimates <- function(loo, leave = TRUE, groups = NULL) {
 # limits the refits to these units (all by default); they stop once `budget` seconds have passed, so
 # the result may cover only the first units. `progress` is called after each refit with the number
 # done and the number asked for.
-metaUI_loo_refit <- function(df, spec, correlation = .6, aggregation = "unweighted", studies = NULL, budget = Inf, progress = NULL, groups = NULL) {
+metaUI_loo_refit <- function(df, spec, correlation = .6, aggregation = "unweighted", studies = NULL, budget = Inf, progress = NULL, groups = NULL, prediction_level = 95) {
   ids <- as.character(df$metaUI__study_id)
   units <- metaUI_loo_unit_of(ids, groups)
   if (is.null(studies)) studies <- unique(units)
@@ -1946,7 +1947,7 @@ metaUI_loo_refit <- function(df, spec, correlation = .6, aggregation = "unweight
     out <- units == studies[i]
     # Leaving out a whole source can leave too few studies to fit; that omission is reported as not estimated.
     row <- if (length(unique(ids[!out])) < 2L) data.frame(status = "failed", reason = "fewer than two studies remain", interval_type = NA_character_) else
-      tryCatch(metaUI_fit_models(df[!out, , drop = FALSE], spec, correlation, aggregation)$table,
+      tryCatch(metaUI_fit_models(df[!out, , drop = FALSE], spec, correlation, aggregation, prediction_level)$table,
         error = function(e) data.frame(status = "failed", reason = conditionMessage(e), interval_type = NA_character_))
     value <- function(column) if (row$status == "ok") row[[column]] else NA_real_
     rows[[i]] <- data.frame(study = studies[i], studies = length(unique(ids[out])), effects = sum(out), es = value("fit_es"),

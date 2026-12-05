@@ -189,6 +189,7 @@ create_about <- function(dataset_name, date = format(Sys.Date(), "%d %b %Y"), ci
 #'   - `intro` Optional HTML shown under the title: one or two sentences stating the question and, for visitors new to the scale, what positive values mean.
 #'   - `fit_cache_entries` Integer 0 to 3. How many recent selections each visitor session keeps fitted, so that returning to one does not fit the models again; 0 turns this off. Defaults to 3 for the package's models, including any selection of rows from [get_model_tibble()], and 0 for custom code, which may draw random numbers or read external data.
 #'   - `opening_results` Logical. Fit the default selection when the app is built, so that visitors see its results as soon as the app opens. Defaults to TRUE, for custom models too. Set it to FALSE if your models draw random numbers or read data that can change after the build, and visitors should see a fresh fit instead; with `static_folder` this also leaves out the static site's saved Summary, which [export_static()] otherwise adds unless `precompute = FALSE`.
+#'   - `prediction_level` Numeric. The level, in percent, of the prediction intervals that intercept-only metafor models give (where true effects in a comparable new study are expected to lie), shown in the Summary, the leave-one-out diagnostics and the downloads. Defaults to 95, as in metafor; 80 is common in some fields.
 #'   - `selection_list_threshold` Numeric. From how many filter levels should a selection box be shown instead of check boxes? Defaults to 6.
 #'   - `correlation_dependent` Numeric, at least 0 and below 1. The assumed correlation between the sampling errors of effects from the same study, used to compute the sampling variance of study-level averages, in the multilevel (CHE) model and for the RVE weights. Defaults to .6.
 #'   - `aggregation_method` Character. How multiple effects from the same study are combined for study-level models (bias analyses, the opt-in Bayesian model) and combined forest-plot rows: `"unweighted"` (default; unweighted study-level mean with correlated sampling variance, Borenstein et al., 2009, matching `metafor::aggregate.escalc(..., weighted = FALSE)`), `"gls"` (inverse-covariance GLS average, matching `metafor::aggregate.escalc(..., weighted = TRUE)`; assumes zero within-study heterogeneity and warns when negative weights arise), or `"first"` (first selected effect per study).
@@ -240,9 +241,9 @@ generate_shiny <- function(dataset, dataset_name, eff_size_type_label = NA,
   }
 
   defaults <- list(max_forest_plot_rows = 60, shiny_theme = "yeti", selection_list_threshold = 6,
-    aggregation_method = "unweighted", opening_results = TRUE)
+    aggregation_method = "unweighted", opening_results = TRUE, prediction_level = 95)
   allowed_options <- c("max_forest_plot_rows", "shiny_theme", "selection_list_threshold",
-    "correlation_dependent", "aggregation_method", "fit_cache_entries", "opening_results", "intro")
+    "correlation_dependent", "aggregation_method", "fit_cache_entries", "opening_results", "prediction_level", "intro")
   if (!is.list(options) || (length(options) && (is.null(names(options)) || anyNA(names(options)) ||
       any(!nzchar(names(options))) || anyDuplicated(names(options)))))
     stop("options must be a uniquely named list.", call. = FALSE)
@@ -271,6 +272,9 @@ generate_shiny <- function(dataset, dataset_name, eff_size_type_label = NA,
     stop("options$intro must be a single string of HTML.")
   if (!isTRUE(opts$opening_results) && !isFALSE(opts$opening_results))
     stop("options$opening_results must be TRUE or FALSE.", call. = FALSE)
+  pi_level <- opts$prediction_level
+  if (!is.numeric(pi_level) || length(pi_level) != 1L || !is.finite(pi_level) || pi_level <= 1 || pi_level >= 100)
+    stop("options$prediction_level must be a percentage between 1 and 100, such as 80 or 95.", call. = FALSE)
 
    # Evaluate so that it is TRUE when save_to_folder is NA initially
    launch_app <- launch_app
@@ -404,6 +408,8 @@ generate_shiny <- function(dataset, dataset_name, eff_size_type_label = NA,
   report$performance <- list(fit_cache_entries = opts$fit_cache_entries,
     opening_results = opts$opening_results,
     note = "Session-local exact data/model/config keys; cached warnings/failures and original fit times retained. Custom models default to no session cache; the default selection still opens on results fitted at build unless opening_results is FALSE. Hidden outputs remain suspended by Shiny.")
+  report$prediction_interval <- list(level = opts$prediction_level,
+    models = "Intercept-only metafor models (random-effects and multilevel), from metafor::predict(level = level)")
   report$primary_model <- if (is.null(primary_model)) NA_character_ else primary_model
   report$model_source <- if (is.character(models)) list(type = "trusted_author_R_file",
     file = basename(models), md5 = unname(tools::md5sum(models))) else list(type = "model_specifications")
@@ -506,7 +512,7 @@ generate_shiny <- function(dataset, dataset_name, eff_size_type_label = NA,
   file.copy(system.file("COPYRIGHTS", package = "metaUI"), file.path(save_to_folder, "COPYRIGHTS"), overwrite = TRUE)
   # Could consider keeping all labels in this file - but then ui.R needs less readable glue::glue syntax
   writeLines(labels_and_options(dataset_name, correlation, primary_model, bayesian = !is.null(bayesian), scale = dataset$metaUI__es_type[1], custom_models = !package_models, random_default = random_default,
-    aggregation = aggregation,
+    aggregation = aggregation, prediction_level = opts$prediction_level,
     model_descriptions = { custom <- models_to_run[!models_to_run$name %in% opts$known_interval_models, , drop = FALSE]
       stats::setNames(if ("description" %in% names(custom)) as.character(custom$description) else rep(NA_character_, nrow(custom)), custom$name) },
     effects = nrow(dataset), studies = length(unique(dataset$metaUI__study_id)),

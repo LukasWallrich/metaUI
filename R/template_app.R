@@ -1,11 +1,13 @@
 # Wrap in function so that it can be saved more easily
 
-labels_and_options <- function(dataset_name, correlation = .6, primary_model = NULL, bayesian = FALSE, scale = "SMD", custom_models = FALSE, model_descriptions = character(), effects = NA, studies = NA, strip = "", citation = "", intro = "", random_default = FALSE, aggregation = "unweighted") {
+labels_and_options <- function(dataset_name, correlation = .6, primary_model = NULL, bayesian = FALSE, scale = "SMD", custom_models = FALSE, model_descriptions = character(), effects = NA, studies = NA, strip = "", citation = "", intro = "", random_default = FALSE, aggregation = "unweighted", prediction_level = 95) {
   glue::glue('
 
       # Study-level aggregation: "unweighted" (Borenstein et al., 2009), "gls", or "first"
       aggregation_method <- {paste(deparse(aggregation), collapse = "")}
       correlation_dependent <- {correlation}
+      # Level (%) of the prediction intervals of intercept-only metafor models
+      prediction_level <- {prediction_level}
 
       ci_width <- "95%"
 
@@ -680,7 +682,7 @@ glue_string <- ('
 
    state_values$ever_analyzed <- TRUE
 
-    fit_cached(df, models_to_run, correlation_dependent, aggregation_method[1])
+    fit_cached(df, models_to_run, correlation_dependent, aggregation_method[1], prediction_level)
   })
 
   # Results replace the opening view only when they exist, so visitors never see empty sections.
@@ -715,7 +717,7 @@ glue_string <- ('
     choices <- metaUI_computations(metaUI__df)
     do.call(rbind, lapply(seq_along(choices), function(i) {
       result <- comparison_cache(metaUI_select_computation(df, unname(choices[i]), contract = attr(df, "metaUI_source_data")), comparison_models,
-        correlation_dependent, aggregation_method[1])$table
+        correlation_dependent, aggregation_method[1], prediction_level)$table
       data.frame(computation = names(choices)[i], result, row.names = NULL)
     }))
   })
@@ -953,7 +955,7 @@ glue_string <- ('
       # How far true effects spread around the average, where the model gives a prediction interval.
       # With fewer than three studies the spread between studies is barely estimable, so no interval is given.
       if (row$status == "ok" && isTRUE(is.finite(row$PI_LCL)) && isTRUE(is.finite(row$PI_UCL)) && length(unique(df_filtered()$metaUI__study_id)) >= 3L) tags$p(class = "metaui-primary-reading",
-        paste0("In a comparable new study, the effect is expected to lie between ", fmt(row$PI_LCL), " and ", fmt(row$PI_UCL), " (95% prediction interval).")),
+        paste0("In a comparable new study, the effect is expected to lie between ", fmt(row$PI_LCL), " and ", fmt(row$PI_UCL), " (", prediction_level, "% prediction interval).")),
       # The tinted first row of the table below names the model and its k; the line here names it only when no estimate is shown.
       { label <- trimws(paste0(if (row$status != "ok") paste0(row$Model, ". Primary analysis, chosen by the authors.") else "",
           if (grepl("hedges|cohen|standardi[sz]ed mean|^smd$", metaUI_eff_size_type_label, ignore.case = TRUE)) " Effects are standardized mean differences, in standard deviations." else
@@ -1788,7 +1790,7 @@ glue_string <- ('
     if (length(multilevel)) return(c(from_row(multilevel[1]), list(primary = FALSE, why = why, refit = refit)))
     fit <- tryCatch(metaUI_multilevel_fit(df, correlation_dependent), error = function(e) e)
     if (inherits(fit, "error")) return(list(error = paste("The multilevel model could not be fitted:", metaUI_visitor_reason(conditionMessage(fit), ""))))
-    pred <- tryCatch(suppressWarnings(stats::predict(fit)), error = function(e) NULL)
+    pred <- tryCatch(suppressWarnings(stats::predict(fit, level = prediction_level)), error = function(e) NULL)
     full <- c(es = as.numeric(fit$b), LCL = fit$ci.lb, UCL = fit$ci.ub, se = fit$se,
       PI_LCL = if (is.null(pred$pi.lb)) NA_real_ else pred$pi.lb, PI_UCL = if (is.null(pred$pi.ub)) NA_real_ else pred$pi.ub, tau = sqrt(sum(fit$sigma2)))
     list(loo = metaUI_loo_blocks(fit, df, full), full = full, model = "Random-Effects Multilevel Model", primary = FALSE, why = why, refit = refit)
@@ -1818,7 +1820,8 @@ glue_string <- ('
     units <- loo_units()
     done <- if (is.null(previous)) character() else previous$estimates$study
     todo <- setdiff(unique(metaUI_loo_unit_of(df$metaUI__study_id, units$groups)), done)
-    more <- metaUI_loo_refit(df, src$refit$spec, correlation_dependent, aggregation_method[1], todo, budget, progress, groups = units$groups)
+    more <- metaUI_loo_refit(df, src$refit$spec, correlation_dependent, aggregation_method[1], todo, budget, progress, groups = units$groups,
+      prediction_level = prediction_level)
     estimates <- rbind(if (!is.null(previous)) previous$estimates, more)
     seconds <- (if (is.null(previous)) 0 else previous$seconds) + attr(more, "seconds")
     list(df = df, unit = units$unit, model = src$refit$model, full = src$refit$full, interval = src$refit$interval, estimates = estimates, seconds = seconds,
@@ -1911,7 +1914,7 @@ glue_string <- ('
       if (all(is.finite(pi_full)) && !is.null(table$PI_LCL) && any(is.finite(table$PI_LCL))) {
         width <- table$PI_UCL - table$PI_LCL
         most <- which.max(abs(width - diff(pi_full)))
-        paste0("With all ", units, ", the 95% prediction interval (where true effects are expected to lie) is [", fmt(pi_full[1]), ", ", fmt(pi_full[2]),
+        paste0("With all ", units, ", the ", prediction_level, "% prediction interval (where true effects are expected to lie) is [", fmt(pi_full[1]), ", ", fmt(pi_full[2]),
           "]. Leaving out one ", unit, " at a time, its width ranges from ", fmt(min(width, na.rm = TRUE)), " to ", fmt(max(width, na.rm = TRUE)), " (all ", units, ": ", fmt(diff(pi_full)),
           "); leaving out ", htmltools::htmlEscape(table$study[most]), " changes it most, to [", fmt(table$PI_LCL[most]), ", ", fmt(table$PI_UCL[most]), "].")
       } else if (isTRUE(is.finite(result$full[["tau"]])) && !is.null(table$tau) && any(is.finite(table$tau)))
@@ -2077,7 +2080,7 @@ glue_string <- ('
       source = metaUI_workbook_dataset(attr(df, "metaUI_source_data"), metaUI__df), built = metaUI__df, models = models_to_run,
       estimates = if (nrow(df)) estimatesfiltered() else NULL,
       settings = list(dataset_name = dataset_name, workbook = workbook_name(), primary_model = primary_model,
-        correlation = correlation_dependent, aggregation = aggregation_method[1],
+        correlation = correlation_dependent, aggregation = aggregation_method[1], prediction_level = prediction_level,
         bound = tryCatch(chosen_bound(), error = function(e) NULL), known_models = known_interval_models,
         upload = attr(df, "metaUI_upload_info"), selected_rows = nrow(df),
         exported = format(Sys.time(), "%Y-%m-%d %H:%M %Z")),
