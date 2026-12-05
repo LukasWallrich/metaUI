@@ -59,6 +59,11 @@ test_that("exported R code reproduces filtered, alternative and empty selections
     s1 <- copy_download(output$executeCodeDownload, runs[1], "selection.R"); w1 <- copy_download(output$executeDownload, runs[1], "analysis-metaUIdata.xlsx")
     code <- paste(readLines(s1), collapse = "\n")
     expect_true(!grepl("metaUI::|library\\(metaUI\\)", code) && grepl("bound <- 0.3", code, fixed = TRUE))
+    # Without a P-curve model, neither pcurve() nor its packages travel with the code,
+    # although the default-code table quotes metaUI_pcurve_fit().
+    expect_false(grepl("pcurve <- function", code, fixed = TRUE))
+    expect_false(grepl("\n  (poibin|stringr|weightr) = \"", code))
+    expect_match(code, "\n  dplyr = \"", fixed = TRUE)
     session$setInputs(outliers_z_scores = c(5, 6), go = 2)
     expect_equal(nrow(df_filtered()), 0L)
     s2 <- copy_download(output$executeCodeDownload, runs[2], "selection.R"); w2 <- copy_download(output$executeDownload, runs[2], "analysis-metaUIdata.xlsx")
@@ -92,4 +97,20 @@ test_that("exported Quarto file reproduces the analysis in clean R and renders v
   skip_if(!nzchar(Sys.which("quarto")), "Quarto CLI not installed")
   system2("quarto", c("render", shQuote(file.path(run, "selection.qmd")), "--quiet"), stdout = TRUE, stderr = TRUE)
   expect_match(paste(readLines(file.path(run, "selection.html"), warn = FALSE), collapse = "\n"), "Agrees with the app")
+})
+
+test_that("code helpers write exact numbers and collect packages and functions the code actually uses", {
+  x <- c(.6, -0.38356079413915367, 1/3, NA, 2e-20, 12)
+  expect_identical(eval(parse(text = metaUI:::metaUI_code_number(x))), x)
+  code <- c("# see metaUI::prepare_data()\nlibrary(dplyr)\nfit <- metafor::rma(1)\nlabel <- \"robumeta::robu\"", "meta::trimfill(meta::metagen(TE = 1))")
+  expect_identical(metaUI:::metaUI_code_packages(code), c("dplyr", "meta", "metafor"))
+  # Quoted code is data in metaUI's own code: its functions and packages are not dependencies.
+  quoted <- "x <- quote(puniform::puni_star(1)); y <- metafor::rma(1)"
+  expect_identical(metaUI:::metaUI_code_packages(quoted, skip_quoted = TRUE), "metafor")
+  expect_identical(metaUI:::metaUI_code_packages(quoted), c("metafor", "puniform"))  # author code may eval() it
+  expect_setequal(metaUI:::metaUI_code_names(quote(vapply(list(a = quote(pcurve_fit(df))), fmt, character(1)))), c("vapply", "list", "fmt", "character"))
+  expect_true("helper" %in% metaUI:::metaUI_code_names(quote(function(x, f = helper) x[, 1])))
+  defs <- metaUI:::metaUI_code_definitions(system.file("template_code", c("helpers.R", "analysis.R", "dmetar_contributions.R"), package = "metaUI"))
+  expect_false("pcurve" %in% names(metaUI:::metaUI_code_closure("metaUI_fit_models", defs)))
+  expect_true("pcurve" %in% names(metaUI:::metaUI_code_closure(c("metaUI_fit_models", "metaUI_pcurve_fit"), defs)))
 })
