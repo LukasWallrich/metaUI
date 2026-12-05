@@ -1,3 +1,7 @@
+# metaUI 0.2.0.9001
+
+- The Sample table labels the mapped p-value column "p" rather than "Reported p", since authors may have computed the p-values themselves.
+
 # metaUI 0.2.0.9000
 
 - Apps with custom models open on results fitted at build, as apps with the package's models do. `generate_shiny()` gains `options = list(opening_results = FALSE)`, which fits the default selection afresh for each visitor instead, for models that draw random numbers or read data that can change; static sites built with it have no saved Summary. Custom models still default to no per-visitor cache (`fit_cache_entries = 0`).
