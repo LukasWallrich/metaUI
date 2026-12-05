@@ -187,7 +187,8 @@ create_about <- function(dataset_name, date = format(Sys.Date(), "%d %b %Y"), ci
 #'   - `max_forest_plot_rows` Numeric. How many effects fit on one page of the forest plot's PDF download, which holds every selected study? Defaults to 60; a study with more effects gets a page of its own. The plot on screen shows 50 studies to a page, and its PNG download the page shown.
 #'   - `shiny_theme` Character. One of the shinythemes that style the app. Defaults to "yeti", see `?shinythemes::shinythemes` for all options.
 #'   - `intro` Optional HTML shown under the title: one or two sentences stating the question and, for visitors new to the scale, what positive values mean.
-#'   - `fit_cache_entries` Integer 0 to 3. Recent exact selections per visitor session; 0 disables caching. Defaults to 3 for default models and 0 for custom code.
+#'   - `fit_cache_entries` Integer 0 to 3. How many recent selections each visitor session keeps fitted, so that returning to one does not fit the models again; 0 turns this off. Defaults to 3 for the package's models, including any selection of rows from [get_model_tibble()], and 0 for custom code, which may draw random numbers or read external data.
+#'   - `opening_results` Logical. Fit the default selection when the app is built, so that visitors see its results as soon as the app opens. Defaults to TRUE, for custom models too. Set it to FALSE if your models draw random numbers or read data that can change after the build, and visitors should see a fresh fit instead; with `static_folder` this also leaves out the static site's saved Summary, which [export_static()] otherwise adds unless `precompute = FALSE`.
 #'   - `selection_list_threshold` Numeric. From how many filter levels should a selection box be shown instead of check boxes? Defaults to 6.
 #'   - `correlation_dependent` Numeric, at least 0 and below 1. The assumed correlation between the sampling errors of effects from the same study, used to compute the sampling variance of study-level averages, in the multilevel (CHE) model and for the RVE weights. Defaults to .6.
 #'   - `aggregation_method` Character. How multiple effects from the same study are combined for study-level models (bias analyses, the opt-in Bayesian model) and combined forest-plot rows: `"unweighted"` (default; unweighted study-level mean with correlated sampling variance, Borenstein et al., 2009, matching `metafor::aggregate.escalc(..., weighted = FALSE)`), `"gls"` (inverse-covariance GLS average, matching `metafor::aggregate.escalc(..., weighted = TRUE)`; assumes zero within-study heterogeneity and warns when negative weights arise), or `"first"` (first selected effect per study).
@@ -239,9 +240,9 @@ generate_shiny <- function(dataset, dataset_name, eff_size_type_label = NA,
   }
 
   defaults <- list(max_forest_plot_rows = 60, shiny_theme = "yeti", selection_list_threshold = 6,
-    aggregation_method = "unweighted")
+    aggregation_method = "unweighted", opening_results = TRUE)
   allowed_options <- c("max_forest_plot_rows", "shiny_theme", "selection_list_threshold",
-    "correlation_dependent", "aggregation_method", "fit_cache_entries", "intro")
+    "correlation_dependent", "aggregation_method", "fit_cache_entries", "opening_results", "intro")
   if (!is.list(options) || (length(options) && (is.null(names(options)) || anyNA(names(options)) ||
       any(!nzchar(names(options))) || anyDuplicated(names(options)))))
     stop("options must be a uniquely named list.", call. = FALSE)
@@ -268,6 +269,8 @@ generate_shiny <- function(dataset, dataset_name, eff_size_type_label = NA,
     stop("Invalid options$shiny_theme: ", conditionMessage(e), call. = FALSE))
   if (!is.null(opts$intro) && (!is.character(opts$intro) || length(opts$intro) != 1L || is.na(opts$intro)))
     stop("options$intro must be a single string of HTML.")
+  if (!isTRUE(opts$opening_results) && !isFALSE(opts$opening_results))
+    stop("options$opening_results must be TRUE or FALSE.", call. = FALSE)
 
    # Evaluate so that it is TRUE when save_to_folder is NA initially
    launch_app <- launch_app
@@ -331,8 +334,9 @@ generate_shiny <- function(dataset, dataset_name, eff_size_type_label = NA,
   if (any(models_to_run$code %in% metaUI_code_random & (models_to_run$aggregated %in% FALSE)) && anyDuplicated(dataset$metaUI__study_id))
     stop("The Random-Effects Model treats effects as independent, but study \"", dataset$metaUI__study_id[anyDuplicated(dataset$metaUI__study_id)],
       "\" has several effects. Use get_model_tibble() for its models for dependent effects.", call. = FALSE)
-  random_default <- identical(models_to_run, get_model_tibble(one_effect_per_study = TRUE))
-  package_models <- random_default || identical(models_to_run, get_model_tibble())
+  # Rows copied unchanged from the package's tables count as package models, whether all or some.
+  package_models <- metaUI_package_rows(models_to_run)
+  random_default <- package_models && any(models_to_run$code == metaUI_code_random) && !any(models_to_run$code == metaUI_code_multilevel)
   if (!is.null(bayesian)) {
     if (is.character(models)) stop("For Bayesian authoring, supply model specifications instead of a model file.")
     models_to_run <- dplyr::bind_rows(models_to_run, metaUI_bayesian_spec(bayesian))
@@ -343,7 +347,8 @@ generate_shiny <- function(dataset, dataset_name, eff_size_type_label = NA,
       is.na(primary_model) || sum(models_to_run$name == primary_model) != 1L))
     stop("primary_model must name exactly one model in models_to_run: ", paste(models_to_run$name, collapse = "; "))
 
-  # Custom code can depend on external state or randomness: cache only by opt-in.
+  # Custom code can depend on external state or randomness: each visitor's session caches its fits only by
+  # opt-in. The opening results are fitted once at build for every app (options$opening_results).
   if (is.null(options$fit_cache_entries)) opts$fit_cache_entries <- if (package_models) 3L else 0L
   metaUI_fit_cache(opts$fit_cache_entries) # validate before writing
   report <- attr(dataset, "metaUI_validation")
@@ -397,7 +402,8 @@ generate_shiny <- function(dataset, dataset_name, eff_size_type_label = NA,
     rationale = "Default scale is unit-information SD / 4: 0.5 for SMD and for log odds and risk ratios, 0.25 for Fisher z. An author choice, examined with sensitivity analysis.",
     reference = "https://doi.org/10.1002/jrsm.1475"))
   report$performance <- list(fit_cache_entries = opts$fit_cache_entries,
-    note = "Session-local exact data/model/config keys; cached warnings/failures and original fit times retained. Custom models default to no cache. Hidden outputs remain suspended by Shiny.")
+    opening_results = opts$opening_results,
+    note = "Session-local exact data/model/config keys; cached warnings/failures and original fit times retained. Custom models default to no session cache; the default selection still opens on results fitted at build unless opening_results is FALSE. Hidden outputs remain suspended by Shiny.")
   report$primary_model <- if (is.null(primary_model)) NA_character_ else primary_model
   report$model_source <- if (is.character(models)) list(type = "trusted_author_R_file",
     file = basename(models), md5 = unname(tools::md5sum(models))) else list(type = "model_specifications")
@@ -514,14 +520,28 @@ generate_shiny <- function(dataset, dataset_name, eff_size_type_label = NA,
     "invisible(tryCatch(local({ p <- tempfile(fileext = \".png\"); on.exit(unlink(p), add = TRUE); shiny::plotPNG(function() print(ggplot2::ggplot(data.frame(x = 1:3), ggplot2::aes(x)) + ggplot2::geom_histogram(bins = 3)),",
     "  p, width = 60, height = 40) }), error = function(e) NULL))"), file.path(save_to_folder, "global.R"))
   saveRDS(dataset, file.path(save_to_folder, "dataset.rds"))
-  opening_precompute(save_to_folder, enabled = opts$fit_cache_entries > 0L)
+  opening_precompute(save_to_folder, enabled = opts$opening_results)
   metaUI_write_manifest(save_to_folder)
   metaUI_print_checklist(metaUI_author_checks(save_to_folder), save_to_folder, nrow(dataset), length(unique(dataset$metaUI__study_id)))
 
   if (!is.null(static_folder))
-    return(invisible(export_static(save_to_folder, static_folder, overwrite = overwrite)))
+    return(invisible(export_static(save_to_folder, static_folder, overwrite = overwrite, precompute = opts$opening_results)))
   if (!launch_app) return(invisible(normalizePath(save_to_folder)))
   shinyAppDir(save_to_folder)
+}
+
+# Is every row of a models table an unchanged row of get_model_tibble() or its one-effect-per-study variant?
+# Whole rows are compared, so that a renamed row or edited code counts as custom.
+metaUI_package_rows <- function(models) {
+  if (!is.data.frame(models) || !nrow(models)) return(FALSE)
+  tables <- list(get_model_tibble(), get_model_tibble(one_effect_per_study = TRUE))
+  rows <- unlist(lapply(tables, function(x) lapply(seq_len(nrow(x)), function(i) as.list(x[i, , drop = FALSE]))), recursive = FALSE)
+  if (!setequal(names(models), names(tables[[1]])) || anyDuplicated(names(models))) return(FALSE)
+  models <- models[names(tables[[1]])]
+  all(vapply(seq_len(nrow(models)), function(i) {
+    row <- as.list(models[i, , drop = FALSE])
+    any(vapply(rows, identical, logical(1), row))
+  }, logical(1)))
 }
 
 # The files generate_shiny() writes or removes, relative to the app folder. Their checksums are recorded

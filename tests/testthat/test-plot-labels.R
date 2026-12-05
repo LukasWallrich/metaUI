@@ -67,13 +67,18 @@ test_that("RVE counts studies even though it is fitted to effects", {
   expect_equal(metaUI:::metaUI_count_unit(row, 97), "studies")
 })
 
-test_that("a saved fit does not answer when caching is off", {
+test_that("the build's saved fit answers even when the session cache is off, which keeps no other fits", {
   df <- data.frame(a = 1)
   seed <- list(key = list(data = df, models = "m", correlation = .6, aggregation = "unweighted"), value = list(table = data.frame(es = 1)))
   on <- metaUI:::metaUI_fit_cache(3L, seed = seed)
   expect_true(on(df, "m")$cache_hit)
   off <- metaUI:::metaUI_fit_cache(0L, seed = seed)
-  expect_error(off(df, "m"))
+  expect_true(off(df, "m")$cache_hit)
+  local_mocked_bindings(metaUI_fit_models = function(...) list(table = data.frame(es = 2)), .package = "metaUI")
+  other <- data.frame(a = 2)
+  expect_false(off(other, "m")$cache_hit)
+  expect_false(off(other, "m")$cache_hit)
+  expect_true(off(df, "m")$cache_hit)
 })
 
 test_that("a moderator with one value in the selection is explained, not an error", {
@@ -85,8 +90,8 @@ test_that("a moderator with one value in the selection is explained, not an erro
   x <- suppressMessages(prepare_data(d, "study", "yi", variance = "vi", es_id = "id",
     filters = c(Same = "same", One = "one", Cat = "cat"), categorical_filters = c("one", "cat")))
   path <- tempfile(); on.exit(unlink(path, recursive = TRUE))
-  # Caching off: nothing saved for the opening, so visitors always get a fresh fit.
-  generate_shiny(x, "Edge", save_to_folder = path, launch_app = FALSE, options = list(fit_cache_entries = 0L))
+  # Opening results and caching off: nothing saved, so every moderator test below is fitted here.
+  generate_shiny(x, "Edge", save_to_folder = path, launch_app = FALSE, options = list(fit_cache_entries = 0L, opening_results = FALSE))
   expect_false(file.exists(file.path(path, "opening_results.rds")))
   wd <- getwd(); on.exit(setwd(wd), add = TRUE); setwd(path)
   env <- new.env(parent = globalenv()); suppressMessages(sys.source("global.R", env))

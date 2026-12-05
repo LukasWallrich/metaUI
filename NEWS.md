@@ -1,3 +1,9 @@
+# metaUI 0.2.0.9000
+
+- Apps with custom models open on results fitted at build, as apps with the package's models do. `generate_shiny()` gains `options = list(opening_results = FALSE)`, which fits the default selection afresh for each visitor instead, for models that draw random numbers or read data that can change; static sites built with it have no saved Summary. Custom models still default to no per-visitor cache (`fit_cache_entries = 0`).
+- A models table made only of unchanged rows of `get_model_tibble()` or its one-effect-per-study variant, such as a selection of them, keeps the package-model defaults.
+- The documentation and the build checklist suggest custom `interval_type` labels that state their coverage, such as "95% confidence interval", since the app shows them as written; the suggested "Confidence interval" left the Summary headline without one. The checklist names custom models whose label states no coverage.
+
 # metaUI 0.2.0
 
 This release consolidates all changes since 0.1.1, including the unreleased 0.1.2 development versions.
@@ -60,7 +66,6 @@ This release consolidates all changes since 0.1.1, including the unreleased 0.1.
 - `prepare_data()` reads CSV headers as written, so `"Study ID"` maps directly; mappings written for R's syntactic names (`"Study.ID"`) still work. It always returns a tibble, and leaves out 2x2 tables with an empty group instead of giving them a continuity-corrected ratio.
 - Categorical moderators use treatment coding whatever the session's `options(contrasts = ...)`, so each category's estimate is its own.
 - A custom primary model's headline names the interval its authors declared (such as an 80% confidence interval) instead of calling it 95%; prediction intervals are requested at 95%.
-- The documentation and the build checklist suggest custom `interval_type` labels that state their coverage, such as "95% confidence interval", since the app shows them as written; the suggested "Confidence interval" left the Summary headline without one. The checklist names custom models whose label states no coverage.
 - Building an app no longer leaves `shiny` and `dplyr` attached to the author's session. `export_static()` keeps the previous site until the new export is complete, and names files in the app folder that metaUI did not write, since they are published too.
 - Generated apps need `ggplot2` 3.5.0 or later; the build and the app's startup check say so.
 - The bundled font subsets are renamed "metaUI Sans" and "metaUI Serif", as the SIL Open Font License requires for modified versions of fonts with a reserved name.

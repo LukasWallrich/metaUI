@@ -588,6 +588,11 @@
           "minimum": 0,
           "maximum": 3
         },
+        "opening_results": {
+          "type": "boolean",
+          "default": true,
+          "description": "Fit the default selection when the app is built, so that visitors see its results as soon as the app opens. Set false if the models draw random numbers or read data that can change; a static site then has no saved Summary either."
+        },
         "intro": {
           "type": "string",
           "description": "Optional HTML shown under the title: one or two sentences stating the question and what positive values mean."
