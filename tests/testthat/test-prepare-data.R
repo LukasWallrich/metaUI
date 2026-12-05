@@ -199,6 +199,10 @@ test_that("se.from.p() gives standard errors and ordered intervals, and leaves m
   expect_true(all(res$LLCI[1:2] < res$ULCI[1:2]))
   expect_equal(res$LLCI[2], -res$ULCI[1])
   expect_true(is.na(res$StandardError[3]))
+  # With calculate.g, d is first corrected to Hedges' g (J = 1 - 3 / (4N - 9)).
+  g <- se.from.p(effect.size = .5, p = .02, N = 80, calculate.g = TRUE)
+  expect_equal(g$Hedges.g, .5 * (1 - 3 / (4 * 80 - 9)))
+  expect_equal(g$StandardError, res$StandardError[1] * (1 - 3 / (4 * 80 - 9)))
   ratio <- se.from.p(effect.size = c(1.5, NA), p = c(.04, .05), N = c(100, 100), effect.size.type = "ratio")
   expect_true(is.finite(ratio$logStandardError[1]) && is.na(ratio$logStandardError[2]))
 })
