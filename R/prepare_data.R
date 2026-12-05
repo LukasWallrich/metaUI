@@ -13,10 +13,10 @@
 #' @param variance Character. Name of the field to use as the sampling variances.
 #' @param se Character. Name of the field to use as the standard error for the effect size.
 #' @param pvalue Character. Name of the field to use as the p-value for the effect size.
-#' @param filters Character. List of fields to use as filters - can be named if different labels should be displayed. Labels must be distinct, contain no backticks, and stay distinct when spaces and symbols are replaced by underscores (as in Shiny input IDs); a numeric filter needs at least one value.
+#' @param filters Character. List of fields to use as filters - can be named if different labels should be displayed, as in `c("Publication year" = "year")`. Numeric columns become range filters; text, logical and factor columns become categories. Labels must be distinct, contain no backticks, and stay distinct when spaces and symbols are replaced by underscores (as in Shiny input IDs); a numeric filter needs at least one value.
 #' @param url Character. Field with URLs or DOIs to link to. DOIs can be in the format "10.1234/5678" or full links. Defaults to NA.
 #' @param article_label Character. Field with article labels. Only used to report number of references in addition to number of independent samples.
-#' @param es_type Character. Input scale: SMD, COR (raw r), ZCOR (Fisher z), OR (log odds ratio) or RR (log risk ratio). COR needs r-scale variance and uses delta-method variance conversion; ZCOR needs z-scale variance. OR and RR take effects and variances on the log scale (`variance_scale = "log"`), as [metafor::escalc()] returns them, or 2x2 counts (`counts`); models are fitted on the log scale and results shown as ratios.
+#' @param es_type Character. Input scale: SMD, COR (raw r), ZCOR (Fisher z), OR (log odds ratio) or RR (log risk ratio). COR needs r-scale variance and uses delta-method variance conversion; ZCOR needs z-scale variance. OR and RR take effects and variances on the log scale, as [metafor::escalc()] returns them, or 2x2 counts (`counts`); models are fitted on the log scale and results shown as ratios.
 #' @param es_label Character. Label for individual effect sizes - only needed when there are multiple effect sizes per study/sample. Defaults to NA, in which case multiple effect sizes are simply numbered.
 #' @param na.rm Should rows with any missing values be removed? Can be TRUE, FALSE or "es_related" -
 #' the last is the default and drops rows with missing values for any of the variables used in the standard meta-analysis models, namely
@@ -26,9 +26,13 @@
 #' @param arrange_filters Character. How should the filters be arranged in the app? Options are "given" by the `filters` argument, "alphabetical" (by label) or "leave" (as they are in the dataset). Defaults to "given".
 #' @param keep_missing_level Logical. Should a `(Missing)`-level be kept even for filters that do not have missing values? Might be advisable when you expect visitors to upload new data with missing values. Defaults to FALSE.
 #'
-#' @param categorical_filters Explicitly convert named filter columns to factors with radix-sorted levels. Useful for CSV/JSON builds.
+#' @param categorical_filters Filter columns to convert to factors with radix-sorted (alphabetical) levels. Text and logical filter columns are converted in this way without being named here; naming a factor here re-sorts its levels.
 #' @param es_id Optional column with unique effect IDs within each study. Defaults to input row IDs.
-#' @param variance_scale Required for COR (r), ZCOR (z), and OR or RR given as log ratios (log); optional SMD for SMD.
+#' @param variance_scale The scale of the supplied variances or SEs. Each `es_type` has one: "SMD" for SMD, "r" for COR,
+#'   "z" for ZCOR and "log" for OR and RR, which is used when this is left empty. For correlations, metaUI checks the
+#'   variances against the sample sizes, where these are mapped: r-scale variances are close to (1 - r^2)^2 / (N - 1),
+#'   Fisher's z variances to 1 / (N - 3). It warns when they look like the other scale, or when too few rows have N for
+#'   the check. Stating the scale confirms it and silences these warnings.
 #' @param counts For OR and RR: named character vector mapping 2x2 count columns, as in [metafor::escalc()]:
 #'   `ai` and `ci` (events in the first and second group) with either `n1i` and `n2i` (group totals) or `bi` and `di`
 #'   (non-events). The log ratio and its variance are computed with `metafor::escalc()` and its defaults: 0.5 is added
@@ -46,7 +50,7 @@
 #'   everyone gives a ratio near 1 whose variance can be small. The app's Methods state the choice and the count.
 #' @param direction Explicit direction for one-sided bias models: unspecified, positive, or negative.
 #' @param primary_label Label for the primary computation when alternatives are provided.
-#' @param alternatives Named list of up to five author-defined effect computations. Each entry supplies es_field, variance or se, es_type, variance_scale when required, and a nonempty justification. Every computation must retain the same effects and converge on the same fitting scale.
+#' @param alternatives Named list of up to five author-defined effect computations. Each entry supplies es_field, variance or se, es_type, optionally variance_scale, and a nonempty justification. Every computation must retain the same effects and converge on the same fitting scale.
 #' @return tibble with the data from the file/input reformatted for metaUI
 #' @export
 #' @examples
@@ -115,12 +119,16 @@ prepare_data <- function(data, study_label, es_field = NULL, se = NULL, pvalue =
     }
   } else if (!missing(double_zero)) stop("double_zero applies only with counts.")
   if (is.null(es_field)) stop("Supply es_field, or counts for OR and RR.")
+  # Each input scale has one valid variance scale. A stated one is checked against es_type and
+  # confirms the scale, which silences the plausibility check for correlations below.
+  scale_stated <- !is.null(variance_scale) && is.null(counts)
+  if (is.null(variance_scale)) variance_scale <- c(SMD = "SMD", COR = "r", ZCOR = "z", OR = "log", RR = "log")[[es_type]]
   if (es_type %in% c("OR", "RR") && !identical(variance_scale, "log"))
-    stop(es_type, " takes log ratios: set variance_scale = 'log' for effects and variances on the log scale (as metafor::escalc returns them), or supply 2x2 counts.")
+    stop(es_type, " takes log ratios with log-scale variances (as metafor::escalc returns them): leave variance_scale empty or set it to 'log', or supply 2x2 counts.")
   if (es_type == "COR" && !identical(variance_scale, "r"))
-    stop("COR requires variance_scale = 'r' with supplied r-scale variance. No N-based variance is inferred.")
+    stop("COR takes r-scale variances: leave variance_scale empty or set it to 'r'. For Fisher's z effects and variances, use es_type = 'ZCOR'.")
   if (es_type == "ZCOR" && !identical(variance_scale, "z"))
-    stop("ZCOR requires variance_scale = 'z'.")
+    stop("ZCOR takes Fisher's z variances: leave variance_scale empty or set it to 'z'. For correlations with r-scale variances, use es_type = 'COR'.")
   if (es_type == "SMD" && !is.null(variance_scale) && variance_scale != "SMD")
     stop("SMD requires SMD-scale variance.")
   if (is.null(variance) && is.null(se)) stop("Supply variance or se on the declared input scale.")
@@ -153,6 +161,8 @@ prepare_data <- function(data, study_label, es_field = NULL, se = NULL, pvalue =
   }
   for (field in c(es_field, se, variance, pvalue, sample_size))
     if (!is.numeric(data[[field]])) stop("Numeric input required: ", field)
+  scale_check <- if (es_type %in% c("COR", "ZCOR"))
+    metaUI_check_correlation_variances(data[[es_field]], data[[variance]], if (!is.null(sample_size)) data[[sample_size]], es_type, warn = !scale_stated)
   if (is.null(pvalue)) { data$metaUI_input_p <- NA_real_; pvalue <- "metaUI_input_p" }
   if (is.null(sample_size)) { data$metaUI_input_N <- NA_real_; sample_size <- "metaUI_input_N" }
   consistent <- is.finite(data[[se]]) & is.finite(data[[variance]])
@@ -160,16 +170,20 @@ prepare_data <- function(data, study_label, es_field = NULL, se = NULL, pvalue =
           1e-6 * pmax(abs(data[[variance]][consistent]), data[[se]][consistent]^2)))
     stop("SE and variance disagree on the declared input scale.")
   if (any(!categorical_filters %in% filters)) stop("categorical_filters must name mapped filter columns.")
-  for (field in categorical_filters) {
+  for (field in categorical_filters)
     if (!is.character(data[[field]]) && !is.logical(data[[field]]) && !is.factor(data[[field]])) stop("Categorical conversion requires text, logical, or factor input: ", field)
+  # Text and logical filters become categories without being named in categorical_filters.
+  text_filters <- unname(filters[vapply(filters, function(f) is.character(data[[f]]) || is.logical(data[[f]]), logical(1))])
+  automatic <- setdiff(text_filters, categorical_filters)
+  if (length(automatic)) message("Text filter columns used as categories, in alphabetical order: ", paste(automatic, collapse = ", "),
+    ". To set another order, make them factors before prepare_data().")
+  for (field in union(categorical_filters, text_filters)) {
     data[[field]] <- factor(data[[field]], levels = sort(unique(as.character(data[[field]][!is.na(data[[field]])])), method = "radix"))
-    derived <- c(derived, paste0("Explicit categorical filter: ", field, " (radix-sorted levels)"))
+    derived <- c(derived, paste0(if (field %in% categorical_filters) "Explicit" else "Text", " categorical filter: ", field, " (radix-sorted levels)"))
   }
   for (i in seq_along(filters)) {
-    if(!is.factor(data[[filters[i]]]) && !is.numeric(data[[filters[i]]])) {
-      stop("All filters/moderators must be factors or numeric. This check failed first for ", filters[i],
-        if (is.character(data[[filters[i]]]) || is.logical(data[[filters[i]]])) paste0(". To use a text column as categories, name it in categorical_filters, e.g. categorical_filters = \"", filters[i], "\".") else "")
-    }
+    if(!is.factor(data[[filters[i]]]) && !is.numeric(data[[filters[i]]]))
+      stop("All filters/moderators must be text, factors or numeric. This check failed first for ", filters[i], ".")
   }
 
   if (!is.null(names(filters))) {
@@ -308,7 +322,8 @@ prepare_data <- function(data, study_label, es_field = NULL, se = NULL, pvalue =
       N = if (sample_size == "metaUI_input_N") NULL else sample_size, filters = filters, counts = counts,
       double_zero = if (!is.null(counts)) double_zero),
     input_rows = length(original_rows), retained_rows = nrow(data), exclusions = exclusions,
-    input_scale = es_type, fitting_scale = data$metaUI__es_type[1],
+    input_scale = es_type, variance_scale = list(scale = variance_scale, source = if (scale_stated) "stated by the authors" else if (!is.null(counts)) "computed from counts" else "implied by es_type",
+      check = scale_check), fitting_scale = data$metaUI__es_type[1],
     display_scale = data$metaUI__display_scale[1], direction = direction, derivations = derived,
     optional_inputs = list(missing_p = sum(is.na(data$metaUI__pvalue)), missing_N = sum(is.na(data$metaUI__N)),
                            invalid_p = sum(invalid_p), invalid_N = sum(invalid_n), N_differs_from_counts = count_N_mismatches))
@@ -330,7 +345,8 @@ prepare_data <- function(data, study_label, es_field = NULL, se = NULL, pvalue =
       kept$metaUI_original_effect_id <- original_rows[reason == ""]
       args$es_id <- "metaUI_original_effect_id"
     }
-    alt <- tryCatch(suppressMessages(do.call(prepare_data, c(list(data = kept), args))), error = function(e)
+    alt <- tryCatch(withCallingHandlers(suppressMessages(do.call(prepare_data, c(list(data = kept), args))),
+      warning = function(w) { warning("Alternative ", names(alternatives)[i], ": ", conditionMessage(w), call. = FALSE); invokeRestart("muffleWarning") }), error = function(e)
       stop("Alternative ", names(alternatives)[i], " is invalid for retained effects (original rows ",
         paste(original_rows[reason == ""], collapse = ", "), "): ", conditionMessage(e)))
     if (!identical(as.character(alt$metaUI__study_id), as.character(data$metaUI__study_id)) ||
@@ -435,4 +451,43 @@ metaUI_check_counts <- function(counts, data) {
   if (any(!counts %in% names(data))) stop("Count column not found: ", paste(setdiff(counts, names(data)), collapse = ", "))
   for (col in counts) if (!is.numeric(data[[col]])) stop("Numeric input required: ", col)
   counts[intersect(c("ai", "bi", "n1i", "ci", "di", "n2i"), names(counts))]
+}
+
+# Do correlation variances look like the declared scale? r-scale variances are close to
+# (1 - r^2)^2 / (N - 1) and Fisher's z variances to 1 / (N - 3). The two differ only for larger
+# correlations, which is also where a mix-up matters, so only rows where they differ by at
+# least 10% are compared. Returns the check for the validation record.
+metaUI_check_correlation_variances <- function(effect, variance, N, es_type, warn = TRUE, min_rows = 3L) {
+  r <- if (es_type == "ZCOR") tanh(effect) else effect
+  mapped <- !is.null(N)
+  if (!mapped) N <- rep(NA_real_, length(effect))
+  has_N <- is.finite(N) & N > 3
+  usable <- has_N & is.finite(r) & abs(r) < 1 & is.finite(variance) & variance > 0
+  v_r <- (1 - r^2)^2 / (N - 1)
+  v_z <- 1 / (N - 3)
+  informative <- usable & abs(log(v_r / v_z)) >= log(1.1)
+  declared <- if (es_type == "COR") "r" else "z"
+  other_closer <- if (es_type == "COR") abs(log(variance / v_z)) < abs(log(variance / v_r)) else abs(log(variance / v_r)) < abs(log(variance / v_z))
+  n_other <- sum(other_closer[informative])
+  n_checked <- sum(informative)
+  no_N <- sum(!has_N)
+  scales <- c(r = "the r scale, (1 - r\u00b2)\u00b2/(N - 1)", z = "Fisher's z scale, 1/(N - 3)")
+  confirm <- paste0("confirm the scale with variance_scale = \"", declared, "\"")
+  status <- if (all(!has_N)) "not checked: no sample sizes"
+    else if (n_checked < min_rows && no_N > 0) "not checked: too few rows with sample sizes"
+    else if (n_checked < min_rows) "not needed: correlations too small for the scales to differ by 10%"
+    else if (n_other > n_checked / 2) paste0("variances look like the ", if (declared == "r") "z" else "r", " scale")
+    else paste0("variances consistent with the ", declared, " scale")
+  if (warn && startsWith(status, "not checked")) {
+    warning(if (!mapped) "Sample sizes are not mapped" else if (all(!has_N)) "No row has a sample size above 3" else paste0(no_N, " of ", length(effect), " rows have no sample size above 3, too many"),
+      ", so metaUI cannot check that the variances are on ", scales[[declared]], ", rather than ", scales[[setdiff(c("r", "z"), declared)]],
+      ". Map sample_size, or ", confirm, ".", call. = FALSE)
+  } else if (warn && startsWith(status, "variances look like")) {
+    fix <- if (declared == "r")
+      "metaUI converts r-scale variances to Fisher's z, so z-scale variances would be converted twice, overstating the uncertainty of larger correlations. If the variances are on the z scale, supply Fisher's z effects (atanh(r)) with es_type = \"ZCOR\". "
+      else "If the variances are on the r scale, supply the correlations with es_type = \"COR\", which converts them to Fisher's z. "
+    warning("The variances of ", n_other, " of ", n_checked, " checkable correlations are closer to ", scales[[setdiff(c("r", "z"), declared)]],
+      " than to ", scales[[declared]], ". ", fix, "If the variances are right as they are (for example, corrected for attenuation), ", confirm, ".", call. = FALSE)
+  }
+  list(status = status, rows_compared = n_checked, closer_to_other_scale = n_other, rows_without_N = no_N)
 }

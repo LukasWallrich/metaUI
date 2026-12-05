@@ -16,7 +16,10 @@ test_that("filter labels with quotes, brackets and symbols give working apps; am
 
 test_that("Sample summaries of numeric filters cope with selections without values", {
   expect_identical(metaUI:::summarise_numeric(c(NA_real_, NA_real_), "Year")$Value[2], "No values")
-  expect_identical(metaUI:::summarise_numeric(c(10, NA), "Year")$Value[2], "10 (—)")
+  expect_identical(metaUI:::summarise_numeric(c(10, NA), "Year")$Value[2], "10.00 (—)")
+  # Mean and SD share their decimals, as on the Moderation tab, and negatives use a minus sign.
+  expect_identical(metaUI:::summarise_numeric(c(2001, 2011), "Year")$Value[2], "2006.0 (7.1)")
+  expect_identical(metaUI:::summarise_numeric(c(-0.2, -0.4), "x")$Value[2:4], c("\u22120.30 (0.14)", "\u22120.4", "\u22120.2"))
 })
 
 test_that("moderator tests extend the primary model and use cluster-robust inference", {
@@ -70,6 +73,10 @@ test_that("default models apply small-sample corrections", {
   expect_lt(rve$reg_table$dfs, 4)
   expect_equal(as.numeric(metaUI:::metaUI_multilevel_fit(d)$ddf), 2) # three studies: containment df = 3 - 1
   expect_match(metaUI:::metaUI_visitor_message("Small-sample degrees of freedom below 4 (df = 1.6)"), "unreliable")
+  one <- d[d$metaUI__study_id == d$metaUI__study_id[1], ]
+  if (nrow(one) < 2L) one <- rbind(one, transform(one, metaUI__effect_size = metaUI__effect_size + .1))
+  expect_error(metaUI:::metaUI_rve_fit(one), "at least two studies")
+  expect_identical(metaUI:::metaUI_visitor_message("Robust variance estimation needs at least two studies"), "Needs at least two studies.")
 })
 
 test_that("na.rm = TRUE drops rows missing a filter, p or N, and ignores unmapped columns", {
@@ -145,9 +152,14 @@ test_that("the table marks the conditional PET-PEESE estimate and notes trim-and
   expect_no_match(html, "moved the estimate further from zero")
 })
 
-test_that("character filters point to categorical_filters; the JSON config accepts an intro", {
-  x <- fixture(); x$grp <- rep(c("a", "b"), 8)
-  expect_error(prepared(x, filters = c(Group = "grp")), 'categorical_filters = "grp"', fixed = TRUE)
+test_that("text filters become categories without categorical_filters; the JSON config accepts an intro", {
+  x <- fixture(); x$grp <- rep(c("b", "a"), 8); x$flag <- rep(c(TRUE, FALSE), 8)
+  expect_message(d <- prepared(x, filters = c(Group = "grp", Flag = "flag")), "used as categories, in alphabetical order: grp, flag")
+  expect_identical(levels(d$metaUI__filter_Group), c("a", "b"))
+  expect_identical(levels(d$metaUI__filter_Flag), c("FALSE", "TRUE"))
+  expect_true(any(grepl("Text categorical filter: grp", attr(d, "metaUI_validation")$derivations)))
+  expect_identical(prepared(x, filters = c(Group = "grp"), categorical_filters = "grp")$metaUI__filter_Group, d$metaUI__filter_Group)
+  expect_silent(prepared(x, filters = c(Group = "grp"), categorical_filters = "grp"))
   schema <- jsonlite::fromJSON(system.file("examples", "config.schema.json", package = "metaUI"), simplifyVector = FALSE)
   expect_true("intro" %in% names(schema$properties$options$properties))
   expect_true("source" %in% unlist(schema$properties$design$properties$font$enum))

@@ -7,6 +7,7 @@ reference:
     contents:
       - prepare_data
       - generate_shiny
+      - preview_app
       - build_app
   - title: Customise models and appearance
     contents:

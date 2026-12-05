@@ -11,7 +11,7 @@
 #' during a build; DOIs already found in the cache are not queried again. The generated
 #' app never queries external services.
 #' @param config Path to JSON, or a named list with the same schema.
-#' @param overwrite Replace generated files in a nonempty output folder, as in
+#' @param overwrite Replace generated files in a nonempty output folder, including edited ones, as in
 #'   [generate_shiny()]. Unrelated files are retained. Checked before any lookup.
 #' @details
 #' Set the optional `static_folder` string to generate a static shinylive site
@@ -74,8 +74,7 @@ build_app <- function(config, overwrite = FALSE) {
   resolve <- function(path) if (grepl("^(/|[A-Za-z]:|\\\\)", path)) path else file.path(base, path)
   if (!isTRUE(overwrite) && !isFALSE(overwrite)) stop("overwrite must be TRUE or FALSE")
   output <- resolve(config$output)
-  if (!overwrite && dir.exists(output) && length(list.files(output, all.files = TRUE, no.. = TRUE)))
-    stop("Destination is not empty. Use a fresh folder to preserve author edits, or build_app(..., overwrite = TRUE).")
+  metaUI_check_destination(output, overwrite, flag = "build_app(..., overwrite = TRUE)")
   if (!is.null(config$static_folder)) {
     site <- resolve(config$static_folder)
     validate_static_folder(site, output, overwrite)

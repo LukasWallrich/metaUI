@@ -230,7 +230,8 @@ test_that("build_app can run the lookup into a cache CSV beside the configuratio
   expect_identical(stored$abstract_licence, "https://creativecommons.org/licenses/by-nc/4.0/") # NC kept by default
   expect_true(file.exists(file.path(dir, "study-metadata.csv")))
   expect_length(calls, 1)
-  expect_error(build_app(json), "Destination is not empty") # refused before any lookup
+  cat("# hand edit\n", file = file.path(dir, "app", "ui.R"), append = TRUE)
+  expect_error(build_app(json), "changed since metaUI built") # refused before any lookup
   expect_length(calls, 1)
   rebuild <- function() suppressMessages(build_app(json, overwrite = TRUE))
   writeLines("kept", file.path(dir, "app", "notes.txt"))

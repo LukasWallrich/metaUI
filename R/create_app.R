@@ -153,7 +153,7 @@ create_about <- function(dataset_name, date = format(Sys.Date(), "%d %b %Y"), ci
 #' on that folder, or modified by editing server.R, ui.R, global.R and models.R in the folder.
 #'
 #' @param dataset Dataframe as returned from [prepare_data()]
-#' @param eff_size_type_label The label to be used to describe the effect size. If NA, uses `"Correlation r"` for correlations, `"Odds ratio"` or `"Risk ratio"` for ratios, and otherwise the effect type code from the dataset.
+#' @param eff_size_type_label The label to be used to describe the effect size. If NA, uses `"Standardized mean difference"` for SMDs, `"Correlation r"` for correlations, and `"Odds ratio"` or `"Risk ratio"` for ratios.
 #' @param models The models to be included in the app. Can either be a function to call, a tibble, or the path to a file. Custom models can add an `interval_type` column naming their interval, such as "Confidence interval"; otherwise the app says that its type is unknown. `LCL90` and `UCL90` columns give the 90% interval used by the equivalence assessment; a model without them is not assessed there. A `description` column gives a sentence that the app's Methods section shows for that model. If you want to change the default models, have a look at the vignette and/or the [get_model_tibble()] documentation.
 #' Passing a file (e.g. "my_models.R") is particularly helpful if you include helper functions and save the app. If so,
 #' this must assign the tibble to a variable called models_to_run (i.e. using <-).
@@ -162,7 +162,7 @@ create_about <- function(dataset_name, date = format(Sys.Date(), "%d %b %Y"), ci
 #' estimated for a visitor's selection, the app reports why and does not substitute another model. The default,
 #' `NULL`, declares no primary model, and the app then says that it does not choose between estimators.
 #' @param filter_popups Named list of expandable filter-help content. Plain text is escaped; wrap trusted HTML in [htmltools::HTML()], for example `list(Year = htmltools::HTML("<i>Note:</i> Data collection year."))`.
-#' @param save_to_folder Folder for the generated code and data. Defaults to NA, which uses a temporary folder. A nonempty destination is refused unless overwrite = TRUE. Prefer a fresh destination to preserve manual edits.
+#' @param save_to_folder Folder for the generated code and data. Defaults to NA, which uses a temporary folder. Running `generate_shiny()` again with the same folder rebuilds the app there, as long as none of the generated files has been edited since; otherwise a nonempty destination is refused unless overwrite = TRUE.
 #' @param static_folder Optional destination folder for a static shinylive site. Requires
 #'   the suggested shinylive package. The app is generated in save_to_folder first
 #'   (a temporary folder when NA), then exported with precomputed results. Must
@@ -176,7 +176,7 @@ create_about <- function(dataset_name, date = format(Sys.Date(), "%d %b %Y"), ci
 #' `abstract_note`, `metadata_source`, `retrieved`, plus `status` and `abstract_policy` from the lookup. Studies in
 #' the effect-size list then open a details row, and visitors can download the references for their selection. It is stored in the app; the app never fetches metadata. Include
 #' only abstracts you may republish.
-#' @param overwrite Explicit opt-in to replace generated files in a nonempty destination. Unrelated files are retained.
+#' @param overwrite Explicit opt-in to replace generated files in a nonempty destination, including files edited since the last build. Unrelated files are retained.
 #' @param launch_app Should the app be launched? Defaults to TRUE if save_to_folder is NA and static_folder is NULL, FALSE otherwise. Interactive auto-printing of the returned app launches it and blocks the R console until the app stops. Use launch_app = FALSE to build without launching, then run shiny::runApp() separately when ready.
 #' @param options List of more detailed options to customise your app. They all have sensible defaults and are thus rarely needed.
 #'   - `max_forest_plot_rows` Numeric. How many effects fit on one page of the forest plot's PDF download, which holds every selected study? Defaults to 60; a study with more effects gets a page of its own. The plot on screen shows 50 studies to a page, and its PNG download the page shown.
@@ -288,8 +288,9 @@ generate_shiny <- function(dataset, dataset_name, eff_size_type_label = NA,
   }
   if (!is.null(study_info)) study_info <- validate_study_info(study_info, dataset)
 
+  label_default <- is.na(eff_size_type_label)
   if (is.na(eff_size_type_label)) {
-    eff_size_type_label <- switch(dataset$metaUI__es_type[1], ZCOR = "Correlation r", OR = "Odds ratio", RR = "Risk ratio", dataset$metaUI__es_type[1])
+    eff_size_type_label <- switch(dataset$metaUI__es_type[1], SMD = "Standardized mean difference", ZCOR = "Correlation r", OR = "Odds ratio", RR = "Risk ratio", dataset$metaUI__es_type[1])
   }
 
   models_from_function <- models
@@ -413,6 +414,14 @@ generate_shiny <- function(dataset, dataset_name, eff_size_type_label = NA,
   about <- paste0(about, metaUI_exclusions_html(report),
                   "<details class='metaui-help'><summary>Technical record: data mapping and analysis settings</summary><pre tabindex='0' role='region' aria-label='Technical record'>",
                   htmltools::htmlEscape(jsonlite::toJSON(report, auto_unbox = TRUE, pretty = TRUE, na = "null"), attribute = TRUE), "</pre></details>")
+  # Author-set choices, for the checklist and preview_app(); not part of About's technical record.
+  given <- function(x) !is.null(x) && length(x) && !is.na(x[1]) && nzchar(trimws(as.character(x[1])))
+  report$authoring <- list(label_default = label_default, label = eff_size_type_label, citation = given(about_args$citation),
+    contact = given(about_args$contact), osf_link = given(about_args$osf_link), custom_models = !package_models,
+    undescribed_models = I(if (package_models) character() else setdiff(models_to_run$name[if ("description" %in% names(models_to_run))
+      is.na(models_to_run$description) | !nzchar(models_to_run$description) else TRUE],
+      c(get_model_tibble()$name, get_model_tibble(one_effect_per_study = TRUE)$name, metaUI_bayesian_spec(list(enabled = TRUE, tau_scale = .5))$name))),
+    correlation_default = is.null(options$correlation_dependent), study_info = !is.null(study_info))
   defaults_models <- dplyr::bind_rows(get_model_tibble(), get_model_tibble(one_effect_per_study = TRUE)[1, ])
   opts$known_interval_models <- models_to_run$name[vapply(seq_len(nrow(models_to_run)), function(i) {
     idx <- match(models_to_run$name[i], defaults_models$name)
@@ -423,8 +432,11 @@ generate_shiny <- function(dataset, dataset_name, eff_size_type_label = NA,
   ui <- generate_ui(dataset, dataset_name, about, filter_popups, opts = opts)
   server <- generate_server(dataset, opts = opts)
 
-  if (dir.exists(save_to_folder) && length(list.files(save_to_folder, all.files = TRUE, no.. = TRUE)) && !overwrite)
-    stop("Destination is not empty. Use a fresh folder to preserve author edits, or explicitly set overwrite = TRUE.")
+  # An unedited earlier build in the same folder is replaced without overwrite = TRUE.
+  # A models.R edited in place and passed back as `models` is the author's input, not an edit to protect.
+  own_models <- if (is.character(models) && file.exists(file.path(save_to_folder, "models.R")) &&
+    identical(normalizePath(models), normalizePath(file.path(save_to_folder, "models.R")))) "models.R"
+  replace <- metaUI_check_destination(save_to_folder, overwrite, ignore = own_models)
   if (!dir.exists(save_to_folder)) dir.create(save_to_folder, recursive = TRUE)
   if (!dir.exists(file.path(save_to_folder, "www"))) {
     dir.create(file.path(save_to_folder, "www"))
@@ -453,7 +465,7 @@ generate_shiny <- function(dataset, dataset_name, eff_size_type_label = NA,
   file.copy(system.file("template_code", "dmetar_contributions.R", package="metaUI"),
             file.path(save_to_folder, "dmetar_contributions.R"), overwrite = TRUE)
   if (is.character(models)) {
-    file.copy(models, file.path(save_to_folder, "models.R"), overwrite = overwrite)
+    if (is.null(own_models)) file.copy(models, file.path(save_to_folder, "models.R"), overwrite = replace)
   } else {
     writeLines(generate_models.R(models_to_run), file.path(save_to_folder, "models.R"))
     if (is.function(models_from_function)) {
@@ -497,11 +509,56 @@ generate_shiny <- function(dataset, dataset_name, eff_size_type_label = NA,
     "  p, width = 60, height = 40) }), error = function(e) NULL))"), file.path(save_to_folder, "global.R"))
   saveRDS(dataset, file.path(save_to_folder, "dataset.rds"))
   opening_precompute(save_to_folder, enabled = opts$fit_cache_entries > 0L)
+  metaUI_write_manifest(save_to_folder)
+  metaUI_print_checklist(metaUI_author_checks(save_to_folder), save_to_folder, nrow(dataset), length(unique(dataset$metaUI__study_id)))
 
   if (!is.null(static_folder))
     return(invisible(export_static(save_to_folder, static_folder, overwrite = overwrite)))
   if (!launch_app) return(invisible(normalizePath(save_to_folder)))
   shinyAppDir(save_to_folder)
+}
+
+# The files generate_shiny() writes or removes, relative to the app folder. Their checksums are recorded
+# after each build, so that a later build can tell whether an author has edited them since.
+metaUI_manifest_file <- ".metaui-generated.json"
+metaUI_generated_paths <- function() {
+  c("helpers.R", "analysis.R", "bayesian.R", "code_export.R", "computations.R", "dmetar_contributions.R",
+    "selection_links.R", "models.R", "labels_and_options.R", "ui.R", "server.R", "global.R",
+    "validation.json", "dependencies.csv", "COPYRIGHTS", "dataset.rds", "opening_results.rds",
+    "design.json", "study_info.rds", file.path("www", c("favicon.svg", "metaui.css", "metaui.js", "app-design.css")),
+    file.path("www", "fonts", list.files(system.file("template_code", "fonts", package = "metaUI"))))
+}
+
+metaUI_write_manifest <- function(folder) {
+  paths <- metaUI_generated_paths()
+  paths <- paths[file.exists(file.path(folder, paths))]
+  jsonlite::write_json(as.list(stats::setNames(unname(tools::md5sum(file.path(folder, paths))), paths)),
+    file.path(folder, metaUI_manifest_file), auto_unbox = TRUE, pretty = TRUE)
+}
+
+# Generated files that differ from the last build, or NULL when the folder has no record of one.
+metaUI_edited_files <- function(folder, ignore = NULL) {
+  manifest <- file.path(folder, metaUI_manifest_file)
+  if (!file.exists(manifest)) return(NULL)
+  recorded <- tryCatch(unlist(jsonlite::read_json(manifest)), error = function(e) NULL)
+  if (is.null(recorded)) return(NULL)
+  paths <- setdiff(metaUI_generated_paths(), ignore)
+  present <- paths[file.exists(file.path(folder, paths))]
+  current <- unname(tools::md5sum(file.path(folder, present)))
+  present[is.na(recorded[present]) | current != recorded[present]]
+}
+
+# Returns TRUE when generated files in the folder may be replaced; stops when that would lose edits.
+metaUI_check_destination <- function(folder, overwrite = FALSE, flag = "overwrite = TRUE", ignore = NULL) {
+  if (overwrite || !dir.exists(folder) || !length(list.files(folder, all.files = TRUE, no.. = TRUE))) return(overwrite)
+  edited <- metaUI_edited_files(folder, ignore)
+  if (is.null(edited))
+    stop("Destination is not empty and holds no app built by this version of metaUI. Use a fresh folder, or set ",
+      flag, " to replace the files metaUI generates (other files are kept).", call. = FALSE)
+  if (length(edited))
+    stop("Destination has files changed since metaUI built the app there: ", paste(edited, collapse = ", "),
+      ". Rebuilding would replace those edits. Use a fresh folder, or set ", flag, " to replace them.", call. = FALSE)
+  TRUE
 }
 
 #' Generate global.R to prepare for launch of Shiny app

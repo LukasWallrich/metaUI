@@ -1,146 +1,121 @@
 ---
-title: "Template to create a metaUI app"
-author: "Your Name"
-date: "The Date"
+title: "My metaUI app"
 ---
 
-This template takes you through the key steps in using metaUI to create a Shiny app for exploration of your meta-analysis dataset. It is intended to be used in RStudio's Visual Markdown Editor.
-
-**To get started**, fill in the blanks indicated by \_ \_ \_ \_ \_ and complete the remaining instructions. When you are done with one of the blocks, you can click on the green arrow to run that code block.
-
-Further information can be found on [our webpage](https://lukaswallrich.github.io/metaUI/).
+This template turns your meta-analysis dataset into a Shiny app in four steps. Fill in the blanks marked `____`, then run each code chunk with its green arrow. It reads best in RStudio's Visual editor (the **Visual** button above this file). More help is on [the metaUI website](https://lukaswallrich.github.io/metaUI/).
 
 ```{r setup}
-# Just run this block without any changes.
 library(metaUI)
 library(dplyr)
 ```
 
-## Prepare the data
+## 1. Load your data
 
-In a first step, you will need to load and import data. For metaUI, your datafile needs to contain:
+Your data need one row per effect size, with columns for:
 
--   a **study label** to identify individual samples (You can include multiple effect sizes with the same study label to indicate that they are dependent.),
--   an **effect size** measure,
--   the **variance** or the **standard error** of the effect size (at least one; the other is derived)
--   optionally, the **sample size** (required only for applicable optional models)
--   optionally, source **p-values**, with their provenance
--   data on any **moderators / filters** you want to include
-
-Note that some of the fields can be calculated based on others. If you have effect sizes and their variance, for instance, you can calculate the standard error (by taking the square root of the variance), or if you have effect sizes, sample sizes and *p* values, you can calculate their standard error using the `se.from.p` function included in this package.
-
-As a first step towards your metaUI app, **load the data.**
+-   the **study** each effect comes from (several effects can share a study),
+-   the **effect size**,
+-   its **sampling variance** or **standard error**,
+-   any **moderators** that visitors should be able to filter by.
 
 ```{r}
-# Load your data
-# You might need a different read function depending on the file type
-# file.choose() opens a selection window - it can also be replaced by the filepath
+# file.choose() opens a window to pick the file; you can also write its path, e.g. read.csv("data/effects.csv").
+# For Excel files, use readxl::read_excel() instead.
 my_data <- read.csv(file.choose())
-
+names(my_data)
 ```
 
-Now **create or change any of the fields** that need to be calculated or adjusted.
+## 2. Tidy the data (optional)
+
+Numeric columns become range filters, and text columns become categories, listed alphabetically. Change the data here only if you need to:
+
+-   combine columns into a readable study label,
+-   give numeric codes readable labels (with `factor()`; it turns codes you do not list into missing values),
+-   put categories in a meaningful order, such as low, medium, high.
+
+Running the chunk unchanged leaves the data as they are. Remove the `#` from a line to use it, and change the column names to yours.
 
 ```{r}
-# Make any edits needed to get all the fields you need. 
-# All rows within mutate are just examples that you need to delete or adjust
-
-# Check for unexpected codes first: factor() below turns unlisted codes into missing values
-stopifnot(all(my_data$continent %in% c(1:6, -999, NA)))
-
 my_data <- my_data %>% mutate(
-  # Maybe combine various fields into the study label
-  study_label = paste0(author, " (", pub_year, ")", ": ", study_id),
-  # Maybe calculate the standard error from the variance
-  se = sqrt(var), 
-  # Turn categorical moderators/filters into factors
-  # ... and make sure they have clear labels (the missing-value code -999 becomes NA)
-  continent = factor(continent, levels = 1:6,
-                     labels = c("North America", "South America", "Europe",
-                                "Asia", "Africa", "Oceania"))
+  # study_label = paste0(author, " (", year, ")"),
+  # se = sqrt(variance),
+  # continent = factor(continent, levels = 1:3, labels = c("Europe", "Asia", "Africa")),
+  # risk = factor(risk, levels = c("low", "medium", "high")),
 )
-
 ```
 
-Next, use the `prepare_data()` function to format the dataset for use by the metaUI package.
+## 3. Tell metaUI which column is which
+
+Write the column names from `names(my_data)` in quotes.
 
 ```{r}
-# In prepare_data(), you need to specify which fields in your data contain which 
-# pieces of data. Check ?prepare_data for details.
-
 my_data <- prepare_data(my_data,
-  study_label = "____", 
-  es_field = "____", 
-  se = NULL, # optionally replace NULL with the SE column
-  pvalue = NULL, # optionally map source p-values
-  sample_size = NULL, # optionally map source N
-  variance = "____", 
-  # Filters/moderators can be named, with the "Display name" = "var_name" format
-  # Add as many as you want to use
-  filters = c("____" = "____", "___" = "____"), 
-  # Supported input scales: SMD, COR (raw r), ZCOR (already Fisher z),
-  # OR or RR (log odds ratios or log risk ratios). For 2x2 counts, set es_field,
-  # variance and variance_scale to NULL and add
-  # counts = c(ai = "____", n1i = "____", ci = "____", n2i = "____").
-  es_type = "____",
-  variance_scale = NULL, # "r" for COR, "z" for ZCOR, "log" for OR/RR; do not guess
-  es_id = NULL, # optionally map genuine unique-within-study effect IDs
-  url = NULL, # optionally map study URLs or DOIs (required for fetch_study_metadata())
-  direction = "unspecified" # explicitly choose positive/negative for directional models
+  study_label = "____", # identifies the study
+  es_field = "____",    # the effect sizes
+  variance = "____",    # their sampling variances; or replace this line with se = "____"
+  es_type = "SMD",      # see the list below
+  direction = "unspecified", # "positive" or "negative" if your hypothesis predicts it; see below
+  # Filters, as "Name shown in the app" = "column"; add as many as you like, or delete this line for none
+  filters = c("____" = "____", "____" = "____")
 )
-
 ```
 
-## Create the app
+Choose `es_type` to match your effect sizes:
 
-Now you are ready to launch a first version of the app. This is useful to see whether the data is read correctly, and to identify what customization you want to make.
+-   `"SMD"`: standardised mean differences, such as Cohen's *d* or Hedges' *g*.
+-   `"COR"`: correlations *r*, with variances on the *r* scale.
+-   `"ZCOR"`: Fisher's *z*, with variances on the *z* scale.
+-   `"OR"` or `"RR"`: log odds or log risk ratios, with log-scale variances, or 2x2 counts instead (see `?prepare_data`).
+
+For correlations, also map `sample_size`: metaUI then checks that the variances are on the scale that `es_type` implies, and warns if they look like the other one.
+
+Set `direction` only when your hypothesis predicts which way the effects go: p-uniform\*, the selection model and p-curve need it, and the app says so where it is missing.
+
+Optional columns can be added in the same way: `sample_size` (for p-curve's effect estimate), `pvalue` (shown with each effect) and `url` (a DOI or link for each study). `?prepare_data` lists them all.
+
+## 4. Build the app and open it
 
 ```{r}
-generate_shiny(my_data, dataset_name = "____")
+app_folder <- generate_shiny(my_data,
+  dataset_name = "____",        # title shown at the top of the app
+  eff_size_type_label = "____", # axis label, such as "Hedges' g"
+  save_to_folder = "my-app",    # created next to this file
+  citation = "",                # how to cite your meta-analysis (shown under About)
+  contact = ""                  # an email address for questions (shown under About)
+)
+preview_app(app_folder)
 ```
 
-This interactive call launches Shiny and blocks the R console until you stop the app (use the Stop button in RStudio or Escape). To keep the console available while building, skip this call: the next chunk saves to `app_folder` with `launch_app = FALSE`, and you then launch the saved app separately with `shiny::runApp(app_folder)`.
+`generate_shiny()` lists in the console what to check before publishing, such as analyses that cannot run or details missing from About. `preview_app()` opens the app with the same notes beside the parts concerned, and a switch that shows where each text is set. Only the preview shows these notes; to see the app as visitors will, use `shiny::runApp(app_folder)`. While the app runs, the R console is busy; press **Stop** (or Escape) to return to it.
 
-To then create the Shiny app in a format that can be customized and deployed to shinyapps.io, you need to provide some more details regarding the information that should be displayed and **the path that the app should be saved to**.
+Run this chunk again whenever you change something above: metaUI rebuilds the app in the same folder. If you have edited files in that folder by hand, it stops and names them, so that your edits are not lost.
 
-```{r}
-# Choose a fresh destination once: existing author edits are protected.
-app_folder <- "my-app"
-generate_shiny(my_data, 
-               dataset_name = "____",
-               # A label for how the effect size should be described in charts
-               eff_size_type_label = "____",
-               save_to_folder = app_folder,
-               launch_app = FALSE,
-               # Details to show on the about page - see ?generate_shiny for all options
-               citation = "____",
-               contact = "____"
-               # Optional: primary_model = "____", design = app_design(...),
-               # bayesian = list(enabled = TRUE),
-               # study_info = fetch_study_metadata(my_data), # requires url mapped in prepare_data()
-               # static_folder = "my-static-site" # experimental (needs shinylive); full dataset and app code go to every visitor, so publish only shareable material
-               )
-```
+Some options worth knowing, which you can add to `generate_shiny()` above:
 
-After you have run the above, the app will be saved into the folder specified. Inspect `validation.json` and `dependencies.csv`, install the recorded dependencies, then run `shiny::runApp(app_folder)` as a separate action. The generated app never installs packages on startup.
+-   `primary_model = "Random-Effects Multilevel Model"` shows your main model first and labels the others as explorations (use the model name exactly as the app shows it).
+-   `options = list(intro = "One or two sentences on the question this app answers.")` adds an introduction under the title.
+-   `design = app_design(...)` changes colours and fonts; run `design_app()` to choose them with a live preview.
 
-To further customize the app, consider editing:
+`validation.json` in the app folder records how the data were mapped.
 
--   `models.R` to adjust the meta-analytic models that are compared on the main page. See the vignette on changing models for instructions on how to do that,
+## Customise further
 
--   `ui.R` to edit the user interface (e.g., labels or the About section) or to drop certain parts of the output apart from the main models (e.g., to display only a *z*-curve or only a *p*-curve),
+The app folder holds ordinary R code that you can edit:
 
--   `server.R` to modify other parts of the output (for instance, to use a different theme for the graphs),
+-   `models.R`: the meta-analytic models shown on the Summary tab (see `vignette("customise_models")`),
+-   `labels_and_options.R`: the welcome text and other wording,
+-   `ui.R` and `server.R`: the layout and the outputs.
 
--   `labels_and_options.R` to change the dynamically displayed text (e.g., the welcome message) and some fundamental options (e.g., for aggregating dependent effect sizes).
+After editing files by hand, start the app with `preview_app(app_folder)` rather than running step 4 again: step 4 would stop and name the edited files. Add `overwrite = TRUE` to `generate_shiny()` only if you want to replace those edits.
 
-## Deploy to shinyapps.io
+The [Getting started guide](https://lukaswallrich.github.io/metaUI/articles/getting_started.html) also covers study details with references and abstracts, a Bayesian model, and publishing the app as a static website.
 
-Follow the instructions provided by Posit [here](https://shiny.posit.co/r/articles/share/shinyapps/). In essence, you need to create an account, install the `rsconnect` package and authenticate within that package. Then you can run the following to deploy your app:
+## Share it
+
+To put the app online, [set up a free shinyapps.io account](https://shiny.posit.co/r/articles/share/shinyapps/) and connect it with the `rsconnect` package. Then run:
 
 ```{r eval=FALSE}
-# Public deployment is a separate, deliberate action after validation/review.
 rsconnect::deployApp(appDir = app_folder)
 ```
 
-Once that is done, the app should open in your browser, and you can copy the link from the address bar. That's it - you now have your own meta-analysis Shiny app.
+The app opens in your browser when it is ready; its address is the link to share.

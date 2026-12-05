@@ -45,11 +45,11 @@ prepare_data(
 
 \item{variance}{Character. Name of the field to use as the sampling variances.}
 
-\item{filters}{Character. List of fields to use as filters - can be named if different labels should be displayed. Labels must be distinct, contain no backticks, and stay distinct when spaces and symbols are replaced by underscores (as in Shiny input IDs); a numeric filter needs at least one value.}
+\item{filters}{Character. List of fields to use as filters - can be named if different labels should be displayed, as in \code{c("Publication year" = "year")}. Numeric columns become range filters; text, logical and factor columns become categories. Labels must be distinct, contain no backticks, and stay distinct when spaces and symbols are replaced by underscores (as in Shiny input IDs); a numeric filter needs at least one value.}
 
 \item{url}{Character. Field with URLs or DOIs to link to. DOIs can be in the format "10.1234/5678" or full links. Defaults to NA.}
 
-\item{es_type}{Character. Input scale: SMD, COR (raw r), ZCOR (Fisher z), OR (log odds ratio) or RR (log risk ratio). COR needs r-scale variance and uses delta-method variance conversion; ZCOR needs z-scale variance. OR and RR take effects and variances on the log scale (\code{variance_scale = "log"}), as \code{\link[metafor:escalc]{metafor::escalc()}} returns them, or 2x2 counts (\code{counts}); models are fitted on the log scale and results shown as ratios.}
+\item{es_type}{Character. Input scale: SMD, COR (raw r), ZCOR (Fisher z), OR (log odds ratio) or RR (log risk ratio). COR needs r-scale variance and uses delta-method variance conversion; ZCOR needs z-scale variance. OR and RR take effects and variances on the log scale, as \code{\link[metafor:escalc]{metafor::escalc()}} returns them, or 2x2 counts (\code{counts}); models are fitted on the log scale and results shown as ratios.}
 
 \item{article_label}{Character. Field with article labels. Only used to report number of references in addition to number of independent samples.}
 
@@ -67,13 +67,17 @@ or change the models and analyses to be included in the app. Invalid required in
 
 \item{es_id}{Optional column with unique effect IDs within each study. Defaults to input row IDs.}
 
-\item{variance_scale}{Required for COR (r), ZCOR (z), and OR or RR given as log ratios (log); optional SMD for SMD.}
+\item{variance_scale}{The scale of the supplied variances or SEs. Each \code{es_type} has one: "SMD" for SMD, "r" for COR,
+"z" for ZCOR and "log" for OR and RR, which is used when this is left empty. For correlations, metaUI checks the
+variances against the sample sizes, where these are mapped: r-scale variances are close to (1 - r^2)^2 / (N - 1),
+Fisher's z variances to 1 / (N - 3). It warns when they look like the other scale, or when too few rows have N for
+the check. Stating the scale confirms it and silences these warnings.}
 
 \item{direction}{Explicit direction for one-sided bias models: unspecified, positive, or negative.}
 
-\item{categorical_filters}{Explicitly convert named filter columns to factors with radix-sorted levels. Useful for CSV/JSON builds.}
+\item{categorical_filters}{Filter columns to convert to factors with radix-sorted (alphabetical) levels. Text and logical filter columns are converted in this way without being named here; naming a factor here re-sorts its levels.}
 
-\item{alternatives}{Named list of up to five author-defined effect computations. Each entry supplies es_field, variance or se, es_type, variance_scale when required, and a nonempty justification. Every computation must retain the same effects and converge on the same fitting scale.}
+\item{alternatives}{Named list of up to five author-defined effect computations. Each entry supplies es_field, variance or se, es_type, optionally variance_scale, and a nonempty justification. Every computation must retain the same effects and converge on the same fitting scale.}
 
 \item{primary_label}{Label for the primary computation when alternatives are provided.}
 
