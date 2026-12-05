@@ -577,8 +577,9 @@ generate_global.R <- function(metaUI_eff_size_type_label, uses_meta = FALSE) {
   req_packages <- app_dependencies(uses_meta)
 
 
-  meta_check <- paste(c("if (utils::packageVersion('ggplot2') < '3.5.0') stop('ggplot2 >= 3.5.0 is required; install dependencies before launch.')",
-    if (uses_meta) "if (utils::packageVersion('meta') < '7.0.0') stop('meta >= 7.0-0 is required; install dependencies before launch.')"), collapse = "\n")
+  minimums <- metaUI_app_minimums[c("ggplot2", if (uses_meta) "meta")]
+  meta_check <- paste0("if (utils::packageVersion('", names(minimums), "') < '", minimums, "') stop('", names(minimums), " >= ", minimums,
+    " is required; install dependencies before launch.')", collapse = "\n")
   label_code <- paste(deparse(as.character(metaUI_eff_size_type_label)), collapse = "\n")
   glue::glue("
 

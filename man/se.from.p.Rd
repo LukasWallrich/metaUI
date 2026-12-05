@@ -33,7 +33,8 @@ A dataframe containing the following columns:
 \item \code{(log)StandardError}: The standard error (SE) for the effect size. Log-transformed if \code{effect.size.type} is \code{"ratio"}.
 \item \code{(log)StandardDeviation}: \eqn{SE \times \sqrt{N}}. This is the standard deviation of the
 outcome only when the effect size is a single-group mean; for a comparison of two groups it is not
-the within-group standard deviation (with two equal groups, that is \eqn{SE \times \sqrt{N} / 2}).
+the within-group standard deviation (for a raw mean difference between two equal-sized groups with a
+common standard deviation, that is \eqn{SE \times \sqrt{N} / 2}).
 Use the SE and the confidence interval for meta-analysis.
 \item \code{(log)LLCI} and \code{(log)ULCI}: The lower and upper 95\% confidence interval of the effect size. Log-transformed if \code{effect.size.type="ratio"}.}
 }

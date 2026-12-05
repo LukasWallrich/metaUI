@@ -1,6 +1,6 @@
 test_that("filter labels with quotes, brackets and symbols give working apps; ambiguous labels are refused", {
-  skip_on_cran() # builds an app; CI runs it
   skip_without_app_packages()
+  expect_identical(metaUI:::metaUI_filter_id("metaUI__filter_Dose (mg)"), "metaUI__filter_Dose__mg_")
   x <- fixture()
   x$grp <- factor(rep(c("a", "b"), 8)); x$kind <- factor(rep(c("x", "y"), each = 8)); x$dose <- c(1:15, NA); x$share <- seq_len(16) / 16
   expect_error(prepared(x, filters = c("A B" = "grp", A_B = "kind")), "differ only in spaces or symbols")
@@ -9,10 +9,10 @@ test_that("filter labels with quotes, brackets and symbols give working apps; am
   x$none <- NA_real_
   expect_error(prepared(x, filters = "none"), "has no values")
   d <- prepared(x, filters = c("Author's group" = "grp", 'The "kind" (x+)' = "kind", "Dose (mg)" = "dose", "R&D %" = "share"))
+  skip_on_cran() # builds an app; CI runs it
   path <- tempfile()
   generate_shiny(d, "Awkward labels", save_to_folder = path, launch_app = FALSE)
   for (file in c("ui.R", "server.R", "global.R")) expect_silent(parse(file.path(path, file)))
-  expect_identical(metaUI:::metaUI_filter_id("metaUI__filter_Dose (mg)"), "metaUI__filter_Dose__mg_")
 })
 
 test_that("Sample summaries of numeric filters cope with selections without values", {
