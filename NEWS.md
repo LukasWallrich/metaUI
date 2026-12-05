@@ -1,3 +1,7 @@
+# metaUI 0.2.0.9002
+
+- The build checklist flags a custom primary model that gives the same estimate and interval as another effect-level model, such as the default multilevel model, since every update then fits the same model twice.
+
 # metaUI 0.2.0.9001
 
 - The Sample table labels the mapped p-value column "p" rather than "Reported p", since authors may have computed the p-values themselves.
