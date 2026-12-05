@@ -56,6 +56,13 @@ A dataframe containing the following columns:
 - `(log)StandardError`: The standard error (SE) for the effect size.
   Log-transformed if `effect.size.type` is `"ratio"`.
 
+- `(log)StandardDeviation`: \\SE \times \sqrt{N}\\. This is the standard
+  deviation of the outcome only when the effect size is a single-group
+  mean; for a comparison of two groups it is not the within-group
+  standard deviation (for a raw mean difference between two equal-sized
+  groups with a common standard deviation, that is \\SE \times \sqrt{N}
+  / 2\\). Use the SE and the confidence interval for meta-analysis.
+
 - `(log)LLCI` and `(log)ULCI`: The lower and upper 95% confidence
   interval of the effect size. Log-transformed if
   `effect.size.type="ratio"`.

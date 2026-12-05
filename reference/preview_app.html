@@ -77,10 +77,40 @@ are not written into the app folder, so published apps never show them.</p>
 
     <div class="section level2">
     <h2 id="ref-examples">Examples<a class="anchor" aria-label="anchor" href="#ref-examples"></a></h2>
-    <div class="sourceCode"><pre class="sourceCode r"><code><span class="r-in"><span><span class="kw">if</span> <span class="op">(</span><span class="cn">FALSE</span><span class="op">)</span> <span class="op">{</span> <span class="co"># \dontrun{</span></span></span>
-<span class="r-in"><span><span class="va">app_folder</span> <span class="op">&lt;-</span> <span class="fu"><a href="generate_shiny.html">generate_shiny</a></span><span class="op">(</span><span class="va">my_data</span>, dataset_name <span class="op">=</span> <span class="st">"My meta-analysis"</span>, save_to_folder <span class="op">=</span> <span class="st">"my-app"</span><span class="op">)</span></span></span>
-<span class="r-in"><span><span class="fu">preview_app</span><span class="op">(</span><span class="va">app_folder</span><span class="op">)</span></span></span>
-<span class="r-in"><span><span class="op">}</span> <span class="co"># }</span></span></span>
+    <div class="sourceCode"><pre class="sourceCode r"><code><span class="r-in"><span><span class="va">raw</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span>study <span class="op">=</span> <span class="va">letters</span><span class="op">[</span><span class="fl">1</span><span class="op">:</span><span class="fl">6</span><span class="op">]</span>, d <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">.1</span>, <span class="fl">.3</span>, <span class="op">-</span><span class="fl">.1</span>, <span class="fl">.4</span>, <span class="fl">.2</span>, <span class="fl">.5</span><span class="op">)</span>,</span></span>
+<span class="r-in"><span>                  vi <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">.02</span>, <span class="fl">.03</span>, <span class="fl">.02</span>, <span class="fl">.04</span>, <span class="fl">.01</span>, <span class="fl">.05</span><span class="op">)</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="va">app_data</span> <span class="op">&lt;-</span> <span class="fu"><a href="prepare_data.html">prepare_data</a></span><span class="op">(</span><span class="va">raw</span>, <span class="st">"study"</span>, <span class="st">"d"</span>, variance <span class="op">=</span> <span class="st">"vi"</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="va">folder</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/tempfile.html" class="external-link">tempfile</a></span><span class="op">(</span><span class="st">"metaui-example-"</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="fu"><a href="generate_shiny.html">generate_shiny</a></span><span class="op">(</span><span class="va">app_data</span>, dataset_name <span class="op">=</span> <span class="st">"Example"</span>, save_to_folder <span class="op">=</span> <span class="va">folder</span>,</span></span>
+<span class="r-in"><span>               launch_app <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span></span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> Every study has one effect, so the default models use one random-effects model (metafor::rma.uni, REML, Hartung-Knapp interval) instead of the multilevel model and robust variance estimation. To keep those, pass models = get_model_tibble().</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> Built the app in /tmp/RtmpdBZCh3/metaui-example-1bea5cca5c8b (6 effects from 6 studies).</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> Before publishing, check:</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> - No expected direction is set, so P-uniform star, Hedges-Vevea Selection Model and</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span>   p-curve are not estimated, and PET-PEESE tests two-sided. If your hypothesis predicts</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span>   the direction of the effects, set direction = "positive" or "negative" in</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span>   prepare_data().</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> - No primary model is set, so the Summary leads with no headline estimate. To lead with</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span>   your main analysis, add primary_model = "Random-Effects Model" (or another model name</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span>   from models.R) to generate_shiny().</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> - There is no introduction under the title. Say in one or two sentences what question</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span>   the app answers and what positive values mean, with options = list(intro = "...") in</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span>   generate_shiny().</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> - About gives no citation or contact. Add citation = "..." and contact = "..." to</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span>   generate_shiny(); osf_link adds a link to your data and materials.</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> Worth considering:</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> - The effect-size label is the default, "Standardized mean difference". If your effects</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span>   are a specific index, such as Hedges' g, set eff_size_type_label in generate_shiny().</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> - No sample sizes are mapped, so the effect lists show no N. Map sample_size in</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span>   prepare_data() if you have them.</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> - Studies have no references for visitors to open. Map DOIs with url in prepare_data(),</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span>   then add study_info = fetch_study_metadata(data) to generate_shiny().</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> See these notes in the app with metaUI::preview_app("/tmp/RtmpdBZCh3/metaui-example-1bea5cca5c8b").</span>
+<span class="r-in"><span><span class="kw">if</span> <span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/interactive.html" class="external-link">interactive</a></span><span class="op">(</span><span class="op">)</span><span class="op">)</span> <span class="fu">preview_app</span><span class="op">(</span><span class="va">folder</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/base/unlink.html" class="external-link">unlink</a></span><span class="op">(</span><span class="va">folder</span>, recursive <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span></span>
 </code></pre></div>
     </div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>

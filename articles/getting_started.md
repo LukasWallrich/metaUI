@@ -6,7 +6,11 @@ installed, and then load it.
 
 ``` r
 
-# Paste the following two lines to your Console and remove the # to install the package
+# To install the package, paste one of these into your Console and remove the #.
+# dependencies = TRUE also installs the packages that generated apps use.
+# The released version, from CRAN (once metaUI is released there):
+# install.packages("metaUI", dependencies = TRUE)
+# The development version, from GitHub:
 # if (!require(remotes)) install.packages("remotes")
 # remotes::install_github("LukasWallrich/metaUI", dependencies = TRUE)
 
@@ -25,8 +29,9 @@ datafile needs to contain:
 - an **effect size** measure,
 - the **variance** or the **standard error** of the effect size (at
   least one; the other is derived)
-- optionally, the **sample size** it is based on (needed by p-curve, not
-  the primary fits)
+- optionally, the **sample size** it is based on (shown with each
+  effect; p-curve’s effect-size estimate for SMDs needs it, while the
+  p-curve itself and the primary fits do not)
 - optionally, source **p-values**, retained with their provenance
 - data on any **moderators / filters** you want to include
 
@@ -159,7 +164,9 @@ returns them, or the 2x2 counts:
 
 ``` r
 
-bcg <- prepare_data(metadat::dat.bcg, "author", es_type = "RR",
+# Two authors each report two independent trials, so author and year label each trial.
+bcg <- transform(metadat::dat.bcg, study = paste0(author, " (", year, ")"))
+bcg <- prepare_data(bcg, "study", es_type = "RR",
   counts = c(ai = "tpos", bi = "tneg", ci = "cpos", di = "cneg"))
 ```
 

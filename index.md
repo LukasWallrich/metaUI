@@ -74,7 +74,14 @@ significance regions](reference/figures/app-publication-bias.png)
 
 ## Installation
 
-You can install the development version of metaUI from
+Once metaUI is released on CRAN, install it with:
+
+``` r
+
+install.packages("metaUI", dependencies = TRUE)
+```
+
+Until then, and for the development version, install it from
 [GitHub](https://github.com/) with:
 
 ``` r

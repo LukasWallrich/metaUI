@@ -114,8 +114,9 @@ unreleased 0.1.2 development versions.
   ([`design_app()`](https://lukaswallrich.github.io/metaUI/reference/design_app.md),
   [`app_design()`](https://lukaswallrich.github.io/metaUI/reference/app_design.md)):**
   Preview WCAG AA contrast-checked colour palettes, fonts (including
-  bundled open-licensed Source Sans 3 and Source Serif 4), text size,
-  spacing, and corner radii, and pass them via
+  bundled open-licensed subsets of Source Sans 3 and Source Serif 4,
+  renamed metaUI Sans and metaUI Serif as their licence requires), text
+  size, spacing, and corner radii, and pass them via
   `generate_shiny(design = ...)` or JSON `design`. Apps in the default
   design also follow dark mode (`prefers-color-scheme: dark` or
   `data-theme="dark"`), including dark server-rendered plots.
@@ -304,6 +305,27 @@ unreleased 0.1.2 development versions.
 
 ### Bug fixes
 
+- [`prepare_data()`](https://lukaswallrich.github.io/metaUI/reference/prepare_data.md)
+  reads CSV headers as written, so `"Study ID"` maps directly; mappings
+  written for R’s syntactic names (`"Study.ID"`) still work. It always
+  returns a tibble, and leaves out 2x2 tables with an empty group
+  instead of giving them a continuity-corrected ratio.
+- Categorical moderators use treatment coding whatever the session’s
+  `options(contrasts = ...)`, so each category’s estimate is its own.
+- A custom primary model’s headline names the interval its authors
+  declared (such as an 80% confidence interval) instead of calling it
+  95%; prediction intervals are requested at 95%.
+- Building an app no longer leaves `shiny` and `dplyr` attached to the
+  author’s session.
+  [`export_static()`](https://lukaswallrich.github.io/metaUI/reference/export_static.md)
+  keeps the previous site until the new export is complete, and names
+  files in the app folder that metaUI did not write, since they are
+  published too.
+- Generated apps need `ggplot2` 3.5.0 or later; the build and the app’s
+  startup check say so.
+- The bundled font subsets are renamed “metaUI Sans” and “metaUI Serif”,
+  as the SIL Open Font License requires for modified versions of fonts
+  with a reserved name.
 - Fixed
   [`prepare_data()`](https://lukaswallrich.github.io/metaUI/reference/prepare_data.md)
   handling of `na.rm = TRUE` (ignores unmapped columns),

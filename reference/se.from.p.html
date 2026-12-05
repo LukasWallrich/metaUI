@@ -95,6 +95,11 @@ corrected for small sample bias (Hedges' \(g\)). <code>FALSE</code> by default.<
     <p>A dataframe containing the following columns:</p><ul><li><p><code>(log)EffectSize</code>: The input effect size. Log-transformed if <code>effect.size.type</code> is <code>"ratio"</code>.</p></li>
 <li><p><code>Hedges.g</code>: The calculated Hedges' g values (only if <code>calculate.g=TRUE</code>).</p></li>
 <li><p><code>(log)StandardError</code>: The standard error (SE) for the effect size. Log-transformed if <code>effect.size.type</code> is <code>"ratio"</code>.</p></li>
+<li><p><code>(log)StandardDeviation</code>: \(SE \times \sqrt{N}\). This is the standard deviation of the
+outcome only when the effect size is a single-group mean; for a comparison of two groups it is not
+the within-group standard deviation (for a raw mean difference between two equal-sized groups with a
+common standard deviation, that is \(SE \times \sqrt{N} / 2\)).
+Use the SE and the confidence interval for meta-analysis.</p></li>
 <li><p><code>(log)LLCI</code> and <code>(log)ULCI</code>: The lower and upper 95% confidence interval of the effect size. Log-transformed if <code>effect.size.type="ratio"</code>.</p></li>
 </ul></div>
     <div class="section level2">
