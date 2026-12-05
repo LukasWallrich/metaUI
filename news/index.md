@@ -1,5 +1,17 @@
 # Changelog
 
+## metaUI 0.2.0.9003
+
+- [`generate_shiny()`](https://lukaswallrich.github.io/metaUI/reference/generate_shiny.md)
+  and
+  [`build_app()`](https://lukaswallrich.github.io/metaUI/reference/build_app.md)
+  gain the option `prediction_level` (default 95), which sets the level,
+  in percent and strictly between 1 and 100, of the prediction intervals
+  of the intercept-only metafor models. The Summary, the leave-one-out
+  diagnostics, the technical record and the code export use and state
+  it; the code export also prints the prediction intervals and checks
+  them against the app.
+
 ## metaUI 0.2.0.9002
 
 - The build checklist flags a custom primary model that gives the same

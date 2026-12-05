@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">metaUI</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.2.0.9002</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.2.0.9003</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -36,6 +36,11 @@
       <small>Source: <a href="https://github.com/LukasWallrich/metaUI/blob/main/NEWS.md" class="external-link"><code>NEWS.md</code></a></small>
     </div>
 
+    <div class="section level2">
+<h2 class="pkg-version" data-toc-text="0.2.0.9003" id="metaui-0209003">metaUI 0.2.0.9003<a class="anchor" aria-label="anchor" href="#metaui-0209003"></a></h2>
+<ul><li>
+<code><a href="../reference/generate_shiny.html">generate_shiny()</a></code> and <code><a href="../reference/build_app.html">build_app()</a></code> gain the option <code>prediction_level</code> (default 95), which sets the level, in percent and strictly between 1 and 100, of the prediction intervals of the intercept-only metafor models. The Summary, the leave-one-out diagnostics, the technical record and the code export use and state it; the code export also prints the prediction intervals and checks them against the app.</li>
+</ul></div>
     <div class="section level2">
 <h2 class="pkg-version" data-toc-text="0.2.0.9002" id="metaui-0209002">metaUI 0.2.0.9002<a class="anchor" aria-label="anchor" href="#metaui-0209002"></a></h2>
 <ul><li>The build checklist flags a custom primary model that gives the same estimate and interval as another effect-level model, such as the default multilevel model, since every update then fits the same model twice.</li>

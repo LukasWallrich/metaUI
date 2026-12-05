@@ -169,6 +169,12 @@ generate_shiny(
     [`export_static()`](https://lukaswallrich.github.io/metaUI/reference/export_static.md)
     otherwise adds unless `precompute = FALSE`.
 
+  - `prediction_level` Numeric. The level, in percent, of the prediction
+    intervals that intercept-only metafor models give (where true
+    effects in a comparable new study are expected to lie), shown in the
+    Summary, the leave-one-out diagnostics and the downloads. Defaults
+    to 95, as in metafor; 80 is common in some fields.
+
   - `selection_list_threshold` Numeric. From how many filter levels
     should a selection box be shown instead of check boxes? Defaults to
     6.
@@ -269,7 +275,7 @@ folder <- tempfile("metaui-example-")
 generate_shiny(app_data, dataset_name = "Example", save_to_folder = folder,
                launch_app = FALSE)
 #> Every study has one effect, so the default models use one random-effects model (metafor::rma.uni, REML, Hartung-Knapp interval) instead of the multilevel model and robust variance estimation. To keep those, pass models = get_model_tibble().
-#> Built the app in /tmp/RtmpF6MV3T/metaui-example-1bff68e9149f (6 effects from 6 studies).
+#> Built the app in /tmp/RtmpxOigzU/metaui-example-1bed15e64947 (6 effects from 6 studies).
 #> 
 #> Before publishing, check:
 #> - No expected direction is set, so P-uniform star, Hedges-Vevea Selection Model and
@@ -293,6 +299,6 @@ generate_shiny(app_data, dataset_name = "Example", save_to_folder = folder,
 #> - Studies have no references for visitors to open. Map DOIs with url in prepare_data(),
 #>   then add study_info = fetch_study_metadata(data) to generate_shiny().
 #> 
-#> See these notes in the app with metaUI::preview_app("/tmp/RtmpF6MV3T/metaui-example-1bff68e9149f").
+#> See these notes in the app with metaUI::preview_app("/tmp/RtmpxOigzU/metaui-example-1bed15e64947").
 unlink(folder, recursive = TRUE)
 ```
