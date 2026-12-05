@@ -119,6 +119,7 @@ test_that("Bayesian grid posterior agrees with an independent adaptive integrati
 })
 
 test_that("standalone alternative results and download provenance survive restoration timeout", {
+  skip_on_cran() # builds an app; CI runs it
   path <- tempfile(); on.exit(unlink(path,recursive=TRUE))
   x <- fixture();x$alt <- x$yi*.9;x$year <- rep(2001:2008,each=2)
   d <- prepared(x,filters="year",alternatives=list(Corrected=list(es_field="alt",variance="vi",es_type="SMD",justification="Illustrative correction")))
@@ -152,6 +153,7 @@ test_that("standalone alternative results and download provenance survive restor
 })
 
 test_that("schema two authors new features while schema one keeps its contract", {
+  skip_on_cran() # builds an app; CI runs it
   root <- tempfile();dir.create(root);on.exit(unlink(root,recursive=TRUE))
   x <- fixture();x$alt <- x$yi*.9
   csv <- file.path(root,"data.csv");write.csv(x,csv,row.names=FALSE)

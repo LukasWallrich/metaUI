@@ -39,19 +39,24 @@ app_dependencies <- function(meta = FALSE) {
   sort(unique(c(declared_imports(), metaUI_app_suggests, if (meta) "meta")))
 }
 
+# Oldest versions that generated apps work with, as DESCRIPTION declares them.
+metaUI_app_minimums <- c(ggplot2 = "3.5.0", meta = "7.0.0")
+
 missing_app_packages <- function(meta = FALSE) {
   pkgs <- app_dependencies(meta)
   missing <- pkgs[!vapply(pkgs, requireNamespace, logical(1), quietly = TRUE)]
-  if (meta && !"meta" %in% missing && utils::packageVersion("meta") < "7.0.0") missing <- c(missing, "meta")
-  missing
+  old <- intersect(setdiff(pkgs, missing), names(metaUI_app_minimums))
+  old <- old[vapply(old, function(p) utils::packageVersion(p) < metaUI_app_minimums[[p]], logical(1))]
+  c(missing, old)
 }
 
 metaUI_app_ready <- function() !length(missing_app_packages())
 
 check_app_packages <- function(meta = FALSE) {
   missing <- missing_app_packages(meta)
+  minimums <- metaUI_app_minimums[intersect(missing, names(metaUI_app_minimums))]
   if (length(missing)) stop("Generated apps need packages that are not installed",
-    if (meta) " (meta must be >= 7.0-0)", ": ",
+    if (length(minimums)) paste0(" or older than they need (", paste0(names(minimums), " >= ", minimums, collapse = ", "), ")"), ": ",
     paste(missing, collapse = ", "), ". Install them with install.packages(c(",
     paste0('"', missing, '"', collapse = ", "), ")).", call. = FALSE)
   invisible(TRUE)
@@ -572,7 +577,9 @@ generate_global.R <- function(metaUI_eff_size_type_label, uses_meta = FALSE) {
   req_packages <- app_dependencies(uses_meta)
 
 
-  meta_check <- if (uses_meta) "if (utils::packageVersion('meta') < '7.0.0') stop('meta >= 7.0-0 is required; install dependencies before launch.')" else ""
+  minimums <- metaUI_app_minimums[c("ggplot2", if (uses_meta) "meta")]
+  meta_check <- paste0("if (utils::packageVersion('", names(minimums), "') < '", minimums, "') stop('", names(minimums), " >= ", minimums,
+    " is required; install dependencies before launch.')", collapse = "\n")
   label_code <- paste(deparse(as.character(metaUI_eff_size_type_label)), collapse = "\n")
   glue::glue("
 

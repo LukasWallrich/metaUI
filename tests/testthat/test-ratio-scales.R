@@ -123,6 +123,7 @@ test_that("an uploaded workbook recomputes ratio effects from edited counts", {
 })
 
 test_that("a ratio app is generated and parses", {
+  skip_on_cran() # builds an app; CI runs it
   skip_without_app_packages()
   path <- tempfile("ratio-app")
   d <- bcg_prepared("OR", filters = c(Allocation = "alloc", Latitude = "ablat"), direction = "negative")
@@ -189,6 +190,7 @@ test_that("diamonds peak at the estimate on a log axis", {
 })
 
 test_that("a JSON configuration can map 2x2 counts", {
+  skip_on_cran() # builds an app; CI runs it
   skip_without_app_packages()
   root <- tempfile(); dir.create(root); on.exit(unlink(root, recursive = TRUE))
   utils::write.csv(bcg(), file.path(root, "bcg.csv"), row.names = FALSE)

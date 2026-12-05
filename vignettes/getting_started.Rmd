@@ -17,7 +17,11 @@ knitr::opts_chunk$set(
 This vignette shows how to use `metaUI` to generate a Shiny app in a few simple steps. Firstly, you need to make sure that you have the package installed, and then load it.
 
 ```{r setup, message=FALSE}
-# Paste the following two lines to your Console and remove the # to install the package
+# To install the package, paste one of these into your Console and remove the #.
+# dependencies = TRUE also installs the packages that generated apps use.
+# The released version, from CRAN (once metaUI is released there):
+# install.packages("metaUI", dependencies = TRUE)
+# The development version, from GitHub:
 # if (!require(remotes)) install.packages("remotes")
 # remotes::install_github("LukasWallrich/metaUI", dependencies = TRUE)
 
@@ -32,7 +36,7 @@ In a first step, you will need to load and import data. For metaUI, your datafil
 -   a **study label** to identify individual samples (You can include multiple effect sizes with the same study label to indicate that they are dependent.),
 -   an **effect size** measure,
 -   the **variance** or the **standard error** of the effect size (at least one; the other is derived)
--   optionally, the **sample size** it is based on (needed by p-curve, not the primary fits)
+-   optionally, the **sample size** it is based on (shown with each effect; p-curve's effect-size estimate for SMDs needs it, while the p-curve itself and the primary fits do not)
 -   optionally, source **p-values**, retained with their provenance
 -   data on any **moderators / filters** you want to include
 
@@ -120,7 +124,9 @@ Binary outcomes can be analysed as odds ratios (`es_type = "OR"`) or risk ratios
 (`es_type = "RR"`). Supply log ratios and their log-scale variances, as `metafor::escalc()` returns them, or the 2x2 counts:
 
 ```{r, eval = FALSE}
-bcg <- prepare_data(metadat::dat.bcg, "author", es_type = "RR",
+# Two authors each report two independent trials, so author and year label each trial.
+bcg <- transform(metadat::dat.bcg, study = paste0(author, " (", year, ")"))
+bcg <- prepare_data(bcg, "study", es_type = "RR",
   counts = c(ai = "tpos", bi = "tneg", ci = "cpos", di = "cneg"))
 ```
 

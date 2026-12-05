@@ -21,6 +21,7 @@ test_that("design settings reject malformed or unreadable values", {
 })
 
 test_that("design exports survive app generation and JSON builds", {
+  skip_on_cran() # builds an app; CI runs it
   skip_without_app_packages()
   d <- prepared()
   path <- tempfile("metaui-design-")

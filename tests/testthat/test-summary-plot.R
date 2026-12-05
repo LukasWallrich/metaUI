@@ -1,4 +1,5 @@
 test_that("Summary table recovers from startup with webR Shiny error handling", {
+  skip_on_cran() # builds an app; CI runs it
   skip_without_app_packages()
   fixture_env <- new.env()
   sys.source(test_path("fixtures", "webr-hybrid-chain.R"), fixture_env)
@@ -33,6 +34,7 @@ test_that("Summary table recovers from startup with webR Shiny error handling", 
 
 
 test_that("Egger panel explains selections with fewer than three studies", {
+  skip_on_cran() # builds an app; CI runs it
   skip_without_app_packages()
   path <- tempfile(); old <- getwd()
   on.exit({setwd(old); unlink(path, recursive = TRUE)})

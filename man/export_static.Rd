@@ -61,7 +61,10 @@ Visitors see these results with disabled controls while the interactive app load
 Selection links skip the preview. Export provenance is stored in
 \code{metaui-preview/provenance.json}. Visitors download about 140 MB; models fit
 more slowly than on a server. The dataset is shipped to every visitor, so only
-export data that may be published.
+export data that may be published. Every file in \code{app_dir} is published, including
+files that metaUI did not write (except hidden files at its top level); the export
+names those, so that private files can be moved out first. With \code{overwrite = TRUE}, the previous export is restored if the new
+one fails.
 
 When apps share \code{dest_dir}, their package inventories, notices and About
 tables describe the shared runtime: they can include packages used only by

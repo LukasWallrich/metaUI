@@ -1,4 +1,5 @@
 test_that("static generation exports generated sources and suppresses launching", {
+  skip_on_cran() # builds an app; CI runs it
   root <- tempfile(); dir.create(root)
   on.exit(unlink(root, recursive = TRUE))
   app <- file.path(root, "app"); site <- file.path(root, "site")
@@ -50,6 +51,7 @@ test_that("static generation validates before writing sources", {
 })
 
 test_that("JSON static_folder resolves relative to the config in both schema versions", {
+  skip_on_cran() # builds an app; CI runs it
   root <- tempfile(); dir.create(root)
   on.exit(unlink(root, recursive = TRUE))
   utils::write.csv(fixture(), file.path(root, "data.csv"), row.names = FALSE)

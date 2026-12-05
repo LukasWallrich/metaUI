@@ -1,6 +1,7 @@
 skip_without_app_packages()
 
 test_that("the sample overview has one output binding and follows the selection", {
+  skip_on_cran() # builds an app; CI runs it
   path <- tempfile(); on.exit(unlink(path, recursive = TRUE))
   d <- prepared()
   generate_shiny(d, "Sample overview", save_to_folder = path, launch_app = FALSE)
@@ -17,6 +18,7 @@ test_that("the sample overview has one output binding and follows the selection"
 })
 
 test_that("forest PDFs hold every study over several pages, and PNGs the page shown", {
+  skip_on_cran() # builds an app; CI runs it
   path <- tempfile(); on.exit(unlink(path, recursive = TRUE))
   d <- prepared()
   generate_shiny(d, "Forest pages", save_to_folder = path, launch_app = FALSE,
@@ -41,6 +43,7 @@ test_that("forest PDFs hold every study over several pages, and PNGs the page sh
 })
 
 test_that("inline filter help preserves HTML, Unicode and plain-text escaping", {
+  skip_on_cran() # builds an app; CI runs it
   x <- fixture(); x$year <- 2001:2016; x$group <- factor(rep(c("A", "B"), 8))
   d <- prepare_data(x, "study", "yi", variance = "vi", es_id = "id",
     filters = c(Year = "year", Group = "group"))
@@ -140,6 +143,7 @@ test_that("every default model gives a 90% interval nested in its 95% interval",
 })
 
 test_that("changing the practical bound does not refit or change applied filters", {
+  skip_on_cran() # builds an app; CI runs it
   path <- tempfile(); on.exit(unlink(path, recursive = TRUE))
   generate_shiny(prepared(), "Bound change", save_to_folder = path, launch_app = FALSE)
   wd <- getwd(); on.exit(setwd(wd), add = TRUE); setwd(path)
@@ -230,6 +234,7 @@ test_that("double-escaped IDs are decoded once for alternatives and study detail
 })
 
 test_that("visitors get precomputed default results that match a fresh fit", {
+  skip_on_cran() # builds an app; CI runs it
   path <- tempfile(); on.exit(unlink(path, recursive = TRUE))
   generate_shiny(prepared(), "Opening", save_to_folder = path, launch_app = FALSE)
   expect_true(file.exists(file.path(path, "opening_results.rds")))

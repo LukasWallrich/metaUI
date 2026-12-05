@@ -17,7 +17,10 @@
 #' Selection links skip the preview. Export provenance is stored in
 #' `metaui-preview/provenance.json`. Visitors download about 140 MB; models fit
 #' more slowly than on a server. The dataset is shipped to every visitor, so only
-#' export data that may be published.
+#' export data that may be published. Every file in `app_dir` is published, including
+#' files that metaUI did not write (except hidden files at its top level); the export
+#' names those, so that private files can be moved out first. With `overwrite = TRUE`, the previous export is restored if the new
+#' one fails.
 #'
 #' When apps share `dest_dir`, their package inventories, notices and About
 #' tables describe the shared runtime: they can include packages used only by
@@ -69,8 +72,28 @@ export_static <- function(app_dir, dest_dir, subdir = "", overwrite = FALSE, pre
       startsWith(paste0(metaUI_canonical_path(dest_dir), "/"), paste0(sub("/+$", "", metaUI_canonical_path(app_dir)), "/")))
     stop("dest_dir (and subdir) must be separate from app_dir: not equal to, inside or containing it.")
   validate_static_destination(target, overwrite)
-  if (dir.exists(target) && length(list.files(target, all.files = TRUE, no.. = TRUE)))
-    unlink(target, recursive = TRUE)
+  # The previous export is kept aside until the new one is complete, and restored if the export fails.
+  previous <- NULL
+  done <- FALSE
+  if (dir.exists(target) && length(list.files(target, all.files = TRUE, no.. = TRUE))) {
+    previous <- tempfile("metaui-static-previous-", tmpdir = dirname(target))
+    if (!file.rename(target, previous)) stop("Could not move the previous export aside: ", target, call. = FALSE)
+  }
+  on.exit(if (!is.null(previous)) {
+    if (done) unlink(previous, recursive = TRUE)
+    else {
+      unlink(target, recursive = TRUE)
+      if (!file.rename(previous, target)) warning("The export failed and the previous export could not be restored; it is in ", previous, call. = FALSE)
+    }
+  }, add = TRUE)
+  # Every file copied below is published, so files that metaUI did not write are named. Hidden
+  # files at the top of the app folder are not copied; hidden files in subfolders are.
+  copied <- list.files(app_dir, recursive = TRUE, all.files = TRUE)
+  copied <- copied[!grepl("^[.][^/]*$", copied)]
+  extra <- setdiff(copied, c(metaUI_generated_paths(), metaUI_manifest_file))
+  if (length(extra))
+    message("These files in the app folder are published with the app: ", paste(utils::head(extra, 10), collapse = ", "),
+      if (length(extra) > 10) paste0(" and ", length(extra) - 10, " more") else "", ". Move any that should stay private out of ", app_dir, ".")
 
   staging <- tempfile("metaui-static-")
   dir.create(staging)
@@ -120,6 +143,7 @@ export_static <- function(app_dir, dest_dir, subdir = "", overwrite = FALSE, pre
       file.path(dest_dir, "sources")), error = function(e)
         warning("Source collection incomplete: ", conditionMessage(e), call. = FALSE))
   writeLines(static_notice(bundled, include_sources, static_sources_path(subdir)), file.path(target, "STATIC-NOTICE.md"))
+  done <- TRUE
   invisible(normalizePath(target))
 }
 

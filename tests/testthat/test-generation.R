@@ -76,6 +76,7 @@ test_that("headless app loads and runs the generated server", {
 })
 
 test_that("uploaded data persist and invalidate session results", {
+  skip_on_cran() # builds an app; CI runs it
   path <- tempfile(); on.exit(unlink(path, recursive = TRUE))
   d <- prepared()
   generate_shiny(d, "Upload fixture", save_to_folder = path, launch_app = FALSE)
@@ -107,6 +108,7 @@ test_that("uploaded data persist and invalidate session results", {
 })
 
 test_that("uploads retain extreme/missing numeric inputs and restored picker selections", {
+  skip_on_cran() # builds an app; CI runs it
   root <- tempfile(); on.exit(unlink(root, recursive = TRUE))
   x <- fixture(); x$year <- 2001:2016; x$group <- factor(rep(paste0("G", 1:8), each = 2))
   d <- prepare_data(x, "study", "yi", variance = "vi", es_id = "id",
@@ -151,6 +153,7 @@ test_that("uploads retain extreme/missing numeric inputs and restored picker sel
 })
 
 test_that("restored filters disclose uploaded rows outside the saved selection", {
+  skip_on_cran() # builds an app; CI runs it
   root <- tempfile(); on.exit(unlink(root, recursive = TRUE))
   x <- fixture(); x$year <- 2001:2016
   d <- prepare_data(x, "study", "yi", variance = "vi", es_id = "id", filters = c(Year = "year"))
@@ -187,6 +190,7 @@ test_that("restored filters disclose uploaded rows outside the saved selection",
 })
 
 test_that("declarative builder is deterministic and refuses ambiguous config", {
+  skip_on_cran() # builds an app; CI runs it
   root <- tempfile(); dir.create(root); on.exit(unlink(root, recursive=TRUE))
   file.copy(system.file("examples", "tiny.csv", package="metaUI"), root)
   config <- jsonlite::read_json(system.file("examples", "tiny.json", package="metaUI"))
@@ -205,6 +209,7 @@ test_that("declarative builder is deterministic and refuses ambiguous config", {
 })
 
 test_that("categorical CSV filters are explicitly mapped and deterministic", {
+  skip_on_cran() # builds an app; CI runs it
   root <- tempfile(); dir.create(root); on.exit(unlink(root,recursive=TRUE))
   x <- fixture(); x$region <- rep(c("West","East"),8); x$year <- 2001:2016
   write.csv(x,file.path(root,"data.csv"),row.names=FALSE)
@@ -229,6 +234,7 @@ test_that("categorical CSV filters are explicitly mapped and deterministic", {
 })
 
 test_that("stale reports and explicitly overwritten model files are handled", {
+  skip_on_cran() # builds an app; CI runs it
   d<-prepared();expect_error(generate_shiny(d[1:4,],"subset",launch_app=FALSE),"stale")
   path<-tempfile();on.exit(unlink(path,recursive=TRUE))
   generate_shiny(d,"fixture",save_to_folder=path,launch_app=FALSE)
@@ -240,6 +246,7 @@ test_that("stale reports and explicitly overwritten model files are handled", {
 })
 
 test_that("literal quotes and braces in metadata generate parseable editable files", {
+  skip_on_cran() # builds an app; CI runs it
   path<-tempfile();on.exit(unlink(path,recursive=TRUE))
   generate_shiny(prepared(), 'Study "A" {literal}', citation='Example "quoted" citation',
                  eff_size_type_label='A \'label\'',save_to_folder=path,launch_app=FALSE)
@@ -249,6 +256,7 @@ test_that("literal quotes and braces in metadata generate parseable editable fil
 
 
 test_that("downloaded empty category selections re-upload without losing their marker", {
+  skip_on_cran() # builds an app; CI runs it
   root <- tempfile(); on.exit(unlink(root, recursive = TRUE))
   x <- fixture(); x$group <- factor(rep(c("A", "B"), each = 8))
   d <- prepare_data(x, "study", "yi", variance = "vi", es_id = "id", filters = c(Group = "group"))
@@ -270,6 +278,7 @@ test_that("downloaded empty category selections re-upload without losing their m
 
 
 test_that("authors can declare one primary model that is never substituted", {
+  skip_on_cran() # builds an app; CI runs it
   d <- prepared()
   path <- tempfile(); on.exit(unlink(path, recursive = TRUE))
   expect_error(generate_shiny(d, "x", primary_model = "Not a model", save_to_folder = path, launch_app = FALSE),
@@ -317,6 +326,7 @@ test_that("authors can declare one primary model that is never substituted", {
 })
 
 test_that("the JSON config passes and validates a declared primary model", {
+  skip_on_cran() # builds an app; CI runs it
   root <- tempfile(); dir.create(root); on.exit(unlink(root, recursive = TRUE))
   file.copy(system.file("examples", "tiny.csv", package = "metaUI"), root)
   config <- jsonlite::read_json(system.file("examples", "tiny.json", package = "metaUI"))
@@ -331,6 +341,7 @@ test_that("the JSON config passes and validates a declared primary model", {
 })
 
 test_that("status and summaries show filter labels with spaces, not input IDs", {
+  skip_on_cran() # builds an app; CI runs it
   root <- tempfile(); on.exit(unlink(root, recursive = TRUE))
   x <- fixture(); x$quality <- seq(0, 1, length.out = 16)
   d <- prepare_data(x, "study", "yi", variance = "vi", es_id = "id", filters = c("Risk of bias" = "quality"))
@@ -347,6 +358,7 @@ test_that("status and summaries show filter labels with spaces, not input IDs", 
 })
 
 test_that("filters with quoted levels and URL columns generate a working app", {
+  skip_on_cran() # builds an app; CI runs it
   path <- tempfile("metaui-app-")
   on.exit(unlink(path, recursive = TRUE))
   x <- fixture(); x$group <- factor(rep(c("a", '"quoted" b'), 8))
@@ -373,6 +385,7 @@ test_that("filters with quoted levels and URL columns generate a working app", {
 })
 
 test_that("an unedited app folder is rebuilt in place; edited generated files are protected", {
+  skip_on_cran() # builds an app; CI runs it
   skip_without_app_packages()
   root <- tempfile(); on.exit(unlink(root, recursive = TRUE))
   d <- prepared()

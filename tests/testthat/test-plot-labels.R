@@ -77,6 +77,7 @@ test_that("a saved fit does not answer when caching is off", {
 })
 
 test_that("a moderator with one value in the selection is explained, not an error", {
+  skip_on_cran() # builds an app; CI runs it
   skip_without_app_packages()
   set.seed(1)
   d <- data.frame(study = rep(paste0("S", 1:8), each = 2), id = 1:16, yi = rnorm(16, .3, .3), vi = runif(16, .02, .08),
