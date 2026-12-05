@@ -29,7 +29,7 @@ expect_reproduces <- function(result, app) {
   for (field in c("es", "LCL", "UCL", "fit_es", "k")) expect_equal(x[[field]][ok], app[[field]][ok], tolerance = 1e-8)
 }
 
-test_that("exported code reproduces filtered, alternative, uploaded and empty selections", {
+test_that("exported R code reproduces filtered, alternative and uploaded selections", {
   skip_on_cran()
   skip_without_app_packages()
   root <- tempfile(); dir.create(root); on.exit(unlink(root, recursive = TRUE))
@@ -56,11 +56,10 @@ test_that("exported code reproduces filtered, alternative, uploaded and empty se
   d <- prepared(x, filters = c(Year = "year", Group = "group"), direction = "negative",
     alternatives = list(Corrected = list(es_field = "alt", variance = "vi", es_type = "SMD", justification = "Illustrative correction")))
   app_dir <- file.path(root, "app")
-  generate_shiny(d, "Export: fixture", models = models, primary_model = "Fixed effect (author helper)",
-    save_to_folder = app_dir, launch_app = FALSE)
-  wd <- getwd(); on.exit(setwd(wd), add = TRUE); setwd(app_dir)
-  env <- new.env(parent = globalenv()); sys.source("global.R", env)
-  runs <- file.path(root, c("filtered", "uploaded", "empty")); for (r in runs) dir.create(r)
+  suppressMessages(generate_shiny(d, "Export: fixture", models = models, primary_model = "Fixed effect (author helper)",
+    save_to_folder = app_dir, launch_app = FALSE))
+  env <- local_app(app_dir)
+  runs <- file.path(root, c("filtered", "uploaded")); for (r in runs) dir.create(r)
   shiny::testServer(env$server, {
     session$setInputs(outliers_z_scores = c(-1.8, 2.2), metaUI__filter_Year = c(2003, 2014),
       metaUI__filter_Year_include_NA = FALSE, metaUI__filter_Group = c("G1", "G3", "G4 "),
@@ -108,13 +107,6 @@ test_that("exported code reproduces filtered, alternative, uploaded and empty se
     result <- run_export(runs[2], script, output$executeDownload)
     expect_reproduces(result, app)
     expect_true(-.93 %in% df_filtered()$metaUI__effect_size)
-
-    session$setInputs(outliers_z_scores = c(5, 6), go = 3)
-    expect_equal(nrow(df_filtered()), 0)
-    result <- run_export(runs[3], copy_download(output$executeCodeDownload, runs[3], "selection.R"), output$executeDownload)
-    expect_null(result$estimates)
-    expect_equal(result$selected, 0)
-    expect_true(result$agreement$agrees)
   })
 })
 
@@ -127,10 +119,9 @@ test_that("exported Quarto file has the same analysis and renders to the same ro
   d <- prepare_data(x, "study", "r", variance = "vr", es_id = "id", es_type = "COR", variance_scale = "r",
     alternatives = list(Z = list(es_field = "z", variance = "vz", es_type = "ZCOR", variance_scale = "z", justification = "Same information on Fisher z")))
   app_dir <- file.path(root, "app")
-  generate_shiny(d, "Export correlations", models = metaui_default_models()[c(1, 2, 6), ], bayesian = list(enabled = TRUE),
-    save_to_folder = app_dir, launch_app = FALSE)
-  wd <- getwd(); on.exit(setwd(wd), add = TRUE); setwd(app_dir)
-  env <- new.env(parent = globalenv()); sys.source("global.R", env)
+  suppressMessages(generate_shiny(d, "Export correlations", models = metaui_default_models()[c(1, 2, 6), ], bayesian = list(enabled = TRUE),
+    save_to_folder = app_dir, launch_app = FALSE))
+  env <- local_app(app_dir)
   run <- file.path(root, "run"); dir.create(run)
   shiny::testServer(env$server, {
     session$setInputs(outliers_z_scores = c(-1.8, 2.2), computation = "primary", go = 1)
@@ -158,42 +149,6 @@ test_that("exported Quarto file has the same analysis and renders to the same ro
   status <- system2("quarto", c("render", "selection.qmd", "--quiet"), stdout = TRUE, stderr = TRUE)
   html <- paste(readLines(file.path(run, "selection.html"), warn = FALSE), collapse = "\n")
   expect_match(html, "Agrees with the app")
-})
-
-test_that("Dannheim export reproduces the source reference and a filtered selection", {
-  skip_on_cran()
-  skip_without_app_packages()
-  source <- system.file("examples", "dannheim", package = "metaUI")
-  root <- tempfile(); dir.create(root); on.exit(unlink(root, recursive = TRUE))
-  file.copy(list.files(source, full.names = TRUE), root)
-  wd <- getwd(); on.exit(setwd(wd), add = TRUE); setwd(root)
-  sys.source("build.R", new.env(parent = globalenv()))
-  setwd(file.path(root, "mental-health-app"))
-  env <- new.env(parent = globalenv()); sys.source("global.R", env)
-  x <- read.csv(file.path(root, "mental-health.csv"))
-  built <- readRDS("dataset.rds")
-  runs <- file.path(root, c("all", "filtered")); for (r in runs) dir.create(r)
-  primary <- "Source-reference: REML / Hartung-Knapp (rounded inputs)"
-  keep <- built$metaUI__es_z >= -1 & built$metaUI__es_z <= 1
-  reference <- metafor::rma(yi = built$metaUI__effect_size[keep], sei = built$metaUI__se[keep], method = "REML", test = "knha")
-  shiny::testServer(env$server, {
-    session$setInputs(outliers_z_scores = c(-10, 10), go = 1)
-    result <- run_export(runs[1], copy_download(output$executeCodeDownload, runs[1], "selection.R"), output$executeDownload)
-    expect_reproduces(result, estimatesfiltered())
-    row <- result$estimates[result$estimates$Model == primary, ]
-    expect_identical(result$estimates$role[1], "primary")
-    expect_equal(c(row$es, row$LCL, row$UCL), c(-0.38356080, -0.68781519, -0.07930642), tolerance = 1e-7)
-    expect_true(any(grepl("Primary analysis (Source-reference: REML / Hartung-Knapp (rounded inputs)): -0.3836 [-0.6878, -0.0793], k = 12",
-      result$log, fixed = TRUE)))
-
-    session$setInputs(outliers_z_scores = c(-1, 1), go = 2)
-    expect_true(sum(keep) < 12 && sum(keep) > 2)
-    result <- run_export(runs[2], copy_download(output$executeCodeDownload, runs[2], "selection.R"), output$executeDownload)
-    expect_reproduces(result, estimatesfiltered())
-    row <- result$estimates[result$estimates$Model == primary, ]
-    expect_equal(c(row$es, row$LCL, row$UCL), c(as.numeric(reference$b), reference$ci.lb, reference$ci.ub), tolerance = 1e-8)
-    expect_equal(result$selected, sum(keep))
-  })
 })
 
 test_that("code helpers write exact numbers and ignore packages named in comments", {

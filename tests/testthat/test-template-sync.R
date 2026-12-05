@@ -13,3 +13,12 @@ test_that("generated-app modules match the package's own definitions", {
     }
   }
 })
+
+test_that("standalone helper copies stay byte-identical", {
+  for (file in c("analysis.R", "helpers.R", "dmetar_contributions.R")) {
+    source <- test_path("..", "..", "R", file)
+    skip_if_not(file.exists(source), "Source tree only")
+    target <- test_path("..", "..", "inst", "template_code", file)
+    expect_identical(readBin(source, "raw", file.info(source)$size), readBin(target, "raw", file.info(target)$size))
+  }
+})

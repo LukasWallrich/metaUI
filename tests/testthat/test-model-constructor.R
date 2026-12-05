@@ -111,6 +111,11 @@ test_that("generated models.R writes every field out and round-trips to the same
   env <- new.env(); env$metaui_model <- metaui_model
   eval(parse(text = text), env)
   expect_identical(env$models_to_run, m)
+  # Quotes and backslashes in names, labels and code survive the round trip.
+  x <- metaui_model("m \"quoted\" \\ name", fit = if (grepl("^\\s*$", x) && 'a' != "b") stop("blank") else fit(df),
+    extract = "rma", interval_type = "95% \"CI\"", description = "A \\ backslash")
+  eval(parse(text = metaUI:::metaUI_models_code(x)), env)
+  expect_identical(env$models_to_run, x)
 })
 
 test_that("generate_shiny() accepts only metaui_model() rows and app-ready model files", {
@@ -125,6 +130,12 @@ test_that("generate_shiny() accepts only metaui_model() rows and app-ready model
   expect_error(generate_shiny(d, "Prefixed", models = file, launch_app = FALSE), "metaUI::.*without metaUI")
   writeLines("models_to_run <- dplyr::bind_rows(metaui_default_models())", file)
   expect_error(generate_shiny(d, "Defaults", models = file, launch_app = FALSE), "metaui_default_models")
+  # A file without models_to_run is refused, even when the session holds a stale one.
+  writeLines("# deliberately no models_to_run", file)
+  assign("models_to_run", metaui_default_models(), envir = globalenv()); on.exit(rm("models_to_run", envir = globalenv()), add = TRUE)
+  expect_error(generate_shiny(d, "Stale", models = file, launch_app = FALSE), "does not create")
+  # The plain random-effects model cannot take several effects per study.
+  expect_error(generate_shiny(d, "Nested", models = metaui_default_models(one_effect_per_study = TRUE), launch_app = FALSE), "treats effects as independent")
 })
 
 test_that("an app built from metaui_model() rows rebuilds from its own models.R with helpers", {
@@ -143,6 +154,7 @@ test_that("an app built from metaui_model() rows rebuilds from its own models.R 
     dplyr::filter(metaui_default_models(), name %in% c("Random-Effects Multilevel Model", "Trim-and-fill")))
   suppressMessages(generate_shiny(d, "Constructor", models = models, primary_model = "CHE + CR2",
     options = list(correlation_dependent = .5), save_to_folder = root, launch_app = FALSE))
+  expect_identical(jsonlite::read_json(file.path(root, "validation.json"))$primary_model, "CHE + CR2")
   text <- readLines(file.path(root, "models.R"))
   expect_true(any(grepl("UCL = mod$ci.ub, k = mod$k - mod$k0", text, fixed = TRUE)))
   expect_true(any(grepl("rho = correlation_dependent", text, fixed = TRUE)))
@@ -158,9 +170,18 @@ test_that("an app built from metaui_model() rows rebuilds from its own models.R 
     readLines("server.R"), fixed = TRUE)))
   # The primary CHE + CR2 model stays a direct rma.mv call that the moderator analysis extends.
   expect_false(is.null(env$metaUI_moderator_code(env$models_to_run$code[1], ~ metaUI__filter_Region)))
-  # An author helper above models_to_run survives a rebuild from the edited models.R.
+  # The Summary headline gives the primary model's estimate with its own interval label; the table lists it first.
+  shiny::testServer(env$server, {
+    session$setInputs(outliers_z_scores = c(-10, 10), go = 1)
+    primary <- estimatesfiltered()[estimatesfiltered()$Model == "CHE + CR2", ]
+    headline <- as.character(output$primary_estimate$html)
+    expect_match(headline, metaUI:::metaUI_minus(formatC(primary$es, format = "f", digits = 2)), fixed = TRUE)
+    expect_match(headline, "95%\u00a0CI\u00a0(CR2\u00a0cluster-robust)\u00a0[", fixed = TRUE)
+    expect_match(output$effectestimate, '<tbody><tr class="metaui-primary-row"><td>CHE + CR2', fixed = TRUE)
+  })
   setwd(wd)
-  edited <- c("my_fit <- function(df) metafor::rma(df$metaUI__effect_size, df$metaUI__variance)",
+  # A helper and a variable above models_to_run survive a rebuild; the app's own setup does not overwrite them.
+  edited <- c("p <- 42", "my_fit <- function(df) metafor::rma(df$metaUI__effect_size, df$metaUI__variance)",
     sub("^models_to_run <- dplyr::bind_rows\\($",
       "models_to_run <- dplyr::bind_rows(metaui_model(\"Helper\", fit = my_fit(df), extract = \"rma\", interval_type = \"95% CI\"),", text))
   writeLines(edited, file.path(root, "models.R"))
@@ -168,5 +189,6 @@ test_that("an app built from metaui_model() rows rebuilds from its own models.R 
   setwd(root)
   env <- new.env(parent = globalenv()); sys.source("global.R", env)
   expect_identical(env$models_to_run$name[1], "Helper")
+  expect_identical(env$p, 42)
   expect_identical(env$metaUI_fit_models(env$metaUI__df, env$models_to_run[1, ])$table$status, "ok")
 })
