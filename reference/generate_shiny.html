@@ -11,7 +11,7 @@ on that folder, or modified by editing server.R, ui.R, global.R and models.R in 
 
     <a class="navbar-brand me-2" href="../index.html">metaUI</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.2.0.9003</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.2.0.9004</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -151,7 +151,7 @@ a character vector with all packages to display.</p></dd>
 
 
 <dt id="arg-bayesian">bayesian<a class="anchor" aria-label="anchor" href="#arg-bayesian"></a></dt>
-<dd><p>NULL (default), or list(enabled = TRUE, tau_scale = .5). Adds a deterministic study-level normal-normal model with a flat prior on the mean and a half-normal heterogeneity prior, computed by grid quadrature over the heterogeneity (no extra package needed). Correlation default tau_scale is .25 on Fisher z. An optional <code>max_studies</code> (integer, at least 2) caps the number of studies; by default there is no cap. Sensitivity analyses use half and double the scale. Cannot be combined with a <code>models</code> file path; supply a tibble or <code>get_model_tibble</code> instead.</p></dd>
+<dd><p>NULL (default), or list(enabled = TRUE, tau_scale = .5). Adds a deterministic study-level normal-normal model with a flat prior on the mean and a half-normal heterogeneity prior, computed by grid quadrature over the heterogeneity (no extra package needed). Correlation default tau_scale is .25, on Fisher z or r. An optional <code>max_studies</code> (integer, at least 2) caps the number of studies; by default there is no cap. Sensitivity analyses use half and double the scale. Cannot be combined with a <code>models</code> file path; supply a tibble or <code>get_model_tibble</code> instead.</p></dd>
 
 
 <dt id="arg-design">design<a class="anchor" aria-label="anchor" href="#arg-design"></a></dt>
@@ -199,7 +199,7 @@ folder and re-export it with <code><a href="export_static.html">export_static()<
 <span class="r-in"><span><span class="fu">generate_shiny</span><span class="op">(</span><span class="va">app_data</span>, dataset_name <span class="op">=</span> <span class="st">"Example"</span>, save_to_folder <span class="op">=</span> <span class="va">folder</span>,</span></span>
 <span class="r-in"><span>               launch_app <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span></span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> Every study has one effect, so the default models use one random-effects model (metafor::rma.uni, REML, Hartung-Knapp interval) instead of the multilevel model and robust variance estimation. To keep those, pass models = get_model_tibble().</span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span> Built the app in /tmp/RtmpxOigzU/metaui-example-1bed15e64947 (6 effects from 6 studies).</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> Built the app in /tmp/RtmpV8XJnq/metaui-example-1cd02ca22d61 (6 effects from 6 studies).</span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> Before publishing, check:</span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> - No expected direction is set, so P-uniform star, Hedges-Vevea Selection Model and</span>
@@ -223,7 +223,7 @@ folder and re-export it with <code><a href="export_static.html">export_static()<
 <span class="r-msg co"><span class="r-pr">#&gt;</span> - Studies have no references for visitors to open. Map DOIs with url in prepare_data(),</span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span>   then add study_info = fetch_study_metadata(data) to generate_shiny().</span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> </span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span> See these notes in the app with metaUI::preview_app("/tmp/RtmpxOigzU/metaui-example-1bed15e64947").</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> See these notes in the app with metaUI::preview_app("/tmp/RtmpV8XJnq/metaui-example-1cd02ca22d61").</span>
 <span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/base/unlink.html" class="external-link">unlink</a></span><span class="op">(</span><span class="va">folder</span>, recursive <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span></span>
 </code></pre></div>
     </div>

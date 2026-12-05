@@ -1,5 +1,18 @@
 # Changelog
 
+## metaUI 0.2.0.9004
+
+- [`prepare_data()`](https://lukaswallrich.github.io/metaUI/reference/prepare_data.md)
+  gains `fitting_scale` for `es_type = "COR"`. The default, `"z"`, fits
+  Fisher’s z as before and now explains, when it drops correlations of
+  exactly -1 or 1, that their z is infinite and that
+  `fitting_scale = "r"` keeps them. With `"r"`, the main and moderator
+  models fit the correlations as supplied, keeping -1 and 1 and dropping
+  only values outside \[-1, 1\] (and, as on any scale, rows without a
+  positive variance); the publication-bias analyses stay on Fisher’s z,
+  without correlations of -1 or 1, and the app, technical record and
+  code export say so.
+
 ## metaUI 0.2.0.9003
 
 - [`generate_shiny()`](https://lukaswallrich.github.io/metaUI/reference/generate_shiny.md)

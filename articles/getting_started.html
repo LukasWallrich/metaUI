@@ -24,7 +24,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">metaUI</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.2.0.9003</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.2.0.9004</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -203,10 +203,17 @@ other scale or if too few rows have N to check. If the variances are
 right as they are (for example, corrected for attenuation), confirm the
 scale with <code>variance_scale = "r"</code> (or <code>"z"</code>).
 Summary estimates back-transform to r, while diagnostics retain the
-fitting scale. If a normal Wald approximation is scientifically
-appropriate, its two-sided p-value is
-<code>2 * pnorm(-abs(effect / se))</code>; this is an approximation with
-declared assumptions, not a recovered source study p-value.</p>
+fitting scale. Correlations of exactly -1 or 1 have no Fisher z, so
+<code><a href="../reference/prepare_data.html">prepare_data()</a></code> drops them and says so;
+<code>fitting_scale = "r"</code> keeps them (given a positive variance)
+and fits the main and moderator models to r as supplied. The
+publication-bias analyses (trim-and-fill, PET-PEESE, p-uniform*,
+selection models, the funnel plot, Egger’s test, p-curve and z-curve)
+still use Fisher z, without those correlations, and the app labels them
+as such. If a normal Wald approximation is scientifically appropriate,
+its two-sided p-value is <code>2 * pnorm(-abs(effect / se))</code>; this
+is an approximation with declared assumptions, not a recovered source
+study p-value.</p>
 <p>Binary outcomes can be analysed as odds ratios
 (<code>es_type = "OR"</code>) or risk ratios
 (<code>es_type = "RR"</code>). Supply log ratios and their log-scale

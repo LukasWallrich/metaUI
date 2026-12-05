@@ -179,7 +179,10 @@ generated file has been edited since; then the build stops and names it
 p/N are optional for the primary models; directional models require
 explicit direction. COR takes r-scale and ZCOR Fisher-z variances; with
 sample sizes mapped, metaUI checks that the variances fit that scale and
-warns otherwise (`variance_scale` confirms it). Odds and risk ratios
+warns otherwise (`variance_scale` confirms it). COR is fitted on Fisher
+z by default; `prepare_data(..., fitting_scale = "r")` fits r as
+supplied, which keeps correlations of exactly -1 or 1, while the
+publication-bias analyses stay on Fisher z. Odds and risk ratios
 (`es_type = "OR"` or `"RR"`) take log ratios with log-scale variances,
 or 2x2 counts through `counts` (computed with
 [`metafor::escalc()`](https://wviechtb.github.io/metafor/reference/escalc.html));
@@ -347,10 +350,10 @@ and source p-values remain anchored to the primary computation.
 Enable study-level Bayesian analysis with
 `generate_shiny(..., bayesian = list(enabled = TRUE))`. The mean prior
 is flat; the heterogeneity prior is half-normal with scale 0.5 for SMD
-and log odds or risk ratios, or 0.25 for Fisher z, configurable with
-`tau_scale`. Central 95% credible intervals and posterior medians are
-reported, and the sensitivity tab compares half and double that prior
-scale. This uses aggregated studies and the declared within-study
+and log odds or risk ratios, or 0.25 for Fisher z and r, configurable
+with `tau_scale`. Central 95% credible intervals and posterior medians
+are reported, and the sensitivity tab compares half and double that
+prior scale. This uses aggregated studies and the declared within-study
 correlation (unweighted study averages by default, matching Borenstein
 et al., 2009). Configure `options = list(aggregation_method = ...)` with
 one of `"unweighted"`, `"gls"`, or `"first"` in
