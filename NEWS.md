@@ -1,6 +1,6 @@
 # metaUI 0.2.0.9003
 
-- `generate_shiny()` gains `options = list(prediction_level = 95)`, which sets the level (in percent) of the prediction intervals of the intercept-only metafor models. The Summary, the leave-one-out diagnostics, the technical record and the code export all use and state it.
+- `generate_shiny()` and `build_app()` gain the option `prediction_level` (default 95), which sets the level, in percent and strictly between 1 and 100, of the prediction intervals of the intercept-only metafor models. The Summary, the leave-one-out diagnostics, the technical record and the code export use and state it; the code export also prints the prediction intervals and checks them against the app.
 
 # metaUI 0.2.0.9002
 

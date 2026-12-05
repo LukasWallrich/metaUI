@@ -46,5 +46,8 @@ test_that("an app built with prediction_level = 80 states and exports that level
     code <- reproduction_code("R")
     expect_match(code, "prediction_level <- 80", fixed = TRUE)
     expect_match(code, "metaUI_fit_models(selected, models_to_run, correlation_dependent, aggregation_method, prediction_level)", fixed = TRUE)
+    # The agreement check covers the prediction intervals, so a different level would not agree.
+    expect_match(code, "PI_LCL = c(", fixed = TRUE)
+    expect_match(code, "same(x$PI_LCL, app_estimates$PI_LCL)", fixed = TRUE)
   })
 })
