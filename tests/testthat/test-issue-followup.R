@@ -65,7 +65,6 @@ test_that("inline filter help preserves HTML, Unicode and plain-text escaping", 
 })
 
 test_that("invalid forest limits fail before creating an app", {
-  skip_on_cran() # builds an app; CI runs it
   for (limit in list(0, -1, 1.5, Inf, NA_real_, "10", c(1, 2))) {
     path <- tempfile()
     expect_error(generate_shiny(prepared(), "Bad limit", save_to_folder = path,

@@ -170,7 +170,6 @@ test_that("schema two authors new features while schema one keeps its contract",
 })
 
 test_that("review guards reject missing labels, odd option lists and percent-like categories", {
-  skip_on_cran() # builds an app; CI runs it
   x <- fixture(); x$corrected <- x$yi * .9
   alt <- list(es_field = "corrected", variance = "vi", es_type = "SMD", justification = "Illustrative")
   expect_error(prepared(x, alternatives = list(A = alt), primary_label = NA_character_), "primary_label")

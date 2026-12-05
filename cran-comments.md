@@ -11,16 +11,17 @@ redesigned accessible UI.
 
 ## R CMD check results
 
-0 errors | 0 warnings | 1 note
+0 errors | 0 warnings | 2 notes
 
 Local `R CMD check --as-cran` (with the PDF manual) on Ubuntu 24.04, R 4.6.1:
 
 * New submission, with the URL responses described under Notes.
+* HTML validation of the manual was skipped because HTML Tidy is not installed
+  on the check machine.
 
-A second local note, that HTML validation was skipped because HTML Tidy is not
-installed, concerns the check machine only. Tests take about 75 seconds under
-CRAN settings; the tests that build and run several generated apps are skipped
-on CRAN and run on GitHub Actions.
+Tests take about 75 seconds under CRAN settings: one test builds and runs a
+generated app end to end, and the other app-building tests are skipped on CRAN
+and run on GitHub Actions.
 
 ## Test environments
 

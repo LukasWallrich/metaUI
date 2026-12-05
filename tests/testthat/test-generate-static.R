@@ -32,7 +32,6 @@ test_that("static generation exports generated sources and suppresses launching"
 })
 
 test_that("static generation validates before writing sources", {
-  skip_on_cran() # builds an app; CI runs it
   root <- tempfile(); dir.create(root)
   on.exit(unlink(root, recursive = TRUE))
   app <- file.path(root, "app")
@@ -82,7 +81,6 @@ test_that("JSON static_folder resolves relative to the config in both schema ver
 
 
 test_that("static generation rejects symlink aliases", {
-  skip_on_cran() # builds an app; CI runs it
   skip_on_os("windows")
   root <- tempfile(); app <- file.path(root, "app"); link <- file.path(root, "alias")
   dir.create(app, recursive = TRUE)
@@ -94,7 +92,6 @@ test_that("static generation rejects symlink aliases", {
 })
 
 test_that("build_app validates static destinations before lookup or writes", {
-  skip_on_cran() # builds an app; CI runs it
   root <- tempfile(); dir.create(root)
   on.exit(unlink(root, recursive = TRUE))
   app <- file.path(root, "app"); site <- file.path(root, "site")

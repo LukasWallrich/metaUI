@@ -935,7 +935,7 @@ glue_string <- ('
     type <- if (is.na(row$interval_type)) "" else row$interval_type
     interval <- gsub(" ", "\\u00a0", if (startsWith(type, "Confidence interval (coverage model-dependent)")) ci_label else
       if (startsWith(type, "95% central credible")) "95% credible interval" else
-      if (!nzchar(type) || grepl("unknown", type, fixed = TRUE)) "interval (coverage unknown)" else type, fixed = TRUE)
+      if (!nzchar(type) || grepl("unknown", type, fixed = TRUE)) "interval (coverage unknown)" else htmltools::htmlEscape(type), fixed = TRUE)
     unit <- metaUI_count_unit(row, length(unique(df_filtered()$metaUI__study_id)))
     if (isTRUE(as.numeric(row$k) == 1)) unit <- c(studies = "study", effects = "effect", "")[[if (unit %in% c("studies", "effects")) unit else 3L]]
     div(class = "metaui-primary", role = "region", `aria-label` = "Primary analysis",

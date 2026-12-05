@@ -18,8 +18,8 @@
 #' `metaui-preview/provenance.json`. Visitors download about 140 MB; models fit
 #' more slowly than on a server. The dataset is shipped to every visitor, so only
 #' export data that may be published. Every file in `app_dir` is published, including
-#' files that metaUI did not write; the export names those, so that private files can be
-#' moved out first. With `overwrite = TRUE`, the previous export is restored if the new
+#' files that metaUI did not write (except hidden files at its top level); the export
+#' names those, so that private files can be moved out first. With `overwrite = TRUE`, the previous export is restored if the new
 #' one fails.
 #'
 #' When apps share `dest_dir`, their package inventories, notices and About
@@ -81,10 +81,16 @@ export_static <- function(app_dir, dest_dir, subdir = "", overwrite = FALSE, pre
   }
   on.exit(if (!is.null(previous)) {
     if (done) unlink(previous, recursive = TRUE)
-    else { unlink(target, recursive = TRUE); file.rename(previous, target) }
+    else {
+      unlink(target, recursive = TRUE)
+      if (!file.rename(previous, target)) warning("The export failed and the previous export could not be restored; it is in ", previous, call. = FALSE)
+    }
   }, add = TRUE)
-  # Every file in the app folder is published, so files that metaUI did not write are named.
-  extra <- setdiff(list.files(app_dir, recursive = TRUE), c(metaUI_generated_paths(), metaUI_manifest_file))
+  # Every file copied below is published, so files that metaUI did not write are named. Hidden
+  # files at the top of the app folder are not copied; hidden files in subfolders are.
+  copied <- list.files(app_dir, recursive = TRUE, all.files = TRUE)
+  copied <- copied[!grepl("^[.][^/]*$", copied)]
+  extra <- setdiff(copied, c(metaUI_generated_paths(), metaUI_manifest_file))
   if (length(extra))
     message("These files in the app folder are published with the app: ", paste(utils::head(extra, 10), collapse = ", "),
       if (length(extra) > 10) paste0(" and ", length(extra) - 10, " more") else "", ". Move any that should stay private out of ", app_dir, ".")

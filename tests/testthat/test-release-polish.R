@@ -56,7 +56,6 @@ test_that("build_app supports eff_size_type_label, filter_popups, and JSON null 
 })
 
 test_that("generate_shiny validates options up front before creating output", {
-  skip_on_cran() # builds an app; CI runs it
   skip_without_app_packages()
   d <- prepared()
   path <- tempfile("metaui-bad-opts-")

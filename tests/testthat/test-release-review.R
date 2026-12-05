@@ -23,6 +23,9 @@ test_that("CSV headers are mapped as written, and R's syntactic names still work
   legacy <- prepare_data(csv, "Study.ID", "Hedges.g", variance = "Sampling.variance")
   expect_equal(verbatim$metaUI__effect_size, c(.1, .3, .2))
   expect_equal(legacy$metaUI__effect_size, verbatim$metaUI__effect_size)
+  # Repeated headers stay distinct, as R's syntactic names made them.
+  writeLines(c("Study ID,g,g", "a,0.1,0.02", "b,0.3,0.03", "c,0.2,0.01"), csv)
+  expect_equal(prepare_data(csv, "Study ID", "g", variance = "g.1")$metaUI__variance, c(.02, .03, .01))
   # Columns used only by an alternative computation are found by their syntactic names too.
   writeLines(c("Study ID,Hedges g,Sampling variance,Corrected effect", "a,0.1,0.02,0.12", "b,0.3,0.03,0.33", "c,0.2,0.01,0.21"), csv)
   alt <- list(Corrected = list(es_field = "Corrected.effect", variance = "Sampling.variance", es_type = "SMD", justification = "Attenuation-corrected"))
@@ -64,11 +67,12 @@ test_that("a failed static export restores the previous site, and extra files ar
   dir.create(file.path(app, "www"), recursive = TRUE)
   for (f in c("global.R", "ui.R", "server.R", "www/metaui.js")) writeLines("", file.path(app, f))
   writeLines("draft", file.path(app, "reviewer-notes.csv"))
+  writeLines("draft", file.path(app, "www", ".private-notes"))
   dir.create(site)
   writeLines("old site", file.path(site, "index.html"))
   writeLines("", file.path(site, "shinylive-sw.js"))
   local_mocked_bindings(export = function(...) stop("simulated download failure"), .package = "shinylive")
-  expect_error(expect_message(export_static(app, site, overwrite = TRUE, precompute = FALSE), "reviewer-notes.csv"),
+  expect_error(expect_message(export_static(app, site, overwrite = TRUE, precompute = FALSE), "reviewer-notes.csv.*www/.private-notes"),
     "simulated download failure")
   expect_identical(readLines(file.path(site, "index.html")), "old site")
   expect_length(list.files(root, "^metaui-static-previous-"), 0L)

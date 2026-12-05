@@ -72,6 +72,7 @@ prepare_data <- function(data, study_label, es_field = NULL, se = NULL, pvalue =
   if (is.character(data)) {
     # Read the file, keeping its headers as written ("Study ID", not "Study.ID").
     data <- read.csv(data, stringsAsFactors = FALSE, check.names = FALSE)
+    names(data) <- make.unique(names(data)) # repeated headers become "x", "x.1", as before
     # Mappings written for R's syntactic names, as earlier versions read them, still work.
     alt_columns <- lapply(alternatives, function(a) if (is.list(a)) a[intersect(names(a), c("es_field", "variance", "se", "sample_size", "pvalue", "counts"))])
     wanted <- unlist(list(study_label, es_field, se, pvalue, sample_size, variance, filters, es_id, counts, url, article_label, es_label, alt_columns))

@@ -42,13 +42,13 @@ filters fold away and wide tables become cards.
 
 ## Installation
 
-Install the released version of metaUI from CRAN with:
+Once metaUI is released on CRAN, install it with:
 
 ``` r
 install.packages("metaUI", dependencies = TRUE)
 ```
 
-or the development version from [GitHub](https://github.com/) with:
+Until then, and for the development version, install it from [GitHub](https://github.com/) with:
 
 ``` r
 if (!require(remotes)) install.packages("remotes")

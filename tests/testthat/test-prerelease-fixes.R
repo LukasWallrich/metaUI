@@ -260,7 +260,6 @@ test_that("an app built for one effect per study refuses uploads with several ef
 })
 
 test_that("review fixes on #54: counts, nested data, empty counts, non-ASCII IDs, na.rm placeholders", {
-  skip_on_cran() # builds an app; CI runs it
   # Fractional counts describe no contingency table.
   cells <- metaUI:::metaUI_count_effects(data.frame(a = c(4, 4.5), b = 10, c = 3, d = 10), c(ai = "a", bi = "b", ci = "c", di = "d"), "OR")
   expect_identical(cells$invalid, c(FALSE, TRUE))
