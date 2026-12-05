@@ -132,7 +132,9 @@ test_that("generate_shiny() accepts only metaui_model() rows and app-ready model
   expect_error(generate_shiny(d, "Defaults", models = file, launch_app = FALSE), "metaui_default_models")
   # A file without models_to_run is refused, even when the session holds a stale one.
   writeLines("# deliberately no models_to_run", file)
-  assign("models_to_run", metaui_default_models(), envir = globalenv()); on.exit(rm("models_to_run", envir = globalenv()), add = TRUE)
+  previous <- get0("models_to_run", envir = globalenv(), inherits = FALSE)
+  on.exit(if (is.null(previous)) rm("models_to_run", envir = globalenv()) else assign("models_to_run", previous, envir = globalenv()), add = TRUE)
+  assign("models_to_run", metaui_default_models(), envir = globalenv())
   expect_error(generate_shiny(d, "Stale", models = file, launch_app = FALSE), "does not create")
   # The plain random-effects model cannot take several effects per study.
   expect_error(generate_shiny(d, "Nested", models = metaui_default_models(one_effect_per_study = TRUE), launch_app = FALSE), "treats effects as independent")
@@ -142,13 +144,13 @@ test_that("an app built from metaui_model() rows rebuilds from its own models.R 
   skip_on_cran() # builds an app; CI runs it
   skip_without_app_packages()
   root <- tempfile(); on.exit(unlink(root, recursive = TRUE))
-  d <- prepared()
+  d <- prepared(transform(fixture(), region = rep(c("West", "East"), each = 8)), filters = c(Region = "region"))
   models <- dplyr::bind_rows(
     metaui_model("CHE + CR2", extract = "rma",
       fit = metafor::robust(metafor::rma.mv(yi = metaUI__effect_size,
         V = metafor::vcalc(vi = metaUI__variance, cluster = metaUI__study_id, obs = metaUI__effect_id,
           rho = correlation_dependent, data = df),
-        random = ~ 1 | metaUI__study_id / metaUI__effect_id, test = "t", dfs = "contain", data = df, method = "REML"),
+        random = ~ 1 | metaUI__study_id / metaUI__effect_id, test = "t", dfs = "contain", data = df, method = "ML"),
         cluster = df$metaUI__study_id, clubSandwich = TRUE),
       interval_type = "95% CI (CR2 cluster-robust)"),
     dplyr::filter(metaui_default_models(), name %in% c("Random-Effects Multilevel Model", "Trim-and-fill")))
@@ -172,12 +174,22 @@ test_that("an app built from metaui_model() rows rebuilds from its own models.R 
   expect_false(is.null(env$metaUI_moderator_code(env$models_to_run$code[1], ~ metaUI__filter_Region)))
   # The Summary headline gives the primary model's estimate with its own interval label; the table lists it first.
   shiny::testServer(env$server, {
-    session$setInputs(outliers_z_scores = c(-10, 10), go = 1)
+    do.call(session$setInputs, default_inputs(env))
+    session$setInputs(go = 1)
     primary <- estimatesfiltered()[estimatesfiltered()$Model == "CHE + CR2", ]
     headline <- as.character(output$primary_estimate$html)
     expect_match(headline, metaUI:::metaUI_minus(formatC(primary$es, format = "f", digits = 2)), fixed = TRUE)
     expect_match(headline, "95%\u00a0CI\u00a0(CR2\u00a0cluster-robust)\u00a0[", fixed = TRUE)
     expect_match(output$effectestimate, '<tbody><tr class="metaui-primary-row"><td>CHE + CR2', fixed = TRUE)
+    # The moderator analysis extends the primary (ML) model, not the default REML one.
+    session$setInputs(moderator = "metaUI__filter_Region")
+    extended <- function(method) metafor::rma.mv(metaUI__effect_size, V = metafor::vcalc(metaUI__variance, cluster = metaUI__study_id,
+      obs = metaUI__effect_id, rho = .5, data = d), mods = ~ metaUI__filter_Region, random = ~ 1 | metaUI__study_id/metaUI__effect_id,
+      data = d, test = "t", dfs = "contain", method = method)
+    ml <- extended("ML"); reml <- extended("REML")
+    expect_equal(moderator_fit()$levels, c("East", "West"))
+    expect_equal(moderator_fit()$b, c(ml$b[1], sum(ml$b)), tolerance = 1e-6)
+    expect_gt(abs(sum(ml$b) - sum(reml$b)), 1e-4)
   })
   setwd(wd)
   # A helper and a variable above models_to_run survive a rebuild; the app's own setup does not overwrite them.

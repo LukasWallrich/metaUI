@@ -17,6 +17,14 @@ test_that("moderator tests extend the primary model and use clubSandwich's HTZ t
   levels <- metaUI:::metaUI_moderator_levels(fitted$model, c("a", "b"))
   expect_equal(levels$b, c(unname(fitted$model$b[1]), sum(fitted$model$b)))
   expect_identical(metaUI:::metaUI_moderator_fit(d, "metaUI__filter_g")$working, "default")
+  # A primary with its own weights takes clubSandwich's HTZ test itself (the fast route assumes inverse-variance weights).
+  weighted <- 'metafor::rma.mv(metaUI__effect_size, metaUI__variance, W = diag(1 / df$metaUI__variance), random = ~ 1 | metaUI__study_id/metaUI__effect_id, data = df)'
+  fitted <- metaUI:::metaUI_moderator_fit(d, "metaUI__filter_g", list(name = "Weighted", code = weighted))
+  expect_true(fitted$omnibus)
+  env <- new.env(); env$df <- d
+  plain <- eval(metaUI:::metaUI_moderator_code(weighted, ~ `metaUI__filter_g`), env)
+  ref <- clubSandwich::Wald_test(plain, clubSandwich::constrain_zero(2), vcov = "CR2", cluster = d$metaUI__study_id, test = "HTZ")
+  expect_equal(fitted$model$QMp, ref$p_val, tolerance = 1e-8)
   # The fast omnibus test equals clubSandwich's, also with many categories.
   set.seed(1)
   y <- data.frame(study = rep(1:40, each = 3), effect = 1:120)
@@ -93,6 +101,17 @@ test_that("the fast leave-one-out route equals metafor without each study, varia
   expect_match(metaUI:::metaUI_loo_blocks(model, d, c(model$b, model$ci.lb - .1, model$ci.ub))$reason, "reproduced")
   tf <- metaUI:::metaUI_trimfill(metaUI:::metaUI_aggregate(d))
   expect_false(is.null(metaUI:::metaUI_loo_blocks(tf, d, c(as.numeric(tf$b), tf$ci.lb, tf$ci.ub))$reason))
+  # With one effect per study, the random-effects model (Hartung-Knapp) is left out with tau2 held fixed.
+  x <- loo_fixture(); x <- x[!duplicated(x$study), ]
+  d <- prepare_data(x, "study", "yi", variance = "vi", es_id = "id")
+  models <- metaui_default_models(one_effect_per_study = TRUE)
+  i <- which(models$code == metaUI:::metaUI_code_random & !models$aggregated)
+  fits <- metaUI:::metaUI_fit_models(d, models[i, ])
+  expect_null(fits$loo[[1]]$reason)
+  full <- metaUI:::metaUI_univariate(d$metaUI__effect_size, d$metaUI__se, method = "REML")
+  ref <- metafor::rma.uni(d$metaUI__effect_size[-1], sei = d$metaUI__se[-1], tau2 = full$tau2, test = "knha")
+  row <- metaUI:::metaUI_loo_estimates(fits$loo[[1]])[1, ]
+  expect_equal(c(row$es, row$LCL, row$UCL), c(as.numeric(ref$b), ref$ci.lb, ref$ci.ub), tolerance = 1e-8)
 })
 
 test_that("leave-one-out refits equal refitting the model, and flags mark changed conclusions", {

@@ -133,7 +133,7 @@ test_that("p-curve takes the declared direction, never imputes N, and keeps the 
   expect_identical(metaUI:::metaUI_pcurve_data(prepared(x, direction = "negative")), plus)
   # The optimised p-curve gives the original code's results, and restores the session's options.
   reference <- readRDS(test_path("fixtures", "pcurve-before.rds"))
-  png(tempfile()); on.exit(dev.off(), add = TRUE)
+  pdf(NULL); on.exit(dev.off(), add = TRUE)
   scipen <- getOption("scipen")
   for (case in reference$cases) {
     if (!is.null(case$output$error)) expect_error(metaUI:::pcurve(case$input, effect.estimation = FALSE), case$output$error)
@@ -211,8 +211,8 @@ test_that("every default model gives a 90% interval nested in its 95% interval, 
   set.seed(4)
   x <- prepare_data(data.frame(study = rep(1:25, each = 2), es = rnorm(50, .25, .3), se = runif(50, .1, .3)), "study", "es", se = "se", direction = "positive")
   t <- metaUI:::metaUI_fit_models(x, metaui_default_models())$table
-  ok <- t$status == "ok"
-  expect_true(all(t$LCL[ok] < t$LCL90[ok] & t$LCL90[ok] < t$es[ok] & t$es[ok] < t$UCL90[ok] & t$UCL90[ok] < t$UCL[ok]))
+  expect_identical(t$status, rep("ok", nrow(t)))
+  expect_true(all(t$LCL < t$LCL90 & t$LCL90 < t$es & t$es < t$UCL90 & t$UCL90 < t$UCL))
   agg <- metaUI:::metaUI_aggregate(x, .6)
   mod <- puniform::puni_star(yi = agg$metaUI__effect_size, vi = agg$metaUI__variance, alpha = .05, side = "right", method = "ML", boot = FALSE)
   expect_equal(metaUI:::metaUI_puni_star_interval(mod, agg, .95), c(mod$ci.lb, mod$ci.ub), tolerance = 1e-3)
@@ -226,6 +226,8 @@ test_that("every default model gives a 90% interval nested in its 95% interval, 
   ratios <- data.frame(Model = c("a", "b", "c", "d"), status = "ok", LCL90 = c(.85, 1.3, .5, .4), UCL90 = c(1.2, 1.5, .7, 1.1))
   expect_equal(metaUI:::metaUI_interval_assessment(ratios, 1.25, "OR")$assessment, c("Interval within bounds", "Exceeds upper bound", "Exceeds lower bound", "Inconclusive"))
   expect_equal(metaUI:::metaUI_interval_assessment(ratios, .8, "OR")$assessment, metaUI:::metaUI_interval_assessment(ratios, 1.25, "OR")$assessment)
+  # The 95% interval is never used in its place.
+  expect_identical(metaUI:::metaUI_interval_assessment(data.frame(Model = "a", status = "ok", LCL = -.1, UCL = .1), .2)$assessment, "Not assessed")
 })
 
 test_that("the session cache returns a fit only for identical data, models and settings", {
@@ -239,12 +241,14 @@ test_that("the session cache returns a fit only for identical data, models and s
   d <- prepared()
   expect_false(cache(d, model)$cache_hit); expect_true(cache(d, model)$cache_hit)
   expect_equal(env$count$n, 1L)
-  changed <- list(effect = d, attribute = d, direction = d)
+  changed <- list(effect = d, variance = d, attribute = d, direction = d)
   changed$effect$metaUI__effect_size[1] <- .123
+  changed$variance$metaUI__variance[1] <- .05; changed$variance$metaUI__se[1] <- sqrt(.05)
   attr(changed$attribute, "new_provenance") <- "changed"
   changed$direction$metaUI__direction <- "negative"
   for (altered in changed) expect_false(cache(altered, model)$cache_hit)
   expect_false(cache(d, model, .5)$cache_hit)
+  expect_false(cache(d, model, .5, "first")$cache_hit)
   edited <- model; edited$code <- paste0(edited$code, " # author edit")
   expect_false(cache(d, edited)$cache_hit)
   # Diagnostics reuse a fit only when the code, data and orientation are the same.

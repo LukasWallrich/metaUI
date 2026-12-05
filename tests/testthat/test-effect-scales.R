@@ -54,6 +54,9 @@ test_that("on the r scale, models fit r directly and the bias analyses use Fishe
     V <- .6 * sqrt(outer(s$vi, s$vi)); diag(V) <- s$vi
     data.frame(metaUI__effect_size = mean(s$yi), metaUI__se = sqrt(sum(V)) / nrow(s))
   }))
+  # Every study survives; S8 keeps only its r = .40.
+  expect_setequal(as.character(result$bias_agg$metaUI__study_id), unique(x$study))
+  expect_equal(result$bias_agg$metaUI__effect_size[result$bias_agg$metaUI__study_id == "S8"], atanh(.40))
   tf <- metaUI:::metaUI_trimfill(z[match(result$bias_agg$metaUI__study_id, rownames(z)), ])
   row <- table[table$Model == "Trim-and-fill", ]
   expect_identical(row$status, "ok")
@@ -61,6 +64,7 @@ test_that("on the r scale, models fit r directly and the bias analyses use Fishe
   expect_equal(row$bias_excluded_rows, 1L)
   pc <- metaUI:::metaUI_pcurve_data(d)
   first <- x[keep, ]; first <- first[!duplicated(first$study), ]
+  expect_equal(pc$TE[pc$studlab == "S8"], atanh(.40))
   expect_equal(pc$TE, atanh(first$r[match(pc$studlab, first$study)]))
   # Alternatives follow the fitting scale.
   x$r2 <- pmin(x$r * 1.1, 1)

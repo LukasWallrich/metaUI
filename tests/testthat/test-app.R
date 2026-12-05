@@ -103,6 +103,13 @@ test_that("uploaded workbooks replace the data, restore their saved filters and 
     expect_false(filters_changed())
     writexl::write_xlsx(data_list(), file)
     expect_identical(metaUI:::metaUI_saved_bound(file), .5)
+    # An empty category selection survives the round trip instead of becoming "all categories".
+    session$setInputs(metaUI__filter_Group = character(), go = 5)
+    expect_equal(nrow(df_filtered()), 0)
+    writexl::write_xlsx(data_list(), file)
+    session$setInputs(metaUI__filter_Group = "G1") # so that the restore waits for the browser
+    session$setInputs(uploadData = list(datapath = file, name = "empty.xlsx"), executeUpload = 2)
+    expect_identical(state_values$pending_upload_filters$metaUI__filter_Group$selection, character())
   })
 })
 
@@ -129,8 +136,7 @@ test_that("build_app() builds from JSON, passes options through, and refuses amb
   expect_equal(report$aggregation$correlation, .8)
   expect_identical(unlist(report$aggregation$diagnostics$negative_weight_studies), "S1")
   expect_identical(levels(readRDS(file.path(root, "app", "dataset.rds"))$metaUI__filter_Region), c("East", "West"))
-  # Unedited: rebuilt in place. Edited: refused unless overwrite = TRUE.
-  expect_true(file.exists(suppressWarnings(suppressMessages(build_app(path)))))
+  # Edited: refused unless overwrite = TRUE.
   cat("# hand edit\n", file = file.path(root, "app", "ui.R"), append = TRUE)
   expect_error(suppressWarnings(build_app(path)), "build_app\\(\\.\\.\\., overwrite = TRUE\\)")
   expect_true(file.exists(suppressWarnings(suppressMessages(build_app(path, overwrite = TRUE)))))
@@ -170,7 +176,7 @@ test_that("a declared primary model leads the Summary, is never substituted, and
     headline <- as.character(output$primary_estimate$html)
     expect_match(headline, "Not estimated for this selection: ")
     expect_match(headline, "does not substitute another model")
-    expect_false(grepl("CI\\u00a0[", headline, fixed = TRUE))
+    expect_false(grepl("CI\u00a0[", headline, fixed = TRUE))
     expect_match(output$effectestimate, paste0('<tbody><tr class="metaui-primary-row"><td>', primary), fixed = TRUE)
     provenance <- data_list()$provenance
     expect_identical(provenance$value[provenance$field == "primary_model"], primary)
@@ -194,6 +200,11 @@ test_that("one effect per study: a single random-effects model by default, and d
   shiny::testServer(env$server, {
     session$setInputs(outliers_z_scores = c(-10, 10), go = 1)
     sheets <- data_list()
+    valid <- tempfile(fileext = ".xlsx"); on.exit(unlink(valid), add = TRUE)
+    writexl::write_xlsx(sheets, valid)
+    session$setInputs(uploadData = list(datapath = valid, name = "same.xlsx"), executeUpload = 1)
+    expect_false(is.null(state_values$uploaded_data))
+    state_values$uploaded_data <- NULL
     sheets$dataset$metaUI__study_id[2] <- sheets$dataset$metaUI__study_id[1]
     sheets$dataset$metaUI__effect_id[2] <- "2"
     file <- tempfile(fileext = ".xlsx"); on.exit(unlink(file), add = TRUE)

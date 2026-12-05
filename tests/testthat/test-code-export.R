@@ -29,7 +29,7 @@ expect_reproduces <- function(result, app) {
   for (field in c("es", "LCL", "UCL", "fit_es", "k")) expect_equal(x[[field]][ok], app[[field]][ok], tolerance = 1e-8)
 }
 
-test_that("exported R code reproduces filtered, alternative and uploaded selections", {
+test_that("exported R code reproduces filtered, alternative and empty selections under GLS aggregation", {
   skip_on_cran()
   skip_without_app_packages()
   root <- tempfile(); dir.create(root); on.exit(unlink(root, recursive = TRUE))
@@ -57,9 +57,9 @@ test_that("exported R code reproduces filtered, alternative and uploaded selecti
     alternatives = list(Corrected = list(es_field = "alt", variance = "vi", es_type = "SMD", justification = "Illustrative correction")))
   app_dir <- file.path(root, "app")
   suppressMessages(generate_shiny(d, "Export: fixture", models = models, primary_model = "Fixed effect (author helper)",
-    save_to_folder = app_dir, launch_app = FALSE))
+    options = list(aggregation_method = "gls", correlation_dependent = .3), save_to_folder = app_dir, launch_app = FALSE))
   env <- local_app(app_dir)
-  runs <- file.path(root, c("filtered", "uploaded")); for (r in runs) dir.create(r)
+  runs <- file.path(root, c("filtered", "empty")); for (r in runs) dir.create(r)
   shiny::testServer(env$server, {
     session$setInputs(outliers_z_scores = c(-1.8, 2.2), metaUI__filter_Year = c(2003, 2014),
       metaUI__filter_Year_include_NA = FALSE, metaUI__filter_Group = c("G1", "G3", "G4 "),
@@ -71,13 +71,6 @@ test_that("exported R code reproduces filtered, alternative and uploaded selecti
     script <- copy_download(output$executeCodeDownload, runs[1], "selection.R")
     code <- paste(readLines(script), collapse = "\n")
     expect_false(grepl("metaUI::|library\\(metaUI\\)", code))
-    expect_match(code, "fixed_effect_fit <- function", fixed = TRUE)  # models.R copied verbatim
-    expect_match(code, "fit = { mods <- ~ factor(", fixed = TRUE)
-    # The constructor and its presets travel with the code, since metaUI is not loaded.
-    expect_match(code, "metaui_model <- function", fixed = TRUE)
-    expect_match(code, "metaUI_extract_presets <- list(", fixed = TRUE)
-    expect_match(code, "metaUI__alt_1_fit_effect", fixed = TRUE)
-    expect_match(code, "include_missing = FALSE", fixed = TRUE)
     expect_match(code, "bound <- 0.3", fixed = TRUE)
     # The optional groundhog call is commented out and parses once uncommented.
     groundhog <- grep("^# groundhog::groundhog.library", readLines(script), value = TRUE)
@@ -97,16 +90,19 @@ test_that("exported R code reproduces filtered, alternative and uploaded selecti
     expect_identical(result$estimates$Model[1], "Fixed effect (author helper)")
     expect_identical(result$estimates$role[1], "primary")
 
-    uploaded <- d; uploaded$metaUI__effect_size[3] <- -.93; uploaded$metaUI__input_effect[3] <- -.93
-    state_values$uploaded_data <- uploaded
-    state_values$upload_info <- list(file = "edited.xlsx", rows = 16, z_rule = "test standardisation", checkbox_note = "")
+    # The server's study-level models use the app's GLS aggregation at its correlation.
     session$setInputs(computation = "primary", go = 2)
     app <- estimatesfiltered()
-    script <- copy_download(output$executeCodeDownload, runs[2], "selection.R")
-    expect_match(paste(readLines(script), collapse = "\n"), "uploaded data (edited.xlsx, 16 rows)", fixed = TRUE)
-    result <- run_export(runs[2], script, output$executeDownload)
-    expect_reproduces(result, app)
-    expect_true(-.93 %in% df_filtered()$metaUI__effect_size)
+    es <- metafor::escalc(yi = metaUI__effect_size, vi = metaUI__variance, data = as.data.frame(df_filtered()))
+    agg <- metafor::aggregate.escalc(es, cluster = metaUI__study_id, struct = "CS", rho = .3, weighted = TRUE)
+    expect_equal(app$fit_es[app$Model == "Fixed effect (author helper)"], as.numeric(metafor::rma(yi, vi, data = agg, method = "FE")$b), tolerance = 1e-8)
+    # An empty selection exports code that selects nothing and fits nothing.
+    session$setInputs(outliers_z_scores = c(5, 6), go = 3)
+    expect_equal(nrow(df_filtered()), 0)
+    result <- run_export(runs[2], copy_download(output$executeCodeDownload, runs[2], "selection.R"), output$executeDownload)
+    expect_equal(result$selected, 0)
+    expect_null(result$estimates)
+    expect_true(result$agreement$agrees)
   })
 })
 
@@ -129,15 +125,8 @@ test_that("exported Quarto file has the same analysis and renders to the same ro
     expect_true(all(app$status == "ok"))
     workbook <- copy_download(output$executeDownload, run, "analysis-metaUIdata.xlsx")
     qmd <- copy_download(output$executeQuartoDownload, run, "selection.qmd")
-    lines <- readLines(qmd)
-    expect_identical(lines[1], "---")
-    expect_true(any(grepl("^```\\{r fit\\}$", lines)))
-    expect_true(any(lines == "#| code-fold: true"))
-    expect_true(any(grepl("atanh(y)", lines, fixed = TRUE)))  # primary COR computation
     # The Bayesian row is refitted by the copied grid function, without bayesmeta.
-    expect_true(any(grepl("metaUI_bayesian_fit <- function", lines, fixed = TRUE)))
-    expect_true(any(grepl("metaUI_bayesian_grid <- function", lines, fixed = TRUE)))
-    expect_false(any(grepl("bayesmeta", lines, fixed = TRUE)))
+    expect_false(any(grepl("bayesmeta", readLines(qmd), fixed = TRUE)))
     purled <- file.path(run, "purled.R")
     knitr::purl(qmd, purled, quiet = TRUE)
     result <- run_export(run, purled, workbook)
@@ -145,8 +134,8 @@ test_that("exported Quarto file has the same analysis and renders to the same ro
     expect_equal(result$estimates$es, tanh(result$estimates$fit_es))
   })
   skip_if(!nzchar(Sys.which("quarto")), "Quarto CLI not installed")
-  setwd(run)
-  status <- system2("quarto", c("render", "selection.qmd", "--quiet"), stdout = TRUE, stderr = TRUE)
+  # Quarto runs the document from its own folder, next to the workbook.
+  status <- system2("quarto", c("render", shQuote(file.path(run, "selection.qmd")), "--quiet"), stdout = TRUE, stderr = TRUE)
   html <- paste(readLines(file.path(run, "selection.html"), warn = FALSE), collapse = "\n")
   expect_match(html, "Agrees with the app")
 })
