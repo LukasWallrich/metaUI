@@ -144,7 +144,11 @@ metaUI_author_checks <- function(app_dir) {
       add("Custom models turn off the saved opening results and fit caching, so the app fits every model when it opens. If your models give the same result each time, add `options = list(fit_cache_entries = 3)` to `generate_shiny()`.")
     undescribed <- unlist(authoring$undescribed_models)
     if (length(undescribed))
-      add(paste0("Methods does not describe ", quote_list(undescribed), ". Add a `description` column, and an `interval_type` column such as \"Confidence interval\", to the models table."), "summary")
+      add(paste0("Methods does not describe ", quote_list(undescribed), ". Add a `description` column to the models table."), "summary")
+    uncovered <- unlist(authoring$uncovered_intervals)
+    if (length(uncovered))
+      add(paste0("The interval ", if (length(uncovered) == 1L) "label" else "labels", " of ", quote_list(uncovered), " ", if (length(uncovered) == 1L) "states" else "state",
+        " no coverage. The app shows custom labels as written and cannot infer what an interval covers, so set `interval_type` in the models table to a label that states it, such as \"95% confidence interval\"."), "summary")
   }
   if (!is.null(authoring) && isTRUE(authoring$correlation_default) && anyDuplicated(df$metaUI__study_id))
     add("Effects from the same study are assumed to correlate at .6, in the multilevel model, robust variance estimation and the study averages. If your analysis assumed another value, set `options = list(correlation_dependent = ...)` in `generate_shiny()`.", level = "consider")
@@ -162,6 +166,18 @@ metaUI_author_checks <- function(app_dir) {
     add(paste0("Studies have no references for visitors to open. ", if (!"metaUI__url" %in% names(df)) "Map DOIs with `url` in `prepare_data()`, then add " else "Add ",
       "`study_info = fetch_study_metadata(data)` to `generate_shiny()`."), level = "consider")
   list(items = items, app_dir = normalizePath(app_dir))
+}
+
+# Models whose interval label states no coverage, such as "Confidence interval". The app shows a
+# custom model's `interval_type` as written and cannot know what its LCL and UCL cover. The app
+# shows its 95% label for a missing type or the package's default type, which is right only for
+# default estimators; skip_code leaves out models labelled elsewhere (the Bayesian model).
+metaUI_uncovered_intervals <- function(models, skip_code = NULL) {
+  declared <- if ("interval_type" %in% names(models)) as.character(models$interval_type) else rep(NA_character_, nrow(models))
+  known <- vapply(seq_len(nrow(models)), function(i) !is.na(metaUI_model_role(models[i, , drop = FALSE], NA_character_)), logical(1))
+  default_type <- is.na(declared) | startsWith(ifelse(is.na(declared), "", declared), "Confidence interval (coverage model-dependent)")
+  uncovered <- ifelse(default_type, !known, !grepl("[0-9][[:space:]-]*(%|per ?cent)", declared, ignore.case = TRUE))
+  models$name[uncovered & !models$code %in% skip_code]
 }
 
 # The checklist that generate_shiny() prints after a build.

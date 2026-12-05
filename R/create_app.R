@@ -159,7 +159,7 @@ create_about <- function(dataset_name, date = format(Sys.Date(), "%d %b %Y"), ci
 #'
 #' @param dataset Dataframe as returned from [prepare_data()]
 #' @param eff_size_type_label The label to be used to describe the effect size. If NA, uses `"Standardized mean difference"` for SMDs, `"Correlation r"` for correlations, and `"Odds ratio"` or `"Risk ratio"` for ratios.
-#' @param models The models to be included in the app. Can either be a function to call, a tibble, or the path to a file. Custom models can add an `interval_type` column naming their interval, such as "Confidence interval"; otherwise the app says that its type is unknown. `LCL90` and `UCL90` columns give the 90% interval used by the equivalence assessment; a model without them is not assessed there. A `description` column gives a sentence that the app's Methods section shows for that model. If you want to change the default models, have a look at the vignette and/or the [get_model_tibble()] documentation.
+#' @param models The models to be included in the app. Can either be a function to call, a tibble, or the path to a file. Custom models can add an `interval_type` column naming their interval and its coverage, such as "95% confidence interval"; the app shows it as written, and otherwise says that the interval's type and coverage are unknown. `LCL90` and `UCL90` columns give the 90% interval used by the equivalence assessment; a model without them is not assessed there. A `description` column gives a sentence that the app's Methods section shows for that model. If you want to change the default models, have a look at the vignette and/or the [get_model_tibble()] documentation.
 #' Passing a file (e.g. "my_models.R") is particularly helpful if you include helper functions and save the app. If so,
 #' this must assign the tibble to a variable called models_to_run (i.e. using <-).
 #' @param primary_model Optional name of the one model (a `name` in `models`) that the authors treat as their
@@ -426,6 +426,7 @@ generate_shiny <- function(dataset, dataset_name, eff_size_type_label = NA,
     undescribed_models = I(if (package_models) character() else setdiff(models_to_run$name[if ("description" %in% names(models_to_run))
       is.na(models_to_run$description) | !nzchar(models_to_run$description) else TRUE],
       c(get_model_tibble()$name, get_model_tibble(one_effect_per_study = TRUE)$name, metaUI_bayesian_spec(list(enabled = TRUE, tau_scale = .5))$name))),
+    uncovered_intervals = I(if (package_models) character() else metaUI_uncovered_intervals(models_to_run, if (!is.null(bayesian)) metaUI_bayesian_spec(bayesian)$code)),
     correlation_default = is.null(options$correlation_dependent), study_info = !is.null(study_info))
   defaults_models <- dplyr::bind_rows(get_model_tibble(), get_model_tibble(one_effect_per_study = TRUE)[1, ])
   opts$known_interval_models <- models_to_run$name[vapply(seq_len(nrow(models_to_run)), function(i) {
