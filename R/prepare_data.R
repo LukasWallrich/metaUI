@@ -48,6 +48,13 @@
 #'   to every cell of such a table instead. A table without events then gives a ratio set mainly by the group
 #'   sizes, and with unequal groups this can pull the pooled estimate; for risk ratios, a table with events in
 #'   everyone gives a ratio near 1 whose variance can be small. The app's Methods state the choice and the count.
+#' @param fitting_scale For `es_type = "COR"` only: the scale the models fit correlations on. `"z"` (the default)
+#'   converts them to Fisher's z with delta-method variances and shows results as r; correlations of exactly -1 or 1
+#'   are then left out, since their z is infinite. `"r"` fits the correlations and their r-scale variances as
+#'   supplied, without transformation, as when a meta-analysis pooled raw or attenuation-corrected r; it keeps
+#'   correlations of -1 and 1 with a positive variance. The publication-bias analyses (trim-and-fill, p-uniform*,
+#'   the selection model, PET-PEESE, the funnel plot, Egger's test, p-curve and z-curve) still use Fisher's z,
+#'   because they assume standard errors that do not depend on the effect; they leave out correlations of -1 and 1.
 #' @param direction Explicit direction for one-sided bias models: unspecified, positive, or negative.
 #' @param primary_label Label for the primary computation when alternatives are provided.
 #' @param alternatives Named list of up to five author-defined effect computations. Each entry supplies es_field, variance or se, es_type, optionally variance_scale, and a nonempty justification. Every computation must retain the same effects and converge on the same fitting scale.
@@ -60,7 +67,8 @@ prepare_data <- function(data, study_label, es_field = NULL, se = NULL, pvalue =
                          url = NA, es_type = "SMD", article_label = NA, es_label = NA, na.rm = "es_related",
                          arrange_filters = c("given", "alphabetical", "leave"), keep_missing_level = FALSE, es_id = NULL,
                          variance_scale = NULL, direction = c("unspecified", "positive", "negative"),
-                         categorical_filters = character(), alternatives = list(), primary_label = "As supplied", counts = NULL, double_zero = c("exclude", "keep")) {
+                         categorical_filters = character(), alternatives = list(), primary_label = "As supplied", counts = NULL, double_zero = c("exclude", "keep"),
+                         fitting_scale = NULL) {
   if (is.null(url) || !length(url)) url <- NA
   if (is.null(article_label) || !length(article_label)) article_label <- NA
   if (is.null(es_label) || !length(es_label)) es_label <- NA
@@ -99,6 +107,11 @@ prepare_data <- function(data, study_label, es_field = NULL, se = NULL, pvalue =
   direction <- match.arg(direction)
   if (!es_type %in% c("SMD", "COR", "ZCOR", "OR", "RR"))
     stop("Supported metrics are SMD, COR, ZCOR, OR and RR; other metrics require custom analysis.")
+  if (!is.null(fitting_scale) && es_type != "COR")
+    stop("fitting_scale applies only to es_type = \"COR\": other effect sizes have one fitting scale.", call. = FALSE)
+  if (is.null(fitting_scale)) fitting_scale <- "z"
+  if (!is.character(fitting_scale) || length(fitting_scale) != 1L || !fitting_scale %in% c("z", "r"))
+    stop("fitting_scale must be \"z\" (Fisher's z, the default) or \"r\".", call. = FALSE)
   derived <- character()
   count_cells <- NULL
   count_N_mismatches <- NA_integer_
@@ -293,7 +306,11 @@ prepare_data <- function(data, study_label, es_field = NULL, se = NULL, pvalue =
   add_reason(!is.finite(data$metaUI__effect_size), "nonfinite effect")
   add_reason(!is.finite(data$metaUI__variance) | data$metaUI__variance <= 0, "invalid variance")
   add_reason(!is.finite(data$metaUI__se) | data$metaUI__se <= 0, "invalid SE")
-  if (es_type == "COR") add_reason(is.finite(data$metaUI__effect_size) & abs(data$metaUI__effect_size) >= 1, "COR outside (-1, 1)")
+  if (es_type == "COR") {
+    r <- data$metaUI__effect_size
+    add_reason(is.finite(r) & abs(r) > 1, "COR outside [-1, 1]")
+    if (fitting_scale == "z") add_reason(is.finite(r) & abs(r) == 1, "COR of -1 or 1 (infinite Fisher z)")
+  }
   if (!(na.rm[1] %in% c("es_related", FALSE, TRUE))) stop('`na.rm` must be TRUE, FALSE or "es_related"')
   if (identical(na.rm, FALSE) && any(reason != "")) stop("Invalid required model inputs; use na.rm = 'es_related' to exclude with a report.")
   if (identical(na.rm, TRUE)) add_reason(missing_mapped, "missing filter, p-value or N")
@@ -306,7 +323,8 @@ prepare_data <- function(data, study_label, es_field = NULL, se = NULL, pvalue =
   data$metaUI__input_effect <- data$metaUI__effect_size
   data$metaUI__input_variance <- data$metaUI__variance
   data$metaUI__display_scale <- c(SMD = "SMD", COR = "r", ZCOR = "r", OR = "OR", RR = "RR")[[es_type]]
-  if (es_type == "COR") {
+  if (es_type == "COR" && fitting_scale == "r") derived <- c(derived, "correlations fitted on the r scale as supplied (fitting_scale = \"r\"); bias analyses use z = atanh(r), var(z) = var(r)/(1-r^2)^2")
+  if (es_type == "COR" && fitting_scale == "z") {
     # Delta-method propagation of supplied r variance; not the N-based 1/(N-3) rule.
     data$metaUI__variance <- data$metaUI__variance / (1 - data$metaUI__effect_size^2)^2
     data$metaUI__effect_size <- atanh(data$metaUI__effect_size)
@@ -347,6 +365,7 @@ prepare_data <- function(data, study_label, es_field = NULL, se = NULL, pvalue =
       stop("Alternative must declare effect, variance/SE, scale and justification: ", names(alternatives)[i])
     args <- alternative_base
     args$se <- NULL; args$variance <- NULL; args$variance_scale <- NULL; args$counts <- NULL; args$double_zero <- NULL
+    if (identical(spec$es_type, "COR")) args$fitting_scale <- fitting_scale
     for (key in setdiff(names(spec), "justification")) args[[key]] <- spec[[key]]
     kept <- raw_data[original_rows[reason == ""], , drop = FALSE]
     args$na.rm <- FALSE
@@ -384,7 +403,12 @@ prepare_data <- function(data, study_label, es_field = NULL, se = NULL, pvalue =
   }
   # Fingerprint after alternative columns are added, so they are covered too.
   attr(data, "metaUI_validation")$fingerprint <- metaUI_data_fingerprint(data)
-  if (nrow(exclusions)) warning(nrow(exclusions), " rows excluded; see attr(data, 'metaUI_validation')$exclusions.")
+  if (nrow(exclusions)) {
+    unit <- sum(grepl("infinite Fisher z", exclusions$reason, fixed = TRUE))
+    warning(nrow(exclusions), " rows excluded; see attr(data, 'metaUI_validation')$exclusions.",
+      if (unit) paste0(" ", unit, if (unit == 1L) " is a correlation" else " are correlations", " of exactly -1 or 1, whose Fisher z is infinite;",
+        " fitting_scale = \"r\" keeps ", if (unit == 1L) "it" else "them", " and fits the correlations without transformation."), call. = FALSE)
+  }
   data
 }
 

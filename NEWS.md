@@ -1,6 +1,10 @@
-# metaUI 0.2.0.9004
+# metaUI 0.2.0.9005
 
 - **Breaking: models are defined with `metaui_model()`.** Each model is one call with ordinary R code that fits it (`fit`, captured unevaluated, so shared settings such as `correlation_dependent` and helpers in `models.R` resolve in the app) and either an extraction preset for intercept-only fits (`extract = "rma"` or `"robu"`, with named overrides such as `k = mod$k - mod$k0`) or explicit `es`, `LCL`, `UCL`, `k`, `LCL90` and `UCL90` expressions. `LCL90 = NA, UCL90 = NA` leaves a model out of the equivalence assessment; intervals are never filled in by model class. `metaui_default_models()` replaces `get_model_tibble()`, and generated apps' `models.R` lists the models as `metaui_model()` calls with every extraction field written out and comments in `fit` kept where R kept the author's source (`metaui_model()` and the presets ship in the app's `analysis.R`, so apps and exported scripts still run without metaUI). `generate_shiny()` no longer accepts tables of code strings, and a models file may not call other metaUI functions.
+
+# metaUI 0.2.0.9004
+
+- `prepare_data()` gains `fitting_scale` for `es_type = "COR"`. The default, `"z"`, fits Fisher's z as before and now explains, when it drops correlations of exactly -1 or 1, that their z is infinite and that `fitting_scale = "r"` keeps them. With `"r"`, the main and moderator models fit the correlations as supplied, keeping -1 and 1 and dropping only values outside [-1, 1] (and, as on any scale, rows without a positive variance); the publication-bias analyses stay on Fisher's z, without correlations of -1 or 1, and the app, technical record and code export say so.
 
 # metaUI 0.2.0.9003
 
