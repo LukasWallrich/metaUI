@@ -1314,11 +1314,10 @@ glue_string <- ('
   moderator_fit <- reactive({
     df <- df_filtered()
     key <- moderator_key(df, input$moderator)
-    # With caching off (custom models that draw random numbers, say), every fit is fresh.
-    caching <- <<opts$fit_cache_entries>> > 0
-    if (caching && exists(key, envir = moderator_store, inherits = FALSE)) return(get(key, envir = moderator_store))
+    # The tests saved at build always answer; with the session cache off, other fits are not kept.
+    if (exists(key, envir = moderator_store, inherits = FALSE)) return(get(key, envir = moderator_store))
     value <- moderator_summary(df, input$moderator, moderator_start(df))
-    if (caching) assign(key, value, envir = moderator_store)
+    if (<<opts$fit_cache_entries>> > 0) assign(key, value, envir = moderator_store)
     value
   })
 

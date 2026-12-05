@@ -588,6 +588,11 @@
           "minimum": 0,
           "maximum": 3
         },
+        "opening_results": {
+          "type": "boolean",
+          "default": true,
+          "description": "Fit the default selection when the app is built, so that visitors see its results as soon as the app opens."
+        },
         "intro": {
           "type": "string",
           "description": "Optional HTML shown under the title: one or two sentences stating the question and what positive values mean."

@@ -178,7 +178,7 @@ static_default_inputs <- function(env) {
 opening_precompute <- function(app_dir, enabled = TRUE) {
   path <- file.path(app_dir, "opening_results.rds")
   unlink(path)
-  # An app that opts out of caching fits afresh for every visitor, including at opening.
+  # Off only when the author asks for fresh fits at opening (options$opening_results = FALSE).
   if (!enabled) return(invisible(FALSE))
   restore_blas <- metaUI_blas_restorer() # the setting before global.R runs
   on.exit(restore_blas(), add = TRUE)
@@ -205,7 +205,10 @@ opening_precompute <- function(app_dir, enabled = TRUE) {
       if (exists("moderator_fit")) {
         for (moderator in grep("^metaUI__filter_", names(env$metaUI__df), value = TRUE)) {
           session$setInputs(moderator = moderator)
-          try(get("moderator_fit")(), silent = TRUE)
+          value <- try(get("moderator_fit")(), silent = TRUE)
+          # Saved here too, since a session without a cache keeps none of its own fits.
+          if (!inherits(value, "try-error"))
+            assign(get("moderator_key")(get("df_filtered")(), moderator), value, envir = get("moderator_store"))
         }
         captured$moderators <<- as.list(get("moderator_store"))
       }
