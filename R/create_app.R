@@ -690,7 +690,7 @@ metaUI_check_models <- function(models, file = NULL) {
   if (!inherits(models, "metaui_models"))
     stop("models", from, " must be built with metaui_model() and combined with dplyr::bind_rows(); tables of code ",
       "strings are no longer accepted. See vignette(\"customise_models\").", call. = FALSE)
-  columns <- c("name", "aggregated", "code", "extract", "es", "LCL", "UCL", "k", "LCL90", "UCL90", "interval_type", "description")
+  columns <- c("name", "aggregated", "code", "es", "LCL", "UCL", "k", "LCL90", "UCL90", "interval_type", "description")
   if (!all(columns %in% names(models)))
     stop("models", from, " lacks ", paste(setdiff(columns, names(models)), collapse = ", "), "; build it with metaui_model().", call. = FALSE)
   if (!nrow(models)) stop("models", from, " has no models.", call. = FALSE)

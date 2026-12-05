@@ -4,25 +4,30 @@
 # The models the app compares, one metaui_model() call each. The app fits each model to `df`,
 # the visitor's selection (mapped columns carry the metaUI__ prefix; aggregated = TRUE gives one
 # row per study), and reads the estimate, 95% interval (LCL, UCL), count (k) and 90% interval
-# (LCL90, UCL90, for the equivalence assessment) from the fitted object `mod`.
-# extract = "rma" or "robu" reads them as for an intercept-only metafor or robumeta model
-# (metaUI_extract_presets in analysis.R); fields named after it replace the preset's code.
-# LCL90 = NA, UCL90 = NA leaves a model out of the equivalence assessment. Shared settings such
-# as correlation_dependent are in labels_and_options.R. Define helper functions above
-# models_to_run; metaui_model() is defined in analysis.R.
+# (LCL90, UCL90, for the equivalence assessment) from the fitted object `mod`. A model without
+# LCL90 and UCL90 is not assessed for equivalence. Shared settings such as correlation_dependent
+# are in labels_and_options.R. Define helper functions above models_to_run; metaui_model() is
+# defined in analysis.R.
 
 models_to_run <- dplyr::bind_rows(
   metaui_model("Random-Effects Multilevel Model",
     fit = metaUI_multilevel_fit(df),
-    extract = "rma"),
+    es = mod$b, LCL = mod$ci.lb, UCL = mod$ci.ub, k = mod$k,
+    LCL90 = predict(mod, level = 90)$ci.lb,
+    UCL90 = predict(mod, level = 90)$ci.ub),
 
   metaui_model("Robust Variance Estimation",
     fit = metaUI_rve_fit(df),
-    extract = "robu"),
+    es = as.numeric(mod$reg_table$b.r), LCL = mod$reg_table$CI.L,
+    UCL = mod$reg_table$CI.U, k = sum(mod$k),
+    LCL90 = mod$reg_table$b.r - qt(0.95, mod$reg_table$dfs) * mod$reg_table$SE,
+    UCL90 = mod$reg_table$b.r + qt(0.95, mod$reg_table$dfs) * mod$reg_table$SE),
 
   metaui_model("Trim-and-fill", aggregated = TRUE,
     fit = metaUI_trimfill(df),
-    extract = "rma", k = mod$k - mod$k0),
+    es = mod$b, LCL = mod$ci.lb, UCL = mod$ci.ub, k = mod$k - mod$k0,
+    LCL90 = predict(mod, level = 90)$ci.lb,
+    UCL90 = predict(mod, level = 90)$ci.ub),
 
   metaui_model("P-uniform star", aggregated = TRUE,
     fit = puniform::puni_star(
@@ -33,10 +38,7 @@ models_to_run <- dplyr::bind_rows(
       method = "ML",
       boot = FALSE
     ),
-    es = mod$est,
-    LCL = mod$ci.lb,
-    UCL = mod$ci.ub,
-    k = mod$k,
+    es = mod$est, LCL = mod$ci.lb, UCL = mod$ci.ub, k = mod$k,
     LCL90 = metaUI_puni_star_interval(mod, df)[1],
     UCL90 = metaUI_puni_star_interval(mod, df)[2]),
 
@@ -47,10 +49,8 @@ models_to_run <- dplyr::bind_rows(
       steps = c(0.025, 1),
       fe = FALSE
     ),
-    es = as.numeric(mod$output_adj$par[2]),
-    LCL = mod$ci.lb_adj[2],
-    UCL = mod$ci.ub_adj[2],
-    k = mod$k,
+    es = as.numeric(mod$output_adj$par[2]), LCL = mod$ci.lb_adj[2],
+    UCL = mod$ci.ub_adj[2], k = mod$k,
     LCL90 = mod$output_adj$par[2] -
       qnorm(0.95) * (mod$ci.ub_adj[2] - mod$ci.lb_adj[2])/(2 * qnorm(0.975)),
     UCL90 = mod$output_adj$par[2] +
@@ -62,10 +62,8 @@ models_to_run <- dplyr::bind_rows(
       data = df,
       weights = 1/metaUI__variance
     ),
-    es = as.numeric(mod$coefficients[1]),
-    LCL = confint(mod)[1, 1],
-    UCL = confint(mod)[1, 2],
-    k = mod$df + 2,
+    es = as.numeric(mod$coefficients[1]), LCL = confint(mod)[1, 1],
+    UCL = confint(mod)[1, 2], k = mod$df + 2,
     LCL90 = confint(mod, level = 0.9)[1, 1],
     UCL90 = confint(mod, level = 0.9)[1, 2]),
 
@@ -75,10 +73,8 @@ models_to_run <- dplyr::bind_rows(
       data = df,
       weights = 1/metaUI__variance
     ),
-    es = as.numeric(mod$coefficients[1]),
-    LCL = confint(mod)[1, 1],
-    UCL = confint(mod)[1, 2],
-    k = mod$df + 2,
+    es = as.numeric(mod$coefficients[1]), LCL = confint(mod)[1, 1],
+    UCL = confint(mod)[1, 2], k = mod$df + 2,
     LCL90 = confint(mod, level = 0.9)[1, 1],
     UCL90 = confint(mod, level = 0.9)[1, 2]),
 
@@ -93,7 +89,9 @@ models_to_run <- dplyr::bind_rows(
         method = "REML"
       )
     },
-    extract = "rma",
+    es = mod$b, LCL = mod$ci.lb, UCL = mod$ci.ub, k = mod$k,
+    LCL90 = predict(mod, level = 90)$ci.lb,
+    UCL90 = predict(mod, level = 90)$ci.ub,
     interval_type = "Confidence interval",
     description = "The source's reference analysis: one effect per study, REML with Hartung-Knapp intervals, on the rounded inputs.")
 )

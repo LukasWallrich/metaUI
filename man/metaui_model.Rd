@@ -28,7 +28,9 @@ selection. Mapped columns carry the \code{metaUI__} prefix: \code{metaUI__effect
 a braced block whose last value is the fitted model. It is not evaluated here: names such
 as \code{correlation_dependent} (set in the app's \code{labels_and_options.R}) and helper functions
 defined in the app's \code{models.R} are found when the app fits the model. To insert a value
-from your own session, write \code{!!value}, for example \code{rho = !!my_rho}.}
+from your own session, write \code{!!value}, for example \code{rho = !!my_rho}. Comments in the
+code are kept in the app's \code{models.R} when R kept the script's source (see
+\code{vignette("customise_models")}).}
 
 \item{extract}{\code{"rma"} or \code{"robu"} reads all six values as for an intercept-only
 \code{metafor} model (\code{mod$b}, \code{mod$ci.lb}, \code{mod$ci.ub}, \code{mod$k} and the 90\% interval from
@@ -63,7 +65,7 @@ Describes one model that a generated app fits to each selection: how to fit it a
 read its estimate, 95\% interval, count and 90\% interval. Combine models with
 \code{\link[dplyr:bind_rows]{dplyr::bind_rows()}}, for example with \code{\link[=metaui_default_models]{metaui_default_models()}}, and pass them to
 \code{\link[=generate_shiny]{generate_shiny()}}. The generated app's \code{models.R} lists its models as \code{metaui_model()}
-calls, which authors can edit; the function is copied into the app, so the app and its
+calls with every extraction field written out, which authors can edit; the function is copied into the app, so the app and its
 exported R and Quarto scripts run without metaUI.
 }
 \examples{

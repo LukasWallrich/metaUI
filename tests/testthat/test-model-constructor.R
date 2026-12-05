@@ -9,14 +9,47 @@ test_that("metaui_model() captures fit code unevaluated, with symbols, braces an
   expect_match(m$code, "rho = correlation_dependent", fixed = TRUE)
   expect_match(m$code, "other = 0.3", fixed = TRUE)
   expect_false(grepl("rho\\b", gsub("rho = ", "", m$code)))
-  block <- metaui_model("Block", fit = {
-    agg <- helper(df)  # comments are dropped
-    metafor::rma(yi = yi, vi = vi, data = agg)
-  }, extract = "rma")
+  # Without the author's source text, code is stored in canonical form.
+  block <- eval(parse(text = 'metaui_model("Block", fit = {\n  agg <- helper(df)  # a comment\n  metafor::rma(yi = yi, vi = vi, data = agg)\n}, extract = "rma")',
+    keep.source = FALSE))
   expect_identical(block$code, "{\n  agg <- helper(df)\n  metafor::rma(yi = yi, vi = vi, data = agg)\n}")
   # The canonical text is a fixed point: parsing and formatting it again gives the same text.
   for (code in c(m$code, block$code, metaui_default_models()$code))
     expect_identical(metaUI:::metaUI_format_code(str2lang(code)), code)
+})
+
+test_that("comments in fit code survive when R kept the author's source", {
+  script <- tempfile(fileext = ".R"); on.exit(unlink(script))
+  rho <- .3
+  writeLines(c(
+    "models <- dplyr::bind_rows(",
+    "  metaui_model(\"Block\",",
+    "    fit = {",
+    "      agg <- helper(df)  # study composites",
+    "      metafor::rma(yi = yi, vi = vi, data = agg)",
+    "    },",
+    "    extract = \"rma\"),",
+    "  metaui_model(\"Call\", fit = metafor::rma(yi = metaUI__effect_size, # effects",
+    "      vi = metaUI__variance, data = df), extract = \"rma\"),",
+    "  metaui_model(\"Injected\", fit = f(df, rho = !!rho), # not kept: !! changes the code",
+    "    extract = \"rma\"))"), script)
+  env <- new.env(); env$metaui_model <- metaui_model; env$rho <- rho
+  sys.source(script, env, keep.source = TRUE)
+  expect_identical(env$models$code[1:2], c(
+    "{\n  agg <- helper(df)  # study composites\n  metafor::rma(yi = yi, vi = vi, data = agg)\n}",
+    "metafor::rma(yi = metaUI__effect_size, # effects\n    vi = metaUI__variance, data = df)"))
+  expect_identical(env$models$code[3], "f(df, rho = 0.3)")
+  # models.R keeps them, and sourcing it again gives the same rows and the same text.
+  text <- metaUI:::metaUI_models_code(env$models)
+  writeLines(text, script)
+  again <- new.env(); again$metaui_model <- metaui_model
+  sys.source(script, again, keep.source = TRUE)
+  expect_identical(again$models_to_run, env$models)
+  expect_identical(metaUI:::metaUI_models_code(again$models_to_run), text)
+  # The app reads models.R without the source: the same models, without comments.
+  plain <- new.env(); plain$metaui_model <- metaui_model
+  sys.source(script, plain, keep.source = FALSE)
+  expect_identical(lapply(plain$models_to_run$code, str2lang), lapply(env$models$code, str2lang))
 })
 
 test_that("extraction presets expand to the default expressions and accept overrides", {
@@ -35,7 +68,6 @@ test_that("extraction presets expand to the default expressions and accept overr
   # Without a preset, nothing is filled in by class: no 90% interval unless given.
   explicit <- metaui_model("e", fit = f(df), es = mod$est, LCL = NA, UCL = NA_real_, k = mod$k)
   expect_true(all(is.na(unlist(explicit[c("LCL", "UCL", "LCL90", "UCL90")]))))
-  expect_true(is.na(explicit$extract))
 })
 
 test_that("metaui_model() rejects strings, incomplete fields and unknown presets", {
@@ -62,21 +94,20 @@ test_that("default models keep their roles, extraction and order", {
   expect_identical(one$code[1], metaUI:::metaUI_code_random)
   expect_identical(one$name[-1], m$name[-(1:2)])
   expect_identical(m$code[1:2], c(metaUI:::metaUI_code_multilevel, metaUI:::metaUI_code_rve))
-  expect_identical(m$extract, c("rma", "robu", "rma", NA, NA, NA, NA))
   # Rows still filter and combine as tables, keeping the class that generate_shiny() requires.
   expect_s3_class(dplyr::bind_rows(m[1, ], dplyr::filter(m, aggregated)), "metaui_models")
 })
 
-test_that("generated models.R shows presets and round-trips to the same table", {
+test_that("generated models.R writes every field out and round-trips to the same table", {
   m <- dplyr::bind_rows(metaui_default_models(),
     metaui_model("Trimmed", fit = { x <- 1; f(df, x) }, extract = "rma", k = mod$k - mod$k0, LCL90 = NA, UCL90 = NA,
       interval_type = "95% CI", description = "Text."),
     metaui_default_models(one_effect_per_study = TRUE)[1, ],
     metaUI:::metaUI_bayesian_spec(list(tau_scale = .25, max_studies = 50)))
   text <- metaUI:::metaUI_models_code(m)
-  expect_match(text, "extract = \"rma\", k = mod$k - mod$k0, LCL90 = NA, UCL90 = NA", fixed = TRUE)
+  expect_match(text, "es = mod$b, LCL = mod$ci.lb, UCL = mod$ci.ub, k = mod$k - mod$k0,\n    interval_type", fixed = TRUE)
   expect_match(text, "fit = metaUI_bayesian_fit(df, tau_scale = 0.25, max_studies = 50)", fixed = TRUE)
-  expect_false(grepl("mod$ci.lb", strsplit(text, "P-uniform star")[[1]][1], fixed = TRUE))  # presets are not expanded
+  expect_false(grepl("extract", text, fixed = TRUE))  # presets are written out
   env <- new.env(); env$metaui_model <- metaui_model
   eval(parse(text = text), env)
   expect_identical(env$models_to_run, m)
@@ -113,7 +144,7 @@ test_that("an app built from metaui_model() rows rebuilds from its own models.R 
   suppressMessages(generate_shiny(d, "Constructor", models = models, primary_model = "CHE + CR2",
     options = list(correlation_dependent = .5), save_to_folder = root, launch_app = FALSE))
   text <- readLines(file.path(root, "models.R"))
-  expect_true(any(grepl("extract = \"rma\", k = mod$k - mod$k0", text, fixed = TRUE)))
+  expect_true(any(grepl("UCL = mod$ci.ub, k = mod$k - mod$k0", text, fixed = TRUE)))
   expect_true(any(grepl("rho = correlation_dependent", text, fixed = TRUE)))
   wd <- getwd(); on.exit(setwd(wd), add = TRUE); setwd(root)
   env <- new.env(parent = globalenv()); sys.source("global.R", env)

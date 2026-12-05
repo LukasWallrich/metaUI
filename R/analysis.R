@@ -2,8 +2,9 @@
 
 # Model specifications ---------------------------------------------------------
 # metaui_model() describes one model for the app; rows combine with dplyr::bind_rows().
-# Its fit and extraction code is captured unevaluated and stored as canonical R text,
-# which the engine below evaluates for each selection and models.R shows again as code.
+# Its fit and extraction code is captured unevaluated and stored as R text (canonical, or the
+# author's own text when it carries comments), which the engine below evaluates for each
+# selection and models.R shows again as code. Presets are expanded, so models.R shows every field.
 
 # Canonical text of captured code: one line when it fits, otherwise one argument per line
 # (and one statement per line in braces). Parsing the text gives the same code, and
@@ -45,6 +46,57 @@ metaUI_format_code <- function(expr, width = 72L) {
   out
 }
 
+# The author's own text of captured code when it carries comments, so that models.R keeps them.
+# R keeps that text when the calling script is sourced in an interactive session (and for braced
+# blocks typed at the console); `refs` are the srcrefs of the calls being evaluated. The text is
+# used only if it parses back to exactly the captured code, which excludes code with !! values.
+# Lines after the first lose the indentation of the line on which the code starts. NULL otherwise.
+metaUI_fit_source <- function(expr, refs) {
+  old <- options(keep.parse.data = TRUE)  # sys.source() turns it off
+  on.exit(options(old))
+  span <- function(lines, l1, c1, l2, c2) {
+    text <- lines[l1:l2]
+    text[length(text)] <- substr(text[length(text)], 1L, c2)
+    text[1] <- substring(text[1], c1)
+    indent <- sub("^([ \t]*).*$", "\\1", lines[l1])
+    rest <- text[-1]
+    rest <- ifelse(startsWith(rest, indent), substring(rest, nchar(indent) + 1L), sub("^[ \t]+", "", rest))
+    paste(c(text[1], rest), collapse = "\n")
+  }
+  lines_of <- function(srcfile, first, last) as.character(srcref(srcfile, c(first, 1L, last, 1e6L)))
+  candidates <- list()
+  braces <- attr(expr, "srcref")
+  whole <- attr(expr, "wholeSrcref")
+  if (length(braces) && !is.null(whole)) {
+    lines <- lines_of(attr(braces[[1]], "srcfile"), 1L, whole[3])
+    candidates <- list(function() span(lines, braces[[1]][1], braces[[1]][5], whole[3], whole[6]))
+  }
+  candidates <- c(candidates, lapply(refs, function(ref) function() {
+    lines <- lines_of(attr(ref, "srcfile"), ref[1], ref[3])
+    data <- utils::getParseData(parse(text = lines, keep.source = TRUE))
+    data <- data[data$token != "COMMENT", ]
+    data <- data[order(data$line1, data$col1), ]
+    out <- character()
+    for (i in which(data$token == "SYMBOL_SUB" & data$text == "fit")) {
+      sibling <- data[data$parent == data$parent[i] & (data$line1 > data$line1[i] |
+        (data$line1 == data$line1[i] & data$col1 > data$col1[i])), ]
+      if (nrow(sibling) >= 2L && sibling$token[1] == "EQ_SUB")
+        out <- c(out, span(lines, sibling$line1[2], sibling$col1[2], sibling$line2[2], sibling$col2[2]))
+    }
+    out
+  }))
+  target <- rlang::zap_srcref(expr)
+  for (candidate in candidates) {
+    for (text in tryCatch(candidate(), error = function(e) character())) {
+      if (!grepl("#", text, fixed = TRUE)) next
+      parsed <- tryCatch(parse(text = text, keep.source = TRUE), error = function(e) NULL)
+      if (length(parsed) == 1L && identical(rlang::zap_srcref(parsed[[1]]), target) &&
+          "COMMENT" %in% utils::getParseData(parsed)$token) return(text)
+    }
+  }
+  NULL
+}
+
 # Extraction presets for intercept-only fits: the estimate, 95% interval, count and 90% interval
 # (for the equivalence assessment) as read from the fitted object `mod`. robumeta's k counts effects.
 metaUI_extract_presets <- list(
@@ -61,7 +113,7 @@ metaUI_extract_presets <- list(
 #' read its estimate, 95% interval, count and 90% interval. Combine models with
 #' [dplyr::bind_rows()], for example with [metaui_default_models()], and pass them to
 #' [generate_shiny()]. The generated app's `models.R` lists its models as `metaui_model()`
-#' calls, which authors can edit; the function is copied into the app, so the app and its
+#' calls with every extraction field written out, which authors can edit; the function is copied into the app, so the app and its
 #' exported R and Quarto scripts run without metaUI.
 #'
 #' @param name The model's name, shown in the app. Names must be unique.
@@ -71,7 +123,9 @@ metaUI_extract_presets <- list(
 #'   a braced block whose last value is the fitted model. It is not evaluated here: names such
 #'   as `correlation_dependent` (set in the app's `labels_and_options.R`) and helper functions
 #'   defined in the app's `models.R` are found when the app fits the model. To insert a value
-#'   from your own session, write `!!value`, for example `rho = !!my_rho`.
+#'   from your own session, write `!!value`, for example `rho = !!my_rho`. Comments in the
+#'   code are kept in the app's `models.R` when R kept the script's source (see
+#'   `vignette("customise_models")`).
 #' @param extract `"rma"` or `"robu"` reads all six values as for an intercept-only
 #'   `metafor` model (`mod$b`, `mod$ci.lb`, `mod$ci.ub`, `mod$k` and the 90% interval from
 #'   `predict(mod, level = 90)`) or an intercept-only `robumeta::robu()` model (from
@@ -142,8 +196,10 @@ metaui_model <- function(name, fit, extract = NULL, es, LCL, UCL, k, LCL90, UCL9
     if (!(length(label[[2]]) == 1L && is.na(label[[2]])) && !text(label[[2]]))
       stop(label[[1]], " must be a nonempty string or NA", where, ".", call. = FALSE)
   code <- function(field) if (is.null(spec[[field]]) || identical(spec[[field]], NA)) NA_character_ else metaUI_format_code(spec[[field]])
-  out <- tibble::tibble(name = name, aggregated = aggregated, code = metaUI_format_code(given$fit),
-    extract = if (is.null(extract)) NA_character_ else extract,
+  refs <- Filter(Negate(is.null), lapply(rev(sys.calls()), attr, "srcref"))
+  fit_code <- metaUI_fit_source(given$fit, refs)
+  if (is.null(fit_code)) fit_code <- metaUI_format_code(given$fit)
+  out <- tibble::tibble(name = name, aggregated = aggregated, code = fit_code,
     es = code("es"), LCL = code("LCL"), UCL = code("UCL"), k = code("k"), LCL90 = code("LCL90"), UCL90 = code("UCL90"),
     interval_type = as.character(interval_type), description = as.character(description))
   class(out) <- c("metaui_models", class(out))

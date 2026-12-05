@@ -153,12 +153,14 @@ returns `NA` otherwise fails, so that a missing interval is never shown by accid
 
 ## Editing `models.R` later
 
-The generated `models.R` contains one `metaui_model()` call per model, in the form
-shown above. A preset stays a preset there (`extract = "rma"`), followed by any field
-that differs from it, so the file shows what you chose rather than six expanded
-expressions. `metaui_model()` and the presets are defined in the app's `analysis.R`,
-which is how the app and the R and Quarto scripts that readers download run without
-metaUI.
+The generated `models.R` contains one `metaui_model()` call per model. Presets are
+written out there: each call lists `es`, `LCL`, `UCL`, `k` and, where the model has one,
+the 90% interval, so you can read and edit every expression in place. Comments in `fit`
+code are kept when R kept your script's source, which it does when you `source()` the
+build script in an interactive session (RStudio's *Source* button) and for braced
+blocks run at the console; otherwise the code appears without them. `metaui_model()` is
+defined in the app's `analysis.R`, which is how the app and the R and Quarto scripts
+that readers download run without metaUI.
 
 To remove a model, delete its call. To change one, edit its code; the app picks up the
 change when it restarts. Helper functions go above `models_to_run`:
@@ -169,7 +171,11 @@ my_fit <- function(df) {
 }
 
 models_to_run <- dplyr::bind_rows(
-  metaui_model("My random-effects model", fit = my_fit(df), extract = "rma",
+  metaui_model("My random-effects model",
+    fit = my_fit(df),
+    es = mod$b, LCL = mod$ci.lb, UCL = mod$ci.ub, k = mod$k,
+    LCL90 = predict(mod, level = 90)$ci.lb,
+    UCL90 = predict(mod, level = 90)$ci.ub,
     interval_type = "95% confidence interval (Wald)"),
   ...
 )
