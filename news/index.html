@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">metaUI</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.2.0.9000</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.2.0.9001</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -36,6 +36,10 @@
       <small>Source: <a href="https://github.com/LukasWallrich/metaUI/blob/main/NEWS.md" class="external-link"><code>NEWS.md</code></a></small>
     </div>
 
+    <div class="section level2">
+<h2 class="pkg-version" data-toc-text="0.2.0.9001" id="metaui-0209001">metaUI 0.2.0.9001<a class="anchor" aria-label="anchor" href="#metaui-0209001"></a></h2>
+<ul><li>The Sample table labels the mapped p-value column “p” rather than “Reported p”, since authors may have computed the p-values themselves.</li>
+</ul></div>
     <div class="section level2">
 <h2 class="pkg-version" data-toc-text="0.2.0.9000" id="metaui-0209000">metaUI 0.2.0.9000<a class="anchor" aria-label="anchor" href="#metaui-0209000"></a></h2>
 <ul><li>Apps with custom models open on results fitted at build, as apps with the package’s models do. <code><a href="../reference/generate_shiny.html">generate_shiny()</a></code> gains <code>options = list(opening_results = FALSE)</code>, which fits the default selection afresh for each visitor instead, for models that draw random numbers or read data that can change; static sites built with it have no saved Summary. Custom models still default to no per-visitor cache (<code>fit_cache_entries = 0</code>).</li>

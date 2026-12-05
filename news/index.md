@@ -1,5 +1,10 @@
 # Changelog
 
+## metaUI 0.2.0.9001
+
+- The Sample table labels the mapped p-value column “p” rather than
+  “Reported p”, since authors may have computed the p-values themselves.
+
 ## metaUI 0.2.0.9000
 
 - Apps with custom models open on results fitted at build, as apps with
