@@ -1,5 +1,16 @@
 # Changelog
 
+## metaUI 0.2.0.9006
+
+- Exported reproduction code copies only the fitting functions and
+  packages its models use. Code that metaUI quotes as data, such as the
+  default estimators’ code it uses to recognise renamed models, no
+  longer counts, so apps without a P-curve model export no longer
+  include
+  [`pcurve()`](https://lukaswallrich.github.io/metaUI/reference/pcurve.md)
+  or require poibin and stringr (or puniform and weightr without those
+  models).
+
 ## metaUI 0.2.0.9005
 
 - **Breaking: models are defined with
