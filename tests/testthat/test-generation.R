@@ -7,6 +7,7 @@ test_that("headless app loads and runs the generated server", {
   generate_shiny(d, "Tiny synthetic fixture", save_to_folder = path, launch_app = FALSE, date = "2026-10-05")
   expect_true(all(file.exists(file.path(path, c("global.R","ui.R","server.R","models.R","analysis.R","validation.json","dependencies.csv")))))
   expect_false(any(grepl("install.packages", readLines(file.path(path,"global.R")), fixed=TRUE)))
+  expect_true(any(grepl('"Standardized mean difference"', readLines(file.path(path,"global.R")), fixed=TRUE)))
   report <- jsonlite::read_json(file.path(path,"validation.json"))
   expect_equal(report$retained_rows, 16)
   expect_equal(report$aggregation$correlation, .6)

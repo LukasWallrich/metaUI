@@ -153,7 +153,7 @@ create_about <- function(dataset_name, date = format(Sys.Date(), "%d %b %Y"), ci
 #' on that folder, or modified by editing server.R, ui.R, global.R and models.R in the folder.
 #'
 #' @param dataset Dataframe as returned from [prepare_data()]
-#' @param eff_size_type_label The label to be used to describe the effect size. If NA, uses `"Correlation r"` for correlations, `"Odds ratio"` or `"Risk ratio"` for ratios, and otherwise the effect type code from the dataset.
+#' @param eff_size_type_label The label to be used to describe the effect size. If NA, uses `"Standardized mean difference"` for SMDs, `"Correlation r"` for correlations, and `"Odds ratio"` or `"Risk ratio"` for ratios.
 #' @param models The models to be included in the app. Can either be a function to call, a tibble, or the path to a file. Custom models can add an `interval_type` column naming their interval, such as "Confidence interval"; otherwise the app says that its type is unknown. `LCL90` and `UCL90` columns give the 90% interval used by the equivalence assessment; a model without them is not assessed there. A `description` column gives a sentence that the app's Methods section shows for that model. If you want to change the default models, have a look at the vignette and/or the [get_model_tibble()] documentation.
 #' Passing a file (e.g. "my_models.R") is particularly helpful if you include helper functions and save the app. If so,
 #' this must assign the tibble to a variable called models_to_run (i.e. using <-).
@@ -289,7 +289,7 @@ generate_shiny <- function(dataset, dataset_name, eff_size_type_label = NA,
   if (!is.null(study_info)) study_info <- validate_study_info(study_info, dataset)
 
   if (is.na(eff_size_type_label)) {
-    eff_size_type_label <- switch(dataset$metaUI__es_type[1], ZCOR = "Correlation r", OR = "Odds ratio", RR = "Risk ratio", dataset$metaUI__es_type[1])
+    eff_size_type_label <- switch(dataset$metaUI__es_type[1], SMD = "Standardized mean difference", ZCOR = "Correlation r", OR = "Odds ratio", RR = "Risk ratio", dataset$metaUI__es_type[1])
   }
 
   models_from_function <- models
