@@ -371,7 +371,7 @@ generate_ui <- function(data, dataset_name, about, filter_popups, opts = list())
           {if (!is.null(opts$bayesian)) paste0(\'tabPanel("Bayesian sensitivity", results_panel(p(class = "metaui-note", "Study-level normal-normal model: flat prior on the mean; half-normal prior on heterogeneity at half, baseline and double its scale. \', if (anyDuplicated(data$metaUI__study_id)) "Effects are combined within studies by the within-study correlation the authors set or by the first effect per study." else "Each study contributes one effect.", \' \\\\u03c4 is the between-study SD, on the fitting scale. Intervals are 95% central credible intervals and depend on the prior."), tableOutput("bayesian_sensitivity"))),\') else ""}
           {if (length(metaUI_computation_specs(data))) \'tabPanel("Effect computations", results_panel(p(class = "metaui-note", "The selected effects under each author-defined computation, from the effect-level summary models only (multilevel and RVE, or the random-effects model). The z-score filter uses the primary computation."), div(class = "metaui-scroll", tableOutput("computation_comparison")))),\' else ""}
           {generate_mod_tab(data, any_filters)}
-          tabPanel("Forest plot", results_panel(div(class = "metaui-forest-tab", tags$h3("Effects by study"), uiOutput("forest_panel"),
+          tabPanel("Forest plot", results_panel(div(class = "metaui-forest-tab", metaUI_author_note("labels"), tags$h3("Effects by study"), uiOutput("forest_panel"),
             # Visitors looking for one study jump to its page, where it is marked.
             div(class = "metaui-forest-find", selectizeInput("forest_find", "Find a study", choices = NULL,
               options = list(placeholder = "Type part of a name", maxOptions = 50)),
@@ -859,7 +859,7 @@ glue_string <- ('
     # Where rounding up would reach a bound the interval lies strictly inside, more digits are shown.
     threshold <- vapply(table$threshold, function(x) {
       if (is.na(x)) return("")
-      for (digits in 3:6) {
+      for (digits in 3:12) {
         shown <- ceiling(x * 10^digits + 1e-9) / 10^digits
         if (is.null(bound) || x >= bound || shown < bound) break
       }

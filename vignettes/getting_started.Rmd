@@ -57,7 +57,7 @@ copy the example's `models.R` to include its verified source-reference row.
 Map the effect, uncertainty and study/effect identifiers explicitly. Direction
 is unspecified because a negative improvement convention does not itself declare
 a one-sided selection-model hypothesis. No moderator coding is invented here.
-For your own data, map documented moderators via `filters`: numeric columns become range filters, and text or factor columns become categories.
+For your own data, map documented moderators via `filters`: numeric columns become range filters, and text, logical or factor columns become categories.
 
 ```{r}
 app_data <- prepare_data(app_data,

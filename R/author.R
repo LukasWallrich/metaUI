@@ -82,7 +82,7 @@ metaUI_author_checks <- function(app_dir) {
   # What visitors read.
   if (length(study_ids) && mean(grepl("^\\s*[A-Za-z]{0,3}[-_ #]?[0-9]+\\s*$", study_ids)) > .5)
     add(paste0("Study labels look like ID numbers (such as ", quote_list(utils::head(study_ids, 3L), 3L), "), and visitors see them in the ",
-      "forest plot, the effect list and the outlier diagnostics. Map a readable label, such as \"Author (Year)\", to `study_label` in `prepare_data()`."))
+      "forest plot, the effect list and the outlier diagnostics. Map a readable label, such as \"Author (Year)\", to `study_label` in `prepare_data()`."), "labels")
   if (!nzchar(labels$welcome_text))
     add("There is no introduction under the title. Say in one or two sentences what question the app answers and what positive values mean, with `options = list(intro = \"...\")` in `generate_shiny()`.", "intro")
   if (!is.null(authoring)) {

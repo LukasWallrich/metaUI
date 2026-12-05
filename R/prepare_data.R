@@ -459,7 +459,8 @@ metaUI_check_counts <- function(counts, data) {
 # least 10% are compared. Returns the check for the validation record.
 metaUI_check_correlation_variances <- function(effect, variance, N, es_type, warn = TRUE, min_rows = 3L) {
   r <- if (es_type == "ZCOR") tanh(effect) else effect
-  if (is.null(N)) N <- rep(NA_real_, length(effect))
+  mapped <- !is.null(N)
+  if (!mapped) N <- rep(NA_real_, length(effect))
   has_N <- is.finite(N) & N > 3
   usable <- has_N & is.finite(r) & abs(r) < 1 & is.finite(variance) & variance > 0
   v_r <- (1 - r^2)^2 / (N - 1)
@@ -478,7 +479,7 @@ metaUI_check_correlation_variances <- function(effect, variance, N, es_type, war
     else if (n_other > n_checked / 2) paste0("variances look like the ", if (declared == "r") "z" else "r", " scale")
     else paste0("variances consistent with the ", declared, " scale")
   if (warn && startsWith(status, "not checked")) {
-    warning(if (all(!has_N)) "Sample sizes are not mapped" else paste0(no_N, " of ", length(effect), " rows have no sample size, too many"),
+    warning(if (!mapped) "Sample sizes are not mapped" else if (all(!has_N)) "No row has a sample size above 3" else paste0(no_N, " of ", length(effect), " rows have no sample size above 3, too many"),
       ", so metaUI cannot check that the variances are on ", scales[[declared]], ", rather than ", scales[[setdiff(c("r", "z"), declared)]],
       ". Map sample_size, or ", confirm, ".", call. = FALSE)
   } else if (warn && startsWith(status, "variances look like")) {
