@@ -51,7 +51,7 @@ folder, from which the code reads `models.R` and the analysis files.
 All runs use a fresh `Rscript --vanilla` process in a directory containing only
 the downloaded workbook and code. That process does not load metaUI.
 
-- `tests/testthat/test-code-export.R` (85 expectations; the fresh-process runs are skipped on CRAN):
+- `tests/testthat/test-code-export.R` (the fresh-process runs are skipped on CRAN):
   - A synthetic app with a numeric filter with a missing value (missing values
     excluded), a categorical filter (three of four groups, with non-alphabetical
     levels and one level ending in a space), an alternative
@@ -61,21 +61,20 @@ the downloaded workbook and code. That process does not load metaUI.
     declared primary author row. The script selects the app's 9 of 16 effects and
     reproduces every row's status, estimate, interval, fitting-scale estimate and k
     within 1e-8. The same holds after replacing the data with an edited upload,
-    whose script discloses the uploaded file. An empty selection after an earlier
-    analysis yields a script that selects no rows, fits no models and reports
-    agreement.
+    whose script discloses the uploaded file.
   - A correlation app (COR input with a Fisher-z alternative, Bayesian model
     enabled): the Quarto file's code (extracted with `knitr::purl`) reproduces all
     rows, including the r back-transformation and the Bayesian posterior median
     and credible interval. Where the Quarto CLI is installed, the file renders and
     the page reports agreement.
-  - The Dannheim example: the exported script gives the source-reference
-    REML/Hartung–Knapp row as −0.38356080 [−0.68781519, −0.07930642], k = 12, and
-    agrees with all eight app rows (largest difference 4.6 × 10⁻¹², in the
-    multilevel row; the others differ by at most 2.3 × 10⁻¹⁶). With the z-score
-    range set to [−1, 1], it selects the app's 9 of 12 effects; its primary row,
-    −0.13059630 [−0.22296964, −0.03822296], matches a direct
-    `metafor::rma(method = "REML", test = "knha")` fit to those effects within 1e-8.
+- The Dannheim example (checked when the export was built; not part of the routine
+  tests): the exported script gives the source-reference
+  REML/Hartung–Knapp row as −0.38356080 [−0.68781519, −0.07930642], k = 12, and
+  agrees with all eight app rows (largest difference 4.6 × 10⁻¹², in the
+  multilevel row; the others differ by at most 2.3 × 10⁻¹⁶). With the z-score
+  range set to [−1, 1], it selects the app's 9 of 12 effects; its primary row,
+  −0.13059630 [−0.22296964, −0.03822296], matches a direct
+  `metafor::rma(method = "REML", test = "knha")` fit to those effects within 1e-8.
 - `tools/browser-smoke.cjs` (CI browser job): in Chromium, the generated app's
   R script and Quarto downloads are saved, and the R script is run with `Rscript`
   against the downloaded workbook. It reproduces all seven rows for the built data

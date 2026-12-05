@@ -1,0 +1,82 @@
+# Moderator tests and leave-one-out analyses agree with metafor and clubSandwich.
+skip_without_app_packages()
+
+test_that("moderator tests extend the primary model, match clubSandwich HTZ, and use knha when independent", {
+  skip_if_not_installed("clubSandwich")
+  mods <- ~ `metaUI__filter_g`
+  che <- 'metafor::rma.mv(yi = metaUI__effect_size, V = metafor::vcalc(vi = metaUI__variance, cluster = metaUI__study_id, obs = metaUI__effect_id, rho = .6, data = df),
+    random = ~ 1 | metaUI__study_id/metaUI__effect_id, test = "t", dfs = "contain", data = df, method = "REML")'
+  expect_identical(metaUI:::metaUI_call_name(metaUI:::metaUI_moderator_code(paste0("metafor::robust(", che, ", cluster = df$metaUI__study_id)"), mods)[[1]]), "rma.mv")
+  expect_null(metaUI:::metaUI_moderator_code("my_helper(df)", mods))
+  x <- fixture(); x$g <- factor(rep(c("a", "b"), each = 8)); d <- prepared(x, filters = c(g = "g"))
+  fitted <- metaUI:::metaUI_moderator_fit(d, "metaUI__filter_g", list(name = "CHE", code = che))
+  expect_true(identical(fitted$working, "primary") && isTRUE(fitted$robust))
+  expect_equal(metaUI:::metaUI_moderator_levels(fitted$model, c("a", "b"))$b, c(unname(fitted$model$b[1]), sum(fitted$model$b)))
+  # Custom weights take clubSandwich's own HTZ test rather than the inverse-variance fast route.
+  weighted <- 'metafor::rma.mv(metaUI__effect_size, metaUI__variance, W = diag(1 / df$metaUI__variance), random = ~ 1 | metaUI__study_id/metaUI__effect_id, data = df)'
+  wfit <- metaUI:::metaUI_moderator_fit(d, "metaUI__filter_g", list(name = "Weighted", code = weighted))
+  env <- new.env(); env$df <- d; plain <- eval(metaUI:::metaUI_moderator_code(weighted, mods), env)
+  expect_equal(wfit$model$QMp, clubSandwich::Wald_test(plain, clubSandwich::constrain_zero(2), vcov = "CR2", cluster = d$metaUI__study_id, test = "HTZ")$p_val, tolerance = 1e-8)
+  # Multi-category fast omnibus test matches clubSandwich's HTZ Wald test.
+  set.seed(1); y <- data.frame(study = rep(1:20, each = 2), effect = 1:40, g = factor(rep(rep(letters[1:5], length.out = 20), each = 2)))
+  y$yi <- rnorm(20, sd = .2)[y$study] + rnorm(40, sd = .1); y$vi <- runif(40, .01, .05)
+  model <- metafor::rma.mv(yi, metafor::vcalc(vi, cluster = study, obs = effect, rho = .6, data = y), mods = ~ g, random = ~ 1 | study/effect, data = y, test = "t", dfs = "contain")
+  stock <- clubSandwich::Wald_test(model, constraints = clubSandwich::constrain_zero(2:5), vcov = clubSandwich::vcovCR(model, cluster = y$study, type = "CR2"), test = "HTZ")
+  fast <- metaUI:::metaUI_moderator_omnibus(model, y$study)
+  expect_equal(c(fast$statistic, fast$df_denom, fast$p_value), c(stock$Fstat, stock$df_denom, stock$p_val), tolerance = 1e-8)
+  # Single-study categories are omitted from the robust test; level intervals keep their own df.
+  x$g <- factor(c(rep("a", 6), rep("b", 6), rep("c", 2), rep("d", 2))); d2 <- prepared(x, filters = c(g = "g"))
+  f2 <- metaUI:::metaUI_moderator_fit(d2, "metaUI__filter_g")
+  env$df <- d2; call <- metaUI:::metaUI_default_moderator_call; call$mods <- mods; p2 <- eval(call, env)
+  expect_equal(f2$model$QMp, clubSandwich::Wald_test(p2, matrix(c(0, 1, 0, 0), 1), vcov = "CR2", cluster = d2$metaUI__study_id, test = "HTZ")$p_val, tolerance = 1e-8)
+  expect_equal(f2$levels$df, clubSandwich::linear_contrast(p2, vcov = "CR2", cluster = d2$metaUI__study_id, contrasts = cbind(1, rbind(0, diag(3))))$df, tolerance = 1e-8)
+  # Independent effects use Hartung-Knapp meta-regression with treatment coding regardless of options(contrasts).
+  set.seed(4); ind <- data.frame(study = paste0("S", 1:10), yi = rnorm(10, .3, .2), vi = runif(10, .01, .05), g = factor(rep(c("a", "b", "c"), c(2, 4, 4))))
+  ref_k <- metafor::rma(yi, vi, mods = ~ g, data = ind, test = "knha")
+  old <- options(contrasts = c("contr.sum", "contr.poly")); on.exit(options(old))
+  fk <- metaUI:::metaUI_moderator_fit(prepare_data(ind, "study", "yi", variance = "vi", filters = c(g = "g")), "metaUI__filter_g")
+  expect_identical(fk$method, "knha")
+  expect_equal(c(fk$model$QMp, fk$levels$b), c(ref_k$QMp, as.numeric(predict(ref_k, newmods = rbind(c(0, 0), c(1, 0), c(0, 1)))$pred)), tolerance = 1e-8)
+})
+
+test_that("the fast leave-one-out route equals metafor with fixed variance components, and flags changed conclusions", {
+  set.seed(4); x <- data.frame(study = rep(paste0("S", 1:9), times = c(1, 2, 3, 2, 1, 4, 2, 1, 2)))
+  x$id <- stats::ave(seq_len(nrow(x)), x$study, FUN = seq_along)
+  x$yi <- round(stats::rnorm(nrow(x), .3, .25), 3); x$vi <- round(stats::runif(nrow(x), .01, .06), 4)
+  x$yi[x$study == "S6"] <- x$yi[x$study == "S6"] + .8; x$source <- ifelse(x$study %in% c("S1", "S6"), "A", paste("Source", x$study))
+  d <- prepare_data(x, "study", "yi", variance = "vi", es_id = "id", article_label = "source")
+  model <- metaUI:::metaUI_multilevel_fit(d)
+  loo <- metaUI:::metaUI_loo_blocks(model, d, c(model$b, model$ci.lb, model$ci.ub)); expect_null(loo$reason)
+  fixed_without <- function(left_out) {
+    rest <- d[!d$metaUI__study_id %in% left_out, ]
+    metafor::rma.mv(metaUI__effect_size, V = metafor::vcalc(metaUI__variance, cluster = metaUI__study_id, obs = metaUI__effect_id, rho = .6, data = rest),
+      random = ~ 1 | metaUI__study_id/metaUI__effect_id, data = rest, test = "t", dfs = "contain", sigma2 = model$sigma2)
+  }
+  row <- metaUI:::metaUI_loo_estimates(loo); row <- row[row$study == "S6", ]; ref <- fixed_without("S6")
+  expect_equal(c(row$es, row$LCL, row$UCL), c(as.numeric(ref$b), ref$ci.lb, ref$ci.ub), tolerance = 1e-8)
+  groups <- unique(data.frame(study = as.character(d$metaUI__study_id), source = d$metaUI__article_label))
+  src <- metaUI:::metaUI_loo_estimates(loo, groups = stats::setNames(groups$source, groups$study)); src <- src[src$study == "A", ]; ref_a <- fixed_without(c("S1", "S6"))
+  expect_equal(c(src$studies, src$effects, src$es, src$LCL, src$UCL), c(2, 5, as.numeric(ref_a$b), ref_a$ci.lb, ref_a$ci.ub), tolerance = 1e-8)
+  mods <- metafor::rma.mv(metaUI__effect_size, metaUI__variance, mods = ~ metaUI__se, random = ~ 1 | metaUI__study_id/metaUI__effect_id, data = d)
+  expect_match(metaUI:::metaUI_loo_blocks(mods, d, c(mods$b[1], mods$ci.lb[1], mods$ci.ub[1]))$reason, "moderators")
+  robust <- metafor::robust(model, cluster = d$metaUI__study_id)
+  expect_match(metaUI:::metaUI_loo_blocks(robust, d, c(robust$b, robust$ci.lb, robust$ci.ub))$reason, "model-based")
+  # Models the fast route declines are refitted without each study.
+  slow <- metaUI:::metaUI_loo_refit(d, metaui_default_models()[1, ], studies = "S6")
+  refit <- metaUI:::metaUI_multilevel_fit(d[d$metaUI__study_id != "S6", ])
+  expect_equal(unlist(slow[slow$study == "S6", c("es", "LCL", "UCL")], use.names = FALSE), c(as.numeric(refit$b), refit$ci.lb, refit$ci.ub), tolerance = 1e-8)
+  # One effect per study: Hartung-Knapp random-effects model left out with tau2 fixed.
+  d1 <- prepare_data(x[!duplicated(x$study), ], "study", "yi", variance = "vi", es_id = "id")
+  fits1 <- metaUI:::metaUI_fit_models(d1, metaui_default_models(one_effect_per_study = TRUE)[1, ])
+  full <- metaUI:::metaUI_univariate(d1$metaUI__effect_size, d1$metaUI__se, method = "REML")
+  ref1 <- metafor::rma.uni(d1$metaUI__effect_size[-1], sei = d1$metaUI__se[-1], tau2 = full$tau2, test = "knha")
+  r1 <- metaUI:::metaUI_loo_estimates(fits1$loo[[1]])[1, ]
+  expect_equal(c(r1$es, r1$LCL, r1$UCL), c(as.numeric(ref1$b), ref1$ci.lb, ref1$ci.ub), tolerance = 1e-8)
+  # Conclusion-change flags (SMD and OR).
+  out <- metaUI:::metaUI_leave_one_out(data.frame(study = c("a", "b"), effects = 1:2, es = c(.30, .12), LCL = c(.10, -.02), UCL = c(.50, .26)),
+    c(es = .2, LCL = .03, UCL = .37), data.frame(metaUI__es_type = "SMD"), bound = .15)
+  ratios <- metaUI:::metaUI_leave_one_out(data.frame(study = c("a", "b"), effects = 1:2, es = log(c(1.30, 1.10)), LCL = log(c(1.05, .95)), UCL = log(c(1.60, 1.30))),
+    c(es = log(1.2), LCL = log(1.02), UCL = log(1.4)), data.frame(metaUI__es_type = "OR"), bound = 1.25)
+  expect_equal(list(out$change, out$significance_changes, out$crosses_bound, ratios$significance_changes, ratios$crosses_bound),
+    list(c(.1, -.08), c(FALSE, TRUE), c(FALSE, TRUE), c(FALSE, TRUE), c(TRUE, FALSE)))
+})

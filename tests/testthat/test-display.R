@@ -1,0 +1,61 @@
+# Interval labels and study-information safeguards (open-licence abstracts, HTML escaping, private keys).
+
+test_that("intervals are called confidence intervals only when they are", {
+  base <- data.frame(Model = c("Study A", "Effect B", "Primary"), es = c(.1, .2, .3), LCL = c(0, .1, .2), UCL = c(.2, .3, .4),
+    k = 5, status = "ok", reason = "", warnings = "", aggregated = c(TRUE, FALSE, FALSE),
+    interval_type = "95% central credible interval (prior-dependent)")
+  expect_no_match(metaUI:::metaUI_estimates_html(base[2:3, ], 2L), "its 95% CI", fixed = TRUE)
+  rows <- data.frame(kind = c("Selected effect", "Model summary"), study = c("A", NA), effect_id = c("1", NA), label = c("A: 1", "Mine"), es = .2, LCL = .1, UCL = .3)
+  attr(rows, "interval_types") <- c(Mine = "95% central credible interval (prior-dependent)")
+  html <- metaUI:::metaUI_forest_html(rows, "g")
+  expect_true(grepl("95% central credible interval", html, fixed = TRUE) && !grepl("95% CI", html, fixed = TRUE))
+  base$interval_type[1] <- "Author-defined interval (type and coverage unknown)"
+  expect_match(metaUI:::metaUI_estimates_html(base), "Author-defined interval", fixed = TRUE)
+  expect_equal(metaUI:::metaUI_loo_interval_label("95% central credible interval (prior-dependent)"), "95% interval")
+  models <- dplyr::bind_rows(metaui_default_models(),
+    data.frame(name = c("Mine", "Copied", "Labelled"), code = c("fit_a(df)", "fit_b(df)", "fit_c(df)"),
+      interval_type = c(NA, "Confidence interval (coverage model-dependent)", "90 % interval")))
+  expect_identical(metaUI:::metaUI_uncovered_intervals(models), c("Mine", "Copied"))
+})
+
+test_that("study metadata keeps only open-licence abstracts and escapes HTML", {
+  decide <- function(licence = NULL, version = "vor", start = "2020-01-01T00:00:00Z", abstracts = "open_licence") {
+    msg <- list(DOI = "10.1/x", title = list("A <i>tidy</i> title"), author = list(list(given = "Ada", family = "Lovelace")),
+      issued = list(`date-parts` = list(list(2021, 5))), abstract = "<jats:p>First &lt;para&gt;.</jats:p>")
+    if (!is.null(licence)) msg$license <- list(list(URL = licence, `content-version` = version, start = list(`date-time` = start)))
+    metaUI:::metaUI_apply_abstract_policy(metaUI:::metaUI_parse_crossref(msg, abstracts, "2026-10-30"), abstracts)
+  }
+  expect_identical(decide("http://creativecommons.org/licenses/by/4.0/")$abstract, "First <para>.")
+  expect_true(all(is.na(c(decide()$abstract, decide("https://www.elsevier.com/tdm/userlicense/1.0/")$abstract,
+    decide("https://creativecommons.org/licenses/by/4.0/", version = "tdm")$abstract,
+    decide("https://creativecommons.org/licenses/by-nc-nd/4.0/", abstracts = "exclude_nc")$abstract))))
+  details <- metaUI:::metaUI_study_details(data.frame(study = "A", title = "<script>alert(1)</script> & Co"))
+  expect_true(!grepl("<script>", details, fixed = TRUE) && grepl("&lt;script&gt;alert(1)&lt;/script&gt; &amp; Co", details, fixed = TRUE))
+  expect_error(generate_shiny(prepared(), "x", study_info = data.frame(study = "Z", title = "T"), launch_app = FALSE), "do not match")
+})
+
+test_that("fetch_study_metadata() reports unmatched DOIs, never guesses, keeps keys private and reuses its cache", {
+  calls <- character()
+  local_mocked_bindings(metaUI_http_get = function(url, headers) {
+    calls <<- c(calls, url)
+    if (grepl("openalex", url)) {
+      expect_false(grepl("author@example.org", paste(headers, collapse = " "), fixed = TRUE))
+      return(as.character(jsonlite::toJSON(list(locations = list()), auto_unbox = TRUE)))
+    }
+    if (grepl("missing", url)) stop("cannot open URL: HTTP status was '404 Not Found'")
+    doi <- utils::URLdecode(sub("^.*/works/([^?]*).*$", "\\1", url))
+    as.character(jsonlite::toJSON(list(status = "ok", message = list(DOI = doi, title = list("A title"),
+      author = list(list(given = "Ada", family = "Lovelace")), issued = list(`date-parts` = list(list(2021))))), auto_unbox = TRUE))
+  })
+  x <- data.frame(study = c("A", "A", "B", "C", "D", "G", "G"),
+    doi = c("https://doi.org/10.1234/ABC", "10.1234/abc", "doi:10.1234/missing", "not a doi", NA, "10.1234/one", "10.1234/two"))
+  cache <- tempfile(fileext = ".csv"); on.exit(unlink(cache))
+  fetch <- function() suppressMessages(fetch_study_metadata(x, mailto = "author@example.org", openalex_key = "test-key", cache = cache, pause = 0))
+  info <- fetch()
+  expect_identical(info$status, c("found", "not_found", "invalid_doi", "no_doi", "conflicting_dois"))
+  expect_true(all(is.na(info$title[-1])))
+  expect_false(any(grepl("test-key", c(calls, readLines(cache)), fixed = TRUE)))
+  calls <- character(); again <- fetch()
+  expect_length(calls, 1) # the found DOI is reused; the failure is retried
+  expect_identical(again$title, info$title)
+})
