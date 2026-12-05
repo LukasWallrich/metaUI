@@ -85,6 +85,9 @@ test_that("p-curve takes the declared direction, never imputes N, and keeps the 
   expect_true(all(plus$TE > 0) && all(is.na(plus$n)))
   expect_error(metaUI:::metaUI_pcurve_data(prepared(x, direction = "positive"), require_N = TRUE), "valid N")
   x$yi <- -x$yi; expect_identical(metaUI:::metaUI_pcurve_data(prepared(x, direction = "negative")), plus)
+  # The first- and last-value variants take each study's first or last effect.
+  two <- prepare_data(data.frame(study = rep(c("A", "B", "C"), each = 2), yi = c(.5, .7, .6, .8, .55, .9), vi = .01), "study", "yi", variance = "vi", direction = "positive")
+  expect_equal(list(metaUI:::metaUI_pcurve_data(two)$TE, metaUI:::metaUI_pcurve_data(two, "last")$TE), list(c(.5, .6, .55), c(.7, .8, .9)))
   reference <- readRDS(test_path("fixtures", "pcurve-before.rds"))
   pdf(NULL); on.exit(dev.off(), add = TRUE); scipen <- getOption("scipen")
   for (case in reference$cases) {

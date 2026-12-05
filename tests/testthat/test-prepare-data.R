@@ -8,6 +8,8 @@ test_that("invalid required values, variance/SE disagreement and post-prep tampe
   x <- fixture(); x$id[2] <- 1; expect_error(prepared(x), "unique within study")
   expect_error(prepared(es_type = "MD"), "Supported metrics")
   expect_error(prepare_data(fixture(), "study", "yi"), "Supply variance")
+  expect_error(prepare_data(fixture(), "study", "yi", variance = "vi", url = "study"), "Column mappings must be distinct")
+  expect_error(prepare_data(fixture(), "study", "yi", variance = "vi", url = "missing_col"), "Mapped URL column not found")
   # A 100-fold variance/SE disagreement is caught even at tiny absolute values.
   x <- fixture(); x$vi <- 1e-10; x$se <- 1e-4
   expect_error(prepare_data(x, "study", "yi", se = "se", variance = "vi"), "disagree")
