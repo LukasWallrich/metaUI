@@ -16,7 +16,10 @@ test_that("filter labels with quotes, brackets and symbols give working apps; am
 
 test_that("Sample summaries of numeric filters cope with selections without values", {
   expect_identical(metaUI:::summarise_numeric(c(NA_real_, NA_real_), "Year")$Value[2], "No values")
-  expect_identical(metaUI:::summarise_numeric(c(10, NA), "Year")$Value[2], "10 (—)")
+  expect_identical(metaUI:::summarise_numeric(c(10, NA), "Year")$Value[2], "10.00 (—)")
+  # Mean and SD share their decimals, as on the Moderation tab, and negatives use a minus sign.
+  expect_identical(metaUI:::summarise_numeric(c(2001, 2011), "Year")$Value[2], "2006.0 (7.1)")
+  expect_identical(metaUI:::summarise_numeric(c(-0.2, -0.4), "x")$Value[2:4], c("\u22120.30 (0.14)", "\u22120.4", "\u22120.2"))
 })
 
 test_that("moderator tests extend the primary model and use cluster-robust inference", {

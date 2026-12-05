@@ -170,9 +170,11 @@ summarise_numeric <- function(x, name) {
     out <- tibble::tibble(Var = name, `Mean (SD)` = "No values", Min = "\u2014", Max = "\u2014", `Share missing` = "100%")
   } else {
     digits <- if (abs(mean(values)) >= 100) 1 else 2
-    spread <- if (length(values) > 1L) round(stats::sd(values), digits) else "\u2014"
-    out <- tibble::tibble(Var = name, `Mean (SD)` = paste0(round(mean(values), digits), " (", spread, ")"),
-      Min = round(min(values), 2), Max = round(max(values), 2), `Share missing` = paste0(round(mean(is.na(x)) * 100, 1), "%"))
+    # Mean and SD keep their trailing zeros, so both show the same decimals, as on the Moderation tab.
+    fixed <- function(v) metaUI_minus(trimws(formatC(v, format = "f", digits = digits)))
+    spread <- if (length(values) > 1L) fixed(stats::sd(values)) else "\u2014"
+    out <- tibble::tibble(Var = name, `Mean (SD)` = paste0(fixed(mean(values)), " (", spread, ")"),
+      Min = metaUI_minus(format(round(min(values), 2))), Max = metaUI_minus(format(round(max(values), 2))), `Share missing` = paste0(round(mean(is.na(x)) * 100, 1), "%"))
   }
   out %>% dplyr::mutate(dplyr::across(dplyr::everything(), as.character)) %>%
     tidyr::pivot_longer(dplyr::everything(), names_to = "Statistic", values_to = "Value")
