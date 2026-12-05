@@ -24,7 +24,7 @@ metaUI_select_computation <- function(df, id = "primary", contract = df) {
     scale <- attr(df, "metaUI_input_scale")
     if (is.null(scale)) scale <- attr(df, "metaUI_validation")$input_scale
     y <- df$metaUI__input_effect; v <- df$metaUI__input_variance
-    if (identical(scale, "COR")) { v <- v / (1 - y^2)^2; y <- atanh(y) }
+    if (identical(scale, "COR")) { fit <- metaUI_r_to_fit(y, v, df$metaUI__es_type[1]); y <- fit$y; v <- fit$v }
   } else {
     spec <- Filter(function(x) x$id == id, metaUI_computation_specs(df))[[1]]
     y <- df[[spec$fit_effect]]; v <- df[[spec$fit_variance]]
@@ -44,8 +44,9 @@ metaUI_validate_alternatives <- function(df, specs) {
     y <- df[[spec$input_effect]]; v <- df[[spec$input_variance]]
     if (any(v <= 0) || any(df[[spec$fit_variance]] <= 0)) stop("Invalid alternative variance: ", spec$name)
     if (spec$input_scale == "COR") {
-      if (any(abs(y) >= 1)) stop("Alternative COR effects must be in (-1,1): ", spec$name)
-      v <- v / (1 - y^2)^2; y <- atanh(y)
+      on_z <- identical(df$metaUI__es_type[1], "ZCOR")
+      if (any(if (on_z) abs(y) >= 1 else abs(y) > 1)) stop("Alternative COR effects must be in ", if (on_z) "(-1, 1)" else "[-1, 1]", ": ", spec$name)
+      fit <- metaUI_r_to_fit(y, v, df$metaUI__es_type[1]); y <- fit$y; v <- fit$v
     }
     if (any(!is.finite(y)) || any(!is.finite(v))) stop("Invalid alternative fitting-scale inputs: ", spec$name)
     if (any(abs(y - df[[spec$fit_effect]]) > 1e-8 * pmax(1, abs(y))) ||

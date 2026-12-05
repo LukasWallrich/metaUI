@@ -67,7 +67,8 @@ metaUI_exclusions_html <- function(report) {
   dropped <- report$exclusions
   if (is.null(dropped) || !NROW(dropped)) return("")
   plain <- c("missing study ID" = "no study ID", "nonfinite effect" = "no effect size", "invalid variance" = "no valid variance",
-    "invalid SE" = "no valid standard error", "COR outside (-1, 1)" = "a correlation outside \u22121 to 1",
+    "invalid SE" = "no valid standard error", "COR outside [-1, 1]" = "a correlation outside \u22121 to 1",
+    "COR of -1 or 1 (infinite Fisher z)" = "a correlation of \u22121 or 1, which has no Fisher z",
     "missing filter, p-value or N" = "a missing filter value, p-value or N",
     "no events (or only events) in both groups (double_zero = \"exclude\")" = "no events, or only events, in both groups")
   # One reason per effect, the first and most basic (missing counts rather than the effect computed from them).
@@ -302,7 +303,7 @@ generate_shiny <- function(dataset, dataset_name, eff_size_type_label = NA,
 
   label_default <- is.na(eff_size_type_label)
   if (is.na(eff_size_type_label)) {
-    eff_size_type_label <- switch(dataset$metaUI__es_type[1], SMD = "Standardized mean difference", ZCOR = "Correlation r", OR = "Odds ratio", RR = "Risk ratio", dataset$metaUI__es_type[1])
+    eff_size_type_label <- switch(dataset$metaUI__es_type[1], SMD = "Standardized mean difference", ZCOR = "Correlation r", COR = "Correlation r", OR = "Odds ratio", RR = "Risk ratio", dataset$metaUI__es_type[1])
   }
 
   models_from_function <- models

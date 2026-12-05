@@ -211,7 +211,7 @@ metaUI_reproduction_code <- function(format = c("R", "qmd"), applied, filters, s
     if (is.null(input_scale)) input_scale <- attr(built, "metaUI_validation")$input_scale
     c(paste0("# ", computation_name, " (the original computation)"),
       "y <- selected$metaUI__input_effect; v <- selected$metaUI__input_variance",
-      if (identical(input_scale, "COR")) "v <- v / (1 - y^2)^2; y <- atanh(y)  # r to Fisher z, delta-method variance",
+      if (identical(input_scale, "COR") && built$metaUI__es_type[1] == "ZCOR") "v <- v / (1 - y^2)^2; y <- atanh(y)  # r to Fisher z, delta-method variance",
       "selected$metaUI__effect_size <- y; selected$metaUI__variance <- v; selected$metaUI__se <- sqrt(v)")
   } else {
     spec <- Filter(function(x) x$id == computation, specs)[[1]]
@@ -241,6 +241,7 @@ metaUI_reproduction_code <- function(format = c("R", "qmd"), applied, filters, s
     paste0("Study-level models combine the effects within each study as an unweighted average (Borenstein et al., 2009) whose sampling variance assumes a correlation of ", settings$correlation, " between them.")
   fit_section <- section("Fit the models",
     c(paste(aggregation_text, "Effect-level models use every selected effect.",
+      if (scale == "r" && built$metaUI__es_type[1] == "COR") "Correlations are fitted on the r scale, as supplied. The bias analyses are fitted on Fisher z, so their `fit_*` columns are z and their `es`, `LCL` and `UCL` are back-transformed to r." else
       if (scale == "r") "Correlations are fitted as Fisher z; `es`, `LCL` and `UCL` are back-transformed to r, and `fit_*` columns keep the fitting scale." else
       if (scale %in% c("OR", "RR")) paste0("Models are fitted to log ", if (scale == "OR") "odds" else "risk", " ratios; `es`, `LCL`, `UCL` and the prediction and 90% intervals are exponentiated to ratios, and `fit_*` columns keep the log scale.") else
         "Estimates are on the fitting scale (SMD)."),

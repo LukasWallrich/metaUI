@@ -27,7 +27,8 @@ prepare_data(
   alternatives = list(),
   primary_label = "As supplied",
   counts = NULL,
-  double_zero = c("exclude", "keep")
+  double_zero = c("exclude", "keep"),
+  fitting_scale = NULL
 )
 }
 \arguments{
@@ -97,6 +98,14 @@ does: such tables carry essentially no information about the ratio. \code{"keep"
 to every cell of such a table instead. A table without events then gives a ratio set mainly by the group
 sizes, and with unequal groups this can pull the pooled estimate; for risk ratios, a table with events in
 everyone gives a ratio near 1 whose variance can be small. The app's Methods state the choice and the count.}
+
+\item{fitting_scale}{For \code{es_type = "COR"} only: the scale the models fit correlations on. \code{"z"} (the default)
+converts them to Fisher's z with delta-method variances and shows results as r; correlations of exactly -1 or 1
+are then left out, since their z is infinite. \code{"r"} fits the correlations and their r-scale variances as
+supplied, without transformation, as when a meta-analysis pooled raw or attenuation-corrected r; it keeps
+correlations of -1 and 1 with a positive variance. The publication-bias analyses (trim-and-fill, p-uniform*,
+the selection model, PET-PEESE, the funnel plot, Egger's test, p-curve and z-curve) still use Fisher's z,
+because they assume standard errors that do not depend on the effect; they leave out correlations of -1 and 1.}
 }
 \value{
 tibble with the data from the file/input reformatted for metaUI

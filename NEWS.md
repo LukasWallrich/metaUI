@@ -1,3 +1,7 @@
+# metaUI 0.2.0.9004
+
+- `prepare_data()` gains `fitting_scale` for `es_type = "COR"`. The default, `"z"`, fits Fisher's z as before and now explains, when it drops correlations of exactly -1 or 1, that their z is infinite and that `fitting_scale = "r"` keeps them. With `"r"`, the main and moderator models fit the correlations as supplied, dropping only values outside [-1, 1]; the publication-bias analyses stay on Fisher's z, without correlations of -1 or 1, and the app, technical record and code export say so.
+
 # metaUI 0.2.0.9003
 
 - `generate_shiny()` and `build_app()` gain the option `prediction_level` (default 95), which sets the level, in percent and strictly between 1 and 100, of the prediction intervals of the intercept-only metafor models. The Summary, the leave-one-out diagnostics, the technical record and the code export use and state it; the code export also prints the prediction intervals and checks them against the app.
