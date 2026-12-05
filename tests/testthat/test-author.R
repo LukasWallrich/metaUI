@@ -85,3 +85,22 @@ test_that("the checklist names custom models whose interval label states no cove
     expect_match(as.character(output$primary_estimate$html), "95%\u00a0confidence\u00a0interval\u00a0[", fixed = TRUE)
   })
 })
+
+test_that("the checklist flags a custom primary model that reproduces a built-in row", {
+  skip_on_cran() # builds an app; CI runs it
+  skip_without_app_packages()
+  root <- tempfile(); on.exit(unlink(root, recursive = TRUE))
+  # Different code, same model: the author's own call of the default multilevel fit.
+  own <- get_model_tibble()[1, ]
+  own$name <- "Our CHE model"; own$code <- "{ x <- df; metaUI_multilevel_fit(x) }"
+  own$description <- "Correlated and hierarchical effects."; own$interval_type <- "95% confidence interval"
+  models <- dplyr::bind_rows(get_model_tibble(), own)
+  suppressMessages(generate_shiny(prepared(), "Duplicate", models = models, primary_model = "Our CHE model",
+    save_to_folder = root, launch_app = FALSE))
+  texts <- vapply(metaUI:::metaUI_author_checks(root)$items, `[[`, character(1), "text")
+  flagged <- grep("^The primary model \"Our CHE model\" gives the same estimate", texts, value = TRUE)
+  expect_length(flagged, 1L)
+  expect_match(flagged, "\"Random-Effects Multilevel Model\"", fixed = TRUE)
+  expect_no_match(flagged, "Robust Variance Estimation", fixed = TRUE)
+  expect_no_match(flagged, "Trim-and-fill", fixed = TRUE)
+})

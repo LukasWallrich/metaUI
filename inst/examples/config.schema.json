@@ -588,6 +588,13 @@
           "minimum": 0,
           "maximum": 3
         },
+        "prediction_level": {
+          "type": "number",
+          "exclusiveMinimum": 1,
+          "exclusiveMaximum": 100,
+          "default": 95,
+          "description": "Level, in percent, of the prediction intervals of intercept-only metafor models."
+        },
         "opening_results": {
           "type": "boolean",
           "default": true,
