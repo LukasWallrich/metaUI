@@ -481,6 +481,20 @@
         {
           "if": {
             "required": [
+              "fitting_scale"
+            ]
+          },
+          "then": {
+            "properties": {
+              "es_type": {
+                "const": "COR"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
               "counts"
             ]
           },

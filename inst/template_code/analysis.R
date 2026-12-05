@@ -1296,8 +1296,8 @@ metaUI_fit_models <- function(df, models, correlation = .6, aggregation = "unwei
   loo <- vector("list", nrow(models))
   rows <- lapply(seq_len(nrow(models)), function(i) {
     spec <- models[i, , drop = FALSE]
-    x <- if (metaUI_model_role(spec, NA_character_) %in% metaUI_bias_roles) { if (isTRUE(spec$aggregated)) bias_agg else bias_df } else
-      if (isTRUE(spec$aggregated)) df_agg else df
+    bias <- metaUI_model_role(spec, NA_character_) %in% metaUI_bias_roles
+    x <- if (bias) { if (isTRUE(spec$aggregated)) bias_agg else bias_df } else if (isTRUE(spec$aggregated)) df_agg else df
     reason <- if (nrow(x)) metaUI_model_reason(spec, x) else "No eligible rows: correlations of -1 or 1 have no Fisher z"
     bayesian <- grepl("^metaUI_bayesian_fit\\(", spec$code)
     if (bayesian && nrow(x) < 2L) reason <- "Bayesian analysis requires at least two studies"
@@ -1384,7 +1384,8 @@ metaUI_fit_models <- function(df, models, correlation = .6, aggregation = "unwei
                       warnings = paste(unique(warnings), collapse = "; "),
                       filtered_rows = max(0L, available_rows - nrow(df)), preparation_excluded_rows = preparation_excluded,
                       input_rows = nrow(df), analysis_rows = nrow(x),
-                      collapsed_rows = nrow(df) - nrow(x), aggregated = spec$aggregated,
+                      collapsed_rows = nrow(if (bias) bias_df else df) - nrow(x), bias_excluded_rows = if (bias) nrow(df) - nrow(bias_df) else 0L,
+                      aggregated = spec$aggregated,
                       fit_seconds = elapsed, reflected = reflected, row.names = NULL)
     row$interval_type <- if (bayesian) "95% central credible interval (prior-dependent)" else
       if (!is.null(spec[["interval_type"]]) && !is.na(spec[["interval_type"]])) as.character(spec[["interval_type"]]) else

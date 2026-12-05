@@ -69,7 +69,11 @@ test_that("models fit r directly, and bias analyses use Fisher's z without r = 1
   expect_identical(nrow(ones), 0L)
   # P-curve's inputs are Fisher z too.
   pc <- metaUI:::metaUI_pcurve_data(d)
-  expect_true(all(abs(tanh(pc$TE)) < 1))
+  first <- x[abs(x$r) < 1, ]; first <- first[!duplicated(first$study), ]
+  expect_equal(pc$TE, atanh(first$r[match(pc$studlab, first$study)]))
+  expect_equal(pc$TE[pc$studlab == "S8"], atanh(.40))
+  expect_equal(row$bias_excluded_rows, 1L)
+  expect_equal(row$collapsed_rows, nrow(x) - 1L - 10L)
 })
 
 test_that("alternatives of correlations follow the fitting scale", {
@@ -100,7 +104,9 @@ test_that("an app fitted on r says so and draws the bias analyses on Fisher z", 
     expect_match(output$scale_note$html, "Correlations are fitted on the r scale", fixed = TRUE)
     expect_identical(bias_agg()$metaUI__es_type[1], "ZCOR")
     expect_match(output$funnel_key$html, "Positions follow the Fisher <i>z</i> scale", fixed = TRUE)
-    expect_false(inherits(zcurve_fit()$result, "error") && grepl("infinite|NaN", conditionMessage(zcurve_fit()$result)))
+    # Z-curve runs on Fisher z; this small selection has too few significant results, and nothing else may fail.
+    zc <- zcurve_fit()$result
+    if (inherits(zc, "error")) expect_match(conditionMessage(zc), "There must be at least 10 z-scores in the fitting range", fixed = TRUE)
     code <- reproduction_code("R")
     expect_match(code, "Correlations are fitted on the r scale", fixed = TRUE)
     # Leaving out studies from a bias model, fitted on Fisher z, shows its refits as r from z; other models stay on r.
