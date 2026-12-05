@@ -141,7 +141,7 @@ metaUI_author_checks <- function(app_dir) {
   # Models and settings.
   if (!is.null(authoring) && isTRUE(authoring$custom_models)) {
     if (!is.null(opening))
-      add("Visitors see the default selection's results as fitted when you built the app. If your models draw random numbers or read data that can change, say so in their `description`, or set `options = list(opening_results = FALSE)` in `generate_shiny()` to fit them afresh for each visitor.")
+      add("Visitors see the default selection's results as fitted when you built the app. If your models draw random numbers or read data that can change, either say in their `description` that visitors see the results from the build, or set `options = list(opening_results = FALSE)` in `generate_shiny()` to fit them afresh for each visitor.")
     undescribed <- unlist(authoring$undescribed_models)
     if (length(undescribed))
       add(paste0("Methods does not describe ", quote_list(undescribed), ". Add a `description` column to the models table."), "summary")
