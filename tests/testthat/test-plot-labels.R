@@ -384,6 +384,7 @@ test_that("narrow selections get plain reasons and consistent footnotes", {
   expect_match(metaUI:::metaUI_visitor_message("Single-level factor(s) found in 'random' argument. Corresponding 'sigma2' value(s) fixed to 0."), "only one study")
   expect_match(metaUI:::metaUI_visitor_message("Lapack routine dgesv: system is exactly singular: U[1,1] = 0"), "too little variation")
   expect_match(metaUI:::metaUI_visitor_message("There must be at least 10 z-scores in the fitting range but a much larger number is recommended."), "^Needs at least 10")
+  expect_match(metaUI:::metaUI_visitor_message("There must be at least 10 informative z-scores in the fitting range but a much larger number is recommended."), "^Needs at least 10")
   both <- "p-value intervals contains no effect sizes; p-value intervals contains three or fewer effect sizes"
   expect_identical(metaUI:::metaUI_visitor_warnings(both), "No studies fall in one of the p-value ranges the model compares, so its estimate is unstable.")
   expect_identical(metaUI:::fmt_p(0.561, include_equal = FALSE), ".561")

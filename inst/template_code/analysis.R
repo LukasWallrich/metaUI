@@ -485,6 +485,8 @@ metaUI_visitor_messages <- c(
   "non-finite value supplied by optim" = "The model could not be fitted to so few or so similar effects.",
   "exactly singular" = "This selection has too little variation to fit the model.",
   "There must be at least 10 z-scores in the fitting range" = "Needs at least 10 significant results (z between 1.96 and 6); far more are recommended.",
+  # Newer zcurve versions word it this way.
+  "There must be at least 10 informative z-scores in the fitting range" = "Needs at least 10 significant results (z between 1.96 and 6); far more are recommended.",
   "Two or less significant" = "Needs at least three significant results (p < .05).",
   "Processing terminated since k <= 1" = "Needs at least two effects.",
   "Robust variance estimation needs at least two studies" = "Needs at least two studies.",
