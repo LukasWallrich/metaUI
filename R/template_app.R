@@ -1850,6 +1850,12 @@ glue_string <- ('
       loo_run_refits(src, previous, progress = function(i, n) setProgress(i / n, detail = paste(i, "of", n))))
     loo_refits(result)
   })
+  # Bias models of correlations fitted on r report on Fisher z (metaUI_bias_data), so their refits are shown from z.
+  loo_scale <- function(model, df) {
+    spec <- models_to_run[models_to_run$name %in% model, , drop = FALSE]
+    if (nrow(spec) && identical(as.character(df$metaUI__es_type[1]), "COR") && metaUI_model_role(spec[1, , drop = FALSE], NA_character_) %in% metaUI_bias_roles)
+      data.frame(metaUI__es_type = "ZCOR") else df
+  }
   loo_result <- reactive({
     src <- loo_source()
     validate(need(is.null(src$error), src$error))
@@ -1858,14 +1864,15 @@ glue_string <- ('
     bound <- tryCatch(chosen_bound(), error = function(e) NULL)
     stored <- loo_refits()
     if (is.null(stored) || !identical(stored$df, df) || !identical(stored$unit, units$unit)) stored <- loo_auto()
-    if (!is.null(stored) && stored$complete) return(list(table = metaUI_leave_one_out(stored$estimates, stored$full, df, bound), full = stored$full,
-      model = stored$model, primary = identical(stored$model, primary_model), refit = TRUE, why = NULL, unit = units$unit, problem = units$problem,
+    if (!is.null(stored) && stored$complete) return(list(table = metaUI_leave_one_out(stored$estimates, stored$full, loo_scale(stored$model, df), bound), full = stored$full,
+      scale = loo_scale(stored$model, df), model = stored$model, primary = identical(stored$model, primary_model), refit = TRUE, why = NULL, unit = units$unit, problem = units$problem,
       interval = if (is.null(stored$interval)) "95% CI" else stored$interval))
     validate(need(is.null(src$loo$reason), paste("Leaving out one study is not available for this selection:", src$loo$reason)))
     count <- loo_unit_count(df, units)
     # The time for the remaining refits, from those already timed, or else from the fit of the model itself.
     estimate <- if (is.null(src$refit)) Inf else if (!is.null(stored) && nrow(stored$estimates)) stored$seconds / nrow(stored$estimates) * (count - nrow(stored$estimates)) else src$refit$seconds * count
-    list(table = metaUI_leave_one_out(metaUI_loo_estimates(src$loo, groups = units$groups), src$full, df, bound), full = src$full, model = src$model,
+    list(table = metaUI_leave_one_out(metaUI_loo_estimates(src$loo, groups = units$groups), src$full, loo_scale(src$model, df), bound), full = src$full,
+      scale = loo_scale(src$model, df), model = src$model,
       primary = src$primary, refit = FALSE, why = src$why, estimate = estimate, refit_model = src$refit$model, unit = units$unit, problem = units$problem,
       interval = "95% CI") # the fast route only takes metafor models with model-based confidence intervals
   })
@@ -1879,7 +1886,7 @@ glue_string <- ('
     unit <- result$unit
     ci <- result$interval
     units <- if (unit == "source") "sources" else "studies"
-    full <- metaUI_show(result$full[c("es", "LCL", "UCL")], df)
+    full <- metaUI_show(result$full[c("es", "LCL", "UCL")], result$scale)
     bound <- tryCatch(chosen_bound(), error = function(e) NULL)
     digits <- metaUI_digits(c(full[["LCL"]], table$LCL), c(full[["UCL"]], table$UCL))
     fmt <- function(x) metaUI_minus(formatC(x, format = "f", digits = digits))
@@ -1916,7 +1923,7 @@ glue_string <- ('
     # How the spread of true effects changes: only refits re-estimate it. The prediction interval where
     # the model gives one (display scale), otherwise tau (fitting scale).
     spread <- if (!result$refit || !any(estimated)) "" else {
-      pi_full <- metaUI_show(unname(result$full[c("PI_LCL", "PI_UCL")]), df)
+      pi_full <- metaUI_show(unname(result$full[c("PI_LCL", "PI_UCL")]), result$scale)
       if (all(is.finite(pi_full)) && !is.null(table$PI_LCL) && any(is.finite(table$PI_LCL))) {
         width <- table$PI_UCL - table$PI_LCL
         most <- which.max(abs(width - diff(pi_full)))

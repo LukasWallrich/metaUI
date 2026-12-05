@@ -103,5 +103,13 @@ test_that("an app fitted on r says so and draws the bias analyses on Fisher z", 
     expect_false(inherits(zcurve_fit()$result, "error") && grepl("infinite|NaN", conditionMessage(zcurve_fit()$result)))
     code <- reproduction_code("R")
     expect_match(code, "Correlations are fitted on the r scale", fixed = TRUE)
+    # Leaving out studies from a bias model, fitted on Fisher z, shows its refits as r from z; other models stay on r.
+    expect_identical(loo_scale("Random-Effects Multilevel Model", df_filtered()), df_filtered())
+    spec <- env$models_to_run[env$models_to_run$name == "Trim-and-fill", , drop = FALSE]
+    refits <- metaUI_loo_refit(df_filtered(), spec, studies = c("S1", "S2"))
+    full <- estimatesreactive()$table[estimatesreactive()$table$Model == "Trim-and-fill", ]
+    loo <- metaUI_leave_one_out(refits, c(es = full$fit_es, LCL = full$fit_LCL, UCL = full$fit_UCL), loo_scale("Trim-and-fill", df_filtered()))
+    expect_equal(sort(loo$es), sort(tanh(refits$es)))
+    expect_equal(loo$change, loo$es - full$es)
   })
 })
