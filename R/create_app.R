@@ -67,7 +67,8 @@ metaUI_exclusions_html <- function(report) {
   dropped <- report$exclusions
   if (is.null(dropped) || !NROW(dropped)) return("")
   plain <- c("missing study ID" = "no study ID", "nonfinite effect" = "no effect size", "invalid variance" = "no valid variance",
-    "invalid SE" = "no valid standard error", "COR outside (-1, 1)" = "a correlation outside \u22121 to 1",
+    "invalid SE" = "no valid standard error", "COR outside [-1, 1]" = "a correlation outside \u22121 to 1",
+    "COR of -1 or 1 (infinite Fisher z)" = "a correlation of \u22121 or 1, which has no Fisher z",
     "missing filter, p-value or N" = "a missing filter value, p-value or N",
     "no events (or only events) in both groups (double_zero = \"exclude\")" = "no events, or only events, in both groups")
   # One reason per effect, the first and most basic (missing counts rather than the effect computed from them).
@@ -173,7 +174,7 @@ create_about <- function(dataset_name, date = format(Sys.Date(), "%d %b %Y"), ci
 #'   (a temporary folder when NA), then exported with precomputed results. Must
 #'   be outside save_to_folder. Static generation never launches the app.
 #' @param design Optional settings from [app_design()]. Use [design_app()] to preview and export them.
-#' @param bayesian NULL (default), or list(enabled = TRUE, tau_scale = .5). Adds a deterministic study-level normal-normal model with a flat prior on the mean and a half-normal heterogeneity prior, computed by grid quadrature over the heterogeneity (no extra package needed). Correlation default tau_scale is .25 on Fisher z. An optional `max_studies` (integer, at least 2) caps the number of studies; by default there is no cap. Sensitivity analyses use half and double the scale. Cannot be combined with a `models` file path; supply a tibble or `get_model_tibble` instead.
+#' @param bayesian NULL (default), or list(enabled = TRUE, tau_scale = .5). Adds a deterministic study-level normal-normal model with a flat prior on the mean and a half-normal heterogeneity prior, computed by grid quadrature over the heterogeneity (no extra package needed). Correlation default tau_scale is .25, on Fisher z or r. An optional `max_studies` (integer, at least 2) caps the number of studies; by default there is no cap. Sensitivity analyses use half and double the scale. Cannot be combined with a `models` file path; supply a tibble or `get_model_tibble` instead.
 #' @param study_info Optional study information shown to visitors: a data frame (or CSV path) with one row per
 #' study and a `study` column matching the study IDs, as returned by [fetch_study_metadata()] or written by the
 #' authors. Recognised columns: `doi`, `url`, `title`, `authors` (separated by "; "), `year`, `journal`, `volume`,
@@ -302,7 +303,7 @@ generate_shiny <- function(dataset, dataset_name, eff_size_type_label = NA,
 
   label_default <- is.na(eff_size_type_label)
   if (is.na(eff_size_type_label)) {
-    eff_size_type_label <- switch(dataset$metaUI__es_type[1], SMD = "Standardized mean difference", ZCOR = "Correlation r", OR = "Odds ratio", RR = "Risk ratio", dataset$metaUI__es_type[1])
+    eff_size_type_label <- switch(dataset$metaUI__es_type[1], SMD = "Standardized mean difference", ZCOR = "Correlation r", COR = "Correlation r", OR = "Odds ratio", RR = "Risk ratio", dataset$metaUI__es_type[1])
   }
 
   models_from_function <- models
@@ -403,7 +404,7 @@ generate_shiny <- function(dataset, dataset_name, eff_size_type_label = NA,
     latency = paste0("No default study cap", if (!is.null(bayesian$max_studies)) paste0(" (author cap: ", bayesian$max_studies, " studies)"), ". About 0.1 s per fit natively and 0.3 s in webR at 646 studies."),
     tau_prior = "Half-normal on fitting scale", interval = "95% central credible interval; posterior median",
     sensitivity = "Half and double tau_scale", aggregation = if (aggregation == "first") agg_label else paste0(agg_label, ", within-study correlation ", correlation),
-    rationale = "Default scale is unit-information SD / 4: 0.5 for SMD and for log odds and risk ratios, 0.25 for Fisher z. An author choice, examined with sensitivity analysis.",
+    rationale = "Default scale is unit-information SD / 4: 0.5 for SMD and for log odds and risk ratios, 0.25 for correlations (Fisher z or r). An author choice, examined with sensitivity analysis.",
     reference = "https://doi.org/10.1002/jrsm.1475"))
   report$performance <- list(fit_cache_entries = opts$fit_cache_entries,
     opening_results = opts$opening_results,

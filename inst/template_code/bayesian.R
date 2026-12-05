@@ -9,8 +9,8 @@ metaUI_bayesian_options <- function(options, scale) {
   if (is.null(options$enabled)) options$enabled <- TRUE
   if (!is.logical(options$enabled) || length(options$enabled) != 1L || is.na(options$enabled)) stop("Bayesian enabled must be TRUE or FALSE.")
   if (!options$enabled) return(NULL)
-  # Unit-information SD / 4: 0.5 for SMD and for log odds and risk ratios (Roever et al., 2021), 0.25 for Fisher z.
-  if (is.null(options$tau_scale)) options$tau_scale <- if (scale == "ZCOR") .25 else .5
+  # Unit-information SD / 4: 0.5 for SMD and for log odds and risk ratios (Roever et al., 2021), 0.25 for Fisher z and r.
+  if (is.null(options$tau_scale)) options$tau_scale <- if (scale %in% c("ZCOR", "COR")) .25 else .5
   if (length(options$tau_scale) != 1L || !is.numeric(options$tau_scale) || !is.finite(options$tau_scale) || options$tau_scale <= 0)
     stop("Bayesian tau_scale must be positive and finite.")
   # An optional author cap on the number of studies; by default there is none.

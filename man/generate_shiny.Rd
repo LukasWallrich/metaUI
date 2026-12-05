@@ -73,7 +73,7 @@ a character vector with all packages to display.}
 
 \item{overwrite}{Explicit opt-in to replace generated files in a nonempty destination, including files edited since the last build. Unrelated files are retained.}
 
-\item{bayesian}{NULL (default), or list(enabled = TRUE, tau_scale = .5). Adds a deterministic study-level normal-normal model with a flat prior on the mean and a half-normal heterogeneity prior, computed by grid quadrature over the heterogeneity (no extra package needed). Correlation default tau_scale is .25 on Fisher z. An optional \code{max_studies} (integer, at least 2) caps the number of studies; by default there is no cap. Sensitivity analyses use half and double the scale. Cannot be combined with a \code{models} file path; supply a tibble or \code{get_model_tibble} instead.}
+\item{bayesian}{NULL (default), or list(enabled = TRUE, tau_scale = .5). Adds a deterministic study-level normal-normal model with a flat prior on the mean and a half-normal heterogeneity prior, computed by grid quadrature over the heterogeneity (no extra package needed). Correlation default tau_scale is .25, on Fisher z or r. An optional \code{max_studies} (integer, at least 2) caps the number of studies; by default there is no cap. Sensitivity analyses use half and double the scale. Cannot be combined with a \code{models} file path; supply a tibble or \code{get_model_tibble} instead.}
 
 \item{design}{Optional settings from \code{\link[=app_design]{app_design()}}. Use \code{\link[=design_app]{design_app()}} to preview and export them.}
 

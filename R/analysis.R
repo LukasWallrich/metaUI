@@ -81,6 +81,25 @@ metaUI_scale <- function(type) {
     list(type = type, fit = "", back = identity, null = 0, ratio = FALSE))
 }
 metaUI_show <- function(x, df) metaUI_scale(df$metaUI__es_type[1])$back(x)
+
+# Correlations are fitted as Fisher's z (es_type "ZCOR") unless the authors chose the r scale ("COR"):
+# supplied r and its variance, to the fitting scale.
+metaUI_r_to_fit <- function(y, v, fitting) if (identical(fitting, "ZCOR")) list(y = atanh(y), v = v / (1 - y^2)^2) else list(y = y, v = v)
+
+# Publication-bias methods assume standard errors that do not depend on the effect, which r-scale
+# variances do. Correlations fitted on r (es_type "COR") go to Fisher's z for them, effect by effect and
+# before any averaging, as prepare_data() would convert them; correlations of -1 or 1 have no z and are left out.
+metaUI_bias_roles <- c("Trim-and-fill", "P-uniform star", "Hedges-Vevea Selection Model", "Precision Effect Test",
+  "Precision Effect Estimate using Standard Error", "P-Curve (first value)", "P-Curve (last value)")
+metaUI_bias_data <- function(df) {
+  if (!nrow(df) || !identical(as.character(df$metaUI__es_type[1]), "COR")) return(df)
+  keep <- abs(df$metaUI__effect_size) < 1
+  out <- df[keep, , drop = FALSE]
+  fit <- metaUI_r_to_fit(out$metaUI__effect_size, out$metaUI__variance, "ZCOR")
+  out$metaUI__effect_size <- fit$y; out$metaUI__variance <- fit$v; out$metaUI__se <- sqrt(fit$v)
+  out$metaUI__es_type <- rep("ZCOR", nrow(out))
+  out
+}
 # " (Fisher z)" or " (log odds ratio)" after a statistic that stays on the fitting scale; "" otherwise.
 metaUI_fit_suffix <- function(df) { fit <- metaUI_scale(df$metaUI__es_type[1])$fit; if (nzchar(fit)) paste0(" (", fit, ")") else "" }
 
@@ -1262,6 +1281,9 @@ metaUI_fit_models <- function(df, models, correlation = .6, aggregation = "unwei
   metaUI_validate_prepared(df)
   if (!nrow(df)) stop("No eligible rows remain after filtering.")
   df_agg <- metaUI_aggregate(df, correlation, aggregation)
+  # Bias analyses of correlations fitted on r use Fisher's z (metaUI_bias_data), averaged within studies after conversion.
+  bias_df <- metaUI_bias_data(df)
+  bias_agg <- if (!identical(as.character(df$metaUI__es_type[1]), "COR")) df_agg else if (nrow(bias_df)) metaUI_aggregate(bias_df, correlation, aggregation) else bias_df
   available_rows <- attr(df, "metaUI_runtime_rows")
   validation <- attr(df, "metaUI_validation")
   if (is.null(available_rows)) available_rows <- if (is.null(validation)) nrow(df) else validation$retained_rows
@@ -1274,8 +1296,9 @@ metaUI_fit_models <- function(df, models, correlation = .6, aggregation = "unwei
   loo <- vector("list", nrow(models))
   rows <- lapply(seq_len(nrow(models)), function(i) {
     spec <- models[i, , drop = FALSE]
-    x <- if (isTRUE(spec$aggregated)) df_agg else df
-    reason <- metaUI_model_reason(spec, x)
+    bias <- metaUI_model_role(spec, NA_character_) %in% metaUI_bias_roles
+    x <- if (bias) { if (isTRUE(spec$aggregated)) bias_agg else bias_df } else if (isTRUE(spec$aggregated)) df_agg else df
+    reason <- if (nrow(x)) metaUI_model_reason(spec, x) else "No eligible rows: correlations of -1 or 1 have no Fisher z"
     bayesian <- grepl("^metaUI_bayesian_fit\\(", spec$code)
     if (bayesian && nrow(x) < 2L) reason <- "Bayesian analysis requires at least two studies"
     warnings <- character()
@@ -1361,7 +1384,8 @@ metaUI_fit_models <- function(df, models, correlation = .6, aggregation = "unwei
                       warnings = paste(unique(warnings), collapse = "; "),
                       filtered_rows = max(0L, available_rows - nrow(df)), preparation_excluded_rows = preparation_excluded,
                       input_rows = nrow(df), analysis_rows = nrow(x),
-                      collapsed_rows = nrow(df) - nrow(x), aggregated = spec$aggregated,
+                      collapsed_rows = nrow(if (bias) bias_df else df) - nrow(x), bias_excluded_rows = if (bias) nrow(df) - nrow(bias_df) else 0L,
+                      aggregated = spec$aggregated,
                       fit_seconds = elapsed, reflected = reflected, row.names = NULL)
     row$interval_type <- if (bayesian) "95% central credible interval (prior-dependent)" else
       if (!is.null(spec[["interval_type"]]) && !is.na(spec[["interval_type"]])) as.character(spec[["interval_type"]]) else
@@ -1379,13 +1403,13 @@ metaUI_fit_models <- function(df, models, correlation = .6, aggregation = "unwei
     row$fit_PI_LCL <- row$PI_LCL; row$fit_PI_UCL <- row$PI_UCL
     row$tau <- if (status == "ok") tau else NA_real_
     shown <- c("es", "LCL", "UCL", "PI_LCL", "PI_UCL", "LCL90", "UCL90")
-    row[shown] <- lapply(row[shown], metaUI_show, df)
+    row[shown] <- lapply(row[shown], metaUI_show, x)
     row
   })
   table <- dplyr::bind_rows(rows)
   table$pet_peese_selected <- metaUI_pet_peese(table)
   table$role <- NULL
-  list(df_agg = df_agg, table = table, fits = fits, components = components, loo = loo, fit_data = df)
+  list(df_agg = df_agg, bias_agg = bias_agg, table = table, fits = fits, components = components, loo = loo, fit_data = df)
 }
 
 # The conditional PET-PEESE estimate (Stanley & Doucouliagos, 2014): PEESE when PET's intercept
@@ -1416,7 +1440,7 @@ metaUI_validate_prepared <- function(df) {
   for (field in c("metaUI__es_type", "metaUI__display_scale", "metaUI__direction"))
     if (anyNA(df[[field]]) || length(unique(df[[field]])) != 1L) stop("Mixed or missing prepared scale/direction metadata.")
   metric <- df$metaUI__es_type[1]
-  display <- c(SMD = "SMD", ZCOR = "r", OR = "OR", RR = "RR")
+  display <- c(SMD = "SMD", ZCOR = "r", COR = "r", OR = "OR", RR = "RR")
   if (!metric %in% names(display) || df$metaUI__display_scale[1] != display[[metric]]) stop("Prepared scale contract failed.")
   if (!df$metaUI__direction[1] %in% c("unspecified", "positive", "negative")) stop("Invalid prepared direction.")
   invisible(TRUE)
@@ -1609,12 +1633,14 @@ metaUI_validate_upload <- function(df, built) {
     df$metaUI__input_effect <- cells$yi; df$metaUI__input_variance <- cells$vi
     if (metaUI_count_N(built)) df$metaUI__N <- cells$total
   }
-  # Source to fitting scale, as prepare_data() did: atanh(r), with delta-method variance.
+  # Source to fitting scale, as prepare_data() did: atanh(r), with delta-method variance, unless the app fits r.
   to_fit <- function(y, v, scale, what) {
     if (identical(scale, "COR")) {
-      outside <- abs(y) >= 1
-      if (any(outside)) stop(what, " are correlations and must lie between -1 and 1 (not in ", metaUI_upload_rows(outside), ").", call. = FALSE)
-      list(y = atanh(y), v = v / (1 - y^2)^2)
+      fitting <- built$metaUI__es_type[1]
+      outside <- if (fitting == "ZCOR") abs(y) >= 1 else abs(y) > 1
+      if (any(outside)) stop(what, " are correlations and must lie between -1 and 1", if (fitting == "ZCOR") " (exclusive)" else "",
+        " (not in ", metaUI_upload_rows(outside), ").", call. = FALSE)
+      metaUI_r_to_fit(y, v, fitting)
     } else list(y = y, v = v)
   }
   differs <- function(field, new, tolerance) {
@@ -1655,6 +1681,7 @@ metaUI_validate_upload <- function(df, built) {
 
 metaUI_pcurve_data <- function(df, selection = "first", require_N = FALSE) {
   metaUI_validate_prepared(df)
+  df <- metaUI_bias_data(df)
   if (!nrow(df)) stop("No eligible rows remain for p-curve.")
   # The curve and its tests use Wald z statistics (Fisher z for correlations); only the effect
   # estimate is on the d scale, so only it needs standardized mean differences.

@@ -42,7 +42,7 @@ labels_and_options <- function(dataset_name, correlation = .6, primary_model = N
       sample_moderation_main <- HTML("<h3>Simple tests of moderation</h3>")
       sample_moderation_notes <- HTML("<p class=\'metaui-note\'>One moderator at a time; correlations between moderators are ignored. {if (random_default) "Each moderator is added to the random-effects model, and tests and intervals use the Hartung-Knapp adjustment, as on the Summary." else "Each moderator is added to the primary model where that is a multilevel metafor model, and otherwise to the random-effects multilevel model; tests and intervals are cluster-robust by study (CR2, with small-sample degrees of freedom), so they allow for dependent effects. The overall test uses the matching small-sample correction (HTZ) and compares the categories with at least two studies; with many categories that hold few studies it has little power. Categories with fewer than 4 small-sample degrees of freedom show no interval. In a selection where every study contributes one effect, the random-effects model with the Hartung-Knapp adjustment is used instead, as on the Summary."} These are exploratory tests without adjustment for multiple testing: trying many moderators or selections makes some false positives likely. <i>k</i> = number of effects.</p>")
 
-      pcurve_selection <- HTML("<p class=\'metaui-note\'>P-curve uses the first effect per study, an exploratory selection rule applied before direction screening. It excludes and counts effects that are zero or opposite to the expected direction, and uses normal Wald statistics, not the source p-values.{if (scale == "ZCOR") " For correlations these are computed on Fisher&rsquo;s z." else if (scale %in% c("OR", "RR")) " For ratios these are computed on the log scale, and effects at no difference (a ratio of 1) count as zero." else ""}</p>")
+      pcurve_selection <- HTML("<p class=\'metaui-note\'>P-curve uses the first effect per study, an exploratory selection rule applied before direction screening. It excludes and counts effects that are zero or opposite to the expected direction, and uses normal Wald statistics, not the source p-values.{if (scale %in% c("ZCOR", "COR")) " For correlations these are computed on Fisher&rsquo;s z." else if (scale %in% c("OR", "RR")) " For ratios these are computed on the log scale, and effects at no difference (a ratio of 1) count as zero." else ""}</p>")
       zcurve_selection <- HTML("<p class=\'metaui-note\'>Z-curve uses the first effect per study, an exploratory selection rule, and normal Wald statistics, not the source p-values.</p>")
 
       qrppb_main <- HTML("<h3>Publication bias and selective reporting</h3><p class=\'metaui-note\'>Exploratory small-study and selection diagnostics. A non-significant result does not show that there is no bias: these tests often have little power.</p>")
@@ -941,7 +941,7 @@ glue_string <- ('
     unit <- metaUI_count_unit(row, length(unique(df_filtered()$metaUI__study_id)))
     if (isTRUE(as.numeric(row$k) == 1)) unit <- c(studies = "study", effects = "effect", "")[[if (unit %in% c("studies", "effects")) unit else 3L]]
     div(class = "metaui-primary", role = "region", `aria-label` = "Primary analysis",
-      if (row$status == "ok") tags$p(class = "metaui-primary-value", HTML(paste0("Estimated effect: ", metaUI_label_html(if (metaUI__df$metaUI__es_type[1] == "ZCOR") "r" else metaUI_eff_size_type_label), " = <b>", fmt(row$es), "</b>, ",
+      if (row$status == "ok") tags$p(class = "metaui-primary-value", HTML(paste0("Estimated effect: ", metaUI_label_html(if (metaUI__df$metaUI__es_type[1] %in% c("ZCOR", "COR")) "r" else metaUI_eff_size_type_label), " = <b>", fmt(row$es), "</b>, ",
         if (is.na(row$LCL) || is.na(row$UCL)) "no interval reported" else paste0(interval, "\\u00a0[", fmt(row$LCL), ", ", fmt(row$UCL), "]"))))
       else tags$p(class = "metaui-primary-gap", tags$b("Not estimated for this selection: "), metaUI_visitor_reason(row$reason, row$warnings), " The app does not substitute another model.", HTML(metaUI_author_reason(row$reason))),
       # The headline already gives the sign and the interval; this adds what it cannot.
@@ -960,7 +960,7 @@ glue_string <- ('
       { label <- trimws(paste0(if (row$status != "ok") paste0(row$Model, ". Primary analysis, chosen by the authors.") else "",
           if (grepl("hedges|cohen|standardi[sz]ed mean|^smd$", metaUI_eff_size_type_label, ignore.case = TRUE)) " Effects are standardized mean differences, in standard deviations." else
           # The headline names r alone; a qualified label (adjusted for attenuation, say) is given here.
-          if (metaUI__df$metaUI__es_type[1] == "ZCOR" && !tolower(metaUI_eff_size_type_label) %in% c("r", "correlation r", "correlation")) paste0(" Effects are correlations: ", metaUI_eff_size_type_label, ".") else
+          if (metaUI__df$metaUI__es_type[1] %in% c("ZCOR", "COR") && !tolower(metaUI_eff_size_type_label) %in% c("r", "correlation r", "correlation")) paste0(" Effects are correlations: ", metaUI_eff_size_type_label, ".") else
           if (ratio_scale) paste0(" Effects are ", metaUI_scale(metaUI__df$metaUI__es_type[1])$name, "s: 1 means no difference between the groups.") else ""))
         if (nzchar(label)) tags$p(class = "metaui-primary-label", label) },
       if (row$status == "ok" && nzchar(row$warnings)) tags$p(class = "metaui-primary-warning", paste("Warnings:", metaUI_visitor_warnings(row$warnings))),
@@ -977,6 +977,10 @@ glue_string <- ('
     direction <- metaUI__df$metaUI__direction[1]
     scale_text <- if (metric == "ZCOR") paste("Correlations are fitted as Fisher z and shown as r.",
       "Slopes of numeric moderators, heterogeneity variances and the Egger test have no r equivalent and stay on the Fisher z scale.") else
+      if (metric == "COR") paste("Correlations are fitted on the r scale, as the authors supplied them, without transformation.",
+        "The publication-bias analyses (trim-and-fill, p-uniform*, the selection model, PET-PEESE, the funnel plot, Egger\\u2019s test, p-curve and z-curve)",
+        "are fitted on Fisher z instead, because they assume standard errors that do not depend on the effect; their estimates are shown as r,",
+        "correlations of \\u22121 or 1 (which have no z) are left out of them, and the Egger test stays on the Fisher z scale.") else
       if (ratio_scale) { name <- metaUI_scale(metric)$name
         paste0(if (length(metaUI_count_columns(metaUI__df))) paste0("Each ", name, " was computed from the study&rsquo;s 2&times;2 table of counts (metafor::escalc), adding 0.5 to every cell of a table with a zero cell. ", metaUI_double_zero_text(metaUI__df)) else "",
           "Models are fitted to log ", name, "s, on which sampling errors are roughly normal; estimates, confidence and prediction intervals are shown as ", name, "s by exponentiating. ",
@@ -1542,8 +1546,10 @@ glue_string <- ('
 
   # FUNNEL PLOT -------------------------------------------------------------
 
+  # Study-level effects for the bias analyses: Fisher z where correlations are fitted on r, converted before averaging.
+  bias_agg <- reactive(estimatesreactive()$bias_agg)
   meta_agg <- reactive({
-    df_agg <- df_agg()
+    df_agg <- bias_agg()
 
     fit <- tryCatch(metaUI_univariate(df_agg$metaUI__effect_size, df_agg$metaUI__se), error = function(e) e)
     # Build the message only on failure: need() evaluates its message eagerly
@@ -1557,9 +1563,9 @@ glue_string <- ('
 
   output$funnel_key <- renderUI({
     p(class = "metaui-note metaui-key", HTML(paste0("Shaded regions: <i>p</i> &lt; .05 against ", if (ratio_scale) "a ratio of 1" else "zero", ". Vertical dashed line: the random-effects estimate from the study-level effects shown here (",
-      metaUI_minus(round_(metaUI_show(as.numeric(meta_agg()$b), metaUI__df), metaUI_digits(meta_agg()$ci.lb, meta_agg()$ci.ub))), ")",
+      metaUI_minus(round_(metaUI_show(as.numeric(meta_agg()$b), bias_agg()), metaUI_digits(meta_agg()$ci.lb, meta_agg()$ci.ub))), ")",
       if (!is.null(primary_model)) paste0(", which can differ from the primary estimate on the Summary, from the ", htmltools::htmlEscape(primary_model)) else "", ". Sloping dashed lines: where 95% of studies with that standard error would fall if they all estimated this effect; they widen as studies get smaller.",
-      if (metaUI__df$metaUI__es_type[1] == "ZCOR") " Positions follow the Fisher <i>z</i> scale, on which standard errors do not depend on the effect, so the <i>r</i> ticks are unevenly spaced." else
+      if (bias_agg()$metaUI__es_type[1] == "ZCOR") " Positions follow the Fisher <i>z</i> scale, on which standard errors do not depend on the effect, so the <i>r</i> ticks are unevenly spaced." else
       if (ratio_scale) " Positions follow the log scale, on which the standard errors are measured, so the ratio ticks are unevenly spaced." else "")))
   })
 
@@ -1567,7 +1573,7 @@ glue_string <- ('
     plot_colours <- plot_palette() # light or dark, as the browser asks; downloads stay light
     meta_agg <- meta_agg()
 
-    metaUI_funnel(meta_agg, xlab = metaUI_eff_size_type_label, colours = plot_colours, width = session$clientData$output_funnel_width, back = metaUI__df$metaUI__es_type[1])
+    metaUI_funnel(meta_agg, xlab = metaUI_eff_size_type_label, colours = plot_colours, width = session$clientData$output_funnel_width, back = bias_agg()$metaUI__es_type[1])
   }, height = 400, alt = "Funnel plot: each study\\u2019s effect against its standard error, with the pooled estimate and the lines within which 95% of studies would fall without small-study effects. The text below gives Egger\\u2019s test.") # fixed: after an error the collapsed container would otherwise set the next plot height
 
   output$bias_power_note <- renderUI({
@@ -1647,7 +1653,7 @@ glue_string <- ('
 
 
   zcurve_fit <- reactive({
-    df <- df_filtered()
+    df <- metaUI_bias_data(df_filtered())
     selected <- df[!duplicated(df$metaUI__study_id), , drop = FALSE]
     warnings <- new.env(parent = emptyenv())
     warnings$messages <- character()
@@ -1844,6 +1850,12 @@ glue_string <- ('
       loo_run_refits(src, previous, progress = function(i, n) setProgress(i / n, detail = paste(i, "of", n))))
     loo_refits(result)
   })
+  # Bias models of correlations fitted on r report on Fisher z (metaUI_bias_data), so their refits are shown from z.
+  loo_scale <- function(model, df) {
+    spec <- models_to_run[models_to_run$name %in% model, , drop = FALSE]
+    if (nrow(spec) && identical(as.character(df$metaUI__es_type[1]), "COR") && metaUI_model_role(spec[1, , drop = FALSE], NA_character_) %in% metaUI_bias_roles)
+      data.frame(metaUI__es_type = "ZCOR") else df
+  }
   loo_result <- reactive({
     src <- loo_source()
     validate(need(is.null(src$error), src$error))
@@ -1852,14 +1864,15 @@ glue_string <- ('
     bound <- tryCatch(chosen_bound(), error = function(e) NULL)
     stored <- loo_refits()
     if (is.null(stored) || !identical(stored$df, df) || !identical(stored$unit, units$unit)) stored <- loo_auto()
-    if (!is.null(stored) && stored$complete) return(list(table = metaUI_leave_one_out(stored$estimates, stored$full, df, bound), full = stored$full,
-      model = stored$model, primary = identical(stored$model, primary_model), refit = TRUE, why = NULL, unit = units$unit, problem = units$problem,
+    if (!is.null(stored) && stored$complete) return(list(table = metaUI_leave_one_out(stored$estimates, stored$full, loo_scale(stored$model, df), bound), full = stored$full,
+      scale = loo_scale(stored$model, df), model = stored$model, primary = identical(stored$model, primary_model), refit = TRUE, why = NULL, unit = units$unit, problem = units$problem,
       interval = if (is.null(stored$interval)) "95% CI" else stored$interval))
     validate(need(is.null(src$loo$reason), paste("Leaving out one study is not available for this selection:", src$loo$reason)))
     count <- loo_unit_count(df, units)
     # The time for the remaining refits, from those already timed, or else from the fit of the model itself.
     estimate <- if (is.null(src$refit)) Inf else if (!is.null(stored) && nrow(stored$estimates)) stored$seconds / nrow(stored$estimates) * (count - nrow(stored$estimates)) else src$refit$seconds * count
-    list(table = metaUI_leave_one_out(metaUI_loo_estimates(src$loo, groups = units$groups), src$full, df, bound), full = src$full, model = src$model,
+    list(table = metaUI_leave_one_out(metaUI_loo_estimates(src$loo, groups = units$groups), src$full, loo_scale(src$model, df), bound), full = src$full,
+      scale = loo_scale(src$model, df), model = src$model,
       primary = src$primary, refit = FALSE, why = src$why, estimate = estimate, refit_model = src$refit$model, unit = units$unit, problem = units$problem,
       interval = "95% CI") # the fast route only takes metafor models with model-based confidence intervals
   })
@@ -1873,7 +1886,7 @@ glue_string <- ('
     unit <- result$unit
     ci <- result$interval
     units <- if (unit == "source") "sources" else "studies"
-    full <- metaUI_show(result$full[c("es", "LCL", "UCL")], df)
+    full <- metaUI_show(result$full[c("es", "LCL", "UCL")], result$scale)
     bound <- tryCatch(chosen_bound(), error = function(e) NULL)
     digits <- metaUI_digits(c(full[["LCL"]], table$LCL), c(full[["UCL"]], table$UCL))
     fmt <- function(x) metaUI_minus(formatC(x, format = "f", digits = digits))
@@ -1910,7 +1923,7 @@ glue_string <- ('
     # How the spread of true effects changes: only refits re-estimate it. The prediction interval where
     # the model gives one (display scale), otherwise tau (fitting scale).
     spread <- if (!result$refit || !any(estimated)) "" else {
-      pi_full <- metaUI_show(unname(result$full[c("PI_LCL", "PI_UCL")]), df)
+      pi_full <- metaUI_show(unname(result$full[c("PI_LCL", "PI_UCL")]), result$scale)
       if (all(is.finite(pi_full)) && !is.null(table$PI_LCL) && any(is.finite(table$PI_LCL))) {
         width <- table$PI_UCL - table$PI_LCL
         most <- which.max(abs(width - diff(pi_full)))

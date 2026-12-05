@@ -122,6 +122,13 @@
             "log"
           ]
         },
+        "fitting_scale": {
+          "enum": [
+            "z",
+            "r"
+          ],
+          "description": "For es_type COR only: fit correlations as Fisher z (default) or on the r scale as supplied."
+        },
         "direction": {
           "enum": [
             "unspecified",
@@ -467,6 +474,20 @@
             "properties": {
               "variance_scale": {
                 "const": "SMD"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "fitting_scale"
+            ]
+          },
+          "then": {
+            "properties": {
+              "es_type": {
+                "const": "COR"
               }
             }
           }
