@@ -1,3 +1,9 @@
+# metaUI 0.2.0.9000
+
+- Apps with custom models open on results fitted at build, as apps with the package's models do. `generate_shiny()` gains `options = list(opening_results = FALSE)`, which fits the default selection afresh for each visitor instead, for models that draw random numbers or read data that can change; static sites built with it have no saved Summary. Custom models still default to no per-visitor cache (`fit_cache_entries = 0`).
+- A models table made only of unchanged rows of `get_model_tibble()` or its one-effect-per-study variant, such as a selection of them, keeps the package-model defaults.
+- The documentation and the build checklist suggest custom `interval_type` labels that state their coverage, such as "95% confidence interval", since the app shows them as written; the suggested "Confidence interval" left the Summary headline without one. The checklist names custom models whose label states no coverage.
+
 # metaUI 0.2.0
 
 This release consolidates all changes since 0.1.1, including the unreleased 0.1.2 development versions.
@@ -29,7 +35,7 @@ This release consolidates all changes since 0.1.1, including the unreleased 0.1.
 - **Practical equivalence assessment:** Visitors can enter a symmetric smallest effect size of interest on the displayed scale (no default) to assess each model's 90% interval (matching two one-sided tests at .05 for frequentist intervals, or at least 90% posterior probability within the bounds for Bayesian credible intervals; custom models can supply `LCL90` and `UCL90`) without refitting; bounds are recorded in workbooks and shareable links.
 - **Shareable selection links:** Short, readable, build-validated query links (`?metaui=...`) restore filters, missing-value choices, computation, and equivalence bound. Links made for earlier data versions still apply as far as they fit and report what changed.
 - **Forest plot pagination and exports:** Interactive paginated forest table (50 studies per page, expandable multi-effect studies, Find a study search, sorting by name or estimate) paired with multi-page PDF (`max_forest_plot_rows`, default 60 effects per page, with plain-PDF fallback when Cairo cannot load), current-page PNG, and full CSV downloads.
-- **Additional authoring options:** `generate_shiny()` gains `options` (`intro`, `shiny_theme`, `max_forest_plot_rows`, `selection_list_threshold`, `correlation_dependent`, `aggregation_method`, `fit_cache_entries`, `opening_results`) and validates them up front. Without `eff_size_type_label`, SMD apps are labelled "Standardized mean difference" rather than "SMD". `prepare_data()` turns text and logical filter columns into categories (alphabetical levels; make them factors first for another order), and gains `arrange_filters`, `categorical_filters`, `es_id`, `counts`, `double_zero`, and HTML entity decoding (`&amp;`, `&#8211;`, etc.). Apps can be built without any filters or moderators. Custom model tables can supply `interval_type`, `LCL90`/`UCL90`, and `description`.
+- **Additional authoring options:** `generate_shiny()` gains `options` (`intro`, `shiny_theme`, `max_forest_plot_rows`, `selection_list_threshold`, `correlation_dependent`, `aggregation_method`, `fit_cache_entries`) and validates them up front. Without `eff_size_type_label`, SMD apps are labelled "Standardized mean difference" rather than "SMD". `prepare_data()` turns text and logical filter columns into categories (alphabetical levels; make them factors first for another order), and gains `arrange_filters`, `categorical_filters`, `es_id`, `counts`, `double_zero`, and HTML entity decoding (`&amp;`, `&#8211;`, etc.). Apps can be built without any filters or moderators. Custom model tables can supply `interval_type`, `LCL90`/`UCL90`, and `description`.
 
 ## Statistical improvements
 
@@ -52,7 +58,7 @@ This release consolidates all changes since 0.1.1, including the unreleased 0.1.
 
 - **Dense vs sparse multilevel fits:** Multilevel and moderator fits use dense matrices up to 250 effects (2–10x faster on small datasets natively and in webR) and sparse matrices above 250 effects (20x faster at 2,600 effects), with identical estimates.
 - **Single-threaded BLAS:** Generated apps set BLAS to one thread via `RhpcBLASctl` when installed on a server (avoiding ~60x OpenBLAS contention slowdowns); build-time precomputation restores the author's BLAS setting afterwards.
-- **Fit caching and background tabs:** Compatible fits are reused across diagnostics and cached per session (up to 3 entries for default models; 0 by default for custom models). Apps with custom models also open on results fitted at build; `options = list(opening_results = FALSE)` fits them afresh for each visitor instead, for models that draw random numbers or read data that can change; static sites built with it have no saved Summary. A models table made only of unchanged rows of `get_model_tibble()`, such as a selection of them, keeps the package-model defaults. After each update, remaining tabs pre-render one at a time in the background; moderator tests for the default selection are saved at build time.
+- **Fit caching and background tabs:** Compatible fits are reused across diagnostics and cached per session (up to 3 entries for default models; 0 by default for custom models). After each update, remaining tabs pre-render one at a time in the background; moderator tests for the default selection are saved at build time.
 - **P-curve deduplication:** Identical noncentrality solves in `pcurve()` are deduplicated without changing results.
 
 ## Bug fixes
@@ -60,7 +66,6 @@ This release consolidates all changes since 0.1.1, including the unreleased 0.1.
 - `prepare_data()` reads CSV headers as written, so `"Study ID"` maps directly; mappings written for R's syntactic names (`"Study.ID"`) still work. It always returns a tibble, and leaves out 2x2 tables with an empty group instead of giving them a continuity-corrected ratio.
 - Categorical moderators use treatment coding whatever the session's `options(contrasts = ...)`, so each category's estimate is its own.
 - A custom primary model's headline names the interval its authors declared (such as an 80% confidence interval) instead of calling it 95%; prediction intervals are requested at 95%.
-- The documentation and the build checklist suggest custom `interval_type` labels that state their coverage, such as "95% confidence interval", since the app shows them as written; the suggested "Confidence interval" left the Summary headline without one. The checklist names custom models whose label states no coverage.
 - Building an app no longer leaves `shiny` and `dplyr` attached to the author's session. `export_static()` keeps the previous site until the new export is complete, and names files in the app folder that metaUI did not write, since they are published too.
 - Generated apps need `ggplot2` 3.5.0 or later; the build and the app's startup check say so.
 - The bundled font subsets are renamed "metaUI Sans" and "metaUI Serif", as the SIL Open Font License requires for modified versions of fonts with a reserved name.
