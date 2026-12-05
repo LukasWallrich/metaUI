@@ -364,7 +364,8 @@ test_that("filters with quoted levels and URL columns generate a working app", {
   x <- fixture(); x$group <- factor(rep(c("a", '"quoted" b'), 8))
   x$url <- rep(c("10.1234/abc", "https://example.org/?a=1&b=2"), 8)
   x$age <- seq(20.25, by = 1.5, length.out = 16)
-  generate_shiny(prepared(x, filters = c(Group = "group", Age = "age"), url = "url"), "Tiny synthetic fixture",
+  x$p <- seq(.01, .5, length.out = 16)
+  generate_shiny(prepared(x, filters = c(Group = "group", Age = "age"), url = "url", pvalue = "p"), "Tiny synthetic fixture",
     save_to_folder = path, launch_app = FALSE, date = "2026-10-05")
   server_code <- readLines(file.path(path, "server.R"))
   # dom = "t" hides the pager, so paging would silently drop levels beyond the 10th
@@ -381,6 +382,9 @@ test_that("filters with quoted levels and URL columns generate a working app", {
     expect_equal(nrow(df_filtered()), 16)
     # Numeric moderators are rounded to 2 decimals, effect sizes to 3
     expect_match(output$sample_table, "toFixed(2)", fixed = TRUE)
+    # The p column is labelled plainly: authors may have computed it rather than taken it from the report.
+    expect_match(output$sample_table, "<th>p<\\/th>", fixed = TRUE)
+    expect_no_match(output$sample_table, "Reported p", fixed = TRUE)
   })
 })
 

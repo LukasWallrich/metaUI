@@ -1074,13 +1074,13 @@ glue_string <- ('
       dplyr::select(dplyr::any_of("metaUI__article_label"),
         Study =
           "metaUI__study_id", metaUI__key = "metaUI__study_id", N = "metaUI__N",
-        "Effect size" = "metaUI__effect_size", "Reported p" = "metaUI__pvalue",
+        "Effect size" = "metaUI__effect_size", p = "metaUI__pvalue",
         dplyr::starts_with("metaUI__filter_"), dplyr::any_of("metaUI__url")
       ) %>%
       dplyr::rename_with(~ stringr::str_replace(.x, "metaUI__filter_", "") %>%
         stringr::str_replace("metaUI__article_label", "Source") %>%
         stringr::str_replace("metaUI__url", "URL")) %>%
-      dplyr::mutate(`Reported p` = fmt_p(.data[["Reported p"]], include_equal = FALSE),
+      dplyr::mutate(p = fmt_p(.data$p, include_equal = FALSE),
         `Effect size` = metaUI_show(.data[["Effect size"]], df)) %>%
       dplyr::arrange(.data$Study)
 
