@@ -418,8 +418,8 @@ test_that("moderator levels are outlined where their interval includes zero", {
 })
 
 test_that("study rows give the range of their effect sizes", {
-  effects <- data.frame(Study = c("A", "A", "B"), metaUI__key = c("A", "A", "B"), `Effect size` = c(-.12, .31, .2), p = c(.1, .2, .3), check.names = FALSE)
+  effects <- data.frame(Study = c("A", "A", "B"), metaUI__key = c("A", "A", "B"), `Effect size` = c(-.12, .31, .2), metaUI__pvalue = c(.1, .2, .3), check.names = FALSE)
   rows <- metaUI:::metaUI_study_rows(effects)
   expect_identical(rows$`Effect size`, c("\u22120.120 to 0.310", "0.200"))
-  expect_false("p" %in% names(rows))
+  expect_false("metaUI__pvalue" %in% names(rows))
 })

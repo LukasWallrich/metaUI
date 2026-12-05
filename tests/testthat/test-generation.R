@@ -411,3 +411,20 @@ test_that("an unedited app folder is rebuilt in place; edited generated files ar
   writeLines("x", file.path(other, "ui.R"))
   expect_error(generate_shiny(d, "Other", save_to_folder = other, launch_app = FALSE), "holds no app built")
 })
+
+test_that("a filter labelled p keeps its column next to the p-values", {
+  skip_on_cran() # builds an app; CI runs it
+  skip_without_app_packages()
+  path <- tempfile("metaui-app-"); on.exit(unlink(path, recursive = TRUE))
+  x <- fixture(); x$grp <- rep(c("a", "b"), 8); x$pv <- seq(.01, .5, length.out = 16)
+  suppressMessages(generate_shiny(prepared(x, filters = c(p = "grp"), pvalue = "pv"), "P filter", save_to_folder = path, launch_app = FALSE))
+  wd <- getwd(); on.exit(setwd(wd), add = TRUE); setwd(path)
+  env <- new.env(parent = globalenv()); suppressMessages(sys.source("global.R", env))
+  defaults <- metaUI:::static_default_inputs(env); attr(defaults, "z_slider") <- NULL
+  shiny::testServer(env$server, {
+    do.call(session$setInputs, defaults)
+    session$setInputs(go = 1)
+    expect_match(output$sample_table, "<th>p<\\/th>", fixed = TRUE)
+    expect_match(output$sample_table, "<th>p-value<\\/th>", fixed = TRUE)
+  })
+})

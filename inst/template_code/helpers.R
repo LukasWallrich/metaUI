@@ -85,7 +85,7 @@ metaUI_switch <- function(label, class, options, selected) {
 # study's effects is kept; otherwise numbers show their range and other values "several".
 # P-values are left out. Effect sizes show their range ("lowest to highest", three decimals), not an
 # average, which would need a model.
-metaUI_study_rows <- function(effects, key = "metaUI__key", drop = "p", spans = "Effect size") {
+metaUI_study_rows <- function(effects, key = "metaUI__key", drop = "metaUI__pvalue", spans = "Effect size") {
   groups <- factor(effects[[key]], levels = unique(effects[[key]]))
   # Whole numbers stay whole; others get two decimals, or as many more as close range ends need to differ.
   end <- function(x) {
