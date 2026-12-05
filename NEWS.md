@@ -1,10 +1,20 @@
+# metaUI 0.2.0.9001
+
+- **Breaking: models are defined with `metaui_model()`.** Each model is one call with ordinary R code that fits it (`fit`, captured unevaluated, so shared settings such as `correlation_dependent` and helpers in `models.R` resolve in the app) and either an extraction preset for intercept-only fits (`extract = "rma"` or `"robu"`, with named overrides such as `k = mod$k - mod$k0`) or explicit `es`, `LCL`, `UCL`, `k`, `LCL90` and `UCL90` expressions. `LCL90 = NA, UCL90 = NA` leaves a model out of the equivalence assessment; intervals are never filled in by model class. `metaui_default_models()` replaces `get_model_tibble()`, and generated apps' `models.R` lists the models as `metaui_model()` calls (`metaui_model()` and the presets ship in the app's `analysis.R`, so apps and exported scripts still run without metaUI). `generate_shiny()` no longer accepts tables of code strings, and a models file may not call other metaUI functions.
+- The Sample table labels the mapped p-value column "p" rather than "Reported p", since authors may have computed the p-values themselves.
+
+# metaUI 0.2.0.9000
+
+- Apps with custom models open on results fitted at build, as apps with the package's models do. `generate_shiny()` gains `options = list(opening_results = FALSE)`, which fits the default selection afresh for each visitor instead, for models that draw random numbers or read data that can change; static sites built with it have no saved Summary. Custom models still default to no per-visitor cache (`fit_cache_entries = 0`).
+- A models table made only of unchanged rows of the default models or their one-effect-per-study variant, such as a selection of them, keeps the package-model defaults.
+- The documentation and the build checklist suggest custom `interval_type` labels that state their coverage, such as "95% confidence interval", since the app shows them as written; the suggested "Confidence interval" left the Summary headline without one. The checklist names custom models whose label states no coverage.
+
 # metaUI 0.2.0
 
 This release consolidates all changes since 0.1.1, including the unreleased 0.1.2 development versions.
 
 ## Breaking changes
 
-- **Models are defined with `metaui_model()`.** Each model is one call with ordinary R code that fits it (`fit`, captured unevaluated, so shared settings such as `correlation_dependent` and helpers in `models.R` resolve in the app) and either an extraction preset for intercept-only fits (`extract = "rma"` or `"robu"`, with named overrides such as `k = mod$k - mod$k0`) or explicit `es`, `LCL`, `UCL`, `k`, `LCL90` and `UCL90` expressions. `LCL90 = NA, UCL90 = NA` leaves a model out of the equivalence assessment; intervals are never filled in by model class. `metaui_default_models()` replaces `get_model_tibble()`, and generated apps' `models.R` lists the models as `metaui_model()` calls (`metaui_model()` and the presets ship in the app's `analysis.R`, so apps and exported scripts still run without metaUI). `generate_shiny()` no longer accepts tables of code strings, and a models file may not call other metaUI functions.
 - Packages used only by generated apps (`clubSandwich`, `DT`, `ggplot2`, `meta`, `plotly`, `puniform`, `readxl`, `robumeta`, `shinycssloaders`, `shinyjs`, `weightr`, `writexl`, and `zcurve`) moved from `Imports` to `Suggests`. `generate_shiny()` checks them up front and prints the install command for any that are missing.
 - `generate_shiny()` and `build_app()` protect hand edits to generated apps. Building again into a folder that holds an earlier build replaces it when none of the generated files has been edited since (recorded in `.metaui-generated.json`); otherwise the build stops and names the edited files. Any other nonempty folder is refused. With `overwrite = TRUE`, generated files (including `www/metaui.css` and `www/metaui.js`) are replaced, edited or not, while unrelated files are kept.
 - Generated apps verify their dependencies at startup and record build versions in `dependencies.csv`, but no longer install packages automatically.
@@ -61,7 +71,6 @@ This release consolidates all changes since 0.1.1, including the unreleased 0.1.
 - `prepare_data()` reads CSV headers as written, so `"Study ID"` maps directly; mappings written for R's syntactic names (`"Study.ID"`) still work. It always returns a tibble, and leaves out 2x2 tables with an empty group instead of giving them a continuity-corrected ratio.
 - Categorical moderators use treatment coding whatever the session's `options(contrasts = ...)`, so each category's estimate is its own.
 - A custom primary model's headline names the interval its authors declared (such as an 80% confidence interval) instead of calling it 95%; prediction intervals are requested at 95%.
-- The documentation and the build checklist suggest custom `interval_type` labels that state their coverage, such as "95% confidence interval", since the app shows them as written; the suggested "Confidence interval" left the Summary headline without one. The checklist names custom models whose label states no coverage.
 - Building an app no longer leaves `shiny` and `dplyr` attached to the author's session. `export_static()` keeps the previous site until the new export is complete, and names files in the app folder that metaUI did not write, since they are published too.
 - Generated apps need `ggplot2` 3.5.0 or later; the build and the app's startup check say so.
 - The bundled font subsets are renamed "metaUI Sans" and "metaUI Serif", as the SIL Open Font License requires for modified versions of fonts with a reserved name.

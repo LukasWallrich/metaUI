@@ -224,7 +224,23 @@ example's source-reference row), pass its name as `generate_shiny(primary_model 
 Renaming that model later requires the same change in `labels_and_options.R`; the
 app reports a primary model it cannot find instead of picking another.
 
-Custom models default to `options = list(fit_cache_entries = 0)`. Only explicitly
-opt deterministic code into a 1–3-entry session cache. Random models or code that
-reads external state must leave it disabled. A cache hit preserves the original
-fit times, warnings, and status, and is disclosed as `cache_hit`.
+Every app fits the default selection once when it is built, custom models
+included, and visitors see these opening results as soon as the app opens. The
+app stops using them once its R files other than `ui.R` (`models.R` among them),
+its data, or the versions of R and the default models' packages change, and fits
+the default selection when it opens until you build it again. Other packages that
+your model code loads are not checked, so build the app again after updating them.
+If your models draw random numbers or read data that can change after the build,
+either say in their `description` that visitors see the results from the build,
+or set `options = list(opening_results = FALSE)` so that every visitor gets a
+fresh fit. With `static_folder`, that also leaves out the static site's saved
+Summary, so visitors wait for the app to load before they see any results.
+
+Other selections are fitted while the visitor waits. Custom models default to
+`options = list(fit_cache_entries = 0)`, so each visitor's session keeps none of
+these fits. Opt deterministic code into a session cache of 1 to 3 selections;
+random models or code that reads external state must leave it disabled. A cache
+hit preserves the original fit times, warnings, and status, and is disclosed as
+`cache_hit`. Models that are all unchanged rows of `metaui_default_models()` or
+`metaui_default_models(one_effect_per_study = TRUE)`, such as a selection of them,
+count as the package's models and keep the package defaults.

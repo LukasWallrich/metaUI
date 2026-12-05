@@ -1074,13 +1074,13 @@ glue_string <- ('
       dplyr::select(dplyr::any_of("metaUI__article_label"),
         Study =
           "metaUI__study_id", metaUI__key = "metaUI__study_id", N = "metaUI__N",
-        "Effect size" = "metaUI__effect_size", "Reported p" = "metaUI__pvalue",
+        "Effect size" = "metaUI__effect_size", "metaUI__pvalue",
         dplyr::starts_with("metaUI__filter_"), dplyr::any_of("metaUI__url")
       ) %>%
       dplyr::rename_with(~ stringr::str_replace(.x, "metaUI__filter_", "") %>%
         stringr::str_replace("metaUI__article_label", "Source") %>%
         stringr::str_replace("metaUI__url", "URL")) %>%
-      dplyr::mutate(`Reported p` = fmt_p(.data[["Reported p"]], include_equal = FALSE),
+      dplyr::mutate(metaUI__pvalue = fmt_p(.data$metaUI__pvalue, include_equal = FALSE),
         `Effect size` = metaUI_show(.data[["Effect size"]], df)) %>%
       dplyr::arrange(.data$Study)
 
@@ -1129,6 +1129,9 @@ glue_string <- ('
     three_decimals <- DT::JS("function(data, type) { return type === \'display\' && typeof data === \'number\' ? data.toFixed(3).replace(\'-\', \'\\u2212\') : data; }")
     two_decimals <- DT::JS("function(data, type) { if (type !== \'display\' || data === null || data === \'\') return data; var x = Number(data); return String(Number(x.toFixed(2))).replace(\'-\', \'\\u2212\'); }")
     targets <- function(columns) match(intersect(columns, names(out)), names(out)) - 1
+
+    # Named only now, so that a filter labelled "p" keeps its own column.
+    names(out)[names(out) == "metaUI__pvalue"] <- if ("p" %in% names(out)) "p-value" else "p"
 
     table <- out %>% DT::datatable(
       rownames = FALSE, style = "default", class = "compact",
@@ -1314,11 +1317,10 @@ glue_string <- ('
   moderator_fit <- reactive({
     df <- df_filtered()
     key <- moderator_key(df, input$moderator)
-    # With caching off (custom models that draw random numbers, say), every fit is fresh.
-    caching <- <<opts$fit_cache_entries>> > 0
-    if (caching && exists(key, envir = moderator_store, inherits = FALSE)) return(get(key, envir = moderator_store))
+    # The tests saved at build always answer; with the session cache off, other fits are not kept.
+    if (exists(key, envir = moderator_store, inherits = FALSE)) return(get(key, envir = moderator_store))
     value <- moderator_summary(df, input$moderator, moderator_start(df))
-    if (caching) assign(key, value, envir = moderator_store)
+    if (<<opts$fit_cache_entries>> > 0) assign(key, value, envir = moderator_store)
     value
   })
 

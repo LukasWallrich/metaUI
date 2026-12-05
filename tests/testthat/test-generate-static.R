@@ -28,6 +28,10 @@ test_that("static generation exports generated sources and suppresses launching"
   on.exit(unlink(temporary, recursive = TRUE), add = TRUE)
   expect_true(dir.exists(temporary))
   expect_true(startsWith(temporary, tempdir()))
+  # Without opening results, the static site gets no saved Summary either.
+  generate_shiny(prepared(), "Fresh", save_to_folder = file.path(root, "fresh"), static_folder = file.path(root, "fresh-site"),
+    options = list(opening_results = FALSE))
+  expect_false(calls[[3]][[4]])
   expect_identical(calls[[2]][2:4], list(site, FALSE, TRUE))
 })
 
@@ -59,7 +63,7 @@ test_that("JSON static_folder resolves relative to the config in both schema ver
     static_folder = "site", dataset_name = "Static config",
     mapping = list(study_label = "study", es_field = "yi", variance = "vi", es_type = "SMD"))
   local_mocked_bindings(requireNamespace = function(...) TRUE, .package = "base")
-  local_mocked_bindings(export_static = function(app_dir, dest_dir, overwrite) {
+  local_mocked_bindings(export_static = function(app_dir, dest_dir, overwrite, precompute = TRUE) {
       expect_identical(metaUI:::metaUI_canonical_path(app_dir), metaUI:::metaUI_canonical_path(file.path(root, "app")))
       expect_true(file.exists(file.path(app_dir, "server.R")))
       expect_false(overwrite)

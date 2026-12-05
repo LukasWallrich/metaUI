@@ -1199,8 +1199,9 @@ metaUI_fit_cache <- function(max_entries = 3L, limit = 3L, seed = NULL) {
   if (length(max_entries) != 1L || !is.numeric(max_entries) || !is.finite(max_entries) ||
       max_entries < 0 || max_entries > limit || max_entries != as.integer(max_entries))
     stop("fit_cache_entries must be an integer from 0 to ", limit, ".")
-  # Zero means every analysis runs afresh, so a saved fit must not answer either.
-  entries <- if (is.null(seed) || max_entries == 0L) list() else list(seed)
+  # The build's fit of the default selection (seed) answers even when the session keeps no fits of its own:
+  # every visitor opens on it anyway. Apps that must fit afresh are built with opening_results = FALSE.
+  entries <- if (is.null(seed)) list() else list(seed)
   cached <- function(df, models, correlation = .6, aggregation = "unweighted") {
     started <- proc.time()[["elapsed"]]
     key <- list(data = df, models = models, correlation = correlation, aggregation = aggregation)
@@ -1586,7 +1587,7 @@ metaUI_upload_roles <- function(built) {
     metaUI__es_label = "Label of the effect, shown in the forest plot. Optional.",
     metaUI__input_effect = paste0("Effect size as supplied (", scale, ")."),
     metaUI__input_variance = paste0("Sampling variance of that effect size, on the same scale: the square of its standard error."),
-    metaUI__pvalue = "Reported p-value. Optional.",
+    metaUI__pvalue = "p-value. Optional.",
     metaUI__N = "Sample size. Optional.",
     metaUI__url = "Web address or DOI of the source. Optional.",
     metaUI__article_label = "Source (article) of the study. Optional.")
