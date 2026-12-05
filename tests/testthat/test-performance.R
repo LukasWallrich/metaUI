@@ -30,7 +30,7 @@ test_that("exact session cache invalidates data, attributes, models and configur
   cache_factory <- metaUI:::metaUI_fit_cache; environment(cache_factory) <- env
   fitter <- metaUI:::metaUI_fit_models; environment(fitter) <- env; env$metaUI_fit_models <- fitter
   cache <- cache_factory(3)
-  model <- get_model_tibble()[1, ]
+  model <- metaui_default_models()[1, ]
   model$code <- 'count$n <- count$n + 1L; list(b = mean(df$metaUI__effect_size), ci.lb = -.1, ci.ub = 1, k = nrow(df))'
   d <- prepared()
   first <- cache(d, model); repeated <- cache(d, model)
@@ -57,7 +57,7 @@ test_that("exact session cache invalidates data, attributes, models and configur
 })
 
 test_that("diagnostics reuse only exact compatible fits and report unidentified splits", {
-  d <- prepared(); models <- get_model_tibble()[1:2, ]
+  d <- prepared(); models <- metaui_default_models()[1:2, ]
   result <- fit(d, models)
   reused <- metaUI:::metaUI_reuse_fit(result, models, metaUI:::metaUI_code_multilevel, d, function() stop("unexpected refit"))
   expect_identical(reused, result$fits[[1]])

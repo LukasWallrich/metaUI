@@ -50,7 +50,7 @@ test_that("author helpers return nothing outside preview_app()", {
 })
 
 test_that("the checklist names custom models whose interval label states no coverage", {
-  models <- get_model_tibble()
+  models <- metaui_default_models()
   models$interval_type <- c("Confidence interval", "95% CI (cluster-robust)", "Confidence interval (coverage model-dependent)", rep(NA, nrow(models) - 3L))
   custom <- data.frame(name = c("Mine", "Copied", "Labelled", "Spelled"), code = c("fit_a(df)", "fit_b(df)", "fit_c(df)", "fit_d(df)"),
     interval_type = c(NA, "Confidence interval (coverage model-dependent)", "90 % interval", "95 percent confidence interval"))
@@ -66,7 +66,7 @@ test_that("the checklist names custom models whose interval label states no cove
   raw <- data.frame(study = letters[1:6], d = c(.1, .3, -.1, .4, .2, .5), vi = c(.02, .03, .02, .04, .01, .05))
   d <- prepare_data(raw, "study", "d", variance = "vi")
   build <- function(type) {
-    m <- get_model_tibble(one_effect_per_study = TRUE)[1, ]
+    m <- metaui_default_models(one_effect_per_study = TRUE)[1, ]
     m$name <- "My REML model"; m$interval_type <- type
     root <- tempfile()
     suppressMessages(generate_shiny(d, "Coverage", models = m, primary_model = m$name, save_to_folder = root, launch_app = FALSE))
@@ -91,10 +91,9 @@ test_that("the checklist flags a custom primary model that reproduces a built-in
   skip_without_app_packages()
   root <- tempfile(); on.exit(unlink(root, recursive = TRUE))
   # Different code, same model: the author's own call of the default multilevel fit.
-  own <- get_model_tibble()[1, ]
-  own$name <- "Our CHE model"; own$code <- "{ x <- df; metaUI_multilevel_fit(x) }"
-  own$description <- "Correlated and hierarchical effects."; own$interval_type <- "95% confidence interval"
-  models <- dplyr::bind_rows(get_model_tibble(), own)
+  own <- metaui_model("Our CHE model", fit = { x <- df; metaUI_multilevel_fit(x) }, extract = "rma",
+    interval_type = "95% confidence interval", description = "Correlated and hierarchical effects.")
+  models <- dplyr::bind_rows(metaui_default_models(), own)
   suppressMessages(generate_shiny(prepared(), "Duplicate", models = models, primary_model = "Our CHE model",
     save_to_folder = root, launch_app = FALSE))
   texts <- vapply(metaUI:::metaUI_author_checks(root)$items, `[[`, character(1), "text")

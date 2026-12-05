@@ -1,0 +1,65 @@
+full      unweighted identical: TRUE
+                                       Model        es       LCL       UCL
+ Correlated-Effects RVE (Coles et al., 2019) 0.2033216 0.1416801 0.2649630
+                  CHE Multilevel Model + CR2 0.2132797 0.1466473 0.2799122
+     Trim-and-fill (BHHR unweighted, r = .5) 0.2053085 0.1452041 0.2654129
+     LCL90     UCL90   k  k_unit
+ 0.1516983 0.2549448 286 effects
+ 0.1575196 0.2690398 286 effects
+ 0.1548673 0.2557497 138        
+full      gls        identical: TRUE
+                                       Model        es       LCL       UCL
+ Correlated-Effects RVE (Coles et al., 2019) 0.2033216 0.1416801 0.2649630
+                  CHE Multilevel Model + CR2 0.2132797 0.1466473 0.2799122
+     Trim-and-fill (BHHR unweighted, r = .5) 0.2053085 0.1452041 0.2654129
+     LCL90     UCL90   k  k_unit
+ 0.1516983 0.2549448 286 effects
+ 0.1575196 0.2690398 286 effects
+ 0.1548673 0.2557497 138        
+uc4       unweighted identical: TRUE
+                                       Model        es       LCL       UCL
+ Correlated-Effects RVE (Coles et al., 2019) 0.1703777 0.1001609 0.2405946
+                  CHE Multilevel Model + CR2 0.1997657 0.1166038 0.2829276
+     Trim-and-fill (BHHR unweighted, r = .5) 0.1751349 0.1065725 0.2436974
+     LCL90     UCL90   k  k_unit
+ 0.1116170 0.2291385 203 effects
+ 0.1302411 0.2692903 203 effects
+ 0.1175955 0.2326744 102        
+                                       Model   assessment
+ Correlated-Effects RVE (Coles et al., 2019) Inconclusive
+                  CHE Multilevel Model + CR2 Inconclusive
+     Trim-and-fill (BHHR unweighted, r = .5) Inconclusive
+                                        interval
+ Author-defined 90% interval; error rate unknown
+ Author-defined 90% interval; error rate unknown
+ Author-defined 90% interval; error rate unknown
+uc4       gls        identical: TRUE
+                                       Model        es       LCL       UCL
+ Correlated-Effects RVE (Coles et al., 2019) 0.1703777 0.1001609 0.2405946
+                  CHE Multilevel Model + CR2 0.1997657 0.1166038 0.2829276
+     Trim-and-fill (BHHR unweighted, r = .5) 0.1751349 0.1065725 0.2436974
+     LCL90     UCL90   k  k_unit
+ 0.1116170 0.2291385 203 effects
+ 0.1302411 0.2692903 203 effects
+ 0.1175955 0.2326744 102        
+affective unweighted identical: TRUE
+                                       Model        es        LCL       UCL
+ Correlated-Effects RVE (Coles et al., 2019) 0.3828578 0.19236592 0.5733497
+                  CHE Multilevel Model + CR2 0.3603584 0.18402746 0.5366894
+     Trim-and-fill (BHHR unweighted, r = .5) 0.2527980 0.06364594 0.4419501
+      LCL90     UCL90  k  k_unit
+ 0.22503633 0.5406793 39 effects
+ 0.21469708 0.5060198 39 effects
+ 0.09405659 0.4115394 24        
+affective gls        identical: TRUE
+Roles (NA = custom): NA NA NA 
+Correlated-Effects RVE (Coles et al., 2019) -> extendable: FALSE 
+Correlated-Effects RVE (Coles et al., 2019) -> extendable: FALSE 
+CHE Multilevel Model + CR2 -> extendable: TRUE 
+CHE Multilevel Model + CR2 -> extendable: TRUE 
+CHE+CR2 as primary: working = primary ; identical to old: TRUE 
+                 level         b     ci.lb     ci.ub       df studies
+1 Emotional experience 0.1918709 0.1195946 0.2641472 86.13363     118
+2  Affective judgement 0.3468210 0.1658046 0.5278374 18.34859      24
+RVE primary: working = default 
+

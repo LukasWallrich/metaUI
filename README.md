@@ -123,8 +123,28 @@ average per study by default; `options = list(aggregation_method = ...)` selects
 `"unweighted"`, `"gls"` or `"first"` (see the Bayesian analysis section). When every study in the data has one
 effect, one standard random-effects model (`metafor::rma.uni`, REML, Hartung-Knapp
 interval) replaces the multilevel model and robust variance estimation, which would
-otherwise nearly repeat it; pass `models = get_model_tibble()` to keep them. See
-`vignette("customise_models")` to change the models.
+otherwise nearly repeat it; pass `models = metaui_default_models()` to keep them.
+
+Each model is a `metaui_model()` call with ordinary R code that fits it and a preset
+(`extract = "rma"` or `"robu"`) or explicit expressions that read its estimate and
+intervals. Authors combine their own models with the defaults:
+
+```r
+che_cr2 <- metaui_model("CHE Multilevel Model + CR2",
+  fit = metafor::robust(
+    metafor::rma.mv(yi = metaUI__effect_size,
+      V = metafor::vcalc(vi = metaUI__variance, cluster = metaUI__study_id,
+                         obs = metaUI__effect_id, rho = correlation_dependent, data = df),
+      random = ~ 1 | metaUI__study_id / metaUI__effect_id,
+      test = "t", dfs = "contain", data = df, method = "REML"),
+    cluster = df$metaUI__study_id, clubSandwich = TRUE),
+  extract = "rma", interval_type = "95% CI (CR2 cluster-robust)")
+generate_shiny(app_data, "My meta-analysis", primary_model = "CHE Multilevel Model + CR2",
+  models = dplyr::bind_rows(che_cr2, metaui_default_models()), save_to_folder = "app")
+```
+
+The generated app lists the same calls in its editable `models.R`. See
+`vignette("customise_models")`.
 
 ### Primary model
 
@@ -190,7 +210,7 @@ code reads the workbook from the same analysis, so it also works for uploaded
 data, and it runs without metaUI. It copies the app's `models.R`, including
 author-defined models and their helper functions, and the fitting functions that
 the app calls, so it follows the app's own code path. If `models.R` has been
-edited since the app started, the code contains the loaded model table instead
+edited since the app started, the code contains the loaded models instead
 and says that any helper code is missing. It also records the package
 versions the app used, with a commented-out
 [groundhog](https://groundhogr.com/) call that installs the CRAN versions current

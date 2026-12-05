@@ -160,9 +160,11 @@ create_about <- function(dataset_name, date = format(Sys.Date(), "%d %b %Y"), ci
 #'
 #' @param dataset Dataframe as returned from [prepare_data()]
 #' @param eff_size_type_label The label to be used to describe the effect size. If NA, uses `"Standardized mean difference"` for SMDs, `"Correlation r"` for correlations, and `"Odds ratio"` or `"Risk ratio"` for ratios.
-#' @param models The models to be included in the app. Can either be a function to call, a tibble, or the path to a file. Custom models can add an `interval_type` column naming their interval and its coverage, such as "95% confidence interval"; the app shows it as written, and otherwise says that the interval's type and coverage are unknown. `LCL90` and `UCL90` columns give the 90% interval used by the equivalence assessment; a model without them is not assessed there. A `description` column gives a sentence that the app's Methods section shows for that model. If you want to change the default models, have a look at the vignette and/or the [get_model_tibble()] documentation.
-#' Passing a file (e.g. "my_models.R") is particularly helpful if you include helper functions and save the app. If so,
-#' this must assign the tibble to a variable called models_to_run (i.e. using <-).
+#' @param models The models to compare in the app: [metaui_model()] rows combined with [dplyr::bind_rows()]
+#' (for example with [metaui_default_models()]), a function returning them, or the path to an R file that assigns them to
+#' `models_to_run`, such as the `models.R` of an earlier build. A file is copied into the app as it is, so it keeps
+#' helper functions defined above `models_to_run`; it runs in the app without metaUI, so call `metaui_model()`
+#' without the `metaUI::` prefix. See `vignette("customise_models")`.
 #' @param primary_model Optional name of the one model (a `name` in `models`) that the authors treat as their
 #' primary analysis. Generated apps show it first and label the other rows as explorations. If it cannot be
 #' estimated for a visitor's selection, the app reports why and does not substitute another model. The default,
@@ -174,7 +176,7 @@ create_about <- function(dataset_name, date = format(Sys.Date(), "%d %b %Y"), ci
 #'   (a temporary folder when NA), then exported with precomputed results. Must
 #'   be outside save_to_folder. Static generation never launches the app.
 #' @param design Optional settings from [app_design()]. Use [design_app()] to preview and export them.
-#' @param bayesian NULL (default), or list(enabled = TRUE, tau_scale = .5). Adds a deterministic study-level normal-normal model with a flat prior on the mean and a half-normal heterogeneity prior, computed by grid quadrature over the heterogeneity (no extra package needed). Correlation default tau_scale is .25, on Fisher z or r. An optional `max_studies` (integer, at least 2) caps the number of studies; by default there is no cap. Sensitivity analyses use half and double the scale. Cannot be combined with a `models` file path; supply a tibble or `get_model_tibble` instead.
+#' @param bayesian NULL (default), or list(enabled = TRUE, tau_scale = .5). Adds a deterministic study-level normal-normal model with a flat prior on the mean and a half-normal heterogeneity prior, computed by grid quadrature over the heterogeneity (no extra package needed). Correlation default tau_scale is .25, on Fisher z or r. An optional `max_studies` (integer, at least 2) caps the number of studies; by default there is no cap. Sensitivity analyses use half and double the scale. Cannot be combined with a `models` file path; supply [metaui_model()] rows or [metaui_default_models] instead.
 #' @param study_info Optional study information shown to visitors: a data frame (or CSV path) with one row per
 #' study and a `study` column matching the study IDs, as returned by [fetch_study_metadata()] or written by the
 #' authors. Recognised columns: `doi`, `url`, `title`, `authors` (separated by "; "), `year`, `journal`, `volume`,
@@ -188,7 +190,7 @@ create_about <- function(dataset_name, date = format(Sys.Date(), "%d %b %Y"), ci
 #'   - `max_forest_plot_rows` Numeric. How many effects fit on one page of the forest plot's PDF download, which holds every selected study? Defaults to 60; a study with more effects gets a page of its own. The plot on screen shows 50 studies to a page, and its PNG download the page shown.
 #'   - `shiny_theme` Character. One of the shinythemes that style the app. Defaults to "yeti", see `?shinythemes::shinythemes` for all options.
 #'   - `intro` Optional HTML shown under the title: one or two sentences stating the question and, for visitors new to the scale, what positive values mean.
-#'   - `fit_cache_entries` Integer 0 to 3. How many recent selections each visitor session keeps fitted, so that returning to one does not fit the models again; 0 turns this off. Defaults to 3 for the package's models, including any selection of rows from [get_model_tibble()], and 0 for custom code, which may draw random numbers or read external data.
+#'   - `fit_cache_entries` Integer 0 to 3. How many recent selections each visitor session keeps fitted, so that returning to one does not fit the models again; 0 turns this off. Defaults to 3 for the package's models, including any selection of rows from [metaui_default_models()], and 0 for custom code, which may draw random numbers or read external data.
 #'   - `opening_results` Logical. Fit the default selection when the app is built, so that visitors see its results as soon as the app opens. Defaults to TRUE, for custom models too. Set it to FALSE if your models draw random numbers or read data that can change after the build, and visitors should see a fresh fit instead; with `static_folder` this also leaves out the static site's saved Summary, which [export_static()] otherwise adds unless `precompute = FALSE`.
 #'   - `prediction_level` Numeric. The level, in percent, of the prediction intervals that intercept-only metafor models give (where true effects in a comparable new study are expected to lie), shown in the Summary, the leave-one-out diagnostics and the downloads. Defaults to 95, as in metafor; 80 is common in some fields.
 #'   - `selection_list_threshold` Numeric. From how many filter levels should a selection box be shown instead of check boxes? Defaults to 6.
@@ -218,7 +220,7 @@ create_about <- function(dataset_name, date = format(Sys.Date(), "%d %b %Y"), ci
 #' @export
 
 generate_shiny <- function(dataset, dataset_name, eff_size_type_label = NA,
-        models = get_model_tibble, primary_model = NULL, filter_popups = list(),
+        models = metaui_default_models, primary_model = NULL, filter_popups = list(),
         save_to_folder = NA, launch_app = is.na(save_to_folder) && is.null(static_folder), ...,
         options = list(), overwrite = FALSE, bayesian = NULL, design = NULL, study_info = NULL,
         static_folder = NULL) {
@@ -309,26 +311,30 @@ generate_shiny <- function(dataset, dataset_name, eff_size_type_label = NA,
   models_from_function <- models
 
   if (is.character(models)) {
-    # Mirror the generated app: caller's attached packages are visible and global.R attaches dplyr.
+    metaUI_check_models_file(models)
+    # Mirror the generated app: caller's attached packages are visible, global.R attaches dplyr,
+    # and analysis.R defines metaui_model().
     model_environment <- new.env(parent = globalenv())
     model_environment$`%>%` <- dplyr::`%>%`
+    model_environment$metaui_model <- metaui_model
     sys.source(models, envir = model_environment)
     if (!exists("models_to_run", envir = model_environment, inherits = FALSE)) stop("R script passed to models argument does not create a `models_to_run` variable.")
     models_to_run <- model_environment$models_to_run
   } else if (is.function(models)) {
     models_to_run <- models()
     # With one effect per study, one random-effects model replaces the multilevel model and RVE.
-    if (identical(models, get_model_tibble) && nrow(dataset) && !anyDuplicated(dataset$metaUI__study_id)) {
-      models_to_run <- get_model_tibble(one_effect_per_study = TRUE)
+    if (identical(models, metaui_default_models) && nrow(dataset) && !anyDuplicated(dataset$metaUI__study_id)) {
+      models_to_run <- metaui_default_models(one_effect_per_study = TRUE)
       message("Every study has one effect, so the default models use one random-effects model (metafor::rma.uni, REML, ",
         "Hartung-Knapp interval) instead of the multilevel model and robust variance estimation. ",
-        "To keep those, pass models = get_model_tibble().")
+        "To keep those, pass models = metaui_default_models().")
     }
   } else if (is.data.frame(models)) {
     models_to_run <- models
   } else {
-    stop("Invalid argument type. models must be a function, a tibble, or a path to a file.")
+    stop("models must be metaui_model() rows, a function returning them, or the path to an R file that creates them.", call. = FALSE)
   }
+  metaUI_check_models(models_to_run, if (is.character(models)) models)
 
   uses_meta <- models_use_meta(c(models_to_run$code,
     if (is.character(models)) readLines(models, warn = FALSE)))
@@ -338,7 +344,7 @@ generate_shiny <- function(dataset, dataset_name, eff_size_type_label = NA,
   # The plain random-effects model treats effects as independent; it cannot take nested data.
   if (any(models_to_run$code %in% metaUI_code_random & (models_to_run$aggregated %in% FALSE)) && anyDuplicated(dataset$metaUI__study_id))
     stop("The Random-Effects Model treats effects as independent, but study \"", dataset$metaUI__study_id[anyDuplicated(dataset$metaUI__study_id)],
-      "\" has several effects. Use get_model_tibble() for its models for dependent effects.", call. = FALSE)
+      "\" has several effects. Use metaui_default_models() for its models for dependent effects.", call. = FALSE)
   # Rows copied unchanged from the package's tables count as package models, whether all or some.
   package_models <- metaUI_package_rows(models_to_run)
   random_default <- package_models && any(models_to_run$code == metaUI_code_random) && !any(models_to_run$code == metaUI_code_multilevel)
@@ -438,10 +444,10 @@ generate_shiny <- function(dataset, dataset_name, eff_size_type_label = NA,
     contact = given(about_args$contact), osf_link = given(about_args$osf_link), custom_models = !package_models,
     undescribed_models = I(if (package_models) character() else setdiff(models_to_run$name[if ("description" %in% names(models_to_run))
       is.na(models_to_run$description) | !nzchar(models_to_run$description) else TRUE],
-      c(get_model_tibble()$name, get_model_tibble(one_effect_per_study = TRUE)$name, metaUI_bayesian_spec(list(enabled = TRUE, tau_scale = .5))$name))),
+      c(metaui_default_models()$name, metaui_default_models(one_effect_per_study = TRUE)$name, metaUI_bayesian_spec(list(enabled = TRUE, tau_scale = .5))$name))),
     uncovered_intervals = I(if (package_models) character() else metaUI_uncovered_intervals(models_to_run, if (!is.null(bayesian)) metaUI_bayesian_spec(bayesian)$code)),
     correlation_default = is.null(options$correlation_dependent), study_info = !is.null(study_info))
-  defaults_models <- dplyr::bind_rows(get_model_tibble(), get_model_tibble(one_effect_per_study = TRUE)[1, ])
+  defaults_models <- dplyr::bind_rows(metaui_default_models(), metaui_default_models(one_effect_per_study = TRUE)[1, ])
   opts$known_interval_models <- models_to_run$name[vapply(seq_len(nrow(models_to_run)), function(i) {
     idx <- match(models_to_run$name[i], defaults_models$name)
     !is.na(idx) && all(names(defaults_models) %in% names(models_to_run)) &&
@@ -486,9 +492,9 @@ generate_shiny <- function(dataset, dataset_name, eff_size_type_label = NA,
   if (is.character(models)) {
     if (is.null(own_models)) file.copy(models, file.path(save_to_folder, "models.R"), overwrite = replace)
   } else {
-    writeLines(generate_models.R(models_to_run), file.path(save_to_folder, "models.R"))
+    writeLines(metaUI_models_code(models_to_run), file.path(save_to_folder, "models.R"))
     if (is.function(models_from_function)) {
-      if (!(identical(models_from_function, get_model_tibble))) {
+      if (!(identical(models_from_function, metaui_default_models))) {
       message("Models tibble was created from a function. Note that any side effects (e.g., helper functions)",
         " of that function were not saved. If you need them, edit the models.R file manually.",
         call. = FALSE, immediate. = TRUE)
@@ -537,11 +543,11 @@ generate_shiny <- function(dataset, dataset_name, eff_size_type_label = NA,
   shinyAppDir(save_to_folder)
 }
 
-# Is every row of a models table an unchanged row of get_model_tibble() or its one-effect-per-study variant?
+# Is every row of a models table an unchanged row of metaui_default_models() or its one-effect-per-study variant?
 # Whole rows are compared, so that a renamed row or edited code counts as custom.
 metaUI_package_rows <- function(models) {
   if (!is.data.frame(models) || !nrow(models)) return(FALSE)
-  tables <- list(get_model_tibble(), get_model_tibble(one_effect_per_study = TRUE))
+  tables <- list(metaui_default_models(), metaui_default_models(one_effect_per_study = TRUE))
   rows <- unlist(lapply(tables, function(x) lapply(seq_len(nrow(x)), function(i) as.list(x[i, , drop = FALSE]))), recursive = FALSE)
   if (!setequal(names(models), names(tables[[1]])) || anyDuplicated(names(models))) return(FALSE)
   models <- models[names(tables[[1]])]
@@ -684,90 +690,36 @@ generate_global.R <- function(metaUI_eff_size_type_label, uses_meta = FALSE) {
 }
 
 
-#' Convert a tibble/dataframe to tribble code
-#'
-#' Tribbles are an easy way to legibly input data, and therefore helpful for teaching
-#' and interactive work. This function takes
-#' a tibble and returns code that can recreate it. Note that this function converts
-#' "NA" to NA and converts factors to characters to retain the levels.
-#'
-#' @param x The tibble/dataframe to be converted into tribble code
-#' @param show Logical. Print code (otherwise, returned - print with `cat()` to get linebreaks etc)
-#' @param digits Number of digits to round numeric columns to.
-#' @return Code to create a tibble using the `tribble()`-function
-#' @source Taken from timesaveR package, copyright also by Lukas Wallrich (2023)
-#' @keywords internal
-#' @examples
-#' metaUI:::to_tribble(mtcars, show = TRUE)
-
-to_tribble <- function(x, show = FALSE, digits = 5) {
-
-  escape_quotes <- function(x) {
-    x <- stringr::str_replace_all(x, stringr::fixed("\\"), "\\\\")
-    x <- stringr::str_replace_all(x, "'", "\\\\'")
-    x <- stringr::str_replace_all(x, '"', '\\\\"')
-    x
-  }
-
-  x <- x %>% dplyr::mutate_if(is.factor, as.character)
-  x <- x %>% dplyr::mutate_if(is.character, function(x) paste0('"', escape_quotes(x), '"'))
-  x <- x %>% dplyr::mutate_if(is.numeric, function(x) round(x, digits))
-
-  lengths <- pmax(
-    purrr::map_int(x, ~ max(nchar(.x, keepNA = FALSE))),
-    purrr::map_int(names(x), ~ nchar(.x))
-  )
-  vars <- names(x)
-
-  code <- "tibble::tribble(
-  "
-  for (i in seq_len(length(vars))) {
-    code <- glue::glue("{code}~{vars[i]}, {paste0(collapse = '', '', rep(' ', lengths[i] - nchar(vars[i])))}")
-  }
-  for (j in seq_len(nrow(x))) {
-    code <- code %>% paste0("\n  ")
-    for (i in seq_len(length(vars))) {
-      code <- glue::glue("{code} {x[[j, i]]}, {paste0(collapse = '', '',rep(' ',  lengths[i] - nchar(x[[j, i]], keepNA = FALSE)))}")
-    }
-  }
-
-  code <- code %>% stringr::str_replace_all(stringr::fixed('"NA"'), "NA")
-
-  code <- code %>%stringr::str_trim() %>%
-    substr(1, nchar(.) - 1) %>%
-    paste0("\n)\n")
-
-  if (show) {
-    cat(code)
-    return(invisible(code))
-  }
-  code
+# Model tables come from metaui_model(): one row per model with unique names. Tables of code
+# strings written by hand are not a supported input.
+metaUI_check_models <- function(models, file = NULL) {
+  from <- if (is.null(file)) "" else paste0(" (models_to_run in ", basename(file), ")")
+  if (!inherits(models, "metaui_models"))
+    stop("models", from, " must be built with metaui_model() and combined with dplyr::bind_rows(); tables of code ",
+      "strings are no longer accepted. See vignette(\"customise_models\").", call. = FALSE)
+  columns <- c("name", "aggregated", "code", "es", "LCL", "UCL", "k", "LCL90", "UCL90", "interval_type", "description")
+  if (!all(columns %in% names(models)))
+    stop("models", from, " lacks ", paste(setdiff(columns, names(models)), collapse = ", "), "; build it with metaui_model().", call. = FALSE)
+  if (!nrow(models)) stop("models", from, " has no models.", call. = FALSE)
+  if (anyNA(models$name) || anyDuplicated(models$name))
+    stop("Model names must be unique; repeated: ", paste(unique(models$name[duplicated(models$name)]), collapse = "; "), call. = FALSE)
+  invisible(models)
 }
 
-#' Generate models.R file
-#'
-#' This function creates the models.R file that will be used if the app is saved. It splits the tibble into two
-#' (in line with the internal code) to simplify editing.
-#'
-#' @noRd
-
-generate_models.R <- function(models_to_run) {
-
-  models_to_run_chr <- to_tribble(models_to_run %>% dplyr::select(-"code"))
-  models_code_chr <- to_tribble(models_to_run %>% dplyr::select("name", "code"))
-
-  glue::glue('
-             models_to_run <- {models_to_run_chr}
-
-             models_code <- {models_code_chr}
-
-            # KEEP THIS AS THE **LAST** LINE! Helper functions etc must be added above
-            models_to_run <- models_to_run %>% dplyr::left_join(models_code, by = "name")
-            models_to_run
-             ')
-
+# A models file is copied into the app, which runs without metaUI: it may call metaui_model()
+# (defined in the app's analysis.R) but no other metaUI function.
+metaUI_check_models_file <- function(file) {
+  if (!file.exists(file)) stop("Model file not found: ", file, call. = FALSE)
+  tokens <- utils::getParseData(parse(file, keep.source = TRUE))
+  calls <- tokens$text[tokens$token == "SYMBOL_FUNCTION_CALL"]
+  outside <- unique(c(if (any(tokens$token == "SYMBOL_PACKAGE" & tokens$text == "metaUI")) "metaUI::",
+    intersect(calls, setdiff(getNamespaceExports("metaUI"), c("metaui_model", "%>%")))))
+  if (length(outside))
+    stop(basename(file), " uses ", paste(outside, collapse = ", "), ", which the generated app does not have: the app runs ",
+      "without metaUI. Call metaui_model() without a prefix and write out any default models you keep ",
+      "(the models.R of a default build lists them).", call. = FALSE)
+  invisible(file)
 }
-
 
 # Validate before writing any generated files, including destinations not yet created.
 validate_static_folder <- function(static_folder, save_to_folder, overwrite = FALSE) {

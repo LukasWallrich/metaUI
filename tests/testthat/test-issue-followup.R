@@ -79,7 +79,7 @@ test_that("installed correlation example builds and matches its independent fit"
   file.copy(system.file("examples", "correlations", "build.R", package = "metaUI"), root)
   wd <- getwd(); on.exit(setwd(wd), add = TRUE); setwd(root)
   env <- new.env(parent = globalenv()); sys.source("build.R", env)
-  table <- fit(env$d, get_model_tibble(one_effect_per_study = TRUE)[1, ])$table
+  table <- fit(env$d, metaui_default_models(one_effect_per_study = TRUE)[1, ])$table
   expect_equal(table$fit_es[1], as.numeric(env$reference$b), tolerance = 1e-8)
   expect_equal(table$es[1], tanh(as.numeric(env$reference$b)), tolerance = 1e-8)
   expect_equal(table$LCL[1], tanh(env$reference$ci.lb), tolerance = 1e-8)
@@ -95,7 +95,7 @@ test_that("forest rows retain independent intervals and both summary models", {
   expect_equal(rows$label[rows$kind == "Model summary"], estimates$Model)
   expect_equal(rows$LCL[rows$kind == "Model summary"], estimates$LCL)
   expect_equal(rows$fit_UCL[1], d$metaUI__effect_size[1] + qnorm(.975) * d$metaUI__se[1])
-  renamed <- get_model_tibble()[1:2, ]; renamed$name[1] <- "RE 2-level model"
+  renamed <- metaui_default_models()[1:2, ]; renamed$name[1] <- "RE 2-level model"
   renamed_rows <- metaUI:::metaUI_forest_rows(d, fit(d, renamed)$table, renamed)
   expect_equal(renamed_rows$label[renamed_rows$kind == "Model summary"], c("RE 2-level model", "Robust Variance Estimation"))
   x <- fixture(); x$yi <- x$yi/2
@@ -132,7 +132,7 @@ test_that("every default model gives a 90% interval nested in its 95% interval",
   set.seed(4)
   d <- data.frame(study = rep(1:25, each = 2), es = rnorm(50, .25, .3), se = runif(50, .1, .3))
   x <- prepare_data(d, "study", "es", se = "se", es_type = "SMD", direction = "positive")
-  t <- metaUI:::metaUI_fit_models(x, get_model_tibble())$table
+  t <- metaUI:::metaUI_fit_models(x, metaui_default_models())$table
   ok <- t$status == "ok"
   expect_true(all(is.finite(t$LCL90[ok]) & is.finite(t$UCL90[ok])))
   expect_true(all(t$LCL[ok] < t$LCL90[ok] & t$LCL90[ok] < t$es[ok] & t$es[ok] < t$UCL90[ok] & t$UCL90[ok] < t$UCL[ok]))
@@ -261,7 +261,7 @@ test_that("visitors get precomputed default results that match a fresh fit", {
 
 test_that("forest rows combine a study's effects as the study-level models do and keep every effect", {
   d <- prepared()
-  fit <- metaUI:::metaUI_fit_models(d, get_model_tibble(), .6, "unweighted")
+  fit <- metaUI:::metaUI_fit_models(d, metaui_default_models(), .6, "unweighted")
   rows <- metaUI:::metaUI_forest_rows(d, fit$table)
   studies <- metaUI:::metaUI_forest_studies(fit$df_agg)
   expect_equal(studies$es, fit$df_agg$metaUI__effect_size)

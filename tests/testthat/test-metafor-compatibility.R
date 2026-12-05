@@ -23,7 +23,7 @@ test_that("editable metafor helpers preserve meta's estimators", {
 })
 
 test_that("meta is required only by explicit author code", {
-  expect_false(metaUI:::models_use_meta(get_model_tibble()$code))
+  expect_false(metaUI:::models_use_meta(metaui_default_models()$code))
   expect_false(metaUI:::models_use_meta(c("bayesmeta::bayesmeta(y)", "robumeta::robu(y)")))
   for (code in c("meta::metagen(x)", "library(meta)", 'library("meta")', "require(meta)"))
     expect_true(metaUI:::models_use_meta(code))
@@ -52,9 +52,8 @@ test_that("author meta code adds the optional dependency and About entry", {
   skip_on_cran() # builds an app; CI runs it
   skip_if_not_installed("meta", "7.0.0")
   path <- tempfile(); on.exit(unlink(path, recursive = TRUE))
-  model <- get_model_tibble()[1, ]
-  model$code <- 'meta::metagen(df$metaUI__effect_size, df$metaUI__se)'
-  model$es <- "mod$TE.random"; model$LCL <- "mod$lower.random"; model$UCL <- "mod$upper.random"
+  model <- metaui_model("Random effects (meta)", fit = meta::metagen(df$metaUI__effect_size, df$metaUI__se),
+    es = mod$TE.random, LCL = mod$lower.random, UCL = mod$upper.random, k = mod$k)
   generate_shiny(prepared(), "Author meta", models = model, meta = FALSE, save_to_folder = path, launch_app = FALSE)
   expect_match(paste(readLines(file.path(path, "ui.R")), collapse = "\n"), "<td>meta</td>", fixed = TRUE)
   expect_true("meta" %in% read.csv(file.path(path, "dependencies.csv"))$package)

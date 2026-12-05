@@ -15,14 +15,15 @@ whitespace and restores the app's factor levels, whose order model formulas can
 depend on. It then applies the filters in the app's
 order, the descriptive z-score range and the chosen computation. The model step
 calls `metaUI_fit_models()`, the function the app calls. The code copies the app's
-`models.R` unchanged, including author-defined rows, helper functions and
-constants, and the definitions it reaches from `helpers.R`, `analysis.R`,
+`models.R` unchanged, including author-defined models, helper functions and
+constants, and the definitions it reaches from `helpers.R`, `analysis.R`
+(among them `metaui_model()` and its extraction presets, which `models.R` calls),
 `computations.R`, `bayesian.R` and (only when a p-curve model is configured)
 `dmetar_contributions.R`. The script
 therefore follows the app's input checks, sign handling for directional models,
 aggregation and back-transformation without needing metaUI. If `models.R` can no
-longer be read or no longer yields the loaded specifications, the code contains
-the loaded table instead and says that helper code is missing.
+longer be read or no longer yields the loaded specifications, the code writes the
+loaded models as `metaui_model()` calls instead and says that helper code is missing.
 
 The header lists what is not reproduced: plots and diagnostic tabs, the
 effect-computation comparison and the Bayesian prior sensitivity. It names the

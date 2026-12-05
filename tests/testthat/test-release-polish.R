@@ -136,7 +136,7 @@ test_that("study_info helpers handle unencoded percent signs, %00, and empty Cro
 test_that("metaUI_reproduction_code does not leave temporary .R files behind", {
   skip_without_app_packages()
   d <- prepared()
-  models <- get_model_tibble()[1:2, ]
+  models <- metaui_default_models()[1:2, ]
   before <- list.files(tempdir(), pattern = "\\.R$", full.names = TRUE)
   code <- metaUI:::metaUI_reproduction_code(
     format = "R",
@@ -173,7 +173,7 @@ test_that("metaUI_moderator_fit works on one-effect-per-study data without globa
     grp = factor(rep(c("A", "B"), each = 4))
   )
   d <- prepare_data(x, "study", "yi", variance = "vi", filters = c(Group = "grp"))
-  spec <- get_model_tibble(one_effect_per_study = TRUE)[1, ]
+  spec <- metaui_default_models(one_effect_per_study = TRUE)[1, ]
   fitted <- metaUI:::metaUI_moderator_fit(d, "metaUI__filter_Group", list(name = spec$name, code = spec$code))
   expect_s3_class(fitted$model, "rma.uni")
   expect_identical(fitted$working, "random")
@@ -188,7 +188,7 @@ test_that("global.R warmup does not overwrite variables defined in models.R", {
   on.exit(unlink(models_file), add = TRUE)
   writeLines(c(
     "p <- 42",
-    metaUI:::generate_models.R(get_model_tibble()[1:2, ])
+    metaUI:::metaUI_models_code(metaui_default_models()[1:2, ])
   ), models_file)
   generate_shiny(prepared(), "Warmup scope", save_to_folder = root, launch_app = FALSE, models = models_file)
   wd <- getwd(); on.exit(setwd(wd), add = TRUE); setwd(root)
@@ -207,7 +207,7 @@ test_that("Effect computations and Bayesian sensitivity handle formatting, warni
   d <- prepared(x, filters = c(Year = "year"),
     alternatives = list("Alt <1 & 2>" = list(es_field = "alt", variance = "vi", es_type = "SMD", justification = "Negative check")),
     primary_label = "Primary & base")
-  models <- get_model_tibble()[1:2, ]
+  models <- metaui_default_models()[1:2, ]
   models$name[1] <- "Unavailable"
   generate_shiny(d, "Polish app", save_to_folder = root, launch_app = FALSE,
     models = models, bayesian = list(enabled = TRUE, tau_scale = 0.5))
@@ -264,10 +264,12 @@ test_that("Effect computations and Bayesian sensitivity handle formatting, warni
   # Custom interval_type uses "Interval" header and carries its type note; missing endpoints show Not estimated cleanly.
   root_custom <- tempfile("metaui-polish-custom-")
   on.exit(unlink(root_custom, recursive = TRUE), add = TRUE)
-  m_custom <- get_model_tibble()[1:2, ]
-  m_custom$interval_type <- c("90% custom interval", "Confidence interval (coverage model-dependent)")
-  m_custom$LCL[2] <- "NA_real_"
-  m_custom$UCL[2] <- "NA_real_"
+  # The second model's interval code returns NA, so its fit fails with a missing interval.
+  m_custom <- dplyr::bind_rows(
+    metaui_model("Random-Effects Multilevel Model", fit = metaUI_multilevel_fit(df), extract = "rma",
+      interval_type = "90% custom interval"),
+    metaui_model("Robust Variance Estimation", fit = metaUI_rve_fit(df), extract = "robu",
+      LCL = as.numeric(NA), UCL = as.numeric(NA), interval_type = "Confidence interval (coverage model-dependent)"))
   generate_shiny(d, "Custom interval app", save_to_folder = root_custom, launch_app = FALSE, models = m_custom)
   setwd(root_custom)
   env_custom <- new.env(parent = globalenv()); sys.source("global.R", env_custom)
@@ -295,7 +297,7 @@ test_that("LOO refit button avoids double-escaping and ratio help text uses null
     v_log = rep(0.04, 20)
   )
   d_or <- prepare_data(x_or, "study", "log_or", variance = "v_log", es_id = "id", es_type = "OR", variance_scale = "log")
-  m_or <- get_model_tibble()[1:2, ]
+  m_or <- metaui_default_models()[1:2, ]
   m_or$name[2] <- "RVE & CR2"
   generate_shiny(d_or, "OR LOO polish", save_to_folder = root_or, launch_app = FALSE,
     models = m_or, primary_model = "RVE & CR2")

@@ -37,15 +37,19 @@ test_that("exported code reproduces filtered, alternative, uploaded and empty se
   writeLines(c("# Author helper and constant, as models.R allows.",
     "fixed_level <- 95",
     "fixed_effect_fit <- function(df) metafor::rma(df$metaUI__effect_size, df$metaUI__variance, method = \"FE\", level = fixed_level)",
-    "models_to_run <- tibble::tribble(",
-    "  ~name, ~aggregated, ~es, ~LCL, ~UCL, ~k, ~code,",
-    "  \"Random-Effects Multilevel Model\", FALSE, \"mod$b\", \"mod$ci.lb\", \"mod$ci.ub\", \"mod$k\", \"metaUI_multilevel_fit(df)\",",
-    "  \"P-uniform star\", TRUE, \"mod$est\", \"mod$ci.lb\", \"mod$ci.ub\", \"mod$k\",",
-    "    'puniform::puni_star(yi = df$metaUI__effect_size, vi = df$metaUI__variance, alpha = .05, side = \"right\", method = \"ML\", boot = FALSE)',",
-    "  \"Fixed effect (author helper)\", TRUE, \"mod$b\", \"mod$ci.lb\", \"mod$ci.ub\", \"mod$k\", \"fixed_effect_fit(df)\",",
+    "models_to_run <- dplyr::bind_rows(",
+    "  # A preset without its 90% interval: not assessed for equivalence.",
+    "  metaui_model(\"Random-Effects Multilevel Model\", fit = metaUI_multilevel_fit(df),",
+    "    extract = \"rma\", LCL90 = NA, UCL90 = NA),",
+    "  metaui_model(\"P-uniform star\", aggregated = TRUE,",
+    "    fit = puniform::puni_star(yi = df$metaUI__effect_size, vi = df$metaUI__variance, alpha = .05,",
+    "      side = \"right\", method = \"ML\", boot = FALSE),",
+    "    es = mod$est, LCL = mod$ci.lb, UCL = mod$ci.ub, k = mod$k),",
+    "  metaui_model(\"Fixed effect (author helper)\", aggregated = TRUE, fit = fixed_effect_fit(df), extract = \"rma\"),",
     "  # The intercept is the first factor level's mean, so it depends on the level order.",
-    "  \"Reference group (author)\", FALSE, \"mod$b[1]\", \"mod$ci.lb[1]\", \"mod$ci.ub[1]\", \"mod$k\",",
-    "    \"metafor::rma(df$metaUI__effect_size, df$metaUI__variance, mods = ~ factor(df$metaUI__filter_Group))\")"), models)
+    "  metaui_model(\"Reference group (author)\",",
+    "    fit = { mods <- ~ factor(df$metaUI__filter_Group); metafor::rma(df$metaUI__effect_size, df$metaUI__variance, mods = mods) },",
+    "    es = mod$b[1], LCL = mod$ci.lb[1], UCL = mod$ci.ub[1], k = mod$k))"), models)
   x <- fixture(); x$yi <- -x$yi; x$alt <- x$yi * .9
   # Non-alphabetical levels and a trailing space must survive the workbook.
   x$year <- c(NA, 2002:2016); x$group <- factor(rep(c("G1", "G2", "G3", "G4 "), 4), levels = c("G3", "G1", "G2", "G4 "))
@@ -69,6 +73,10 @@ test_that("exported code reproduces filtered, alternative, uploaded and empty se
     code <- paste(readLines(script), collapse = "\n")
     expect_false(grepl("metaUI::|library\\(metaUI\\)", code))
     expect_match(code, "fixed_effect_fit <- function", fixed = TRUE)  # models.R copied verbatim
+    expect_match(code, "fit = { mods <- ~ factor(", fixed = TRUE)
+    # The constructor and its presets travel with the code, since metaUI is not loaded.
+    expect_match(code, "metaui_model <- function", fixed = TRUE)
+    expect_match(code, "metaUI_extract_presets <- list(", fixed = TRUE)
     expect_match(code, "metaUI__alt_1_fit_effect", fixed = TRUE)
     expect_match(code, "include_missing = FALSE", fixed = TRUE)
     expect_match(code, "bound <- 0.3", fixed = TRUE)
@@ -115,7 +123,7 @@ test_that("exported Quarto file has the same analysis and renders to the same ro
   d <- prepare_data(x, "study", "r", variance = "vr", es_id = "id", es_type = "COR", variance_scale = "r",
     alternatives = list(Z = list(es_field = "z", variance = "vz", es_type = "ZCOR", variance_scale = "z", justification = "Same information on Fisher z")))
   app_dir <- file.path(root, "app")
-  generate_shiny(d, "Export correlations", models = get_model_tibble()[c(1, 2, 6), ], bayesian = list(enabled = TRUE),
+  generate_shiny(d, "Export correlations", models = metaui_default_models()[c(1, 2, 6), ], bayesian = list(enabled = TRUE),
     save_to_folder = app_dir, launch_app = FALSE)
   wd <- getwd(); on.exit(setwd(wd), add = TRUE); setwd(app_dir)
   env <- new.env(parent = globalenv()); sys.source("global.R", env)

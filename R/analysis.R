@@ -1,29 +1,231 @@
 # This file is copied verbatim into generated apps. Keep it independent of metaUI.
 
-metaUI_code_multilevel <- "metaUI_multilevel_fit(df)"
-metaUI_code_rve <- "metaUI_rve_fit(df)"
+# Model specifications ---------------------------------------------------------
+# metaui_model() describes one model for the app; rows combine with dplyr::bind_rows().
+# Its fit and extraction code is captured unevaluated and stored as R text (canonical, or the
+# author's own text when it carries comments), which the engine below evaluates for each
+# selection and models.R shows again as code. Presets are expanded, so models.R shows every field.
+
+# Canonical text of captured code: one line when it fits, otherwise one argument per line
+# (and one statement per line in braces). Parsing the text gives the same code, and
+# formatting that again gives the same text.
+metaUI_format_code <- function(expr, width = 72L) {
+  expr <- rlang::zap_srcref(expr)
+  indent <- function(x) gsub("(^|\n)", "\\1  ", x)
+  infix <- c("+", "-", "*", "/", "^", "|", "||", "&", "&&", "==", "!=", "<", ">", "<=", ">=")
+  fmt <- function(e, width) {
+    text <- deparse(e, width.cutoff = 500L)
+    if (length(text) == 1L && nchar(text) <= width) return(text)
+    f <- if (is.call(e)) e[[1]]
+    head <- if (is.name(f)) as.character(f) else ""
+    args <- if (is.call(e)) as.list(e)[-1]
+    empty <- vapply(seq_along(args), function(i) is.name(args[[i]]) && !nzchar(as.character(args[[i]])), logical(1))
+    if (!is.call(e) || any(empty)) return(paste(deparse(e, width.cutoff = max(40L, width)), collapse = "\n"))
+    if (head == "{") return(paste(c("{", vapply(args, function(x) indent(fmt(x, width - 2L)), ""), "}"), collapse = "\n"))
+    if (length(args) == 2L && head %in% c("<-", "=") && is.name(args[[1]]))
+      return(paste(deparse(args[[1]]), head, fmt(args[[2]], width)))
+    if (length(args) == 2L && (head %in% infix || grepl("^%.*%$", head)))
+      return(paste0(fmt(args[[1]], width), " ", head, "\n", indent(fmt(args[[2]], width - 2L))))
+    if (length(args) && ((grepl("^[A-Za-z.][A-Za-z0-9._]*$", head) && !head %in% c("if", "for", "while", "repeat", "function")) ||
+        (is.call(f) && as.character(f[[1]]) %in% c("::", ":::")))) {
+      tags <- if (is.null(names(args))) rep("", length(args)) else names(args)
+      tags <- ifelse(!nzchar(tags), "", paste0(ifelse(make.names(tags) == tags, tags, paste0("`", tags, "`")), " = "))
+      values <- vapply(args, function(x) fmt(x, width - 2L), "")
+      return(paste0(deparse(f), "(\n", indent(paste0(tags, values, collapse = ",\n")), "\n)"))
+    }
+    paste(deparse(e, width.cutoff = max(40L, width)), collapse = "\n")
+  }
+  same <- function(text) {
+    parsed <- tryCatch(parse(text = text, keep.source = FALSE), error = function(e) NULL)
+    length(parsed) == 1L && identical(deparse(parsed[[1]]), deparse(expr))
+  }
+  out <- fmt(expr, width)
+  if (!same(out)) out <- paste(deparse(expr, width.cutoff = 60L), collapse = "\n")
+  if (!same(out)) stop("This code cannot be written back as R code: ", out,
+    ". Insert only numbers, strings or vectors into it with !!.", call. = FALSE)
+  out
+}
+
+# The author's own text of captured code when it carries comments, so that models.R keeps them.
+# R keeps that text when the calling script is sourced in an interactive session (and for braced
+# blocks typed at the console); `refs` are the srcrefs of the calls being evaluated. The text is
+# used only if it parses back to exactly the captured code, which excludes code with !! values.
+# Lines after the first lose the indentation of the line on which the code starts. NULL otherwise.
+metaUI_fit_source <- function(expr, refs) {
+  old <- options(keep.parse.data = TRUE)  # sys.source() turns it off
+  on.exit(options(old))
+  span <- function(lines, l1, c1, l2, c2) {
+    text <- lines[l1:l2]
+    text[length(text)] <- substr(text[length(text)], 1L, c2)
+    text[1] <- substring(text[1], c1)
+    indent <- sub("^([ \t]*).*$", "\\1", lines[l1])
+    rest <- text[-1]
+    rest <- ifelse(startsWith(rest, indent), substring(rest, nchar(indent) + 1L), sub("^[ \t]+", "", rest))
+    paste(c(text[1], rest), collapse = "\n")
+  }
+  lines_of <- function(srcfile, first, last) as.character(srcref(srcfile, c(first, 1L, last, 1e6L)))
+  candidates <- list()
+  braces <- attr(expr, "srcref")
+  whole <- attr(expr, "wholeSrcref")
+  if (length(braces) && !is.null(whole)) {
+    lines <- lines_of(attr(braces[[1]], "srcfile"), 1L, whole[3])
+    candidates <- list(function() span(lines, braces[[1]][1], braces[[1]][5], whole[3], whole[6]))
+  }
+  candidates <- c(candidates, lapply(refs, function(ref) function() {
+    lines <- lines_of(attr(ref, "srcfile"), ref[1], ref[3])
+    data <- utils::getParseData(parse(text = lines, keep.source = TRUE))
+    data <- data[data$token != "COMMENT", ]
+    data <- data[order(data$line1, data$col1), ]
+    out <- character()
+    for (i in which(data$token == "SYMBOL_SUB" & data$text == "fit")) {
+      sibling <- data[data$parent == data$parent[i] & (data$line1 > data$line1[i] |
+        (data$line1 == data$line1[i] & data$col1 > data$col1[i])), ]
+      if (nrow(sibling) >= 2L && sibling$token[1] == "EQ_SUB")
+        out <- c(out, span(lines, sibling$line1[2], sibling$col1[2], sibling$line2[2], sibling$col2[2]))
+    }
+    out
+  }))
+  target <- rlang::zap_srcref(expr)
+  for (candidate in candidates) {
+    for (text in tryCatch(candidate(), error = function(e) character())) {
+      if (!grepl("#", text, fixed = TRUE)) next
+      parsed <- tryCatch(parse(text = text, keep.source = TRUE), error = function(e) NULL)
+      if (length(parsed) == 1L && identical(rlang::zap_srcref(parsed[[1]]), target) &&
+          "COMMENT" %in% utils::getParseData(parsed)$token) return(text)
+    }
+  }
+  NULL
+}
+
+# Extraction presets for intercept-only fits: the estimate, 95% interval, count and 90% interval
+# (for the equivalence assessment) as read from the fitted object `mod`. robumeta's k counts effects.
+metaUI_extract_presets <- list(
+  rma = alist(es = mod$b, LCL = mod$ci.lb, UCL = mod$ci.ub, k = mod$k,
+    LCL90 = predict(mod, level = 90)$ci.lb, UCL90 = predict(mod, level = 90)$ci.ub),
+  robu = alist(es = as.numeric(mod$reg_table$b.r), LCL = mod$reg_table$CI.L, UCL = mod$reg_table$CI.U, k = sum(mod$k),
+    LCL90 = mod$reg_table$b.r - qt(0.95, mod$reg_table$dfs) * mod$reg_table$SE,
+    UCL90 = mod$reg_table$b.r + qt(0.95, mod$reg_table$dfs) * mod$reg_table$SE)
+)
+
+#' Define a model for the app
+#'
+#' Describes one model that a generated app fits to each selection: how to fit it and how to
+#' read its estimate, 95% interval, count and 90% interval. Combine models with
+#' [dplyr::bind_rows()], for example with [metaui_default_models()], and pass them to
+#' [generate_shiny()]. The generated app's `models.R` lists its models as `metaui_model()`
+#' calls with every extraction field written out, which authors can edit; the function is copied into the app, so the app and its
+#' exported R and Quarto scripts run without metaUI.
+#'
+#' @param name The model's name, shown in the app. Names must be unique.
+#' @param fit R code (not a string) that fits the model to `df`, the visitor's current
+#'   selection. Mapped columns carry the `metaUI__` prefix: `metaUI__effect_size`,
+#'   `metaUI__variance`, `metaUI__se`, `metaUI__study_id` and `metaUI__effect_id`. The code may be
+#'   a braced block whose last value is the fitted model. It is not evaluated here: names such
+#'   as `correlation_dependent` (set in the app's `labels_and_options.R`) and helper functions
+#'   defined in the app's `models.R` are found when the app fits the model. To insert a value
+#'   from your own session, write `!!value`, for example `rho = !!my_rho`. Comments in the
+#'   code are kept in the app's `models.R` when R kept the script's source (see
+#'   `vignette("customise_models")`).
+#' @param extract `"rma"` or `"robu"` reads all six values as for an intercept-only
+#'   `metafor` model (`mod$b`, `mod$ci.lb`, `mod$ci.ub`, `mod$k` and the 90% interval from
+#'   `predict(mod, level = 90)`) or an intercept-only `robumeta::robu()` model (from
+#'   `mod$reg_table`; `k` is `sum(mod$k)`, the number of effects). `NULL` (the default) means
+#'   that `es`, `LCL`, `UCL` and `k` are given explicitly. A model with moderators fails rather
+#'   than report its first coefficient.
+#' @param es,LCL,UCL,k R code that reads the estimate, the lower and upper limits of the 95%
+#'   interval, and the count from the fitted model `mod` (and `df`). With `extract`, any of them
+#'   replaces the preset's expression, for example `k = mod$k - mod$k0` for trim-and-fill.
+#'   `LCL = NA, UCL = NA` declares a model without an interval.
+#' @param LCL90,UCL90 R code for the 90% interval, used only by the equivalence assessment.
+#'   Give both or neither. Without them, and with `LCL90 = NA, UCL90 = NA` after a preset, the
+#'   model is not assessed for equivalence.
+#' @param aggregated `TRUE` fits the model to one row per study (combined as set by
+#'   `options$aggregation_method` in [generate_shiny()]); `FALSE` (the default) to every effect.
+#' @param interval_type What the interval is and what it covers, such as
+#'   `"95% CI (cluster-robust)"`. The app shows it as written; without it, the app says that the
+#'   interval's type and coverage are unknown.
+#' @param description Optional sentence that the app's Methods section shows for the model.
+#' @return A one-row model table (class `metaui_models`) to combine with other models.
+#' @export
+#' @examples
+#' che_cr2 <- metaui_model("CHE Multilevel Model + CR2",
+#'   fit = metafor::robust(metafor::rma.mv(yi = metaUI__effect_size,
+#'       V = metafor::vcalc(vi = metaUI__variance, cluster = metaUI__study_id,
+#'                          obs = metaUI__effect_id, rho = correlation_dependent, data = df),
+#'       random = ~ 1 | metaUI__study_id / metaUI__effect_id,
+#'       test = "t", dfs = "contain", data = df, method = "REML"),
+#'     cluster = df$metaUI__study_id, clubSandwich = TRUE),
+#'   extract = "rma", interval_type = "95% CI (CR2 cluster-robust)")
+#' models <- dplyr::bind_rows(che_cr2, metaui_default_models())
+#' models$name
+metaui_model <- function(name, fit, extract = NULL, es, LCL, UCL, k, LCL90, UCL90,
+                         aggregated = FALSE, interval_type = NA, description = NA) {
+  text <- function(x) is.character(x) && length(x) == 1L && !is.na(x) && nzchar(trimws(x))
+  if (!text(name)) stop("name must be a nonempty string.", call. = FALSE)
+  where <- paste0(" in metaui_model(\"", name, "\")")
+  if (missing(fit)) stop("fit is missing", where, ": give the code that fits the model to `df`.", call. = FALSE)
+  given <- list(fit = rlang::enexpr(fit),
+    es = if (!missing(es)) rlang::enexpr(es), LCL = if (!missing(LCL)) rlang::enexpr(LCL),
+    UCL = if (!missing(UCL)) rlang::enexpr(UCL), k = if (!missing(k)) rlang::enexpr(k),
+    LCL90 = if (!missing(LCL90)) rlang::enexpr(LCL90), UCL90 = if (!missing(UCL90)) rlang::enexpr(UCL90))
+  given <- given[!vapply(given, is.null, logical(1))]
+  for (field in names(given)) {
+    x <- given[[field]]
+    # Any NA constant (NA, NA_real_, ...) marks a missing interval.
+    if (is.atomic(x) && length(x) == 1L && is.na(x)) { given[field] <- list(NA); next }
+    if (is.character(x)) stop(field, " must be R code, not a string", where, ". Write it without quotes, as in ",
+      field, " = ", substr(x, 1L, 60L), if (nchar(x) > 60L) "...", call. = FALSE)
+    if (!is.language(x) && !(is.numeric(x) && length(x) == 1L))
+      stop(field, " must be R code", where, ".", call. = FALSE)
+  }
+  if (!is.language(given$fit)) stop("fit must be R code that fits the model to `df`", where, ".", call. = FALSE)
+  if (!is.null(extract) && (!is.character(extract) || length(extract) != 1L || !extract %in% names(metaUI_extract_presets)))
+    stop("extract must be NULL, \"rma\" or \"robu\"", where, ".", call. = FALSE)
+  spec <- if (is.null(extract)) list() else metaUI_extract_presets[[extract]]
+  spec[setdiff(names(given), "fit")] <- given[setdiff(names(given), "fit")]
+  absent <- setdiff(c("es", "LCL", "UCL", "k"), names(spec))
+  if (length(absent)) stop("Give ", paste(absent, collapse = ", "), where,
+    ", or start from extract = \"rma\" or \"robu\" (intercept-only metafor or robumeta models).", call. = FALSE)
+  if (xor("LCL90" %in% names(spec), "UCL90" %in% names(spec)))
+    stop("Give LCL90 and UCL90 together", where, ", or neither to leave the model out of the equivalence assessment.", call. = FALSE)
+  if (identical(spec$es, NA) || identical(spec$k, NA)) stop("es and k cannot be NA", where, "; only intervals can be missing.", call. = FALSE)
+  if (xor(identical(spec$LCL, NA), identical(spec$UCL, NA)) || xor(identical(spec$LCL90, NA), identical(spec$UCL90, NA)))
+    stop("An interval is missing only when both of its limits are NA", where, ".", call. = FALSE)
+  if (!is.logical(aggregated) || length(aggregated) != 1L || is.na(aggregated)) stop("aggregated must be TRUE or FALSE", where, ".", call. = FALSE)
+  for (label in list(list("interval_type", interval_type), list("description", description)))
+    if (!(length(label[[2]]) == 1L && is.na(label[[2]])) && !text(label[[2]]))
+      stop(label[[1]], " must be a nonempty string or NA", where, ".", call. = FALSE)
+  code <- function(field) if (is.null(spec[[field]]) || identical(spec[[field]], NA)) NA_character_ else metaUI_format_code(spec[[field]])
+  refs <- Filter(Negate(is.null), lapply(rev(sys.calls()), attr, "srcref"))
+  fit_code <- metaUI_fit_source(given$fit, refs)
+  if (is.null(fit_code)) fit_code <- metaUI_format_code(given$fit)
+  out <- tibble::tibble(name = name, aggregated = aggregated, code = fit_code,
+    es = code("es"), LCL = code("LCL"), UCL = code("UCL"), k = code("k"), LCL90 = code("LCL90"), UCL90 = code("UCL90"),
+    interval_type = as.character(interval_type), description = as.character(description))
+  class(out) <- c("metaui_models", class(out))
+  out
+}
+
+# Code of the default estimators. Renamed models are recognised by this exact code
+# (ignoring whitespace), so their input checks and sign handling still apply.
+metaUI_code_multilevel <- metaUI_format_code(quote(metaUI_multilevel_fit(df)))
+metaUI_code_rve <- metaUI_format_code(quote(metaUI_rve_fit(df)))
 # With one effect per study the default is the standard random-effects model instead of the two above.
-metaUI_code_random <- 'metaUI_univariate(df$metaUI__effect_size, df$metaUI__se, method = "REML")'
+metaUI_code_random <- metaUI_format_code(quote(metaUI_univariate(df$metaUI__effect_size, df$metaUI__se, method = "REML")))
 # Effect-level fits that summarise all selected effects: forest summaries, heterogeneity, moderation reference.
 metaUI_summary_codes <- c(metaUI_code_multilevel, metaUI_code_rve, metaUI_code_random)
 
-# Default estimator code. Renamed models are recognised by this exact code
-# (ignoring whitespace), so their input checks and sign handling still apply.
-metaUI_default_code <- c(
-  "Trim-and-fill" = 'metaUI_trimfill(df)',
-  "P-uniform star" = 'puniform::puni_star(
-                    yi = df$metaUI__effect_size, vi = df$metaUI__variance,
-                    alpha = .05,
-                    side = "right", method = "ML", boot = FALSE
-                    )',
-  "Hedges-Vevea Selection Model" = 'weightr::weightfunct(df$metaUI__effect_size,
-                df$metaUI__variance, steps = c(0.025, 1), fe = FALSE)',
-  "P-Curve (first value)" = 'metaUI_pcurve_fit(df, "first")',
-  "P-Curve (last value)" = 'metaUI_pcurve_fit(df, "last")',
-  "Precision Effect Test" = 'lm(metaUI__effect_size ~ sqrt(metaUI__variance), data = df, weights = 1 / metaUI__variance)',
-  "Precision Effect Estimate using Standard Error" = 'lm(metaUI__effect_size ~ metaUI__variance, data = df, weights = 1 / metaUI__variance)'
-)
-
+metaUI_default_code <- vapply(list(
+  "Trim-and-fill" = quote(metaUI_trimfill(df)),
+  "P-uniform star" = quote(puniform::puni_star(yi = df$metaUI__effect_size, vi = df$metaUI__variance,
+    alpha = .05, side = "right", method = "ML", boot = FALSE)),
+  "Hedges-Vevea Selection Model" = quote(weightr::weightfunct(df$metaUI__effect_size, df$metaUI__variance,
+    steps = c(0.025, 1), fe = FALSE)),
+  "P-Curve (first value)" = quote(metaUI_pcurve_fit(df, "first")),
+  "P-Curve (last value)" = quote(metaUI_pcurve_fit(df, "last")),
+  "Precision Effect Test" = quote(lm(metaUI__effect_size ~ sqrt(metaUI__variance), data = df, weights = 1 / metaUI__variance)),
+  "Precision Effect Estimate using Standard Error" = quote(lm(metaUI__effect_size ~ metaUI__variance, data = df, weights = 1 / metaUI__variance))
+), metaUI_format_code, character(1))
 
 # ML/REML with unmodified Hartung-Knapp intervals (no ad hoc correction).
 # Retries once with damped Fisher scoring if default control fails to converge.

@@ -8,7 +8,7 @@ generate_shiny(
   dataset,
   dataset_name,
   eff_size_type_label = NA,
-  models = get_model_tibble,
+  models = metaui_default_models,
   primary_model = NULL,
   filter_popups = list(),
   save_to_folder = NA,
@@ -29,9 +29,11 @@ generate_shiny(
 
 \item{eff_size_type_label}{The label to be used to describe the effect size. If NA, uses \code{"Standardized mean difference"} for SMDs, \code{"Correlation r"} for correlations, and \code{"Odds ratio"} or \code{"Risk ratio"} for ratios.}
 
-\item{models}{The models to be included in the app. Can either be a function to call, a tibble, or the path to a file. Custom models can add an \code{interval_type} column naming their interval and its coverage, such as "95\% confidence interval"; the app shows it as written, and otherwise says that the interval's type and coverage are unknown. \code{LCL90} and \code{UCL90} columns give the 90\% interval used by the equivalence assessment; a model without them is not assessed there. A \code{description} column gives a sentence that the app's Methods section shows for that model. If you want to change the default models, have a look at the vignette and/or the \code{\link[=get_model_tibble]{get_model_tibble()}} documentation.
-Passing a file (e.g. "my_models.R") is particularly helpful if you include helper functions and save the app. If so,
-this must assign the tibble to a variable called models_to_run (i.e. using <-).}
+\item{models}{The models to compare in the app: \code{\link[=metaui_model]{metaui_model()}} rows combined with \code{\link[dplyr:bind_rows]{dplyr::bind_rows()}}
+(for example with \code{\link[=metaui_default_models]{metaui_default_models()}}), a function returning them, or the path to an R file that assigns them to
+\code{models_to_run}, such as the \code{models.R} of an earlier build. A file is copied into the app as it is, so it keeps
+helper functions defined above \code{models_to_run}; it runs in the app without metaUI, so call \code{metaui_model()}
+without the \verb{metaUI::} prefix. See \code{vignette("customise_models")}.}
 
 \item{primary_model}{Optional name of the one model (a \code{name} in \code{models}) that the authors treat as their
 primary analysis. Generated apps show it first and label the other rows as explorations. If it cannot be
@@ -63,7 +65,7 @@ a character vector with all packages to display.}
 \item \code{max_forest_plot_rows} Numeric. How many effects fit on one page of the forest plot's PDF download, which holds every selected study? Defaults to 60; a study with more effects gets a page of its own. The plot on screen shows 50 studies to a page, and its PNG download the page shown.
 \item \code{shiny_theme} Character. One of the shinythemes that style the app. Defaults to "yeti", see \code{?shinythemes::shinythemes} for all options.
 \item \code{intro} Optional HTML shown under the title: one or two sentences stating the question and, for visitors new to the scale, what positive values mean.
-\item \code{fit_cache_entries} Integer 0 to 3. How many recent selections each visitor session keeps fitted, so that returning to one does not fit the models again; 0 turns this off. Defaults to 3 for the package's models, including any selection of rows from \code{\link[=get_model_tibble]{get_model_tibble()}}, and 0 for custom code, which may draw random numbers or read external data.
+\item \code{fit_cache_entries} Integer 0 to 3. How many recent selections each visitor session keeps fitted, so that returning to one does not fit the models again; 0 turns this off. Defaults to 3 for the package's models, including any selection of rows from \code{\link[=metaui_default_models]{metaui_default_models()}}, and 0 for custom code, which may draw random numbers or read external data.
 \item \code{opening_results} Logical. Fit the default selection when the app is built, so that visitors see its results as soon as the app opens. Defaults to TRUE, for custom models too. Set it to FALSE if your models draw random numbers or read data that can change after the build, and visitors should see a fresh fit instead; with \code{static_folder} this also leaves out the static site's saved Summary, which \code{\link[=export_static]{export_static()}} otherwise adds unless \code{precompute = FALSE}.
 \item \code{prediction_level} Numeric. The level, in percent, of the prediction intervals that intercept-only metafor models give (where true effects in a comparable new study are expected to lie), shown in the Summary, the leave-one-out diagnostics and the downloads. Defaults to 95, as in metafor; 80 is common in some fields.
 \item \code{selection_list_threshold} Numeric. From how many filter levels should a selection box be shown instead of check boxes? Defaults to 6.
@@ -73,7 +75,7 @@ a character vector with all packages to display.}
 
 \item{overwrite}{Explicit opt-in to replace generated files in a nonempty destination, including files edited since the last build. Unrelated files are retained.}
 
-\item{bayesian}{NULL (default), or list(enabled = TRUE, tau_scale = .5). Adds a deterministic study-level normal-normal model with a flat prior on the mean and a half-normal heterogeneity prior, computed by grid quadrature over the heterogeneity (no extra package needed). Correlation default tau_scale is .25, on Fisher z or r. An optional \code{max_studies} (integer, at least 2) caps the number of studies; by default there is no cap. Sensitivity analyses use half and double the scale. Cannot be combined with a \code{models} file path; supply a tibble or \code{get_model_tibble} instead.}
+\item{bayesian}{NULL (default), or list(enabled = TRUE, tau_scale = .5). Adds a deterministic study-level normal-normal model with a flat prior on the mean and a half-normal heterogeneity prior, computed by grid quadrature over the heterogeneity (no extra package needed). Correlation default tau_scale is .25, on Fisher z or r. An optional \code{max_studies} (integer, at least 2) caps the number of studies; by default there is no cap. Sensitivity analyses use half and double the scale. Cannot be combined with a \code{models} file path; supply \code{\link[=metaui_model]{metaui_model()}} rows or \link{metaui_default_models} instead.}
 
 \item{design}{Optional settings from \code{\link[=app_design]{app_design()}}. Use \code{\link[=design_app]{design_app()}} to preview and export them.}
 

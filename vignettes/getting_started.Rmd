@@ -87,7 +87,7 @@ preview_app(app_folder)
 Run `generate_shiny()` again whenever you change the data or the options: it rebuilds the app in the same folder. If you have edited any of the generated files by hand since the last build, it stops and names them, so that the edits are not lost; `overwrite = TRUE` replaces them. Without `save_to_folder`, `generate_shiny()` builds into a temporary folder and opens the app straight away, which is handy for a first look.
 
 If one model is your primary analysis, name it with `primary_model`, using the
-model's `name` exactly as it appears in the models tibble or `models.R` (for
+model's `name` exactly as given in its `metaui_model()` call or in `models.R` (for
 example `primary_model = "Random-Effects Model"` for datasets with one effect
 per study like this one, or `primary_model = "Random-Effects Multilevel Model"`
 when studies contribute multiple effects). The app shows that

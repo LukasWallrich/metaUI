@@ -12,7 +12,7 @@ test_that("CC-BY example retains exact native-scale membership and reference fit
   expect_identical(d$metaUI__effect_size, x$g)
   expect_true(all(is.na(d$metaUI__N)) && all(is.na(d$metaUI__pvalue)))
   env <- new.env(); sys.source(file.path(root, "models.R"), env)
-  expect_equal(env$models_to_run[1:7, names(get_model_tibble())], get_model_tibble())
+  expect_equal(env$models_to_run[1:7, names(metaui_default_models())], metaui_default_models())
   source_spec <- env$models_to_run[8, ]
   actual <- metaUI:::metaUI_fit_models(d, source_spec)$table
   reference <- metafor::rma(yi = x$g, sei = x$se_g, method = "REML", test = "knha")
@@ -38,10 +38,10 @@ test_that("model-file generation neither leaks state nor accepts stale globals",
   writeLines("# deliberately no models_to_run", file)
   had_old <- exists("models_to_run", envir = globalenv(), inherits = FALSE)
   old <- get0("models_to_run", envir = globalenv(), inherits = FALSE)
-  assign("models_to_run", get_model_tibble(), envir = globalenv())
+  assign("models_to_run", metaui_default_models(), envir = globalenv())
   on.exit(if (had_old) assign("models_to_run", old, envir = globalenv()) else rm("models_to_run", envir = globalenv()), add = TRUE)
   expect_error(generate_shiny(prepared(), "invalid", models = file, save_to_folder = path, launch_app = FALSE), "does not create")
-  expect_identical(get("models_to_run", envir = globalenv()), get_model_tibble())
+  expect_identical(get("models_to_run", envir = globalenv()), metaui_default_models())
 })
 
 test_that("shipped empirical example builds and runs its actual generated server", {

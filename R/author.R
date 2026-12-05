@@ -159,11 +159,11 @@ metaUI_author_checks <- function(app_dir) {
       add("Visitors see the default selection's results as fitted when you built the app. If your models draw random numbers or read data that can change, either say in their `description` that visitors see the results from the build, or set `options = list(opening_results = FALSE)` in `generate_shiny()` to fit them afresh for each visitor.")
     undescribed <- unlist(authoring$undescribed_models)
     if (length(undescribed))
-      add(paste0("Methods does not describe ", quote_list(undescribed), ". Add a `description` column to the models table."), "summary")
+      add(paste0("Methods does not describe ", quote_list(undescribed), ". Add `description` to the metaui_model() call of each."), "summary")
     uncovered <- unlist(authoring$uncovered_intervals)
     if (length(uncovered))
       add(paste0("The interval ", if (length(uncovered) == 1L) "label" else "labels", " of ", quote_list(uncovered), " ", if (length(uncovered) == 1L) "states" else "state",
-        " no coverage. The app shows custom labels as written and cannot infer what an interval covers, so set `interval_type` in the models table to a label that states it, such as \"95% confidence interval\"."), "summary")
+        " no coverage. The app shows custom labels as written and cannot infer what an interval covers, so set `interval_type` in the metaui_model() call of each to a label that states it, such as \"95% confidence interval\"."), "summary")
   }
   if (!is.null(authoring) && isTRUE(authoring$correlation_default) && anyDuplicated(df$metaUI__study_id))
     add("Effects from the same study are assumed to correlate at .6, in the multilevel model, robust variance estimation and the study averages. If your analysis assumed another value, set `options = list(correlation_dependent = ...)` in `generate_shiny()`.", level = "consider")

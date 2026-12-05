@@ -2,18 +2,18 @@
 
 test_that("unchanged rows of the package's model tables count as package models", {
   rows <- metaUI:::metaUI_package_rows
-  expect_true(rows(get_model_tibble()))
-  expect_true(rows(get_model_tibble(one_effect_per_study = TRUE)))
-  expect_true(rows(dplyr::filter(get_model_tibble(), name %in% c("Random-Effects Multilevel Model", "Trim-and-fill"))))
-  expect_true(rows(get_model_tibble(one_effect_per_study = TRUE)[c(1, 3), ]))
-  expect_true(rows(as.data.frame(get_model_tibble())[2:1, rev(names(get_model_tibble()))]))
-  renamed <- get_model_tibble()[1, ]; renamed$name <- "My model"
+  expect_true(rows(metaui_default_models()))
+  expect_true(rows(metaui_default_models(one_effect_per_study = TRUE)))
+  expect_true(rows(dplyr::filter(metaui_default_models(), name %in% c("Random-Effects Multilevel Model", "Trim-and-fill"))))
+  expect_true(rows(metaui_default_models(one_effect_per_study = TRUE)[c(1, 3), ]))
+  expect_true(rows(as.data.frame(metaui_default_models())[2:1, rev(names(metaui_default_models()))]))
+  renamed <- metaui_default_models()[1, ]; renamed$name <- "My model"
   expect_false(rows(renamed))
-  edited <- get_model_tibble()[1, ]; edited$code <- paste(edited$code, "# edited")
+  edited <- metaui_default_models()[1, ]; edited$code <- paste(edited$code, "# edited")
   expect_false(rows(edited))
-  described <- get_model_tibble()[1, ]; described$description <- "Our primary model."
+  described <- metaui_default_models()[1, ]; described$description <- "Our primary model."
   expect_false(rows(described))
-  expect_false(rows(get_model_tibble()[0, ]))
+  expect_false(rows(metaui_default_models()[0, ]))
 })
 
 test_that("options$opening_results must be TRUE or FALSE, checked before anything is written", {
@@ -25,11 +25,11 @@ test_that("options$opening_results must be TRUE or FALSE, checked before anythin
 })
 
 custom_models <- function() {
-  own <- get_model_tibble()[1, ]
+  own <- metaui_default_models()[1, ]
   own$name <- "Author model"
   own$description <- "The multilevel model, refitted under the authors' name."
   own$interval_type <- "Confidence interval"
-  dplyr::bind_rows(get_model_tibble()[1:2, ], own)
+  dplyr::bind_rows(metaui_default_models()[1:2, ], own)
 }
 checklist_note <- "Visitors see the default selection's results as fitted when you built the app."
 
@@ -88,7 +88,7 @@ test_that("a selection of the default model rows gets the package-model defaults
   skip_on_cran() # builds an app; CI runs it
   skip_without_app_packages()
   path <- tempfile(); on.exit(unlink(path, recursive = TRUE))
-  subset <- dplyr::filter(get_model_tibble(), name %in% c("Random-Effects Multilevel Model", "Robust Variance Estimation", "Trim-and-fill"))
+  subset <- dplyr::filter(metaui_default_models(), name %in% c("Random-Effects Multilevel Model", "Robust Variance Estimation", "Trim-and-fill"))
   suppressMessages(generate_shiny(prepared(), "Subset", models = subset, save_to_folder = path, launch_app = FALSE))
   report <- jsonlite::read_json(file.path(path, "validation.json"))
   expect_identical(report$performance$fit_cache_entries, 3L)

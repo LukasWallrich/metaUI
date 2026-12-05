@@ -23,7 +23,7 @@ for (k in c(50, 200, 1000)) {
   x <- data.frame(study = rep(seq_len(k / 2), each = 2), id = rep(1:2, k / 2),
     yi = rep(rnorm(k / 2, .3, .18), each = 2) + rnorm(k, 0, .12), vi = runif(k, .01, .05))
   d <- prepare_data(x, "study", "yi", variance = "vi", es_id = "id", direction = "positive")
-  models <- get_model_tibble()
+  models <- metaui_default_models()
   run <- if (args[1] == "after") get("metaUI_fit_cache", ns)(3) else function(df, models) get("metaUI_fit_models", ns)(df, models)
   for (iteration in 1:3) {
     fits <- record(k, "same_selection_seven_models", iteration, function() run(d, models))

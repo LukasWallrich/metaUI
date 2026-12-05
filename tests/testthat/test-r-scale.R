@@ -40,7 +40,7 @@ test_that("models fit r directly, and bias analyses use Fisher's z without r = 1
   skip_without_app_packages()
   x <- with_vi(r_data())
   d <- prepare_data(x, "study", "r", variance = "vi", es_type = "COR", variance_scale = "r", es_id = "id", fitting_scale = "r", direction = "positive")
-  models <- get_model_tibble()
+  models <- metaui_default_models()
   result <- metaUI:::metaUI_fit_models(d, models)
   table <- result$table
   # The multilevel model on r, as metafor fits it from the supplied values.
