@@ -45,7 +45,7 @@ prepare_data(
 
 \item{variance}{Character. Name of the field to use as the sampling variances.}
 
-\item{filters}{Character. List of fields to use as filters - can be named if different labels should be displayed. Labels must be distinct, contain no backticks, and stay distinct when spaces and symbols are replaced by underscores (as in Shiny input IDs); a numeric filter needs at least one value.}
+\item{filters}{Character. List of fields to use as filters - can be named if different labels should be displayed, as in \code{c("Publication year" = "year")}. Numeric columns become range filters; text, logical and factor columns become categories. Labels must be distinct, contain no backticks, and stay distinct when spaces and symbols are replaced by underscores (as in Shiny input IDs); a numeric filter needs at least one value.}
 
 \item{url}{Character. Field with URLs or DOIs to link to. DOIs can be in the format "10.1234/5678" or full links. Defaults to NA.}
 
@@ -71,7 +71,7 @@ or change the models and analyses to be included in the app. Invalid required in
 
 \item{direction}{Explicit direction for one-sided bias models: unspecified, positive, or negative.}
 
-\item{categorical_filters}{Explicitly convert named filter columns to factors with radix-sorted levels. Useful for CSV/JSON builds.}
+\item{categorical_filters}{Filter columns to convert to factors with radix-sorted (alphabetical) levels. Text and logical filter columns are converted in this way without being named here; naming a factor here re-sorts its levels.}
 
 \item{alternatives}{Named list of up to five author-defined effect computations. Each entry supplies es_field, variance or se, es_type, variance_scale when required, and a nonempty justification. Every computation must retain the same effects and converge on the same fitting scale.}
 

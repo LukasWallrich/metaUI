@@ -9,7 +9,7 @@ build_app(config, overwrite = FALSE)
 \arguments{
 \item{config}{Path to JSON, or a named list with the same schema.}
 
-\item{overwrite}{Replace generated files in a nonempty output folder, as in
+\item{overwrite}{Replace generated files in a nonempty output folder, including edited ones, as in
 \code{\link[=generate_shiny]{generate_shiny()}}. Unrelated files are retained. Checked before any lookup.}
 }
 \value{

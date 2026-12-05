@@ -12,8 +12,11 @@ test_that("headless app loads and runs the generated server", {
   expect_equal(report$aggregation$correlation, .6)
   writeLines("# hand edit", file.path(path,"author.R"))
   original <- readLines(file.path(path,"server.R"))
-  expect_error(generate_shiny(d, "again", save_to_folder=path, launch_app=FALSE), "Destination is not empty")
+  copyrights <- readLines(file.path(path, "COPYRIGHTS"))
+  writeLines(c(copyrights, "# hand edit"), file.path(path, "COPYRIGHTS"))
+  expect_error(generate_shiny(d, "again", save_to_folder=path, launch_app=FALSE), "changed since metaUI built the app there: COPYRIGHTS")
   expect_identical(readLines(file.path(path,"server.R")), original)
+  writeLines(copyrights, file.path(path, "COPYRIGHTS"))
   expect_identical(readLines(file.path(path,"author.R")), "# hand edit")
   wd <- getwd(); on.exit(setwd(wd), add=TRUE); setwd(path)
   env <- new.env(parent = globalenv())
@@ -190,7 +193,9 @@ test_that("declarative builder is deterministic and refuses ambiguous config", {
   path <- file.path(root,"config.json"); jsonlite::write_json(config,path,auto_unbox=TRUE)
   build_app(path)
   expect_true(file.exists(file.path(root,"app","validation.json")))
-  expect_error(build_app(path), "Destination is not empty")
+  expect_true(file.exists(build_app(path))) # unedited: rebuilt in place
+  cat("# hand edit\n", file = file.path(root, "app", "ui.R"), append = TRUE)
+  expect_error(build_app(path), "build_app\\(\\.\\.\\., overwrite = TRUE\\)")
   expect_true(file.exists(build_app(path, overwrite = TRUE)))
   config$unknown <- TRUE
   expect_error(build_app(config), "Unknown configuration")
@@ -364,4 +369,27 @@ test_that("filters with quoted levels and URL columns generate a working app", {
     # Numeric moderators are rounded to 2 decimals, effect sizes to 3
     expect_match(output$sample_table, "toFixed(2)", fixed = TRUE)
   })
+})
+
+test_that("an unedited app folder is rebuilt in place; edited generated files are protected", {
+  skip_without_app_packages()
+  root <- tempfile(); on.exit(unlink(root, recursive = TRUE))
+  d <- prepared()
+  suppressMessages(generate_shiny(d, "First", save_to_folder = root, launch_app = FALSE))
+  expect_true(file.exists(file.path(root, ".metaui-generated.json")))
+  writeLines("notes", file.path(root, "notes.txt"))
+  suppressMessages(generate_shiny(d, "Second", save_to_folder = root, launch_app = FALSE))
+  expect_match(paste(readLines(file.path(root, "labels_and_options.R")), collapse = "\n"), "Second")
+  expect_identical(readLines(file.path(root, "notes.txt")), "notes")
+  # An edited models.R passed back as the models file is input, not an edit to protect.
+  cat("\n# author edit\n", file = file.path(root, "models.R"), append = TRUE)
+  suppressMessages(generate_shiny(d, "Third", models = file.path(root, "models.R"), save_to_folder = root, launch_app = FALSE))
+  cat("\n# author edit\n", file = file.path(root, "ui.R"), append = TRUE)
+  expect_error(suppressMessages(generate_shiny(d, "Fourth", save_to_folder = root, launch_app = FALSE)),
+    "changed since metaUI built the app there: ui.R")
+  suppressMessages(generate_shiny(d, "Fourth", save_to_folder = root, launch_app = FALSE, overwrite = TRUE))
+  # Folders without a record of a build are still refused.
+  other <- tempfile(); dir.create(other); on.exit(unlink(other, recursive = TRUE), add = TRUE)
+  writeLines("x", file.path(other, "ui.R"))
+  expect_error(generate_shiny(d, "Other", save_to_folder = other, launch_app = FALSE), "holds no app built")
 })

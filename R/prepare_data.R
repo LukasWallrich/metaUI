@@ -13,7 +13,7 @@
 #' @param variance Character. Name of the field to use as the sampling variances.
 #' @param se Character. Name of the field to use as the standard error for the effect size.
 #' @param pvalue Character. Name of the field to use as the p-value for the effect size.
-#' @param filters Character. List of fields to use as filters - can be named if different labels should be displayed. Labels must be distinct, contain no backticks, and stay distinct when spaces and symbols are replaced by underscores (as in Shiny input IDs); a numeric filter needs at least one value.
+#' @param filters Character. List of fields to use as filters - can be named if different labels should be displayed, as in `c("Publication year" = "year")`. Numeric columns become range filters; text, logical and factor columns become categories. Labels must be distinct, contain no backticks, and stay distinct when spaces and symbols are replaced by underscores (as in Shiny input IDs); a numeric filter needs at least one value.
 #' @param url Character. Field with URLs or DOIs to link to. DOIs can be in the format "10.1234/5678" or full links. Defaults to NA.
 #' @param article_label Character. Field with article labels. Only used to report number of references in addition to number of independent samples.
 #' @param es_type Character. Input scale: SMD, COR (raw r), ZCOR (Fisher z), OR (log odds ratio) or RR (log risk ratio). COR needs r-scale variance and uses delta-method variance conversion; ZCOR needs z-scale variance. OR and RR take effects and variances on the log scale (`variance_scale = "log"`), as [metafor::escalc()] returns them, or 2x2 counts (`counts`); models are fitted on the log scale and results shown as ratios.
@@ -26,7 +26,7 @@
 #' @param arrange_filters Character. How should the filters be arranged in the app? Options are "given" by the `filters` argument, "alphabetical" (by label) or "leave" (as they are in the dataset). Defaults to "given".
 #' @param keep_missing_level Logical. Should a `(Missing)`-level be kept even for filters that do not have missing values? Might be advisable when you expect visitors to upload new data with missing values. Defaults to FALSE.
 #'
-#' @param categorical_filters Explicitly convert named filter columns to factors with radix-sorted levels. Useful for CSV/JSON builds.
+#' @param categorical_filters Filter columns to convert to factors with radix-sorted (alphabetical) levels. Text and logical filter columns are converted in this way without being named here; naming a factor here re-sorts its levels.
 #' @param es_id Optional column with unique effect IDs within each study. Defaults to input row IDs.
 #' @param variance_scale Required for COR (r), ZCOR (z), and OR or RR given as log ratios (log); optional SMD for SMD.
 #' @param counts For OR and RR: named character vector mapping 2x2 count columns, as in [metafor::escalc()]:
@@ -160,16 +160,20 @@ prepare_data <- function(data, study_label, es_field = NULL, se = NULL, pvalue =
           1e-6 * pmax(abs(data[[variance]][consistent]), data[[se]][consistent]^2)))
     stop("SE and variance disagree on the declared input scale.")
   if (any(!categorical_filters %in% filters)) stop("categorical_filters must name mapped filter columns.")
-  for (field in categorical_filters) {
+  for (field in categorical_filters)
     if (!is.character(data[[field]]) && !is.logical(data[[field]]) && !is.factor(data[[field]])) stop("Categorical conversion requires text, logical, or factor input: ", field)
+  # Text and logical filters become categories without being named in categorical_filters.
+  text_filters <- unname(filters[vapply(filters, function(f) is.character(data[[f]]) || is.logical(data[[f]]), logical(1))])
+  automatic <- setdiff(text_filters, categorical_filters)
+  if (length(automatic)) message("Text filter columns used as categories, in alphabetical order: ", paste(automatic, collapse = ", "),
+    ". To set another order, make them factors before prepare_data().")
+  for (field in union(categorical_filters, text_filters)) {
     data[[field]] <- factor(data[[field]], levels = sort(unique(as.character(data[[field]][!is.na(data[[field]])])), method = "radix"))
-    derived <- c(derived, paste0("Explicit categorical filter: ", field, " (radix-sorted levels)"))
+    derived <- c(derived, paste0(if (field %in% categorical_filters) "Explicit" else "Text", " categorical filter: ", field, " (radix-sorted levels)"))
   }
   for (i in seq_along(filters)) {
-    if(!is.factor(data[[filters[i]]]) && !is.numeric(data[[filters[i]]])) {
-      stop("All filters/moderators must be factors or numeric. This check failed first for ", filters[i],
-        if (is.character(data[[filters[i]]]) || is.logical(data[[filters[i]]])) paste0(". To use a text column as categories, name it in categorical_filters, e.g. categorical_filters = \"", filters[i], "\".") else "")
-    }
+    if(!is.factor(data[[filters[i]]]) && !is.numeric(data[[filters[i]]]))
+      stop("All filters/moderators must be text, factors or numeric. This check failed first for ", filters[i], ".")
   }
 
   if (!is.null(names(filters))) {

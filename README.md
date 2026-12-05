@@ -53,7 +53,21 @@ remotes::install_github("LukasWallrich/metaUI", dependencies = TRUE)
 
 ## Getting started
 
-The best way to get started in RStudio is with the metaUI template - so in RStudio, go to `File -> New File -> R Markdown` then select `From Template` and `Create a metaUI Shiny app`. To see the template in the most readable format, select `Visual` just above the file that has opened to enter the Visual Editor. Then you can follow the step-by-step instructions.
+With one row per effect size, three calls build an app and open it:
+
+```r
+library(metaUI)
+my_data <- prepare_data("effects.csv", study_label = "study", es_field = "g",
+                        variance = "v", es_type = "SMD",
+                        filters = c("Country" = "country", "Publication year" = "year"))
+app_folder <- generate_shiny(my_data, dataset_name = "My meta-analysis",
+                             save_to_folder = "my-app")
+shiny::runApp(app_folder)
+```
+
+Numeric filter columns become range sliders and text columns become categories. Run `generate_shiny()` again after a change to rebuild the app in the same folder.
+
+For a guided version, use the metaUI template: in RStudio, go to `File -> New File -> R Markdown`, select `From Template` and `Create a metaUI Shiny app`, and switch to the `Visual` editor above the file. It walks through loading, tidying and mapping your data, building the app and putting it online.
 
 Outside R Studio, you can run `file.edit(system.file("rmarkdown/templates/create-a-metaui-shiny-app/skeleton/skeleton.Rmd", package = "metaUI"))` to open the template file and then take it from there.
 
@@ -82,7 +96,7 @@ saved to (a bare `shiny::runApp()` runs the current working directory). With
 of the returned app launches Shiny and blocks the console until you stop the app.
 Assigning the app object to a variable postpones launch until you print it.
 
-Generation refuses a nonempty folder by default. p/N are optional for the primary
+Building again into the same folder replaces the earlier build, unless a generated file has been edited since; then the build stops and names it (`overwrite = TRUE` replaces it). Other nonempty folders are refused. p/N are optional for the primary
 models; directional models require explicit direction. COR/ZCOR require explicit
 variance scales. Odds and risk ratios (`es_type = "OR"` or `"RR"`) take log ratios with
 `variance_scale = "log"`, or 2x2 counts through `counts` (computed with `metafor::escalc()`);

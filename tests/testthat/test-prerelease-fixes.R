@@ -145,9 +145,14 @@ test_that("the table marks the conditional PET-PEESE estimate and notes trim-and
   expect_no_match(html, "moved the estimate further from zero")
 })
 
-test_that("character filters point to categorical_filters; the JSON config accepts an intro", {
-  x <- fixture(); x$grp <- rep(c("a", "b"), 8)
-  expect_error(prepared(x, filters = c(Group = "grp")), 'categorical_filters = "grp"', fixed = TRUE)
+test_that("text filters become categories without categorical_filters; the JSON config accepts an intro", {
+  x <- fixture(); x$grp <- rep(c("b", "a"), 8); x$flag <- rep(c(TRUE, FALSE), 8)
+  expect_message(d <- prepared(x, filters = c(Group = "grp", Flag = "flag")), "used as categories, in alphabetical order: grp, flag")
+  expect_identical(levels(d$metaUI__filter_Group), c("a", "b"))
+  expect_identical(levels(d$metaUI__filter_Flag), c("FALSE", "TRUE"))
+  expect_true(any(grepl("Text categorical filter: grp", attr(d, "metaUI_validation")$derivations)))
+  expect_identical(prepared(x, filters = c(Group = "grp"), categorical_filters = "grp")$metaUI__filter_Group, d$metaUI__filter_Group)
+  expect_silent(prepared(x, filters = c(Group = "grp"), categorical_filters = "grp"))
   schema <- jsonlite::fromJSON(system.file("examples", "config.schema.json", package = "metaUI"), simplifyVector = FALSE)
   expect_true("intro" %in% names(schema$properties$options$properties))
   expect_true("source" %in% unlist(schema$properties$design$properties$font$enum))
