@@ -12,7 +12,7 @@ test_that("optional fields preserve membership and invalid required rows are rep
   x <- fixture(); x$id[2] <- 1
   expect_error(prepared(x), "unique within study")
   expect_error(prepared(es_type = "MD"), "Supported metrics")
-  expect_error(prepared(es_type = "OR"), "log ratios")
+  expect_error(prepared(es_type = "OR", variance_scale = "r"), "log ratios")
   expect_error(prepare_data(fixture(), "study", "yi"), "Supply variance")
   x <- fixture(); x$se <- rep(2, 16)
   expect_error(prepare_data(x, "study", "yi", se = "se", variance = "vi"), "disagree")
@@ -67,7 +67,9 @@ test_that("study-level aggregation matches explicit covariance algebra for BHHR 
 
 test_that("correlation scales are explicit and backtransform exactly once", {
   x <- fixture(); x$yi <- x$yi/2
-  expect_error(prepared(x, es_type = "COR"), "variance_scale")
+  expect_warning(implied <- prepared(x, es_type = "COR"), "Sample sizes are not mapped")
+  expect_identical(attr(implied, "metaUI_validation")$variance_scale$source, "implied by es_type")
+  expect_error(prepared(x, es_type = "COR", variance_scale = "z"), "COR takes r-scale variances")
   d <- prepared(x, es_type = "COR", variance_scale = "r")
   expect_equal(d$metaUI__effect_size, atanh(x$yi))
   expect_equal(d$metaUI__variance, x$vi/(1-x$yi^2)^2)
@@ -260,4 +262,29 @@ test_that("slider specs enclose data with an integer, legible grid", {
   slider <- as.character(metaUI:::metaUI_slider_input("z", "z", metaUI:::metaUI_slider_spec(c(-2.17, .966))))
   expect_match(slider, 'data-min="-2.2"'); expect_match(slider, 'data-max="1"')
   expect_match(slider, 'data-grid-num="4"'); expect_equal(lengths(regmatches(slider, gregexpr("data-grid-num", slider))), 1)
+})
+
+test_that("correlation variances are checked against N; a stated scale confirms them", {
+  set.seed(4)
+  N <- round(runif(12, 40, 200)); r <- runif(12, .3, .6)
+  x <- data.frame(study = paste0("S", 1:12), N = N, r = r, z = atanh(r),
+    v_r = (1 - r^2)^2 / (N - 1), v_z = 1 / (N - 3))
+  cor <- function(variance, ...) prepare_data(x, "study", "r", variance = variance, sample_size = "N", es_type = "COR", ...)
+  expect_no_warning(ok <- cor("v_r"))
+  expect_match(attr(ok, "metaUI_validation")$variance_scale$check$status, "consistent with the r scale")
+  expect_warning(cor("v_z"), "12 of 12 checkable correlations are closer to Fisher's z scale")
+  expect_no_warning(confirmed <- cor("v_z", variance_scale = "r"))
+  expect_identical(attr(confirmed, "metaUI_validation")$variance_scale$source, "stated by the authors")
+  expect_match(attr(confirmed, "metaUI_validation")$variance_scale$check$status, "look like the z scale")
+  expect_no_warning(prepare_data(x, "study", "z", variance = "v_z", sample_size = "N", es_type = "ZCOR"))
+  expect_warning(prepare_data(x, "study", "z", variance = "v_r", sample_size = "N", es_type = "ZCOR"), "closer to the r scale")
+  # Too few rows with N to check: a warning names how many lack it.
+  x$N[3:12] <- NA
+  expect_warning(cor("v_r"), "10 of 12 rows have no sample size")
+  # Small correlations: the scales agree within 10%, so nothing to check.
+  x$N <- N; x$r <- .05; x$v_r <- (1 - x$r^2)^2 / (N - 1)
+  expect_no_warning(small <- cor("v_r"))
+  expect_match(attr(small, "metaUI_validation")$variance_scale$check$status, "not needed")
+  # Ratios and SMDs need no stated scale.
+  expect_no_warning(prepare_data(x, "study", "z", variance = "v_z", es_type = "OR"))
 })

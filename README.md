@@ -97,9 +97,10 @@ of the returned app launches Shiny and blocks the console until you stop the app
 Assigning the app object to a variable postpones launch until you print it.
 
 Building again into the same folder replaces the earlier build, unless a generated file has been edited since; then the build stops and names it (`overwrite = TRUE` replaces it). Other nonempty folders are refused. p/N are optional for the primary
-models; directional models require explicit direction. COR/ZCOR require explicit
-variance scales. Odds and risk ratios (`es_type = "OR"` or `"RR"`) take log ratios with
-`variance_scale = "log"`, or 2x2 counts through `counts` (computed with `metafor::escalc()`);
+models; directional models require explicit direction. COR takes r-scale and ZCOR
+Fisher-z variances; with sample sizes mapped, metaUI checks that the variances fit that
+scale and warns otherwise (`variance_scale` confirms it). Odds and risk ratios (`es_type = "OR"` or `"RR"`) take log ratios with
+log-scale variances, or 2x2 counts through `counts` (computed with `metafor::escalc()`);
 models are fitted to the log ratios and results are shown as ratios on log axes. Read the generated validation report before interpreting results.
 The introductory Dannheim data use signed Hedges g, not correlations. No public deployment is automatic.
 
@@ -217,7 +218,7 @@ row, with both fitting and displayed scales.
 
 Authors can supply up to five alternative computations in `prepare_data(alternatives = ...)`.
 Each named entry declares `es_field`, `variance` or `se`, `es_type`,
-`variance_scale` for correlations, and a `justification`. `primary_label` names the
+optionally `variance_scale`, and a `justification`. `primary_label` names the
 original computation. All alternatives use the same effects and fitting scale.
 Visitors apply a computation with Update results; the comparison tab fits the
 configured effect-level summary models (multilevel and RVE, or the random-effects

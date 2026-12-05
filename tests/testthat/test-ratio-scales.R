@@ -38,7 +38,9 @@ test_that("counts give metafor::escalc's log ratios, including its correction fo
   e <- metafor::escalc("OR", ai = tpos, bi = tneg, ci = cpos, di = cneg, data = bcg())
   direct <- prepare_data(as.data.frame(e), "trial", "yi", variance = "vi", es_type = "OR", variance_scale = "log")
   expect_equal(as.numeric(direct$metaUI__effect_size), bcg_prepared()$metaUI__effect_size)
-  expect_error(prepare_data(as.data.frame(e), "trial", "yi", variance = "vi", es_type = "OR"), "log ratios")
+  implied <- prepare_data(as.data.frame(e), "trial", "yi", variance = "vi", es_type = "OR")
+  expect_equal(implied$metaUI__variance, direct$metaUI__variance)
+  expect_error(prepare_data(as.data.frame(e), "trial", "yi", variance = "vi", es_type = "OR", variance_scale = "r"), "log ratios")
   expect_error(prepare_data(bcg(), "trial", "tpos", variance = "ablat", counts = bcg_counts, es_type = "OR"), "leave es_field")
   expect_error(prepare_data(bcg(), "trial", counts = c(ai = "tpos", ci = "cpos"), es_type = "OR"), "counts must name")
   # Impossible counts exclude their row with a reason.

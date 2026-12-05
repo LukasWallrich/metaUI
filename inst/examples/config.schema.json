@@ -245,9 +245,6 @@
                   }
                 },
                 "then": {
-                  "required": [
-                    "variance_scale"
-                  ],
                   "properties": {
                     "variance_scale": {
                       "const": "r"
@@ -264,9 +261,6 @@
                   }
                 },
                 "then": {
-                  "required": [
-                    "variance_scale"
-                  ],
                   "properties": {
                     "variance_scale": {
                       "const": "z"
@@ -302,9 +296,6 @@
                   }
                 },
                 "then": {
-                  "required": [
-                    "variance_scale"
-                  ],
                   "properties": {
                     "variance_scale": {
                       "const": "log"
@@ -441,9 +432,6 @@
             }
           },
           "then": {
-            "required": [
-              "variance_scale"
-            ],
             "properties": {
               "variance_scale": {
                 "const": "r"
@@ -460,9 +448,6 @@
             }
           },
           "then": {
-            "required": [
-              "variance_scale"
-            ],
             "properties": {
               "variance_scale": {
                 "const": "z"
@@ -547,9 +532,6 @@
             }
           },
           "then": {
-            "required": [
-              "variance_scale"
-            ],
             "properties": {
               "variance_scale": {
                 "const": "log"
@@ -582,7 +564,11 @@
         },
         "aggregation_method": {
           "type": "string",
-          "enum": ["unweighted", "gls", "first"],
+          "enum": [
+            "unweighted",
+            "gls",
+            "first"
+          ],
           "default": "unweighted",
           "description": "How multiple effects per study are combined for study-level models and combined forest rows: unweighted (Borenstein et al., 2009, default), gls (inverse-covariance GLS), or first (first selected effect per study)."
         },

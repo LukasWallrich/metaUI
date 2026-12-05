@@ -63,9 +63,11 @@ my_data <- prepare_data(my_data,
 Choose `es_type` to match your effect sizes:
 
 -   `"SMD"`: standardised mean differences, such as Cohen's *d* or Hedges' *g*.
--   `"COR"`: correlations *r*, with variances on the *r* scale. Add `variance_scale = "r"`.
--   `"ZCOR"`: Fisher's *z*, with variances on the *z* scale. Add `variance_scale = "z"`.
--   `"OR"` or `"RR"`: log odds or log risk ratios. Add `variance_scale = "log"`, or give 2x2 counts instead (see `?prepare_data`).
+-   `"COR"`: correlations *r*, with variances on the *r* scale.
+-   `"ZCOR"`: Fisher's *z*, with variances on the *z* scale.
+-   `"OR"` or `"RR"`: log odds or log risk ratios, with log-scale variances, or 2x2 counts instead (see `?prepare_data`).
+
+For correlations, also map `sample_size`: metaUI then checks that the variances are on the scale that `es_type` implies, and warns if they look like the other one.
 
 Set `direction` only when your hypothesis predicts which way the effects go: p-uniform\*, the selection model and p-curve need it, and the app says so where it is missing.
 
