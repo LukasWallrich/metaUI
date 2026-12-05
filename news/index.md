@@ -1,5 +1,31 @@
 # Changelog
 
+## metaUI 0.2.0.9005
+
+- **Breaking: models are defined with
+  [`metaui_model()`](https://lukaswallrich.github.io/metaUI/reference/metaui_model.md).**
+  Each model is one call with ordinary R code that fits it (`fit`,
+  captured unevaluated, so shared settings such as
+  `correlation_dependent` and helpers in `models.R` resolve in the app)
+  and either an extraction preset for intercept-only fits
+  (`extract = "rma"` or `"robu"`, with named overrides such as
+  `k = mod$k - mod$k0`) or explicit `es`, `LCL`, `UCL`, `k`, `LCL90` and
+  `UCL90` expressions. `LCL90 = NA, UCL90 = NA` leaves a model out of
+  the equivalence assessment; intervals are never filled in by model
+  class.
+  [`metaui_default_models()`](https://lukaswallrich.github.io/metaUI/reference/metaui_default_models.md)
+  replaces `get_model_tibble()`, and generated apps’ `models.R` lists
+  the models as
+  [`metaui_model()`](https://lukaswallrich.github.io/metaUI/reference/metaui_model.md)
+  calls with every extraction field written out and comments in `fit`
+  kept where R kept the author’s source
+  ([`metaui_model()`](https://lukaswallrich.github.io/metaUI/reference/metaui_model.md)
+  and the presets ship in the app’s `analysis.R`, so apps and exported
+  scripts still run without metaUI).
+  [`generate_shiny()`](https://lukaswallrich.github.io/metaUI/reference/generate_shiny.md)
+  no longer accepts tables of code strings, and a models file may not
+  call other metaUI functions.
+
 ## metaUI 0.2.0.9004
 
 - [`prepare_data()`](https://lukaswallrich.github.io/metaUI/reference/prepare_data.md)
@@ -47,10 +73,9 @@
   draw random numbers or read data that can change; static sites built
   with it have no saved Summary. Custom models still default to no
   per-visitor cache (`fit_cache_entries = 0`).
-- A models table made only of unchanged rows of
-  [`get_model_tibble()`](https://lukaswallrich.github.io/metaUI/reference/get_model_tibble.md)
-  or its one-effect-per-study variant, such as a selection of them,
-  keeps the package-model defaults.
+- A models table made only of unchanged rows of the default models or
+  their one-effect-per-study variant, such as a selection of them, keeps
+  the package-model defaults.
 - The documentation and the build checklist suggest custom
   `interval_type` labels that state their coverage, such as “95%
   confidence interval”, since the app shows them as written; the
@@ -249,8 +274,8 @@ unreleased 0.1.2 development versions.
   levels; make them factors first for another order), and gains
   `arrange_filters`, `categorical_filters`, `es_id`, `counts`,
   `double_zero`, and HTML entity decoding (`&amp;`, `&#8211;`, etc.).
-  Apps can be built without any filters or moderators. Custom model
-  tables can supply `interval_type`, `LCL90`/`UCL90`, and `description`.
+  Apps can be built without any filters or moderators. Custom models can
+  supply `interval_type`, `LCL90`/`UCL90`, and `description`.
 
 ### Statistical improvements
 
@@ -281,10 +306,10 @@ unreleased 0.1.2 development versions.
   defaults to a single standard random-effects model
   ([`metafor::rma.uni`](https://wviechtb.github.io/metafor/reference/rma.uni.html),
   REML, Hartung-Knapp interval;
-  `get_model_tibble(one_effect_per_study = TRUE)`), replacing the
+  `metaui_default_models(one_effect_per_study = TRUE)`), replacing the
   multilevel/RVE pair and refusing uploads with multiple effects per
-  study. Pass `models = get_model_tibble()` to retain the multilevel/RVE
-  pair.
+  study. Pass `models = metaui_default_models()` to retain the
+  multilevel/RVE pair.
 - **Dependent-effect moderator tests:** Moderator models extend the
   primary
   [`metafor::rma.mv`](https://wviechtb.github.io/metafor/reference/rma.mv.html)
@@ -402,10 +427,7 @@ unreleased 0.1.2 development versions.
   packages) and `NULL` metadata fields, added input guards in
   [`generate_shiny()`](https://lukaswallrich.github.io/metaUI/reference/generate_shiny.md),
   and handled equal-SE selections cleanly in Egger’s test.
-- Fixed
-  [`to_tribble()`](https://lukaswallrich.github.io/metaUI/reference/to_tribble.md)
-  round-tripping of backslashes and quotes in custom model code, and
-  eliminated temporary-file leaks in code export and app warm-up.
+- Eliminated temporary-file leaks in code export and app warm-up.
 - Fixed forest PDF clipping of top summary diamonds, non-converging
   funnel/Egger error handling, single-effect and empty-selection
   messaging, double-escaping on the leave-one-out refit button, and

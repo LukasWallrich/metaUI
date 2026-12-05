@@ -13,8 +13,10 @@
 
 ## Customise models and appearance
 
-- [`get_model_tibble()`](https://lukaswallrich.github.io/metaUI/reference/get_model_tibble.md)
-  : Get model specifications
+- [`metaui_model()`](https://lukaswallrich.github.io/metaUI/reference/metaui_model.md)
+  : Define a model for the app
+- [`metaui_default_models()`](https://lukaswallrich.github.io/metaUI/reference/metaui_default_models.md)
+  : Default models
 - [`app_design()`](https://lukaswallrich.github.io/metaUI/reference/app_design.md)
   : Choose a generated app's design
 - [`design_app()`](https://lukaswallrich.github.io/metaUI/reference/design_app.md)

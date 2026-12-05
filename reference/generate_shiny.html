@@ -11,7 +11,7 @@ on that folder, or modified by editing server.R, ui.R, global.R and models.R in 
 
     <a class="navbar-brand me-2" href="../index.html">metaUI</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.2.0.9004</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.2.0.9005</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -53,7 +53,7 @@ on that folder, or modified by editing server.R, ui.R, global.R and models.R in 
 <span>  <span class="va">dataset</span>,</span>
 <span>  <span class="va">dataset_name</span>,</span>
 <span>  eff_size_type_label <span class="op">=</span> <span class="cn">NA</span>,</span>
-<span>  models <span class="op">=</span> <span class="va">get_model_tibble</span>,</span>
+<span>  models <span class="op">=</span> <span class="va">metaui_default_models</span>,</span>
 <span>  primary_model <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  filter_popups <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span><span class="op">)</span>,</span>
 <span>  save_to_folder <span class="op">=</span> <span class="cn">NA</span>,</span>
@@ -85,9 +85,11 @@ on that folder, or modified by editing server.R, ui.R, global.R and models.R in 
 
 
 <dt id="arg-models">models<a class="anchor" aria-label="anchor" href="#arg-models"></a></dt>
-<dd><p>The models to be included in the app. Can either be a function to call, a tibble, or the path to a file. Custom models can add an <code>interval_type</code> column naming their interval and its coverage, such as "95% confidence interval"; the app shows it as written, and otherwise says that the interval's type and coverage are unknown. <code>LCL90</code> and <code>UCL90</code> columns give the 90% interval used by the equivalence assessment; a model without them is not assessed there. A <code>description</code> column gives a sentence that the app's Methods section shows for that model. If you want to change the default models, have a look at the vignette and/or the <code><a href="get_model_tibble.html">get_model_tibble()</a></code> documentation.
-Passing a file (e.g. "my_models.R") is particularly helpful if you include helper functions and save the app. If so,
-this must assign the tibble to a variable called models_to_run (i.e. using &lt;-).</p></dd>
+<dd><p>The models to compare in the app: <code><a href="metaui_model.html">metaui_model()</a></code> rows combined with <code><a href="https://dplyr.tidyverse.org/reference/bind_rows.html" class="external-link">dplyr::bind_rows()</a></code>
+(for example with <code><a href="metaui_default_models.html">metaui_default_models()</a></code>), a function returning them, or the path to an R file that assigns them to
+<code>models_to_run</code>, such as the <code>models.R</code> of an earlier build. A file is copied into the app as it is, so it keeps
+helper functions defined above <code>models_to_run</code>; it runs in the app without metaUI, so call <code><a href="metaui_model.html">metaui_model()</a></code>
+without the <code>metaUI::</code> prefix. See <code><a href="../articles/customise_models.html">vignette("customise_models")</a></code>.</p></dd>
 
 
 <dt id="arg-primary-model">primary_model<a class="anchor" aria-label="anchor" href="#arg-primary-model"></a></dt>
@@ -137,7 +139,7 @@ a character vector with all packages to display.</p></dd>
 <dd><p>List of more detailed options to customise your app. They all have sensible defaults and are thus rarely needed.</p><ul><li><p><code>max_forest_plot_rows</code> Numeric. How many effects fit on one page of the forest plot's PDF download, which holds every selected study? Defaults to 60; a study with more effects gets a page of its own. The plot on screen shows 50 studies to a page, and its PNG download the page shown.</p></li>
 <li><p><code>shiny_theme</code> Character. One of the shinythemes that style the app. Defaults to "yeti", see <code><a href="https://rdrr.io/pkg/shinythemes/man/shinythemes.html" class="external-link">?shinythemes::shinythemes</a></code> for all options.</p></li>
 <li><p><code>intro</code> Optional HTML shown under the title: one or two sentences stating the question and, for visitors new to the scale, what positive values mean.</p></li>
-<li><p><code>fit_cache_entries</code> Integer 0 to 3. How many recent selections each visitor session keeps fitted, so that returning to one does not fit the models again; 0 turns this off. Defaults to 3 for the package's models, including any selection of rows from <code><a href="get_model_tibble.html">get_model_tibble()</a></code>, and 0 for custom code, which may draw random numbers or read external data.</p></li>
+<li><p><code>fit_cache_entries</code> Integer 0 to 3. How many recent selections each visitor session keeps fitted, so that returning to one does not fit the models again; 0 turns this off. Defaults to 3 for the package's models, including any selection of rows from <code><a href="metaui_default_models.html">metaui_default_models()</a></code>, and 0 for custom code, which may draw random numbers or read external data.</p></li>
 <li><p><code>opening_results</code> Logical. Fit the default selection when the app is built, so that visitors see its results as soon as the app opens. Defaults to TRUE, for custom models too. Set it to FALSE if your models draw random numbers or read data that can change after the build, and visitors should see a fresh fit instead; with <code>static_folder</code> this also leaves out the static site's saved Summary, which <code><a href="export_static.html">export_static()</a></code> otherwise adds unless <code>precompute = FALSE</code>.</p></li>
 <li><p><code>prediction_level</code> Numeric. The level, in percent, of the prediction intervals that intercept-only metafor models give (where true effects in a comparable new study are expected to lie), shown in the Summary, the leave-one-out diagnostics and the downloads. Defaults to 95, as in metafor; 80 is common in some fields.</p></li>
 <li><p><code>selection_list_threshold</code> Numeric. From how many filter levels should a selection box be shown instead of check boxes? Defaults to 6.</p></li>
@@ -151,7 +153,7 @@ a character vector with all packages to display.</p></dd>
 
 
 <dt id="arg-bayesian">bayesian<a class="anchor" aria-label="anchor" href="#arg-bayesian"></a></dt>
-<dd><p>NULL (default), or list(enabled = TRUE, tau_scale = .5). Adds a deterministic study-level normal-normal model with a flat prior on the mean and a half-normal heterogeneity prior, computed by grid quadrature over the heterogeneity (no extra package needed). Correlation default tau_scale is .25, on Fisher z or r. An optional <code>max_studies</code> (integer, at least 2) caps the number of studies; by default there is no cap. Sensitivity analyses use half and double the scale. Cannot be combined with a <code>models</code> file path; supply a tibble or <code>get_model_tibble</code> instead.</p></dd>
+<dd><p>NULL (default), or list(enabled = TRUE, tau_scale = .5). Adds a deterministic study-level normal-normal model with a flat prior on the mean and a half-normal heterogeneity prior, computed by grid quadrature over the heterogeneity (no extra package needed). Correlation default tau_scale is .25, on Fisher z or r. An optional <code>max_studies</code> (integer, at least 2) caps the number of studies; by default there is no cap. Sensitivity analyses use half and double the scale. Cannot be combined with a <code>models</code> file path; supply <code><a href="metaui_model.html">metaui_model()</a></code> rows or <a href="metaui_default_models.html">metaui_default_models</a> instead.</p></dd>
 
 
 <dt id="arg-design">design<a class="anchor" aria-label="anchor" href="#arg-design"></a></dt>
@@ -198,8 +200,8 @@ folder and re-export it with <code><a href="export_static.html">export_static()<
 <span class="r-in"><span><span class="va">folder</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/tempfile.html" class="external-link">tempfile</a></span><span class="op">(</span><span class="st">"metaui-example-"</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="fu">generate_shiny</span><span class="op">(</span><span class="va">app_data</span>, dataset_name <span class="op">=</span> <span class="st">"Example"</span>, save_to_folder <span class="op">=</span> <span class="va">folder</span>,</span></span>
 <span class="r-in"><span>               launch_app <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span></span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span> Every study has one effect, so the default models use one random-effects model (metafor::rma.uni, REML, Hartung-Knapp interval) instead of the multilevel model and robust variance estimation. To keep those, pass models = get_model_tibble().</span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span> Built the app in /tmp/RtmpV8XJnq/metaui-example-1cd02ca22d61 (6 effects from 6 studies).</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> Every study has one effect, so the default models use one random-effects model (metafor::rma.uni, REML, Hartung-Knapp interval) instead of the multilevel model and robust variance estimation. To keep those, pass models = metaui_default_models().</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> Built the app in /tmp/RtmpeAsmnW/metaui-example-1cd41eca8bf5 (6 effects from 6 studies).</span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> Before publishing, check:</span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> - No expected direction is set, so P-uniform star, Hedges-Vevea Selection Model and</span>
@@ -223,7 +225,7 @@ folder and re-export it with <code><a href="export_static.html">export_static()<
 <span class="r-msg co"><span class="r-pr">#&gt;</span> - Studies have no references for visitors to open. Map DOIs with url in prepare_data(),</span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span>   then add study_info = fetch_study_metadata(data) to generate_shiny().</span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> </span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span> See these notes in the app with metaUI::preview_app("/tmp/RtmpV8XJnq/metaui-example-1cd02ca22d61").</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> See these notes in the app with metaUI::preview_app("/tmp/RtmpeAsmnW/metaui-example-1cd41eca8bf5").</span>
 <span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/base/unlink.html" class="external-link">unlink</a></span><span class="op">(</span><span class="va">folder</span>, recursive <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span></span>
 </code></pre></div>
     </div>

@@ -110,9 +110,11 @@ builds into a temporary folder and opens the app straight away, which is
 handy for a first look.
 
 If one model is your primary analysis, name it with `primary_model`,
-using the model’s `name` exactly as it appears in the models tibble or
-`models.R` (for example `primary_model = "Random-Effects Model"` for
-datasets with one effect per study like this one, or
+using the model’s `name` exactly as given in its
+[`metaui_model()`](https://lukaswallrich.github.io/metaUI/reference/metaui_model.md)
+call or in `models.R` (for example
+`primary_model = "Random-Effects Model"` for datasets with one effect
+per study like this one, or
 `primary_model = "Random-Effects Multilevel Model"` when studies
 contribute multiple effects). The app shows that model first and labels
 the other rows as explorations. If it cannot be estimated for a

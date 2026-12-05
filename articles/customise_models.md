@@ -5,129 +5,260 @@
 library(metaUI)
 ```
 
-## Adding, editing and removing models
+## One model, one `metaui_model()` call
 
-You might wish to show different models. For now, the easiest way to do
-that is to save the app into a folder, as shown in the
-vignette(“getting_started”). Then open models.R to edit the models.
+Every model that an app compares is a
+[`metaui_model()`](https://lukaswallrich.github.io/metaUI/reference/metaui_model.md)
+call. It names the model, gives the R code that fits it, and says how to
+read the estimate, the 95% interval, the count and the 90% interval from
+the fitted object. The same calls appear in three places:
 
-## Removing models
+- in your build script, where you pass models to
+  `generate_shiny(models = ...)`;
+- in
+  [`metaui_default_models()`](https://lukaswallrich.github.io/metaUI/reference/metaui_default_models.md),
+  which returns the default models (print the function to read their
+  code);
+- in the generated app’s `models.R`, which lists the app’s models so
+  that you can edit them later.
 
-To remove models, you can add a comment (`#`) in front of the line where
-it is *first* defined in upper part of the file where `models_to_run`
-are defined … and ignore the longer part in the `models_code` below. So
-to remove the Trim-and-fill model, you simply need to add the `#` shown
-below - or alternatively to delete that line.
+For example, this model pairs a correlated and hierarchical effects
+(CHE) model with CR2 cluster-robust standard errors:
 
 ``` r
-   "Robust Variance Estimation",                      FALSE,       "as.numeric(mod$reg_table$b.r)",      ... 
-#   "Trim-and-fill",                                   TRUE,        "mod$b",                              ...
-   "P-uniform star",                                  TRUE,        "mod$est",                            ...  
+
+che_cr2 <- metaui_model("CHE Multilevel Model + CR2",
+  fit = metafor::robust(
+    metafor::rma.mv(yi = metaUI__effect_size,
+      V = metafor::vcalc(vi = metaUI__variance, cluster = metaUI__study_id,
+                         obs = metaUI__effect_id, rho = correlation_dependent, data = df),
+      random = ~ 1 | metaUI__study_id / metaUI__effect_id,
+      test = "t", dfs = "contain", data = df, method = "REML"),
+    cluster = df$metaUI__study_id, clubSandwich = TRUE),
+  extract = "rma",
+  interval_type = "95% CI (CR2 cluster-robust)")
 ```
 
-## Add or edit models
+Models combine with
+[`dplyr::bind_rows()`](https://dplyr.tidyverse.org/reference/bind_rows.html),
+and the default models filter by name like any table:
 
-To add or edit models, you need to understand a bit more about the
-structure of the file. It contains two parts - firstly, the
-`models_to_run` which has the names of the models and the details on how
-to extract summary data, and then the `models_code` that contains the
-code to estimate them.
+``` r
 
-For `models_to_run`, you need to provide the following details for each
-model:
+models <- dplyr::bind_rows(
+  che_cr2,
+  dplyr::filter(metaui_default_models(), name %in% c("Random-Effects Multilevel Model",
+                                                     "Trim-and-fill"))
+)
+models$name
+#> [1] "CHE Multilevel Model + CR2"      "Random-Effects Multilevel Model"
+#> [3] "Trim-and-fill"
+```
 
-- `name` of the model to be displayed
-- `aggregated` TRUE/FALSE value whether it needs to be estimated with
-  the dataset aggregated by sample (i.e. without dependent effect sizes)
+``` r
 
-And then code within “” that allows you to export the following from the
-model object, called `mod`:
+generate_shiny(my_data, dataset_name = "My meta-analysis", models = models,
+               primary_model = "CHE Multilevel Model + CR2", save_to_folder = "app")
+```
 
-- `es`: the effect size
-- `LCL` & `UCL`: the lower and upper bounds of the 95% confidence
-  intervals for the effect size
-- `k`: the model-specific count (state whether effects, studies, or
-  imputed effects)
-- `LCL90` & `UCL90` (optional): the bounds of the 90% interval, used
-  only by the equivalence assessment, where a 90% interval inside the
-  bounds corresponds to two one-sided tests at .05. A model without them
-  is not assessed there.
-- `interval_type` (optional): what the interval is and what it covers,
-  such as `"95% confidence interval"` or `"95% CI (cluster-robust)"`.
-  The app shows this label as written, in the Summary headline and, when
-  models’ intervals differ, beside the model’s row, so state the
-  coverage: metaUI cannot tell what a custom model’s `LCL` and `UCL`
-  cover. Without it, the app labels a custom model’s interval
-  “Author-defined interval (type and coverage unknown)”. The checklist
-  after each build names custom models whose label gives no coverage.
-- `description` (optional): a sentence that the app’s Methods section
-  shows for the model.
+## Fitting code
 
-For `models_code`, you need to provide code, again in ““, that estimates
-the model based on fields available in the dataset produced by
+`fit` is ordinary R code, written without quotes. metaUI does not run it
+when you call
+[`metaui_model()`](https://lukaswallrich.github.io/metaUI/reference/metaui_model.md);
+the app runs it for every selection a visitor makes, with that selection
+as `df`. The columns you mapped in
 [`prepare_data()`](https://lukaswallrich.github.io/metaUI/reference/prepare_data.md)
-(for models where `aggregated = FALSE`) or aggregated by
-`metaUI_aggregate()` in the generated `analysis.R`. Aggregation retains
-the first row’s metadata but does not infer aggregate p-values or N; do
-not interpret retained metadata as a new scientific aggregation rule.
+carry a `metaUI__` prefix: `metaUI__effect_size`, `metaUI__variance`,
+`metaUI__se`, `metaUI__study_id` and `metaUI__effect_id`, plus your
+filters as `metaUI__filter_<label>`. With `aggregated = TRUE`, `df` has
+one row per study, combined as set by
+`options = list(aggregation_method = ...)` (`"unweighted"` by default,
+`"gls"` or `"first"`). Aggregation does not infer p-values or sample
+sizes. Custom models must return estimates on the fitting scale
+(Fisher’s *z* for correlations, log ratios for odds and risk ratios);
+the app back-transforms them for display.
 
-If your model code is complicated, it might be worthwhile to create
-helper functions to call from within the `models_code` entry. Add them
-above the final `models_to_run` expression in `models.R`, e.g.,
-`my_meta_fun <- function(...)`. The app sources model code in its own
-environment. Declare and install any extra dependencies yourself; the
-default manifest does not infer them. Custom models must return the
-declared fitting scale. `NA` intervals are allowed only when explicitly
-specified; failed fits are reported.
+Because the code runs later, names in it are looked up in the app:
+
+- `correlation_dependent` is the within-study correlation set by
+  `options = list(correlation_dependent = ...)`; it lives in the app’s
+  `labels_and_options.R`, so changing it there changes every model that
+  uses it.
+- Helper functions defined above `models_to_run` in `models.R` are
+  available (see below), as are the functions in the app’s `analysis.R`,
+  such as `metaUI_multilevel_fit()` and `metaUI_trimfill()`.
+- A value from your own R session is not. To insert one, write `!!`, as
+  in `rho = !!my_rho`; the value then appears in `models.R` as a number.
+
+Longer code can be a braced block whose last value is the fitted model.
+This model computes study composites at a correlation of .5 and fits
+REML trim-and-fill to them:
+
+``` r
+
+bhhr_tf <- metaui_model("Trim-and-fill (BHHR unweighted, r = .5)",
+  fit = {
+    agg <- metafor::aggregate.escalc(
+      metafor::escalc(yi = metaUI__effect_size, vi = metaUI__variance, data = df),
+      cluster = metaUI__study_id, rho = 0.5, struct = "CS", weighted = FALSE)
+    metafor::trimfill(metafor::rma(yi = yi, vi = vi, data = agg, method = "REML"))
+  },
+  extract = "rma", k = mod$k - mod$k0,  # count observed studies only
+  interval_type = "95% CI (model-based, BHHR study composites)")
+```
+
+Here `yi` and `vi` are the columns that
+[`metafor::escalc()`](https://wviechtb.github.io/metafor/reference/escalc.html)
+creates, not mapped columns.
+
+## Reading results: presets and explicit fields
+
+The app needs six values from the fitted model `mod`: the estimate
+(`es`), the 95% interval (`LCL`, `UCL`), the count (`k`) and the 90%
+interval (`LCL90`, `UCL90`). The 90% interval serves only the
+equivalence assessment, where a 90% interval inside the reader’s bounds
+corresponds to two one-sided tests at .05.
+
+Two presets cover intercept-only models:
+
+- `extract = "rma"` reads a `metafor` model: `mod$b`, `mod$ci.lb`,
+  `mod$ci.ub`, `mod$k` and the 90% interval from
+  `predict(mod, level = 90)`.
+- `extract = "robu"` reads a
+  [`robumeta::robu()`](https://rdrr.io/pkg/robumeta/man/robu.html) model
+  from `mod$reg_table`, with `k = sum(mod$k)` (the number of effects,
+  not studies).
+
+A preset assumes one coefficient. A model with moderators returns
+several, and the app then reports the model as failed rather than show
+its first coefficient.
+
+Any field you name replaces the preset’s expression, as
+`k = mod$k - mod$k0` does above so that trim-and-fill counts observed
+studies only. `LCL90 = NA, UCL90 = NA` removes the 90% interval, and the
+model is then not assessed for equivalence.
+
+Without a preset, give `es`, `LCL`, `UCL` and `k` yourself, and `LCL90`
+and `UCL90` if the model should be assessed for equivalence. metaUI
+never fills them in from the model’s class. This is how the default PET
+row reads its intercept:
+
+``` r
+
+pet <- metaui_model("Precision Effect Test", aggregated = TRUE,
+  fit = lm(metaUI__effect_size ~ sqrt(metaUI__variance), data = df,
+           weights = 1 / metaUI__variance),
+  es = as.numeric(mod$coefficients[1]), LCL = confint(mod)[1, 1],
+  UCL = confint(mod)[1, 2], k = mod$df + 2,
+  LCL90 = confint(mod, level = .9)[1, 1], UCL90 = confint(mod, level = .9)[1, 2])
+```
+
+`LCL = NA, UCL = NA` declares a model without an interval. A model whose
+interval code returns `NA` otherwise fails, so that a missing interval
+is never shown by accident.
+
+## Labels for readers
+
+- `interval_type` states what the interval is and what it covers, such
+  as `"95% CI (cluster-robust)"`. The app shows it as written, in the
+  Summary headline and, when models’ intervals differ, beside the
+  model’s row. metaUI cannot tell what a custom model’s interval covers,
+  so without a label the app calls it an “Author-defined interval (type
+  and coverage unknown)”. The checklist after each build names custom
+  models whose label gives no coverage.
+- `description` is a sentence that the app’s Methods section shows for
+  the model.
+
+## Editing `models.R` later
+
+The generated `models.R` contains one
+[`metaui_model()`](https://lukaswallrich.github.io/metaUI/reference/metaui_model.md)
+call per model. Presets are written out there: each call lists `es`,
+`LCL`, `UCL`, `k` and, where the model has one, the 90% interval, so you
+can read and edit every expression in place. Comments in `fit` code are
+kept when R kept your script’s source, which it does when you
+[`source()`](https://rdrr.io/r/base/source.html) the build script in an
+interactive session (RStudio’s *Source* button) and for braced blocks
+run at the console; otherwise the code appears without them.
+[`metaui_model()`](https://lukaswallrich.github.io/metaUI/reference/metaui_model.md)
+is defined in the app’s `analysis.R`, which is how the app and the R and
+Quarto scripts that readers download run without metaUI.
+
+To remove a model, delete its call. To change one, edit its code; the
+app picks up the change when it restarts. Helper functions go above
+`models_to_run`:
+
+``` r
+
+my_fit <- function(df) {
+  metafor::rma(df$metaUI__effect_size, df$metaUI__variance, method = "REML")
+}
+
+models_to_run <- dplyr::bind_rows(
+  metaui_model("My random-effects model",
+    fit = my_fit(df),
+    es = mod$b, LCL = mod$ci.lb, UCL = mod$ci.ub, k = mod$k,
+    LCL90 = predict(mod, level = 90)$ci.lb,
+    UCL90 = predict(mod, level = 90)$ci.ub,
+    interval_type = "95% confidence interval (Wald)"),
+  ...
+)
+```
+
+To rebuild from an edited file, pass its path:
+`generate_shiny(my_data, ..., models = "app/models.R", save_to_folder = "app")`.
+A file is copied into the app as it is, with its helpers, so it may call
+[`metaui_model()`](https://lukaswallrich.github.io/metaUI/reference/metaui_model.md)
+but no other metaUI function and no `metaUI::` prefix; the build stops
+and says so otherwise. A file cannot be combined with
+`bayesian = list(enabled = TRUE)`; pass the models as a table in that
+case. A function that returns models also works, but only its result is
+kept, not helpers it defines.
 
 The default multilevel and RVE specifications call helpers in the
-generated `analysis.R`. Study-level aggregation also happens there
-through `metaUI_aggregate` (unweighted averages by default, configurable
-with `options = list(aggregation_method = ...)` using one of
-`"unweighted"`, `"gls"`, or `"first"` in
-[`generate_shiny()`](https://lukaswallrich.github.io/metaUI/reference/generate_shiny.md)
-or
-[`build_app()`](https://lukaswallrich.github.io/metaUI/reference/build_app.md));
-`df_agg` is exposed by the server but does not infer N or p-values.
-Editing those helpers requires restarting the app. Building again into
-the same folder stops when generated files such as `analysis.R` have
-been edited, and names them; `generate_shiny(overwrite = TRUE)` replaces
-them, so build into a fresh folder and compare changes to preserve hand
-edits. It never clears unrelated files from the folder.
+generated `analysis.R`, as does study-level aggregation
+(`metaUI_aggregate()`). Editing those helpers requires restarting the
+app. Building again into the same folder stops when generated files such
+as `analysis.R` have been edited, and names them;
+`generate_shiny(overwrite = TRUE)` replaces them, so build into a fresh
+folder and compare changes to preserve hand edits. It never clears
+unrelated files from the folder.
 
-## A worked example: a correlated and hierarchical effects model
+## A worked example: the paper’s CHE model as the primary analysis
 
 The meta-analysis of team diversity and performance (Wallrich et al.,
-2024) used a correlated and hierarchical effects (CHE) model. The
-default multilevel model is also a CHE model, with the app’s
-`options$correlation_dependent`; this adds the paper’s exact
-specification as a named primary analysis, next to the default models:
+2024) used a CHE model with a within-study correlation of .6. The
+default multilevel model is also a CHE model, at the app’s
+`correlation_dependent`; this adds the paper’s exact specification as a
+named primary analysis, next to the default models:
 
 ``` r
 
-models <- get_model_tibble()
-che <- models[models$name == "Random-Effects Multilevel Model", ]
-che$name <- "Correlated and Hierarchical Effects Model (as in paper)"
-che$code <- 'metafor::rma.mv(
-  yi = metaUI__effect_size,
-  V = metafor::vcalc(vi = metaUI__variance, cluster = metaUI__study_id,
-                     obs = metaUI__effect_id, rho = 0.6, data = df),
-  random = ~ 1 | metaUI__study_id/metaUI__effect_id,
-  test = "t", dfs = "contain", data = df, method = "REML", sparse = TRUE)'
-che$interval_type <- "95% confidence interval"
-che$description <- "The paper's main analysis: random effects for studies and for effects within studies, with sampling errors of effects from the same study assumed to correlate at 0.6."
-models <- dplyr::bind_rows(che, models)
+che <- metaui_model("Correlated and Hierarchical Effects Model (as in paper)",
+  fit = metafor::rma.mv(
+    yi = metaUI__effect_size,
+    V = metafor::vcalc(vi = metaUI__variance, cluster = metaUI__study_id,
+                       obs = metaUI__effect_id, rho = 0.6, data = df),
+    random = ~ 1 | metaUI__study_id/metaUI__effect_id,
+    test = "t", dfs = "contain", data = df, method = "REML", sparse = TRUE),
+  extract = "rma",
+  interval_type = "95% confidence interval",
+  description = "The paper's main analysis: random effects for studies and for effects within studies, with sampling errors of effects from the same study assumed to correlate at 0.6.")
 
 generate_shiny(my_data, dataset_name = "Diversity and team performance",
-               models = models, primary_model = che$name, save_to_folder = "app")
+               models = dplyr::bind_rows(che, metaui_default_models()),
+               primary_model = che$name, save_to_folder = "app")
 ```
 
-Copying the multilevel row keeps its extraction code (`mod$b`,
-`mod$ci.lb`, …) and its 90% interval, so only the name, the model code,
-`interval_type` and `description` change. Moderator tests extend this
-model too, because it is an effect-level
-[`metafor::rma.mv`](https://wviechtb.github.io/metafor/reference/rma.mv.html)
-model.
+The **Moderation** tab extends this model too, because it is an
+effect-level
+[`metafor::rma.mv()`](https://wviechtb.github.io/metafor/reference/rma.mv.html)
+call (optionally wrapped in
+[`metafor::robust()`](https://wviechtb.github.io/metafor/reference/robust.html)):
+it adds the moderator to that call. A primary model whose fit hides
+`rma.mv()` inside a helper function cannot be extended this way, and
+moderation then uses the default CHE model.
 
 If you add an author model that is your primary analysis (such as the
 Dannheim example’s source-reference row), pass its name as
@@ -154,8 +285,9 @@ default to `options = list(fit_cache_entries = 0)`, so each visitor’s
 session keeps none of these fits. Opt deterministic code into a session
 cache of 1 to 3 selections; random models or code that reads external
 state must leave it disabled. A cache hit preserves the original fit
-times, warnings, and status, and is disclosed as `cache_hit`. A models
-table whose rows are all unchanged rows of
-[`get_model_tibble()`](https://lukaswallrich.github.io/metaUI/reference/get_model_tibble.md)
-or `get_model_tibble(one_effect_per_study = TRUE)`, such as a selection
-of them, counts as the package’s models and keeps the package defaults.
+times, warnings, and status, and is disclosed as `cache_hit`. Models
+that are all unchanged rows of
+[`metaui_default_models()`](https://lukaswallrich.github.io/metaUI/reference/metaui_default_models.md)
+or `metaui_default_models(one_effect_per_study = TRUE)`, such as a
+selection of them, count as the package’s models and keep the package
+defaults.

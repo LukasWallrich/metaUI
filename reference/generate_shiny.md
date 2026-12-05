@@ -15,7 +15,7 @@ generate_shiny(
   dataset,
   dataset_name,
   eff_size_type_label = NA,
-  models = get_model_tibble,
+  models = metaui_default_models,
   primary_model = NULL,
   filter_popups = list(),
   save_to_folder = NA,
@@ -49,21 +49,19 @@ generate_shiny(
 
 - models:
 
-  The models to be included in the app. Can either be a function to
-  call, a tibble, or the path to a file. Custom models can add an
-  `interval_type` column naming their interval and its coverage, such as
-  "95% confidence interval"; the app shows it as written, and otherwise
-  says that the interval's type and coverage are unknown. `LCL90` and
-  `UCL90` columns give the 90% interval used by the equivalence
-  assessment; a model without them is not assessed there. A
-  `description` column gives a sentence that the app's Methods section
-  shows for that model. If you want to change the default models, have a
-  look at the vignette and/or the
-  [`get_model_tibble()`](https://lukaswallrich.github.io/metaUI/reference/get_model_tibble.md)
-  documentation. Passing a file (e.g. "my_models.R") is particularly
-  helpful if you include helper functions and save the app. If so, this
-  must assign the tibble to a variable called models_to_run (i.e. using
-  \<-).
+  The models to compare in the app:
+  [`metaui_model()`](https://lukaswallrich.github.io/metaUI/reference/metaui_model.md)
+  rows combined with
+  [`dplyr::bind_rows()`](https://dplyr.tidyverse.org/reference/bind_rows.html)
+  (for example with
+  [`metaui_default_models()`](https://lukaswallrich.github.io/metaUI/reference/metaui_default_models.md)),
+  a function returning them, or the path to an R file that assigns them
+  to `models_to_run`, such as the `models.R` of an earlier build. A file
+  is copied into the app as it is, so it keeps helper functions defined
+  above `models_to_run`; it runs in the app without metaUI, so call
+  [`metaui_model()`](https://lukaswallrich.github.io/metaUI/reference/metaui_model.md)
+  without the `metaUI::` prefix. See
+  [`vignette("customise_models")`](https://lukaswallrich.github.io/metaUI/articles/customise_models.md).
 
 - primary_model:
 
@@ -155,7 +153,7 @@ generate_shiny(
     visitor session keeps fitted, so that returning to one does not fit
     the models again; 0 turns this off. Defaults to 3 for the package's
     models, including any selection of rows from
-    [`get_model_tibble()`](https://lukaswallrich.github.io/metaUI/reference/get_model_tibble.md),
+    [`metaui_default_models()`](https://lukaswallrich.github.io/metaUI/reference/metaui_default_models.md),
     and 0 for custom code, which may draw random numbers or read
     external data.
 
@@ -211,8 +209,11 @@ generate_shiny(
   Correlation default tau_scale is .25, on Fisher z or r. An optional
   `max_studies` (integer, at least 2) caps the number of studies; by
   default there is no cap. Sensitivity analyses use half and double the
-  scale. Cannot be combined with a `models` file path; supply a tibble
-  or `get_model_tibble` instead.
+  scale. Cannot be combined with a `models` file path; supply
+  [`metaui_model()`](https://lukaswallrich.github.io/metaUI/reference/metaui_model.md)
+  rows or
+  [metaui_default_models](https://lukaswallrich.github.io/metaUI/reference/metaui_default_models.md)
+  instead.
 
 - design:
 
@@ -274,8 +275,8 @@ app_data <- prepare_data(raw, "study", "d", variance = "vi")
 folder <- tempfile("metaui-example-")
 generate_shiny(app_data, dataset_name = "Example", save_to_folder = folder,
                launch_app = FALSE)
-#> Every study has one effect, so the default models use one random-effects model (metafor::rma.uni, REML, Hartung-Knapp interval) instead of the multilevel model and robust variance estimation. To keep those, pass models = get_model_tibble().
-#> Built the app in /tmp/RtmpV8XJnq/metaui-example-1cd02ca22d61 (6 effects from 6 studies).
+#> Every study has one effect, so the default models use one random-effects model (metafor::rma.uni, REML, Hartung-Knapp interval) instead of the multilevel model and robust variance estimation. To keep those, pass models = metaui_default_models().
+#> Built the app in /tmp/RtmpeAsmnW/metaui-example-1cd41eca8bf5 (6 effects from 6 studies).
 #> 
 #> Before publishing, check:
 #> - No expected direction is set, so P-uniform star, Hedges-Vevea Selection Model and
@@ -299,6 +300,6 @@ generate_shiny(app_data, dataset_name = "Example", save_to_folder = folder,
 #> - Studies have no references for visitors to open. Map DOIs with url in prepare_data(),
 #>   then add study_info = fetch_study_metadata(data) to generate_shiny().
 #> 
-#> See these notes in the app with metaUI::preview_app("/tmp/RtmpV8XJnq/metaui-example-1cd02ca22d61").
+#> See these notes in the app with metaUI::preview_app("/tmp/RtmpeAsmnW/metaui-example-1cd41eca8bf5").
 unlink(folder, recursive = TRUE)
 ```
