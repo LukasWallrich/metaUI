@@ -22,8 +22,14 @@ where each author-set text is edited. The notes exist only while \code{preview_a
 are not written into the app folder, so published apps never show them.
 }
 \examples{
-\dontrun{
-app_folder <- generate_shiny(my_data, dataset_name = "My meta-analysis", save_to_folder = "my-app")
-preview_app(app_folder)
-}
+\dontshow{if (metaUI:::metaUI_app_ready()) withAutoprint(\{ # examplesIf}
+raw <- data.frame(study = letters[1:6], d = c(.1, .3, -.1, .4, .2, .5),
+                  vi = c(.02, .03, .02, .04, .01, .05))
+app_data <- prepare_data(raw, "study", "d", variance = "vi")
+folder <- tempfile("metaui-example-")
+generate_shiny(app_data, dataset_name = "Example", save_to_folder = folder,
+               launch_app = FALSE)
+if (interactive()) preview_app(folder)
+unlink(folder, recursive = TRUE)
+\dontshow{\}) # examplesIf}
 }

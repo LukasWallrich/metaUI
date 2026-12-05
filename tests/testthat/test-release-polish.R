@@ -21,6 +21,7 @@ test_that("prepare_data normalises NULL optional columns, checks missing url, an
 })
 
 test_that("build_app supports eff_size_type_label, filter_popups, and JSON null mapping fields", {
+  skip_on_cran() # builds an app; CI runs it
   skip_without_app_packages()
   root <- tempfile("metaui-config-"); dir.create(root)
   on.exit(unlink(root, recursive = TRUE))
@@ -55,6 +56,7 @@ test_that("build_app supports eff_size_type_label, filter_popups, and JSON null 
 })
 
 test_that("generate_shiny validates options up front before creating output", {
+  skip_on_cran() # builds an app; CI runs it
   skip_without_app_packages()
   d <- prepared()
   path <- tempfile("metaui-bad-opts-")
@@ -179,6 +181,7 @@ test_that("metaUI_moderator_fit works on one-effect-per-study data without globa
 })
 
 test_that("global.R warmup does not overwrite variables defined in models.R", {
+  skip_on_cran() # builds an app; CI runs it
   skip_without_app_packages()
   root <- tempfile("metaui-warmup-")
   on.exit(unlink(root, recursive = TRUE))
@@ -195,6 +198,7 @@ test_that("global.R warmup does not overwrite variables defined in models.R", {
 })
 
 test_that("Effect computations and Bayesian sensitivity handle formatting, warnings, Unavailable names, empty selections, and integer slider steps", {
+  skip_on_cran() # builds an app; CI runs it
   skip_without_app_packages()
   root <- tempfile("metaui-polish-app-")
   on.exit(unlink(root, recursive = TRUE))
@@ -281,6 +285,7 @@ test_that("Effect computations and Bayesian sensitivity handle formatting, warni
 })
 
 test_that("LOO refit button avoids double-escaping and ratio help text uses null = 1", {
+  skip_on_cran() # builds an app; CI runs it
   skip_without_app_packages()
   root_or <- tempfile("metaui-polish-or-")
   on.exit(unlink(root_or, recursive = TRUE))
@@ -340,6 +345,7 @@ test_that("se.from.p keeps LLCI <= ULCI for negative effect sizes", {
 })
 
 test_that("generate_shiny validates dataset_name, save_to_folder, eff_size_type_label, primary_model, and filter_popups", {
+  skip_on_cran() # builds an app; CI runs it
   skip_without_app_packages()
   d <- prepared()
   expect_error(generate_shiny(d, "", save_to_folder = tempfile(), launch_app = FALSE), "dataset_name must be a nonempty scalar string")
@@ -388,6 +394,7 @@ test_that("prepare_data validates URL mapping distinctness and normalises DOI an
 })
 
 test_that("Egger's test degrades cleanly when all studies have identical SE and numeric-only filters omit hollow-bar note", {
+  skip_on_cran() # builds an app; CI runs it
   skip_without_app_packages()
   raw <- data.frame(
     study = LETTERS[1:6],

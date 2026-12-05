@@ -1,4 +1,5 @@
 test_that("filter labels with quotes, brackets and symbols give working apps; ambiguous labels are refused", {
+  skip_on_cran() # builds an app; CI runs it
   skip_without_app_packages()
   x <- fixture()
   x$grp <- factor(rep(c("a", "b"), 8)); x$kind <- factor(rep(c("x", "y"), each = 8)); x$dose <- c(1:15, NA); x$share <- seq_len(16) / 16
@@ -195,6 +196,7 @@ test_that("with one effect per study the table drops the effect/study-level spli
 })
 
 test_that("one effect per study: one random-effects model replaces multilevel and RVE by default", {
+  skip_on_cran() # builds an app; CI runs it
   skip_without_app_packages()
   set.seed(2); x <- data.frame(study = paste0("S", 1:12), yi = rnorm(12, .3, .2), vi = runif(12, .01, .05))
   d <- prepare_data(x, "study", "yi", variance = "vi")
@@ -232,6 +234,7 @@ test_that("ordered moderators are estimated per level with treatment coding", {
 })
 
 test_that("an app built for one effect per study refuses uploads with several effects in a study", {
+  skip_on_cran() # builds an app; CI runs it
   skip_without_app_packages()
   root <- tempfile(); on.exit(unlink(root, recursive = TRUE))
   set.seed(3); x <- data.frame(study = paste0("S", 1:8), yi = rnorm(8, .3, .2), vi = runif(8, .01, .05))
@@ -257,6 +260,7 @@ test_that("an app built for one effect per study refuses uploads with several ef
 })
 
 test_that("review fixes on #54: counts, nested data, empty counts, non-ASCII IDs, na.rm placeholders", {
+  skip_on_cran() # builds an app; CI runs it
   # Fractional counts describe no contingency table.
   cells <- metaUI:::metaUI_count_effects(data.frame(a = c(4, 4.5), b = 10, c = 3, d = 10), c(ai = "a", bi = "b", ci = "c", di = "d"), "OR")
   expect_identical(cells$invalid, c(FALSE, TRUE))
@@ -321,6 +325,7 @@ test_that("second review: exclusion note, stale links and help text", {
 })
 
 test_that("second review: numeric study IDs with sources show the Sample table; help names the right corrections", {
+  skip_on_cran() # builds an app; CI runs it
   skip_without_app_packages()
   root <- tempfile(); on.exit(unlink(root, recursive = TRUE))
   x <- data.frame(s = 1:6, y = c(.1, .3, .2, .5, .2, .6), v = .04, src = rep(c("Smith 2020", "Jones 2021"), 3))
@@ -397,6 +402,7 @@ test_that("third review: I2, uploads with text IDs, plain messages for one effec
 })
 
 test_that("third review: uploads keep spaces in IDs and categories; one-study Bayesian sensitivity; numeric moderators need three studies", {
+  skip_on_cran() # builds an app; CI runs it
   skip_without_app_packages()
   root <- tempfile(); on.exit(unlink(root, recursive = TRUE))
   x <- data.frame(s = c("A", " A", "B", "C", "D", "E"), y = c(.1, .2, .3, .4, .5, .2), v = .04, g = c("G", "G ", "H", "H", "H", "G"), yr = c(2001, 2002, 2003, 2004, 2005, 2006))

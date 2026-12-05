@@ -14,11 +14,15 @@
 #' @param ... Passed to [shiny::runApp()], such as `port` or `launch.browser`.
 #' @return Invisibly, what [shiny::runApp()] returns once the app stops.
 #' @export
-#' @examples
-#' \dontrun{
-#' app_folder <- generate_shiny(my_data, dataset_name = "My meta-analysis", save_to_folder = "my-app")
-#' preview_app(app_folder)
-#' }
+#' @examplesIf metaUI:::metaUI_app_ready()
+#' raw <- data.frame(study = letters[1:6], d = c(.1, .3, -.1, .4, .2, .5),
+#'                   vi = c(.02, .03, .02, .04, .01, .05))
+#' app_data <- prepare_data(raw, "study", "d", variance = "vi")
+#' folder <- tempfile("metaui-example-")
+#' generate_shiny(app_data, dataset_name = "Example", save_to_folder = folder,
+#'                launch_app = FALSE)
+#' if (interactive()) preview_app(folder)
+#' unlink(folder, recursive = TRUE)
 preview_app <- function(app_dir, ...) {
   if (!file.exists(file.path(app_dir, "global.R")) || !file.exists(file.path(app_dir, "validation.json")))
     stop("app_dir must be a folder created by generate_shiny() or build_app().", call. = FALSE)
@@ -94,10 +98,12 @@ metaUI_author_checks <- function(app_dir) {
       add(paste0("The effect-size label is the default, \"", authoring$label, "\". If your effects are a specific index, such as Hedges' g, ",
         "set `eff_size_type_label` in `generate_shiny()`."), level = "consider")
   }
+  # validation.json stores the exclusions as one record per row.
   dropped <- report$exclusions
-  n_dropped <- length(dropped$row)
+  dropped_reasons <- if (is.null(names(dropped))) vapply(dropped, function(x) as.character(x$reason), character(1)) else unlist(dropped$reason)
+  n_dropped <- length(dropped_reasons)
   if (n_dropped) {
-    reasons <- table(sub("; .*$", "", unlist(dropped$reason)))
+    reasons <- table(sub("; .*$", "", dropped_reasons))
     add(paste0(format(n_dropped, big.mark = ","), " of the ", format(report$input_rows, big.mark = ","), " effects supplied ", if (n_dropped == 1L) "was" else "were", " left out by `prepare_data()` (",
       paste0(reasons, " with ", names(reasons), collapse = "; "), "). The About tab tells visitors; ",
       "`attr(data, \"metaUI_validation\")$exclusions` lists the rows."), "about")

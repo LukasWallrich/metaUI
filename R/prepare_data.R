@@ -70,8 +70,14 @@ prepare_data <- function(data, study_label, es_field = NULL, se = NULL, pvalue =
                  file = if (is.character(data)) basename(data) else NULL,
                  md5 = if (is.character(data)) unname(tools::md5sum(data)) else NULL)
   if (is.character(data)) {
-    # Read the file
-    data <- read.csv(data, stringsAsFactors = FALSE)
+    # Read the file, keeping its headers as written ("Study ID", not "Study.ID").
+    data <- read.csv(data, stringsAsFactors = FALSE, check.names = FALSE)
+    # Mappings written for R's syntactic names, as earlier versions read them, still work.
+    wanted <- unlist(list(study_label, es_field, se, pvalue, sample_size, variance, filters, es_id, counts, url, article_label, es_label))
+    wanted <- unique(wanted[is.character(wanted) & !is.na(wanted)])
+    legacy <- make.names(names(data), unique = TRUE)
+    use_legacy <- !wanted %in% names(data) & wanted %in% legacy
+    if (any(use_legacy)) names(data)[match(wanted[use_legacy], legacy)] <- wanted[use_legacy]
   }
   check_removed_example(data)
   raw_data <- data # undecoded, as alternatives are prepared (and decoded) from it again
@@ -255,6 +261,7 @@ prepare_data <- function(data, study_label, es_field = NULL, se = NULL, pvalue =
     # A display label may share the study/ID column already renamed above.
     if (es_label %in% names(data) && !startsWith(es_label, "metaUI__")) data[[es_label]] <- NULL
     data$metaUI__es_label <- labels_input
+    data <- tibble::as_tibble(data) # as the other branch returns, so the result is always a tibble
   } else {
     data <- data %>%
       dplyr::group_by(.data$metaUI__study_id) %>%
@@ -279,7 +286,7 @@ prepare_data <- function(data, study_label, es_field = NULL, se = NULL, pvalue =
   # The most basic reason comes first (About names only the first): counts before the effect, variance
   # and SE derived from them. Reasons contain no "; ".
   add_reason(is.na(data$metaUI__study_id) | trimws(as.character(data$metaUI__study_id)) == "", "missing study ID")
-  if (!is.null(count_cells)) add_reason(count_cells$invalid, "missing, negative, fractional or impossible counts")
+  if (!is.null(count_cells)) add_reason(count_cells$invalid, "missing, negative, fractional or impossible counts, or a group with no participants")
   if (!is.null(count_cells) && double_zero == "exclude") add_reason(count_cells$double_zero, "no events (or only events) in both groups (double_zero = \"exclude\")")
   add_reason(!is.finite(data$metaUI__effect_size), "nonfinite effect")
   add_reason(!is.finite(data$metaUI__variance) | data$metaUI__variance <= 0, "invalid variance")
@@ -475,7 +482,8 @@ metaUI_check_correlation_variances <- function(effect, variance, N, es_type, war
   confirm <- paste0("confirm the scale with variance_scale = \"", declared, "\"")
   status <- if (all(!has_N)) "not checked: no sample sizes"
     else if (n_checked < min_rows && no_N > 0) "not checked: too few rows with sample sizes"
-    else if (n_checked < min_rows) "not needed: correlations too small for the scales to differ by 10%"
+    else if (n_checked == 0L) "not needed: correlations too small for the scales to differ by 10%"
+    else if (n_checked < min_rows) paste0("insufficient: only ", n_checked, " row", if (n_checked == 1L) "" else "s", " where the scales differ by 10% or more")
     else if (n_other > n_checked / 2) paste0("variances look like the ", if (declared == "r") "z" else "r", " scale")
     else paste0("variances consistent with the ", declared, " scale")
   if (warn && startsWith(status, "not checked")) {

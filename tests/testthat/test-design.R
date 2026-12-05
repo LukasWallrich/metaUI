@@ -21,6 +21,7 @@ test_that("design settings reject malformed or unreadable values", {
 })
 
 test_that("design exports survive app generation and JSON builds", {
+  skip_on_cran() # builds an app; CI runs it
   skip_without_app_packages()
   d <- prepared()
   path <- tempfile("metaui-design-")
@@ -53,6 +54,7 @@ test_that("design exports survive app generation and JSON builds", {
 })
 
 test_that("helper refuses invalid exports and recovers after correction", {
+  skip_on_cran() # builds an app; CI runs it
   app <- design_app()
   shiny::testServer(app, {
     session$setInputs(accent = "#69429A", font = "georgia", text_size = 18, spacing = "compact", radius = 0)

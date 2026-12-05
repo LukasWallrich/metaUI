@@ -75,6 +75,8 @@ test_that("export_static() writes a static site with the bridge and notices", {
 })
 
 test_that("precomputation uses the app server and writes an inert Summary", {
+  skip_on_cran() # builds an app; CI runs it
+  skip_without_app_packages()
   app <- tempfile(); preview <- tempfile()
   on.exit(unlink(c(app, preview), recursive = TRUE))
   raw <- fixture()
@@ -111,6 +113,8 @@ test_that("precomputation uses the app server and writes an inert Summary", {
 })
 
 test_that("precomputation reads picker defaults, which shinyWidgets supplies as raw HTML", {
+  skip_on_cran() # builds an app; CI runs it
+  skip_without_app_packages()
   app <- tempfile(); preview <- tempfile()
   on.exit(unlink(c(app, preview), recursive = TRUE))
   raw <- fixture()

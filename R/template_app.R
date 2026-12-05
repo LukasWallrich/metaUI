@@ -420,7 +420,7 @@ generate_server <- function(metaUI__df, opts = list()) {
 glue_string <- ('
     function(input, output, session) {
 
-  metaui_plotly_font <- "\\"Source Sans 3\\", Arial, sans-serif"
+  metaui_plotly_font <- "\\"metaUI Sans\\", Arial, sans-serif"
   plot_colours <- metaUI_plot_colours(accent = "<<if (is.null(opts$design)) "#1d5c48" else opts$design$accent>>",
     ink = "<<if (is.null(opts$design)) "#1a2530" else opts$design$text>>",
     grid = "<<if (is.null(opts$design)) "#e3e7ea" else design_mix(opts$design$text, opts$design$surface, .14)>>",
@@ -931,7 +931,11 @@ glue_string <- ('
     row <- table[index[1], ]
     digits <- metaUI_digits(table$LCL[table$status == "ok"], table$UCL[table$status == "ok"])
     fmt <- function(x) metaUI_minus(formatC(x, format = "f", digits = digits))
-    interval <- gsub(" ", "\\u00a0", if (grepl("^Confidence", row$interval_type)) ci_label else "95% interval", fixed = TRUE)
+    # Default models give 95% intervals; custom models are labelled as their authors declared them.
+    type <- if (is.na(row$interval_type)) "" else row$interval_type
+    interval <- gsub(" ", "\\u00a0", if (startsWith(type, "Confidence interval (coverage model-dependent)")) ci_label else
+      if (startsWith(type, "95% central credible")) "95% credible interval" else
+      if (!nzchar(type) || grepl("unknown", type, fixed = TRUE)) "interval (coverage unknown)" else type, fixed = TRUE)
     unit <- metaUI_count_unit(row, length(unique(df_filtered()$metaUI__study_id)))
     if (isTRUE(as.numeric(row$k) == 1)) unit <- c(studies = "study", effects = "effect", "")[[if (unit %in% c("studies", "effects")) unit else 3L]]
     div(class = "metaui-primary", role = "region", `aria-label` = "Primary analysis",

@@ -132,6 +132,8 @@ test_that("references follow APA author style", {
 })
 
 test_that("study information is stored at build time and shown as escaped, keyboard-operable details", {
+  skip_on_cran() # builds an app; CI runs it
+  skip_without_app_packages()
   path <- tempfile("metaui-app-")
   on.exit(unlink(path, recursive = TRUE))
   x <- fixture(); x$doi <- rep(c("10.1234/a", NA), 8)
@@ -175,6 +177,8 @@ test_that("study information is stored at build time and shown as escaped, keybo
 })
 
 test_that("the sample table escapes study labels and adds no details without study information", {
+  skip_on_cran() # builds an app; CI runs it
+  skip_without_app_packages()
   path <- tempfile("metaui-app-")
   on.exit(unlink(path, recursive = TRUE))
   x <- fixture(); x$study <- rep(c("<b>A</b>", LETTERS[2:8]), each = 2)
@@ -193,6 +197,8 @@ test_that("the sample table escapes study labels and adds no details without stu
 })
 
 test_that("build_app accepts a study_info CSV under schema version 2", {
+  skip_on_cran() # builds an app; CI runs it
+  skip_without_app_packages()
   dir <- tempfile("metaui-config-"); dir.create(dir)
   on.exit(unlink(dir, recursive = TRUE))
   x <- fixture(); x$doi <- "10.1234/a"
@@ -210,6 +216,8 @@ test_that("build_app accepts a study_info CSV under schema version 2", {
 })
 
 test_that("build_app can run the lookup into a cache CSV beside the configuration", {
+  skip_on_cran() # builds an app; CI runs it
+  skip_without_app_packages()
   dir <- tempfile("metaui-config-"); dir.create(dir)
   on.exit(unlink(dir, recursive = TRUE))
   calls <- character()

@@ -47,7 +47,7 @@ app_design <- function(accent = "#1D5C48", background = "#FFFFFF",
   c(lapply(colours, toupper), list(font = font, text_size = as.numeric(text_size), spacing = spacing, radius = as.numeric(radius)))
 }
 
-design_fonts <- function() c(source = '"Source Sans 3", "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif',
+design_fonts <- function() c(source = '"metaUI Sans", "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif',
   system = 'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif',
   arial = 'Arial, Helvetica, "Liberation Sans", sans-serif', verdana = 'Verdana, Geneva, "DejaVu Sans", sans-serif',
   georgia = 'Georgia, "Times New Roman", "Liberation Serif", serif')

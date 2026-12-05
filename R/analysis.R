@@ -756,7 +756,11 @@ metaUI_moderator_fit <- function(df, moderator, primary = NULL, correlation = .6
   # Treatment coding, as metaUI_moderator_levels() assumes: an ordered factor would otherwise get
   # polynomial contrasts. The level order is kept.
   categorical <- is.factor(df[[moderator]])
-  if (categorical) df[[moderator]] <- factor(droplevels(df[[moderator]]), ordered = FALSE)
+  if (categorical) {
+    df[[moderator]] <- factor(droplevels(df[[moderator]]), ordered = FALSE)
+    # Set on the factor itself, so that a session's options(contrasts = ...) cannot change the coding.
+    if (nlevels(df[[moderator]]) > 1L) stats::contrasts(df[[moderator]]) <- stats::contr.treatment(nlevels(df[[moderator]]))
+  }
   mods <- stats::as.formula(paste0("~`", moderator, "`"))
   studies <- if (categorical) vapply(split(df$metaUI__study_id, df[[moderator]]), function(x) length(unique(x)), integer(1)) else NULL
   # One effect per study: clustering by study protects against nothing, and cluster-robust intervals are
@@ -1332,7 +1336,7 @@ metaUI_fit_models <- function(df, models, correlation = .6, aggregation = "unwei
         }
         # Where true effects are expected to lie: the prediction interval of intercept-only metafor models.
         if (inherits(env$mod, "rma") && is.null(env$mod$formula.mods) && NCOL(env$mod$X) == 1L) {
-          pred <- tryCatch(suppressWarnings(stats::predict(env$mod)), error = function(e) NULL)
+          pred <- tryCatch(suppressWarnings(stats::predict(env$mod, level = 95)), error = function(e) NULL)
           if (!is.null(pred$pi.lb) && all(is.finite(c(pred$pi.lb, pred$pi.ub)))) prediction <- if (reflected) -c(pred$pi.ub, pred$pi.lb) else c(pred$pi.lb, pred$pi.ub)
           tau <- sqrt(sum(if (inherits(env$mod, "rma.mv")) env$mod$sigma2 else env$mod$tau2))
         }
@@ -1471,13 +1475,16 @@ metaUI_upload_roles <- function(built) {
 }
 
 # Log odds or risk ratios from 2x2 counts with metafor::escalc and its defaults (add = 1/2, to = "only0",
-# drop00 = FALSE). `invalid` marks rows with missing, negative, fractional or impossible counts (more events than total);
+# drop00 = FALSE). `invalid` marks rows with missing, negative, fractional or impossible counts (more events than total,
+# or a group with no participants);
 # `double_zero` marks tables with no events, or only events, in both groups (escalc's drop00 rule).
 # counts: named vector of column names in data, or named list of the count vectors themselves.
 metaUI_count_effects <- function(data, counts, measure) {
   x <- lapply(counts, function(col) if (is.character(col)) as.numeric(data[[col]]) else as.numeric(col))
   cells <- list(ai = x$ai, bi = if (is.null(x$bi)) x$n1i - x$ai else x$bi, ci = x$ci, di = if (is.null(x$di)) x$n2i - x$ci else x$di)
   invalid <- !Reduce(`&`, lapply(cells, function(v) is.finite(v) & v >= 0 & v == round(v)))
+  # A group with no participants gives no comparison; escalc's continuity correction would invent one.
+  invalid <- invalid | (!invalid & (cells$ai + cells$bi == 0 | cells$ci + cells$di == 0))
   cells <- lapply(cells, function(v) { v[invalid] <- NA_real_; v })
   out <- suppressWarnings(metafor::escalc(measure, ai = cells$ai, bi = cells$bi, ci = cells$ci, di = cells$di))
   list(yi = as.numeric(out$yi), vi = as.numeric(out$vi), invalid = invalid, total = Reduce(`+`, cells),
@@ -1593,7 +1600,7 @@ metaUI_validate_upload <- function(df, built) {
   counts <- metaUI_count_columns(built)
   if (length(counts)) {
     cells <- metaUI_count_effects(df, lapply(counts, function(col) number(col, "a count")), built$metaUI__es_type[1])
-    if (any(cells$invalid)) stop("Counts must be whole numbers, not negative, and events must not exceed the group total (not in ", metaUI_upload_rows(cells$invalid), ").", call. = FALSE)
+    if (any(cells$invalid)) stop("Counts must be whole numbers, not negative, events must not exceed the group total, and each group needs participants (not in ", metaUI_upload_rows(cells$invalid), ").", call. = FALSE)
     if (identical(attr(built, "metaUI_validation")$mapping$double_zero, "exclude") && any(cells$double_zero))
       stop("This app leaves out tables with no events (or only events) in both groups, and ", metaUI_upload_rows(cells$double_zero),
         " ", if (sum(cells$double_zero) > 1L) "are such tables" else "is such a table", ". Remove ", if (sum(cells$double_zero) > 1L) "them" else "it", " or change the counts.", call. = FALSE)

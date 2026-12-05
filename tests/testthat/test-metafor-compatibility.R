@@ -49,6 +49,7 @@ test_that("trim-and-fill keeps average ties and iteration-limit returns", {
 })
 
 test_that("author meta code adds the optional dependency and About entry", {
+  skip_on_cran() # builds an app; CI runs it
   skip_if_not_installed("meta", "7.0.0")
   path <- tempfile(); on.exit(unlink(path, recursive = TRUE))
   model <- get_model_tibble()[1, ]

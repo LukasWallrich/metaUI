@@ -156,6 +156,7 @@ test_that("flags mark a change in whether the interval excludes zero and moves a
 })
 
 test_that("a generated app shows the leave-one-out table for the primary model, or names the fallback", {
+  skip_on_cran() # builds an app; CI runs it
   path <- tempfile(); on.exit(unlink(path, recursive = TRUE))
   d <- prepare_data(loo_fixture(), "study", "yi", variance = "vi", es_id = "id", article_label = "source")
   models <- get_model_tibble()

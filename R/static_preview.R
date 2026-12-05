@@ -7,10 +7,20 @@ metaUI_blas_restorer <- function() {
   function() if (!is.null(threads)) try(getExportedValue(blas, "blas_set_num_threads")(threads), silent = TRUE)
 }
 
+# global.R attaches shiny and dplyr, as a running app needs. When metaUI sources it to precompute
+# results, the packages it attached are detached again, so that the author's session keeps its search path.
+metaUI_search_restorer <- function() {
+  before <- search()
+  function() for (name in setdiff(search(), before))
+    if (startsWith(name, "package:")) try(detach(name, character.only = TRUE), silent = TRUE)
+}
+
 # Work only on the export copy: author edits to ui.R/server.R are evaluated here.
 static_precompute <- function(app_dir, dest) {
   restore_blas <- metaUI_blas_restorer() # the setting before global.R runs
   on.exit(restore_blas(), add = TRUE)
+  restore_search <- metaUI_search_restorer()
+  on.exit(restore_search(), add = TRUE)
   old <- setwd(app_dir)
   on.exit(setwd(old), add = TRUE)
   env <- new.env(parent = globalenv())
@@ -172,6 +182,8 @@ opening_precompute <- function(app_dir, enabled = TRUE) {
   if (!enabled) return(invisible(FALSE))
   restore_blas <- metaUI_blas_restorer() # the setting before global.R runs
   on.exit(restore_blas(), add = TRUE)
+  restore_search <- metaUI_search_restorer()
+  on.exit(restore_search(), add = TRUE)
   old <- setwd(app_dir)
   on.exit(setwd(old), add = TRUE)
   saved <- tryCatch(suppressMessages({

@@ -1,4 +1,5 @@
 test_that("a build prints a checklist, and preview notes appear only under preview_app()", {
+  skip_on_cran() # builds an app; CI runs it
   skip_without_app_packages()
   root <- tempfile(); on.exit(unlink(root, recursive = TRUE))
   x <- fixture(); x$grp <- rep(c("a", "b", "c", NA), 4); x$single <- "same"; x$private <- "note"
