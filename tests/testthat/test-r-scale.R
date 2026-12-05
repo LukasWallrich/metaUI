@@ -2,7 +2,7 @@
 
 r_data <- function() {
   data.frame(study = paste0("S", rep(1:10, each = 2)), id = rep(1:2, 10),
-    r = c(.10, .25, .32, .41, .05, .18, .55, .62, .21, .30, .44, .38, .12, .27, 1, 1, .35, .29, .48, .52),
+    r = c(.10, .25, .32, .41, .05, .18, .55, .62, .21, .30, .44, .38, .12, .27, 1, .40, .35, .29, .48, .52),
     N = rep(c(40, 80, 120, 60, 200), 4))
 }
 with_vi <- function(x) { x$vi <- (1 - pmin(x$r^2, .99))^2 / (x$N - 1); x }
@@ -24,7 +24,7 @@ test_that("fitting_scale = \"r\" keeps correlations and variances as supplied, i
 test_that("on Fisher's z, r = 1 is left out with a note that fitting_scale = \"r\" keeps it", {
   x <- with_vi(r_data())
   expect_warning(d <- prepare_data(x, "study", "r", variance = "vi", es_type = "COR", variance_scale = "r", es_id = "id"),
-    "2 are correlations of exactly -1 or 1, whose Fisher z is infinite; fitting_scale = \"r\" keeps them", fixed = TRUE)
+    "1 is a correlation of exactly -1 or 1, whose Fisher z is infinite; fitting_scale = \"r\" keeps it", fixed = TRUE)
   expect_identical(unique(d$metaUI__es_type), "ZCOR")
   expect_identical(unique(attr(d, "metaUI_validation")$exclusions$reason), "COR of -1 or 1 (infinite Fisher z)")
   expect_match(metaUI:::metaUI_exclusions_html(attr(d, "metaUI_validation")), "a correlation of −1 or 1, which has no Fisher z", fixed = TRUE)
@@ -50,17 +50,23 @@ test_that("models fit r directly, and bias analyses use Fisher's z without r = 1
   expect_equal(ml$es, as.numeric(reference$b), tolerance = 1e-6)
   expect_equal(ml$LCL, reference$ci.lb, tolerance = 1e-6)
   expect_equal(ml$fit_es, ml$es)
-  # Trim-and-fill on the study averages, converted to z after averaging; the study with r = 1 has no z.
-  agg <- result$df_agg
-  z <- agg[abs(agg$metaUI__effect_size) < 1, ]
-  vz <- z$metaUI__variance / (1 - z$metaUI__effect_size^2)^2
-  tf <- metaUI:::metaUI_trimfill(data.frame(metaUI__effect_size = atanh(z$metaUI__effect_size), metaUI__se = sqrt(vz)))
+  # Trim-and-fill on study averages of Fisher z: r = 1 is left out before averaging, so its study averages only r = .40.
+  keep <- abs(x$r) < 1
+  zx <- data.frame(study = x$study[keep], yi = atanh(x$r[keep]), vi = x$vi[keep] / (1 - x$r[keep]^2)^2)
+  z <- do.call(rbind, lapply(split(zx, zx$study), function(s) {
+    V <- 0.6 * sqrt(outer(s$vi, s$vi)); diag(V) <- s$vi
+    data.frame(metaUI__effect_size = mean(s$yi), metaUI__se = sqrt(sum(V)) / nrow(s))
+  }))
+  expect_equal(result$bias_agg$metaUI__effect_size[result$bias_agg$metaUI__study_id == "S8"], atanh(.40))
+  tf <- metaUI:::metaUI_trimfill(z[match(result$bias_agg$metaUI__study_id, rownames(z)), ])
   row <- table[table$Model == "Trim-and-fill", ]
   expect_identical(row$status, "ok")
   expect_equal(row$fit_es, as.numeric(tf$b), tolerance = 1e-6)
   expect_equal(row$es, tanh(as.numeric(tf$b)), tolerance = 1e-6)
-  expect_equal(row$analysis_rows, nrow(z))
-  expect_lt(nrow(z), nrow(agg))
+  expect_equal(row$analysis_rows, 10)
+  # A selection of only r = 1, as a plain data frame (uploads, code export), leaves the bias analyses nothing.
+  ones <- metaUI:::metaUI_bias_data(as.data.frame(d)[d$metaUI__effect_size == 1, ])
+  expect_identical(nrow(ones), 0L)
   # P-curve's inputs are Fisher z too.
   pc <- metaUI:::metaUI_pcurve_data(d)
   expect_true(all(abs(tanh(pc$TE)) < 1))
@@ -69,7 +75,7 @@ test_that("models fit r directly, and bias analyses use Fisher's z without r = 1
 test_that("alternatives of correlations follow the fitting scale", {
   x <- with_vi(r_data()); x$r2 <- pmin(x$r * 1.1, 1)
   d <- prepare_data(x, "study", "r", variance = "vi", es_type = "COR", variance_scale = "r", es_id = "id", fitting_scale = "r",
-    alternatives = list(Corrected = list(es_field = "r2", variance = "vi", es_type = "COR", justification = "Attenuation-corrected.")))
+    alternatives = list(Corrected = list(es_field = "r2", variance = "vi", es_type = "COR", variance_scale = "r", justification = "Attenuation-corrected.")))
   alt <- metaUI:::metaUI_select_computation(d, "alt1")
   expect_equal(alt$metaUI__effect_size, x$r2)
   expect_identical(unique(alt$metaUI__es_type), "COR")

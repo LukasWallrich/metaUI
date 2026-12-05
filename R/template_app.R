@@ -1546,8 +1546,8 @@ glue_string <- ('
 
   # FUNNEL PLOT -------------------------------------------------------------
 
-  # Study-level effects for the bias analyses: Fisher z where correlations are fitted on r.
-  bias_agg <- reactive(metaUI_bias_data(df_agg()))
+  # Study-level effects for the bias analyses: Fisher z where correlations are fitted on r, converted before averaging.
+  bias_agg <- reactive(estimatesreactive()$bias_agg)
   meta_agg <- reactive({
     df_agg <- bias_agg()
 
