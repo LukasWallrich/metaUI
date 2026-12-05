@@ -62,10 +62,10 @@ my_data <- prepare_data("effects.csv", study_label = "study", es_field = "g",
                         filters = c("Country" = "country", "Publication year" = "year"))
 app_folder <- generate_shiny(my_data, dataset_name = "My meta-analysis",
                              save_to_folder = "my-app")
-shiny::runApp(app_folder)
+preview_app(app_folder)
 ```
 
-Numeric filter columns become range sliders and text columns become categories. Run `generate_shiny()` again after a change to rebuild the app in the same folder.
+Numeric filter columns become range sliders and text columns become categories. `generate_shiny()` lists in the console what to check before publishing, such as analyses that cannot run without an expected direction, and `preview_app()` shows the same notes in the app, beside the parts concerned. Published apps never show them. Run `generate_shiny()` again after a change to rebuild the app in the same folder.
 
 For a guided version, use the metaUI template: in RStudio, go to `File -> New File -> R Markdown`, select `From Template` and `Create a metaUI Shiny app`, and switch to the `Visual` editor above the file. It walks through loading, tidying and mapping your data, building the app and putting it online.
 

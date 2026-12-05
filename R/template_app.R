@@ -16,6 +16,7 @@ labels_and_options <- function(dataset_name, correlation = .6, primary_model = N
       # Fixed texts
       # Optional introduction shown under the title; leave empty for none.
       welcome_text <- HTML({paste(deparse(intro), collapse = "\n")})
+      # Names the download files; the title shown in the app is set in ui.R.
       dataset_name <- {paste(deparse(as.character(dataset_name)), collapse = "\n")}
       not_analysed <- HTML(paste0("<p class=\'metaui-empty-title\'>{effects} effects from {studies} studies</p>", {paste(deparse(strip), collapse = "\n")}, "<p class=\'metaui-fitting\'>Each dot is one effect. Fitting the models&hellip;</p>", {paste(deparse(if (nzchar(citation)) paste0("<p class=\'metaui-note\'>", citation, "</p>") else ""), collapse = "\n")}))
 
@@ -151,6 +152,7 @@ generate_ui_filters <- function(data, filter_popups, any_filters, opts = opts) {
       stop("Filter/moderator variables must be numeric or factors. This check failed first for ", filter_col)
     }
 
+    out <- paste0(out, ",\nmetaUI_author_note(", metaUI_r_string(paste0("filter:", stringr::str_remove(filter_col, rm_prefix))), ")")
     if (add_popup) out <- paste0(out, ",\nHTML(",
       paste(deparse(as.character(panel)), collapse = "\n"), ")")
 
@@ -231,6 +233,7 @@ generate_mod_tab <- function(data, any_filters) {
       results_panel(
       sample_moderation_main,
       {generate_moderator_selection(data)},
+      uiOutput("moderation_author"),
       uiOutput("moderation_panel"),
       sample_moderation_notes
       )
@@ -263,7 +266,8 @@ generate_ui <- function(data, dataset_name, about, filter_popups, opts = list())
     # The app name is the one top-level heading of the page.
     tags$head(tags$title({paste(deparse(paste0(dataset_name, " - metaUI")), collapse = "\n")})),
     tags$h1(class = "metaui-app-title", {get_favicon_tag(dataset_name)}),
-    if (nzchar(welcome_text)) div(class = "metaui-intro", welcome_text)),
+    metaUI_author_tag("Title: `dataset_name` in `generate_shiny()`. Introduction: `options = list(intro = ...)` in `generate_shiny()`, or `welcome_text` in `labels_and_options.R`."),
+    if (nzchar(welcome_text)) div(class = "metaui-intro", welcome_text) else metaUI_author_note("intro")),
     sidebarLayout(
       sidebarPanel(
         width = 3,
@@ -281,6 +285,7 @@ generate_ui <- function(data, dataset_name, about, filter_popups, opts = list())
           \'selectInput("computation", "Effect-size computation", choices = \',
           paste(deparse(metaUI_computations(data)), collapse = "\n"), \', selected = "primary"),\nuiOutput("computation_note"),\') else ""}
         tags$h3(class = "metaui-filters-title", "Filters"),
+        metaUI_author_tag("Filters, their names and categories: `filters` in `prepare_data()`. Help texts: `filter_popups` in `generate_shiny()`."),
         div(id = "filters",
         {generate_ui_filters(data, filter_popups, any_filters, opts = opts)}
         tags$details(class = "metaui-help metaui-advanced", tags$summary("Exclude extreme effects"), div(id = "z_score_filter"), zscore_help))),
@@ -292,6 +297,7 @@ generate_ui <- function(data, dataset_name, about, filter_popups, opts = list())
         uiOutput("share_selection"), textOutput("link_notice"),
         tags$details(class = "metaui-help metaui-data-tools",
         tags$summary("Download data or code, upload data"),
+        metaUI_author_note("download"),
         actionButton("downloadData", "Selected data and results (.xlsx)", icon = icon("download")),
         div(class = "metaui-code-actions", tags$span(class = "metaui-code-label", "Code for the applied selection"),
           actionButton("downloadCode", "R script", icon = icon("download")),
@@ -311,6 +317,7 @@ generate_ui <- function(data, dataset_name, about, filter_popups, opts = list())
       mainPanel(
         width = 9,
         div(id = "metaui_results",
+        metaUI_author_panel(),
         # Shown while the filters differ from the displayed results, or while a link or upload is applied.
         div(id = "metaui_stale_banner", class = "metaui-stale-banner", role = "status",
           textOutput("stale_banner", inline = TRUE),
@@ -323,6 +330,8 @@ generate_ui <- function(data, dataset_name, about, filter_popups, opts = list())
             "Summary",
             results_panel(opening = !is.null(metaUI_opening$html), placeholder = not_analysed,
             summary_table_main,
+            metaUI_author_tag("Models: `models.R`. Primary model: `primary_model` in `generate_shiny()`. Headings and notes on every tab: `labels_and_options.R`."),
+            metaUI_author_note("summary"),
             metaUI_opening_output(uiOutput("primary_estimate"), metaUI_opening$html$primary_estimate),
             conditionalPanel("!output.no_effects",
             div(id = "effectestimate_box", role = "region", `aria-label` = "Model estimates", metaUI_opening_output(htmlOutput("effectestimate"), metaUI_opening$html$effectestimate)),
@@ -371,7 +380,7 @@ generate_ui <- function(data, dataset_name, about, filter_popups, opts = list())
           tabPanel(
             "Publication bias", results_panel(qrppb_main, uiOutput("bias_power_note"), funnel_main, uiOutput("funnel_key"), div(class = "metaui-plot", plotOutput("funnel", width = "100%", height = 400) %>% shinycssloaders::withSpinner()),
             eggers_main, uiOutput("eggers_reading"), div(class = "metaui-scroll", tableOutput("eggers")),
-            pcurve_main, pcurve_selection, uiOutput("pcurve_reading"), div(class = "metaui-scroll metaui-plot", plotOutput("pcurve", height = "auto") %>% shinycssloaders::withSpinner()), uiOutput("pcurve_notes"),
+            pcurve_main, metaUI_author_note("pcurve"), pcurve_selection, uiOutput("pcurve_reading"), div(class = "metaui-scroll metaui-plot", plotOutput("pcurve", height = "auto") %>% shinycssloaders::withSpinner()), uiOutput("pcurve_notes"),
             # A warning qualifies the reading, so it comes first.
             zcurve_main, zcurve_selection, div(class = "metaui-note metaui-warning-text", textOutput("zcurve_warnings")), uiOutput("zcurve_reading"), div(class = "metaui-scroll metaui-plot", plotOutput("zcurve", height = "auto") %>% shinycssloaders::withSpinner()),
             uiOutput("zcurve_statistics"))
@@ -390,7 +399,8 @@ generate_ui <- function(data, dataset_name, about, filter_popups, opts = list())
             uiOutput("heterogeneity_reading"),
             div(class = "metaui-scroll", tableOutput("heterogeneity") %>% shinycssloaders::withSpinner()))
           ),
-          tabPanel("About", div(class = "metaui-about", HTML({paste(deparse(as.character(about)), collapse = "\n")})))
+          tabPanel("About", div(class = "metaui-about", metaUI_author_note("about"),
+            metaUI_author_tag("About: `citation`, `contact`, `osf_link` and `date` in `generate_shiny()`."), HTML({paste(deparse(as.character(about)), collapse = "\n")})))
         ))
       )
     )
@@ -846,7 +856,15 @@ glue_string <- ('
     if (!"threshold" %in% names(table)) return(NULL)
     bound <- tryCatch(chosen_bound(), error = function(e) NULL)
     # Rounded up, so that the shown bound still contains the interval; downloads keep every digit.
-    threshold <- ifelse(is.na(table$threshold), "", formatC(ceiling(table$threshold * 1000 + 1e-9) / 1000, format = "f", digits = 3))
+    # Where rounding up would reach a bound the interval lies strictly inside, more digits are shown.
+    threshold <- vapply(table$threshold, function(x) {
+      if (is.na(x)) return("")
+      for (digits in 3:6) {
+        shown <- ceiling(x * 10^digits + 1e-9) / 10^digits
+        if (is.null(bound) || x >= bound || shown < bound) break
+      }
+      formatC(shown, format = "f", digits = digits)
+    }, character(1))
     within <- if (ratio_scale) "90% interval lies within 1/x to x, x =" else "90% interval lies within \\u00b1"
     if (is.null(bound)) return(stats::setNames(data.frame(table$Model, threshold), c("Model", within)))
     stats::setNames(data.frame(table$Model, table$assessment, threshold), c("Model", "Assessment", within))
@@ -906,7 +924,7 @@ glue_string <- ('
     }
     if (is.null(primary_model)) return(div(class = "metaui-primary metaui-primary-none",
       tags$p("The authors have not marked a primary model. The rows below are alternative estimators for the same selection; they answer different questions and the app does not choose between them."),
-      few_studies(any(table$status == "ok"))))
+      few_studies(any(table$status == "ok")), metaUI_author_note("primary")))
     index <- primary_index(table)
     if (!length(index)) return(div(class = "metaui-primary metaui-primary-missing", role = "alert",
       tags$p(tags$b("Primary model not found: "), primary_model, ". Check the name in labels_and_options.R against models.R.")))
@@ -919,7 +937,7 @@ glue_string <- ('
     div(class = "metaui-primary", role = "region", `aria-label` = "Primary analysis",
       if (row$status == "ok") tags$p(class = "metaui-primary-value", HTML(paste0("Estimated effect: ", metaUI_label_html(if (metaUI__df$metaUI__es_type[1] == "ZCOR") "r" else metaUI_eff_size_type_label), " = <b>", fmt(row$es), "</b>, ",
         if (is.na(row$LCL) || is.na(row$UCL)) "no interval reported" else paste0(interval, "\\u00a0[", fmt(row$LCL), ", ", fmt(row$UCL), "]"))))
-      else tags$p(class = "metaui-primary-gap", tags$b("Not estimated for this selection: "), metaUI_visitor_reason(row$reason, row$warnings), " The app does not substitute another model."),
+      else tags$p(class = "metaui-primary-gap", tags$b("Not estimated for this selection: "), metaUI_visitor_reason(row$reason, row$warnings), " The app does not substitute another model.", HTML(metaUI_author_reason(row$reason))),
       # The headline already gives the sign and the interval; this adds what it cannot.
       { reading <- if (row$status == "ok") trimws(paste0(
           { others <- table[-index[1], , drop = FALSE]; others <- others[others$status == "ok", , drop = FALSE]
@@ -1133,6 +1151,8 @@ glue_string <- ('
 
   # Categorical moderators are drawn in their table; numeric ones get a scatter beside theirs.
   # The finding stands over its table; the plot of a numeric moderator has its key beneath it.
+  output$moderation_author <- renderUI(metaUI_author_note(paste0("moderation:", sub("^metaUI__filter_", "", input$moderator))))
+
   output$moderation_panel <- renderUI({
     # The finding states a failed fit once; nothing else is shown then.
     model <- tryCatch(moderator_model(), error = function(e) NULL)
@@ -1392,7 +1412,7 @@ glue_string <- ('
       if (nzchar(fit_scale)) paste0(" on the ", fit_scale, " scale") else "", if (single) " (the square root of &tau;<sup>2</sup> below)." else " (the square root of the total &sigma;<sup>2</sup> below).") else ""
     # I^2 is a share, not an amount, so the sentence points back to tau and the prediction interval.
     i2 <- if (is.finite(het$I2)) paste0(" <i>I</i><sup>2</sup> = ", round(het$I2), "%: that share of the variation in the observed effects reflects real differences between ",
-      if (single) "studies" else "effects", " rather than sampling error. <i>I</i><sup>2</sup> is a share, not an amount: it approaches 100% when studies are large, even if true effects differ little, so &tau; and the prediction interval on the Summary show better how much effects differ.") else ""
+      if (single) "studies" else "effects", " rather than sampling error. <i>I</i><sup>2</sup> is a share, not an amount: it approaches 100% when studies are large, even if true effects differ little, so &tau; (and, where the Summary gives one, the prediction interval) shows better how much effects differ.") else ""
     reading <- if (het$Q_p < .05) paste0("Effects vary <b>more</b> than sampling error alone would predict (<i>Q</i> test, <i>p</i> ", fmt_p(het$Q_p), ").") else
       paste0("The <i>Q</i> test does not detect more variation than sampling error would produce (<i>p</i> ", fmt_p(het$Q_p), "); with few studies it has little power to do so.")
     tagList(p(class = "metaui-reading", HTML(paste0(reading, tau, i2))),
@@ -1565,7 +1585,7 @@ glue_string <- ('
     shiny::validate(shiny::need(!inherits(eggers, "error"),
       if (inherits(eggers, "error")) paste("Egger\'s test could not be computed:", metaUI_visitor_message(conditionMessage(eggers))) else ""))
     shiny::validate(shiny::need(!is.null(eggers$estimate),
-      "Egger test requires at least three studies."))
+      "Not estimated: Egger\'s test needs at least three studies."))
     shiny::validate(shiny::need(is.finite(eggers$estimate[1]),
       "Egger\'s test could not be estimated for this selection."))
     # t and p are in the sentence above.
@@ -1602,7 +1622,7 @@ glue_string <- ('
     pcurve_notes(NULL)
     df <- df_filtered()
     selected <- tryCatch(metaUI_pcurve_data(df), error = function(e) e)
-    validate(need(!inherits(selected, "error"), if (inherits(selected, "error")) conditionMessage(selected) else ""))
+    validate(need(!inherits(selected, "error"), if (inherits(selected, "error")) paste("Not estimated:", metaUI_visitor_message(conditionMessage(selected))) else ""))
     # pcurve() draws as it computes; its drawing goes nowhere, the plot below uses its values.
     grDevices::pdf(NULL)
     result <- tryCatch(pcurve(selected, effect.estimation = FALSE, compact = TRUE, accent = plot_colours$accent), error = function(e) e, finally = grDevices::dev.off())
@@ -1662,7 +1682,7 @@ glue_string <- ('
       "</b> (expected discovery rate). ", verdict, " Of the significant results, an estimated <b>", percent(replicable), "</b> would be significant again in exact replications (expected replicability rate)."))),
       p(class = "metaui-note", "The curve is fitted to the significant results only (z above 1.96); the bars below that are shown for comparison. The expected discovery rate is shown without an interval, so treat its comparison with the observed rate as a rough guide.",
         # P-curve, where it applies, reports a power estimate for the same significant results.
-        " P-curve\\u2019s power estimate above also concerns the significant results. It assumes they all have the same power, which overstates it when power varies; z-curve allows for this, so the two can differ."))
+        if (!is.null(pcurve_notes())) " P-curve\\u2019s power estimate above also concerns the significant results. It assumes they all have the same power, which overstates it when power varies; z-curve allows for this, so the two can differ." else ""))
   })
 
   output$zcurve_statistics <- renderUI({
@@ -1983,7 +2003,7 @@ glue_string <- ('
           if (any(outliers$metaUI__effect_size < qs[[1]])) list(x = min(outliers$metaUI__effect_size), y = strip, yshift = -9, text = "beyond 1.5 IQR", showarrow = FALSE, xanchor = "left", yanchor = "top", font = list(size = 13, color = plot_colours$slate)),
           if (any(outliers$metaUI__effect_size > qs[[3]])) list(x = max(outliers$metaUI__effect_size), y = strip, yshift = -9, text = "beyond 1.5 IQR", showarrow = FALSE, xanchor = "right", yanchor = "top", font = list(size = 13, color = plot_colours$slate))),
         xaxis = list(title = list(text = metaUI_label_html(metaUI_eff_size_type_label), font = list(size = 13.5)), range = span, tickmode = "array", tickvals = ticks, ticktext = tick_text, tickfont = axis_font, zeroline = FALSE, showgrid = FALSE, fixedrange = TRUE, showline = TRUE, linecolor = plot_colours$slate, linewidth = 1, ticks = "outside", ticklen = 3, tickcolor = plot_colours$slate),
-        yaxis = list(title = list(text = "Effects", font = list(size = 13.5)), tickfont = axis_font, gridcolor = plot_colours$grid, zeroline = FALSE, fixedrange = TRUE, range = c(0, top * 1.3), rangemode = "normal", tick0 = 0, tickvals = pretty(c(0, top), 5)[pretty(c(0, top), 5) <= top]))
+        yaxis = list(title = list(text = "Effects", font = list(size = 13.5)), tickfont = axis_font, gridcolor = plot_colours$grid, zeroline = FALSE, fixedrange = TRUE, range = c(0, top * 1.3), rangemode = "normal", tick0 = 0, tickvals = { ticks <- unique(floor(pretty(c(0, top), 5))); ticks[ticks <= top] }))
     p
   })
 

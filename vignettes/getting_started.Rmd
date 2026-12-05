@@ -68,7 +68,7 @@ app_data <- prepare_data(app_data,
 
 ## Build and run the app
 
-`generate_shiny()` writes the app to a folder, and `shiny::runApp()` opens it in your browser. While the app runs, the R console is busy; stop the app (the Stop button in RStudio, or Escape) to return to it.
+`generate_shiny()` writes the app to a folder and lists in the console what to check before publishing. `preview_app()` opens the app in your browser with the same notes beside the parts concerned, and a switch that shows where each text is set; `shiny::runApp()` opens it as visitors will see it. While the app runs, the R console is busy; stop the app (the Stop button in RStudio, or Escape) to return to it.
 
 ```{r eval = FALSE}
 app_folder <- generate_shiny(app_data,
@@ -77,7 +77,7 @@ app_folder <- generate_shiny(app_data,
                save_to_folder = "my_app_folder",
                citation = "Dannheim et al. (2025). doi:10.5271/sjweh.4219. CC-BY-4.0. Reanalysis, not author endorsement.")
 # add your own contact address via `contact = "..."` if you want visitors to reach you
-shiny::runApp(app_folder)
+preview_app(app_folder)
 ```
 
 Run `generate_shiny()` again whenever you change the data or the options: it rebuilds the app in the same folder. If you have edited any of the generated files by hand since the last build, it stops and names them, so that the edits are not lost; `overwrite = TRUE` replaces them. Without `save_to_folder`, `generate_shiny()` builds into a temporary folder and opens the app straight away, which is handy for a first look.

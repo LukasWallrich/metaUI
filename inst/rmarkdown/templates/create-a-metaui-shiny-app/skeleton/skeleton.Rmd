@@ -83,10 +83,10 @@ app_folder <- generate_shiny(my_data,
   citation = "",                # how to cite your meta-analysis (shown under About)
   contact = ""                  # an email address for questions (shown under About)
 )
-shiny::runApp(app_folder)
+preview_app(app_folder)
 ```
 
-The app opens in a new window. While it runs, the R console is busy; press **Stop** (or Escape) to return to it.
+`generate_shiny()` lists in the console what to check before publishing, such as analyses that cannot run or details missing from About. `preview_app()` opens the app with the same notes beside the parts concerned, and a switch that shows where each text is set. Only the preview shows these notes; to see the app as visitors will, use `shiny::runApp(app_folder)`. While the app runs, the R console is busy; press **Stop** (or Escape) to return to it.
 
 Run this chunk again whenever you change something above: metaUI rebuilds the app in the same folder. If you have edited files in that folder by hand, it stops and names them, so that your edits are not lost.
 
@@ -96,7 +96,7 @@ Some options worth knowing, which you can add to `generate_shiny()` above:
 -   `options = list(intro = "One or two sentences on the question this app answers.")` adds an introduction under the title.
 -   `design = app_design(...)` changes colours and fonts; run `design_app()` to choose them with a live preview.
 
-The app's **About** tab lists any effects that were left out (for example, because their variance was missing), and `validation.json` in the app folder records how the data were mapped.
+`validation.json` in the app folder records how the data were mapped.
 
 ## Customise further
 
@@ -106,7 +106,7 @@ The app folder holds ordinary R code that you can edit:
 -   `labels_and_options.R`: the welcome text and other wording,
 -   `ui.R` and `server.R`: the layout and the outputs.
 
-After editing files by hand, start the app with `shiny::runApp(app_folder)` rather than running step 4 again, which would ask you to confirm with `overwrite = TRUE`.
+After editing files by hand, start the app with `preview_app(app_folder)` rather than running step 4 again, which would ask you to confirm with `overwrite = TRUE`.
 
 The [Getting started guide](https://lukaswallrich.github.io/metaUI/articles/getting_started.html) also covers study details with references and abstracts, a Bayesian model, and publishing the app as a static website.
 

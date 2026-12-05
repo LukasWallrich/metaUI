@@ -41,6 +41,6 @@ test_that("Egger panel explains selections with fewer than three studies", {
   env <- new.env(parent = globalenv()); sys.source("global.R", env)
   shiny::testServer(env$server, {
     session$setInputs(outliers_z_scores = c(-10, 10), go = 1)
-    expect_error(output$eggers, "Egger test requires at least three studies", class = "shiny.silent.error")
+    expect_error(output$eggers, "Egger.s test needs at least three studies", class = "shiny.silent.error")
   })
 })

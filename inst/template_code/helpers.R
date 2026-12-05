@@ -458,3 +458,47 @@ metaUI_study_cells <- function(labels, ids, info, details_html, reference_text) 
     htmltools::htmlEscape(as.character(reference_text[index]), attribute = TRUE), escaped))
   list(label = label, details = ifelse(is.na(index), "", details_html[index]))
 }
+
+# Notes for authors. metaUI::preview_app() sets this option while it runs the app; published
+# apps never have it, so these functions then return nothing.
+metaUI_author_items <- function() getOption("metaUI.author")$items
+
+# Author notes mark code with backticks, as in R documentation.
+metaUI_author_html <- function(text) htmltools::HTML(gsub("`([^`]+)`", "<code>\\1</code>", htmltools::htmlEscape(text)))
+
+# The list above the results, with the switch that shows where each text is set.
+metaUI_author_panel <- function() {
+  if (is.null(getOption("metaUI.author"))) return(NULL)
+  items <- metaUI_author_items()
+  level <- vapply(items, function(i) if (is.null(i$level)) "check" else i$level, character(1))
+  group <- function(which, title) if (any(level == which)) htmltools::tagList(htmltools::tags$h4(title),
+    htmltools::tags$ul(lapply(items[level == which], function(i) htmltools::tags$li(metaUI_author_html(i$text)))))
+  # Closed, so that each tab's results stay in view; notes beside the parts concerned remain.
+  htmltools::tags$details(class = "metaui-author-panel",
+    htmltools::tags$summary(if (any(level == "check")) paste0("Author preview: ", sum(level == "check"), if (sum(level == "check") == 1L) " point" else " points",
+      " to check before publishing (open for the list)") else "Author preview: nothing to check before publishing"),
+    htmltools::tags$p(class = "metaui-note", "Only metaUI::preview_app() shows these notes, here and beside the parts of the app concerned; the published app does not."),
+    group("check", "Before publishing, check"), group("consider", "Worth considering"),
+    htmltools::tags$label(class = "metaui-author-switch", htmltools::tags$input(type = "checkbox",
+      onchange = "document.body.classList.toggle('metaui-show-edit', this.checked)"), "Show where each text is set"))
+}
+
+# The notes that belong at one place in the app.
+metaUI_author_note <- function(where) {
+  items <- Filter(function(i) where %in% unlist(i$where), metaUI_author_items())
+  if (!length(items)) return(NULL)
+  htmltools::div(class = "metaui-author-note", lapply(items, function(i) htmltools::tags$p(htmltools::tags$b("Author: "), metaUI_author_html(i$text))))
+}
+
+# Where an author-set text is changed; shown by the switch in the author panel.
+metaUI_author_tag <- function(text) {
+  if (is.null(getOption("metaUI.author"))) return(NULL)
+  htmltools::tags$span(class = "metaui-author-tag", metaUI_author_html(text))
+}
+
+# The fix for a model row that is not estimated because the authors set no direction (HTML).
+metaUI_author_reason <- function(reason) {
+  if (is.null(getOption("metaUI.author")) || !identical(reason, "Requires explicit positive or negative effect direction")) return("")
+  as.character(htmltools::span(class = "metaui-author-inline", htmltools::tags$b("Author: "),
+    metaUI_author_html("set `direction = \"positive\"` or `\"negative\"` in `prepare_data()` if your hypothesis predicts it.")))
+}

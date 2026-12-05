@@ -288,6 +288,7 @@ generate_shiny <- function(dataset, dataset_name, eff_size_type_label = NA,
   }
   if (!is.null(study_info)) study_info <- validate_study_info(study_info, dataset)
 
+  label_default <- is.na(eff_size_type_label)
   if (is.na(eff_size_type_label)) {
     eff_size_type_label <- switch(dataset$metaUI__es_type[1], SMD = "Standardized mean difference", ZCOR = "Correlation r", OR = "Odds ratio", RR = "Risk ratio", dataset$metaUI__es_type[1])
   }
@@ -413,6 +414,14 @@ generate_shiny <- function(dataset, dataset_name, eff_size_type_label = NA,
   about <- paste0(about, metaUI_exclusions_html(report),
                   "<details class='metaui-help'><summary>Technical record: data mapping and analysis settings</summary><pre tabindex='0' role='region' aria-label='Technical record'>",
                   htmltools::htmlEscape(jsonlite::toJSON(report, auto_unbox = TRUE, pretty = TRUE, na = "null"), attribute = TRUE), "</pre></details>")
+  # Author-set choices, for the checklist and preview_app(); not part of About's technical record.
+  given <- function(x) !is.null(x) && length(x) && !is.na(x[1]) && nzchar(trimws(as.character(x[1])))
+  report$authoring <- list(label_default = label_default, label = eff_size_type_label, citation = given(about_args$citation),
+    contact = given(about_args$contact), osf_link = given(about_args$osf_link), custom_models = !package_models,
+    undescribed_models = I(if (package_models) character() else setdiff(models_to_run$name[if ("description" %in% names(models_to_run))
+      is.na(models_to_run$description) | !nzchar(models_to_run$description) else TRUE],
+      c(get_model_tibble()$name, get_model_tibble(one_effect_per_study = TRUE)$name, metaUI_bayesian_spec(list(enabled = TRUE, tau_scale = .5))$name))),
+    correlation_default = is.null(options$correlation_dependent), study_info = !is.null(study_info))
   defaults_models <- dplyr::bind_rows(get_model_tibble(), get_model_tibble(one_effect_per_study = TRUE)[1, ])
   opts$known_interval_models <- models_to_run$name[vapply(seq_len(nrow(models_to_run)), function(i) {
     idx <- match(models_to_run$name[i], defaults_models$name)
@@ -501,6 +510,7 @@ generate_shiny <- function(dataset, dataset_name, eff_size_type_label = NA,
   saveRDS(dataset, file.path(save_to_folder, "dataset.rds"))
   opening_precompute(save_to_folder, enabled = opts$fit_cache_entries > 0L)
   metaUI_write_manifest(save_to_folder)
+  metaUI_print_checklist(metaUI_author_checks(save_to_folder), save_to_folder, nrow(dataset), length(unique(dataset$metaUI__study_id)))
 
   if (!is.null(static_folder))
     return(invisible(export_static(save_to_folder, static_folder, overwrite = overwrite)))

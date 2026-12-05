@@ -568,6 +568,14 @@
   // panel) is bound only when its parent arrives, and asks for its own value after that.
   var received = new WeakSet();
   $(document).on('shiny:value shiny:error', function (event) { received.add(event.target); });
+  // An output drawn again inside a redrawn panel takes the value Shiny already holds, without a
+  // shiny:value event; without this, its tab would wait until GIVE_UP. Values still to come
+  // arrive while Shiny is busy, which whenSettled() waits out.
+  $(document).on('shiny:bound', function (event) {
+    var app = window.Shiny && Shiny.shinyapp, id = event.target.id;
+    if (event.bindingType === 'output' && app && id && ((app.$values && app.$values[id] !== undefined) || (app.$errors && app.$errors[id] !== undefined)))
+      received.add(event.target);
+  });
   function waiting(pane) {
     return !!pane && Array.prototype.some.call(pane.querySelectorAll('.shiny-bound-output'), function (output) {
       return output.offsetParent !== null && !received.has(output);

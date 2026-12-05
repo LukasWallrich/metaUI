@@ -473,6 +473,8 @@ metaUI_visitor_messages <- c(
   "all studies have the same precision" = "Needs studies with different standard errors.",
   "No eligible rows" = "No effects selected.",
   "Requires explicit positive or negative effect direction" = "Needs an expected direction, which the authors did not state.",
+  "P-curve requires explicit effect direction" = "Needs an expected direction, which the authors did not state.",
+  "No direction-consistent first/last effects remain" = "No selected study has an effect in the expected direction.",
   "P-curve effect estimation only supported for SMD" = "Available only for standardized mean differences.",
   "Bayesian analysis requires at least two studies" = "Needs at least two studies.",
   "p-value intervals contains no effect sizes" = "No studies fall in one of the p-value ranges the model compares, so its estimate is unstable.",
@@ -485,6 +487,7 @@ metaUI_visitor_messages <- c(
   "There must be at least 10 z-scores in the fitting range" = "Needs at least 10 significant results (z between 1.96 and 6); far more are recommended.",
   "Two or less significant" = "Needs at least three significant results (p < .05).",
   "Processing terminated since k <= 1" = "Needs at least two effects.",
+  "Robust variance estimation needs at least two studies" = "Needs at least two studies.",
   "non-conformable arguments" = "The model could not be fitted to so few effects.",
   "Small-sample degrees of freedom below 4" = "Too few studies for robust variance estimation (small-sample degrees of freedom below 4): its interval and p-value are unreliable.")
 metaUI_visitor_message <- function(x) {
@@ -550,7 +553,7 @@ metaUI_estimates_html <- function(table, first = integer(), axis_title = "Effect
     if (k_shown == "1") unit <- c(studies = "study", effects = "effect", "")[[if (unit %in% c("studies", "effects")) unit else 3L]]
     track <- if (ok && i %in% clipped) paste0('<td class="metaui-track-cell">', metaUI_track_clipped(scale, row$es, row$LCL, row$UCL, band, ref), "</td>")
       else if (ok) paste0('<td class="metaui-track-cell">', metaUI_track_row(scale, row$es, row$LCL, row$UCL, band, ref = ref, diamond = TRUE), "</td>")
-      else paste0('<td class="metaui-reason-cell"><b>', "Not estimated:</b> ", esc(metaUI_visitor_reason(row$reason, row$warnings)), "</td>")
+      else paste0('<td class="metaui-reason-cell"><b>', "Not estimated:</b> ", esc(metaUI_visitor_reason(row$reason, row$warnings)), metaUI_author_reason(row$reason), "</td>")
     position <- match(i, order)
     opens_group <- !independent && !(i %in% first) && (position == length(first) + 1L || table$aggregated[order[position - 1L]] != row$aggregated)
     # Methods explains the two levels; the headings stay short enough for one line on phones.
@@ -1026,6 +1029,8 @@ metaUI_che_vcov <- function(df, rho = attr(df, "metaUI_correlation")) {
 
 # The within-study correlation is the one declared for the app (metaUI_fit_models attaches it), .6 if none.
 metaUI_rve_fit <- function(df) {
+  # With one study robu() fails or gives a zero standard error, which would show as an interval of no width.
+  if (length(unique(df$metaUI__study_id)) < 2L) stop("Robust variance estimation needs at least two studies", call. = FALSE)
   rho <- attr(df, "metaUI_correlation")
   fit <- robumeta::robu(metaUI__effect_size ~ 1, data = df,
     studynum = df$metaUI__study_id, var.eff.size = df$metaUI__variance,
@@ -1082,6 +1087,8 @@ metaUI_opening_load <- function(dir = ".") {
   saved <- tryCatch(readRDS(path), error = function(e) NULL)
   if (is.null(saved) || !identical(saved$files, metaUI_opening_files(dir))) return(NULL)
   if (!identical(saved$ui, unname(tools::md5sum(file.path(dir, "ui.R"))))) saved$html <- NULL
+  # The saved Summary has no author notes; preview_app() renders it afresh (the fits are still reused).
+  if (!is.null(getOption("metaUI.author"))) saved$html <- NULL
   saved
 }
 

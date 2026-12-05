@@ -67,7 +67,7 @@ test_that("shipped empirical example builds and runs its actual generated server
     expect_match(output$effectestimate, '<tr class="metaui-primary-row"><td>Source-reference: REML / Hartung-Knapp (rounded inputs)', fixed = TRUE)
     expect_match(card, "\u22120.38", fixed = TRUE); expect_match(card, "[\u22120.69, \u22120.08]", fixed = TRUE)
     expect_match(output$heterogeneity, "not identified")
-    expect_error(output$pcurve, "requires explicit effect direction")
+    expect_error(output$pcurve, "Needs an expected direction")
     # The estimator rejects this sparse significant-z subset; report its actual
     # requirement instead of constructing an estimate or inventing a cutoff.
     expect_true(inherits(zcurve_fit()$result, "error"))
