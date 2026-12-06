@@ -1,3 +1,7 @@
+# metaUI 0.2.0.9011
+
+- Multi-select filter pickers now open reliably on both Enter and Space, and Space toggles the currently focused option cleanly without double-toggling or hijacking multi-word typeahead.
+
 # metaUI 0.2.0.9010
 
 - **Copy link** now visibly confirms a successful copy on the button ("Copied") as well as in the screen-reader status region, tries synchronous copy fallbacks on plain `http://` origins where the Clipboard API is unavailable, and shows a focused, preselected text field to copy by hand whenever clipboard access is blocked.
