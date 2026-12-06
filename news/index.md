@@ -1,5 +1,17 @@
 # Changelog
 
+## metaUI 0.2.0.9007
+
+- Visitors no longer see R’s error messages when a model cannot be
+  fitted. Known messages are put in plain words, a warning that explains
+  the failure is preferred, and any other message becomes a general
+  sentence (too few studies or effects, or too little variation, for
+  that model). The downloaded workbook keeps R’s messages, and authors
+  see them in the app preview and the build checklist.
+- The data download is labelled “All data, filters and results (.xlsx)”,
+  matching the note that the workbook holds every row, not only the
+  selection.
+
 ## metaUI 0.2.0.9006
 
 - Exported reproduction code copies only the fitting functions and
