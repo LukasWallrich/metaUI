@@ -1,3 +1,9 @@
+# metaUI 0.2.0.9009
+
+- Methods lists only the package's default models that an app contains, and names the models that estimate the average effect.
+- Numbers read more easily: counts and the heterogeneity *Q* use thousands separators; the sample overview adds the total sample size when sample sizes are mapped (each study counted once, at its largest N); the outlier filter's formula shows the mean to enough decimals that it does not read as 0.00; trim-and-fill states when it imputes no studies; and leave-one-out shows the decimals needed to check a "now includes/excludes" mark against the interval.
+- Leave-one-out by source says so throughout: the baseline row reads "None (all sources)", and the download is `leave-one-source-out.csv` with a `source` column.
+
 # metaUI 0.2.0.9008
 
 - Correlations fitted on r (`fitting_scale = "r"`) can have intervals (such as Wald intervals, symmetric around the estimate) that pass -1 or 1. The app now shows such confidence and prediction limits truncated at -1 or 1 wherever visitors read them (the Summary, the model table, the forest plot and its image downloads, moderation, leave-one-out and the computation comparison), with a note saying so. The workbook, the forest-plot and leave-one-out CSVs keep the computed limits, with an `interval_note` column, whenever any row is truncated, that marks those rows; and the exported code says that it prints the computed limits.
