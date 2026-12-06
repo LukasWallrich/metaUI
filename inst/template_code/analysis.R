@@ -1978,12 +1978,42 @@ metaUI_pcurve_fit <- function(df, selection = "first") {
 # Effect intervals are normal sampling intervals, not shrunk predictions.
 # Summaries are the unaggregated default multilevel/RVE fits, found by their code
 # (`models` rows align with `estimates`) so renamed models are kept.
-# Study-level effects (as used by the study-level models), on the forest plot's display scale.
+# Study-level effects (as used by the study-level models), keeping fitting-scale and display-scale values.
 metaUI_forest_studies <- function(aggregated) {
   se <- aggregated$metaUI__se
-  out <- data.frame(study = as.character(aggregated$metaUI__study_id), es = aggregated$metaUI__effect_size,
-    LCL = aggregated$metaUI__effect_size - stats::qnorm(.975) * se, UCL = aggregated$metaUI__effect_size + stats::qnorm(.975) * se)
+  fit_es <- aggregated$metaUI__effect_size
+  fit_LCL <- fit_es - stats::qnorm(.975) * se
+  fit_UCL <- fit_es + stats::qnorm(.975) * se
+  out <- data.frame(study = as.character(aggregated$metaUI__study_id),
+    fit_es = fit_es, fit_LCL = fit_LCL, fit_UCL = fit_UCL,
+    es = fit_es, LCL = fit_LCL, UCL = fit_UCL)
   out[c("es", "LCL", "UCL")] <- lapply(out[c("es", "LCL", "UCL")], metaUI_show, aggregated)
+  out
+}
+
+# Forest plot CSV rows: matches the interactive forest table by inserting a "Combined study" row
+# ahead of each multi-effect study's individual effects, followed by model summaries.
+metaUI_forest_csv_rows <- function(rows, studies = NULL) {
+  if (is.null(studies) || !nrow(studies)) return(rows)
+  effects <- rows[rows$kind == "Selected effect", , drop = FALSE]
+  summaries <- rows[rows$kind == "Model summary", , drop = FALSE]
+  if (!nrow(effects)) return(rows)
+  study_order <- unique(effects$study)
+  group_id <- match(effects$study, study_order)
+  counts <- tabulate(group_id, nbins = length(study_order))
+  multi <- which(counts > 1L)
+  m <- match(study_order[multi], studies$study)
+  keep <- !is.na(m)
+  if (!any(keep)) return(rows)
+  multi <- multi[keep]; m <- m[keep]
+  combined <- data.frame(label = study_order[multi], kind = "Combined study", study = study_order[multi],
+    effect_id = NA_character_, fit_es = studies$fit_es[m], fit_LCL = studies$fit_LCL[m], fit_UCL = studies$fit_UCL[m],
+    es = studies$es[m], LCL = studies$LCL[m], UCL = studies$UCL[m], row = NA_integer_)
+  body <- rbind(combined, effects)
+  ord <- order(c(multi, group_id), c(rep(0L, nrow(combined)), seq_len(nrow(effects))))
+  out <- rbind(body[ord, , drop = FALSE], summaries)
+  rownames(out) <- NULL
+  out$row <- rev(seq_len(nrow(out)))
   out
 }
 

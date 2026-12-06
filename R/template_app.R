@@ -1556,7 +1556,8 @@ glue_string <- ('
       height = forest_height(nrow(rows)) / 96, dpi = 120, limitsize = FALSE)
   })
   output$forest_csv <- downloadHandler(filename = function() download_name("forest-plot-data.csv"), content = function(file) {
-    utils::write.csv(metaUI_truncation_label(forest_rows(), value_bounds), file, row.names = FALSE)
+    rows <- metaUI_forest_csv_rows(forest_rows(), metaUI_forest_studies(df_agg()))
+    utils::write.csv(metaUI_truncation_label(rows, value_bounds), file, row.names = FALSE)
   })
 
   # FUNNEL PLOT -------------------------------------------------------------

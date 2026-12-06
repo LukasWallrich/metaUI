@@ -1,3 +1,7 @@
+# metaUI 0.2.0.9013
+
+- Forest plot CSV downloads now include combined study rows (`kind = "Combined study"`) for multi-effect studies, matching the interactive forest plot while preserving computed limits and truncation notes.
+
 # metaUI 0.2.0.9012
 
 - BibTeX exports now decode common HTML entities (including Crossref/Zotero ampersand artifacts and numeric entities) and escape unescaped LaTeX special characters (`&`, `%`, `#`, `_`, and unpaired or HTML-encoded `$`) in text fields while keeping entry keys, `@comment`/`@preamble`/`@string` directives, URL/DOI/cross-reference fields, `\url`/`\href` targets, and balanced math spans intact.

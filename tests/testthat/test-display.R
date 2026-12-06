@@ -84,6 +84,28 @@ test_that("Methods describes only the package models an app contains, and small 
   expect_match(metaUI:::metaUI_estimates_html(table), "0 studies imputed", fixed = TRUE)
 })
 
+test_that("forest plot CSV includes marked combined study rows for multi-effect studies only", {
+  x <- data.frame(study = c("S1", "S1", "S2"), yi = c(0.2, 0.4, 0.5), vi = c(0.02, 0.03, 0.04))
+  d <- prepare_data(x, "study", "yi", variance = "vi")
+  models <- metaui_default_models()[1, ]
+  fit <- metaUI:::metaUI_fit_models(d, models)
+  rows <- metaUI:::metaUI_forest_rows(d, fit$table, models)
+  studies <- metaUI:::metaUI_forest_studies(fit$df_agg)
+  csv <- metaUI:::metaUI_forest_csv_rows(rows, studies)
+  expect_identical(csv$kind, c("Combined study", "Selected effect", "Selected effect", "Selected effect", "Model summary"))
+  expect_identical(csv$study, c("S1", "S1", "S1", "S2", NA))
+  expect_true(is.na(csv$effect_id[1]))
+  expect_equal(csv$es[1], studies$es[studies$study == "S1"], tolerance = 1e-12)
+  expect_equal(csv$fit_es[1], studies$fit_es[studies$study == "S1"], tolerance = 1e-12)
+  expect_identical(csv$row, rev(seq_len(nrow(csv))))
+  # Single-effect datasets emit no combined rows.
+  d1 <- prepare_data(x[c(1, 3), ], "study", "yi", variance = "vi")
+  m1 <- metaui_default_models(one_effect_per_study = TRUE)[1, ]
+  f1 <- metaUI:::metaUI_fit_models(d1, m1)
+  c1 <- metaUI:::metaUI_forest_csv_rows(metaUI:::metaUI_forest_rows(d1, f1$table, m1), metaUI:::metaUI_forest_studies(f1$df_agg))
+  expect_false("Combined study" %in% c1$kind)
+})
+
 test_that("visitors read failed models in plain words, while downloads and authors keep R's message", {
   d <- prepared()
   che <- metaui_model("Our CHE model", fit = { V <- metafor::vcalc(metaUI__variance, cluster = metaUI__study_id, obs = metaUI__effect_id, data = df, rho = .6)
