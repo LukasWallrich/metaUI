@@ -69,27 +69,28 @@ test_that("ratio models are fitted on the log scale, as metafor fits them, and s
   expect_equal(pc$TE / pc$seTE, (-d$metaUI__effect_size / d$metaUI__se)[match(pc$studlab, d$metaUI__study_id)])
 })
 
-test_that("correlations fitted on r are drawn within -1 and 1, with arrows where intervals pass them", {
-  scale <- metaUI:::metaUI_track_scale(c(-1.08, -0.08, 0.92, 0.3), bounds = c(-1, 1))
-  expect_identical(scale$limits[1], -1)
-  row <- metaUI:::metaUI_track_row(scale, -0.08, -1.08, 0.92, diamond = TRUE)
-  expect_match(row, "metaui-track-arrow-left", fixed = TRUE)
-  expect_no_match(row, "metaui-track-arrow-right|metaui-track-diamond")
-  expect_no_match(row, "left:-")
-  # Unbounded scales are unchanged.
-  expect_lt(metaUI:::metaUI_track_scale(c(-1.08, 0.92))$limits[1], -1.08)
-  rows <- data.frame(kind = c("Model summary", "Selected effect", "Selected effect"), label = c("Model", "A", "B"), study = c(NA, "A", "B"),
-    es = c(-0.08, 0.5, -0.4), LCL = c(-1.08, 0.1, -1.6), UCL = c(0.92, 0.9, 0.8))
-  plot <- metaUI:::metaUI_forest_plot(rows, "r", limits = range(c(rows$LCL, rows$UCL)))
-  built <- ggplot2::ggplot_build(plot)
-  expect_equal(built$layout$panel_params[[1]]$x$limits[1], -1)
-  arrows <- Filter(function(layer) !is.null(layer$geom_params$arrow), plot$layers)
-  expect_length(arrows, 2L) # the effects' and the clipped summary diamond's
-  expect_true(all(unlist(lapply(built$data, function(d) c(d$x, d$xend)[is.finite(c(d$x, d$xend))])) >= -1))
-  # An estimate beyond 1 still gets its arrow, drawn just inside the end.
-  beyond <- data.frame(kind = c("Model summary", "Selected effect"), label = c("Model", "A"), study = c(NA, "A"), es = c(1.1, .5), LCL = c(.7, .1), UCL = c(1.5, .9))
-  plot <- metaUI:::metaUI_forest_plot(beyond, "r", limits = c(.1, 1.5))
-  arrow <- suppressWarnings(ggplot2::ggplot_build(plot))$data[[which(vapply(plot$layers, function(l) !is.null(l$geom_params$arrow), logical(1)))]]
-  expect_equal(nrow(arrow), 1L)
-  expect_true(arrow$x < 1 && arrow$xend == 1)
+test_that("correlations fitted on r show interval limits truncated at -1 and 1, while downloads keep the computed limits", {
+  skip_on_cran()
+  x <- data.frame(study = paste0("S", 1:4), r = c(.82, .9, .95, .7), vi = .2)
+  d <- prepare_data(x, "study", "r", variance = "vi", es_type = "COR", variance_scale = "r", fitting_scale = "r")
+  path <- build_fixture_app(d, "Wide", options = list(opening_results = FALSE), models = metaui_default_models(one_effect_per_study = TRUE)[1, ], primary_model = "Random-Effects Model")
+  env <- local_app(path)
+  shiny::testServer(env$server, {
+    do.call(session$setInputs, default_inputs(env)); session$setInputs(sesoi = NA, go = 1) # a browser sends NA for the empty bound
+    computed <- estimatesfiltered()
+    expect_gt(computed$UCL[1], 1)
+    headline <- as.character(output$primary_estimate$html)
+    expect_match(headline, "1.00]", fixed = TRUE)
+    expect_match(headline, "shown as \u22121 or 1 (truncated)", fixed = TRUE)
+    expect_match(output$effectestimate, "shown as \u22121 or 1 (truncated)", fixed = TRUE)
+    expect_match(output$foreststudies, "shown as \u22121 or 1 (truncated)", fixed = TRUE)
+    expect_true(all(forest_shown()$UCL <= 1) && any(forest_rows()$UCL > 1))
+    summary <- data_list()$summary
+    expect_equal(summary$UCL, computed$UCL)
+    expect_match(summary$interval_note[1], "as computed", fixed = TRUE)
+  })
+  # Other scales are left alone.
+  plain <- data.frame(LCL = -2, UCL = 3)
+  expect_false(isTRUE(attr(metaUI:::metaUI_truncate(plain, NULL), "truncated")))
+  expect_identical(metaUI:::metaUI_truncation_note(metaUI:::metaUI_truncate(plain, NULL)), "")
 })

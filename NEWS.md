@@ -1,6 +1,6 @@
 # metaUI 0.2.0.9008
 
-- Correlations fitted on r (`fitting_scale = "r"`) are drawn within -1 and 1. In the model table, forest plot, moderator and leave-one-out views, and the downloaded forest plot, an interval that passes -1 or 1 stops there with an arrow, so a few very wide intervals no longer squeeze the rest. The numbers keep the computed interval, and the Summary adds a note when the primary model's interval passes -1 or 1.
+- Correlations fitted on r (`fitting_scale = "r"`) can have intervals, symmetric around the estimate, that pass -1 or 1. The app now shows such confidence and prediction limits truncated at -1 or 1 wherever visitors read them (the Summary, the model table, the forest plot and its image downloads, moderation, leave-one-out and the computation comparison), with a note saying so. The workbook, the forest-plot and leave-one-out CSVs keep the computed limits, with an `interval_note` column marking the rows the app truncates, and the exported code says that it prints the computed limits.
 
 # metaUI 0.2.0.9006
 

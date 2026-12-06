@@ -300,7 +300,7 @@ metaUI_reproduction_code <- function(format = c("R", "qmd"), applied, filters, s
     paste0("Study-level models combine the effects within each study as an unweighted average (Borenstein et al., 2009) whose sampling variance assumes a correlation of ", settings$correlation, " between them.")
   fit_section <- section("Fit the models",
     c(paste(aggregation_text, "Effect-level models use every selected effect.",
-      if (scale == "r" && built$metaUI__es_type[1] == "COR") "Correlations are fitted on the r scale, as supplied. The bias analyses are fitted on Fisher z, so their `fit_*` columns are z and their `es`, `LCL` and `UCL` are back-transformed to r." else
+      if (scale == "r" && built$metaUI__es_type[1] == "COR") "Correlations are fitted on the r scale, as supplied. The bias analyses are fitted on Fisher z, so their `fit_*` columns are z and their `es`, `LCL` and `UCL` are back-transformed to r. Intervals fitted on r are symmetric around the estimate and can pass -1 or 1; they are printed as computed, while the app shows such limits truncated at -1 or 1." else
       if (scale == "r") "Correlations are fitted as Fisher z; `es`, `LCL` and `UCL` are back-transformed to r, and `fit_*` columns keep the fitting scale." else
       if (scale %in% c("OR", "RR")) paste0("Models are fitted to log ", if (scale == "OR") "odds" else "risk", " ratios; `es`, `LCL`, `UCL` and the prediction and 90% intervals are exponentiated to ratios, and `fit_*` columns keep the log scale.") else
         "Estimates are on the fitting scale (SMD)."),
