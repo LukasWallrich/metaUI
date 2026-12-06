@@ -323,4 +323,16 @@ test_that("options$primary_note labels a package primary model without duplicati
   # Custom primary without description still appears in Methods with its note.
   custom_nodesc <- metaUI:::metaUI_custom_model_help(TRUE, c("Undescribed Primary" = NA_character_), primary_model = "Undescribed Primary", primary_note = "as in paper")
   expect_match(custom_nodesc, "<dt>Undescribed Primary <span class='metaui-primary-note'>\\(as in paper\\)</span></dt>", perl = TRUE)
+  # Mixed custom + built-in Bayesian primary shows the Bayesian heading and note only once in Methods.
+  mix_dir <- tempfile("metaui-mixed-bayes-"); on.exit(unlink(mix_dir, recursive = TRUE), add = TRUE)
+  extra_mod <- metaui_model("Extra custom model", fit = metafor::rma.uni(yi = metaUI__effect_size, vi = metaUI__variance, data = df), extract = "rma", description = "An extra model.")
+  suppressMessages(generate_shiny(d, "Mixed Bayes Primary",
+    models = dplyr::bind_rows(extra_mod, metaui_default_models()),
+    bayesian = list(enabled = TRUE, tau_scale = 0.5),
+    primary_model = "Bayesian normal-normal model",
+    options = list(primary_note = "as in paper"),
+    save_to_folder = mix_dir, launch_app = FALSE))
+  mix_help <- as.character(local_app(mix_dir)$model_help)
+  expect_identical(length(gregexpr("Bayesian normal-normal model", mix_help, fixed = TRUE)[[1]]), 1L)
+  expect_match(mix_help, "Bayesian normal-normal model <span class='metaui-primary-note'>\\(as in paper\\)</span></dt>", perl = TRUE)
 })
