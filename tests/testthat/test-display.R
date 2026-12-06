@@ -59,3 +59,27 @@ test_that("fetch_study_metadata() reports unmatched DOIs, never guesses, keeps k
   expect_length(calls, 1) # the found DOI is reused; the failure is retried
   expect_identical(again$title, info$title)
 })
+
+test_that("Methods describes only the package models an app contains, and small numbers keep their sign and digits", {
+  help <- metaUI:::metaUI_default_model_help
+  all <- help()
+  expect_match(all, "Random-Effects Multilevel Model and Robust Variance Estimation estimate the average")
+  expect_match(all, "<dt>Trim-and-fill</dt>.*<dt>P-uniform\\*.*<dt>Precision Effect Test")
+  no_multilevel <- help(present = setdiff(metaui_default_models()$name, "Random-Effects Multilevel Model"))
+  expect_no_match(no_multilevel, "<dt>Random-Effects Multilevel Model")
+  expect_match(no_multilevel, "Robust Variance Estimation estimates the average")
+  expect_match(help(present = "Hedges-Vevea Selection Model"), "<dt>P-uniform\\* and the Hedges-Vevea")
+  expect_no_match(help(present = "Hedges-Vevea Selection Model"), "Trim-and-fill|Precision Effect Test|estimates? the average")
+  expect_identical(help(present = character()), "")
+  expect_match(help(present = character(), bayesian = TRUE), "<dt>Bayesian normal-normal model")
+  # Leave-one-out: a flagged bound that would round onto zero gets more decimals; sources are named as such.
+  loo <- metaUI:::metaUI_leave_one_out(data.frame(study = c("a", "b"), effects = 1:2, es = c(.012, .02), LCL = c(.0004, .01), UCL = c(.024, .03)),
+    c(es = .015, LCL = -.0003, UCL = .03), data.frame(metaUI__es_type = "SMD"))
+  html <- metaUI:::metaUI_loo_html(loo, c(es = .015, LCL = -.0003, UCL = .03), unit = "source")
+  expect_match(html, "None (all sources)", fixed = TRUE)
+  expect_match(html, "[0.0004, 0.0240]", fixed = TRUE)
+  expect_match(html, "[−0.0003, 0.0300]", fixed = TRUE)
+  # Trim-and-fill states when it imputes no studies.
+  table <- data.frame(Model = "Trim-and-fill", es = .2, LCL = .1, UCL = .3, k = 8, status = "ok", reason = "", warnings = "", trimfill_imputed = 0L, interval_type = "Confidence interval", aggregated = TRUE)
+  expect_match(metaUI:::metaUI_estimates_html(table), "0 studies imputed", fixed = TRUE)
+})

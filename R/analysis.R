@@ -763,7 +763,7 @@ metaUI_estimates_html <- function(table, first = integer(), axis_title = "Effect
       # Confidence intervals need no note; only the rows that differ from them do.
       if (ok && length(types) > 1L && !startsWith(row$interval_type, "Confidence")) paste0('<span class="metaui-row-note">', esc(row$interval_type), "</span>"),
       if (ok && i %in% pet_peese) '<span class="metaui-row-note">PET-PEESE estimate</span>',
-      if (ok && isTRUE(row$trimfill_imputed > 0)) paste0('<span class="metaui-row-note">', format(row$trimfill_imputed, big.mark = ","), if (row$trimfill_imputed == 1) " study" else " studies", " imputed</span>"),
+      if (ok && isTRUE(row$trimfill_imputed >= 0)) paste0('<span class="metaui-row-note">', format(row$trimfill_imputed, big.mark = ","), if (row$trimfill_imputed == 1) " study" else " studies", " imputed</span>"),
       if (ok && independent && row$Model == "Random-Effects Multilevel Model") '<span class="metaui-row-note">the standard random-effects model, as each study has one effect</span>',
       if (ok && independent && row$Model == "Robust Variance Estimation") '<span class="metaui-row-note">close to the random-effects model here; it differs mainly in using a robust standard error</span>')
     # A row that is not estimated shows no numbers, even where an unreliable fit left some.
@@ -2234,7 +2234,13 @@ metaUI_leave_one_out <- function(estimates, full, df, bound = NULL) {
 # ratios (odds and risk ratios) are drawn on a log axis around 1.
 metaUI_loo_html <- function(table, full, axis_title = "Effect size", bound = NULL, show = 10L, unit = "study", interval = "95% CI", ratio = FALSE) {
   rows <- utils::head(table, show)
+  null <- if (ratio) 1 else 0
   digits <- metaUI_digits(c(full[["LCL"]], table$LCL), c(full[["UCL"]], table$UCL))
+  # Where a row is flagged for including or excluding the null, its bounds get the decimals that keep
+  # them from rounding onto it, so that the flag can be checked against the numbers.
+  near <- c(full[["LCL"]], full[["UCL"]], rows$LCL[rows$significance_changes %in% TRUE], rows$UCL[rows$significance_changes %in% TRUE])
+  near <- near[is.finite(near) & near != null]
+  while (digits < 6L && any(round(near, digits) == null)) digits <- digits + 1L
   fmt <- function(x) if (!is.finite(x)) "" else metaUI_minus(formatC(x, format = "f", digits = digits))
   # Changes are small beside the estimates, so they get one more decimal.
   signed <- function(x, d = digits + 1L) if (!is.finite(x)) "" else paste0(if (round(x, d) > 0) "+" else "", metaUI_minus(formatC(x, format = "f", digits = d)))
@@ -2242,7 +2248,6 @@ metaUI_loo_html <- function(table, full, axis_title = "Effect size", bound = NUL
   change <- function(x, se) paste0(signed(x), if (isTRUE(is.finite(se))) paste0('<span class="metaui-row-note metaui-loo-se">(', signed(se, 2L), " SE)</span>") else "")
   label <- if (unit == "source") "Source left out" else "Study left out"
   b <- if (!is.null(bound)) metaUI_loo_bound(bound, ratio)
-  null <- if (ratio) 1 else 0
   scale <- metaUI_track_scale(c(full[["es"]], full[["LCL"]], full[["UCL"]], rows$es, rows$LCL, rows$UCL, b$band), ratio)
   bracket <- function(lcl, ucl) if (is.finite(lcl) && is.finite(ucl)) paste0("[", fmt(lcl), ", ", fmt(ucl), "]") else ""
   excludes <- is.finite(full[["LCL"]]) && (full[["LCL"]] > null || full[["UCL"]] < null)
@@ -2261,6 +2266,6 @@ metaUI_loo_html <- function(table, full, axis_title = "Effect size", bound = NUL
   }, character(1))
   paste0('<table class="table metaui-estimates metaui-models metaui-custom metaui-loo"><thead><tr data-head="', label, ', estimate [', interval, '], change"><th>', label, '</th><th class="num">Estimate</th><th class="num">', interval, '</th><th class="num metaui-k">Change</th><th></th><th class="metaui-track-cell">',
     metaUI_track_axis(scale, axis_title), "</th></tr></thead><tbody>",
-    line("None (all studies)", full[["es"]], full[["LCL"]], full[["UCL"]], "", ' class="metaui-primary-row"'),
+    line(if (unit == "source") "None (all sources)" else "None (all studies)", full[["es"]], full[["LCL"]], full[["UCL"]], "", ' class="metaui-primary-row"'),
     paste(body, collapse = ""), '</tbody><tfoot class="metaui-phone-axis"><tr><td colspan="5"></td><td class="metaui-track-cell">', metaUI_track_axis(scale, axis_title), "</td></tr></tfoot></table>")
 }

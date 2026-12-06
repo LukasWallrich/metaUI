@@ -1,6 +1,6 @@
 # Wrap in function so that it can be saved more easily
 
-labels_and_options <- function(dataset_name, correlation = .6, primary_model = NULL, bayesian = FALSE, scale = "SMD", custom_models = FALSE, model_descriptions = character(), effects = NA, studies = NA, strip = "", citation = "", intro = "", random_default = FALSE, aggregation = "unweighted", prediction_level = 95) {
+labels_and_options <- function(dataset_name, correlation = .6, primary_model = NULL, bayesian = FALSE, scale = "SMD", custom_models = FALSE, model_descriptions = character(), effects = NA, studies = NA, strip = "", citation = "", intro = "", random_default = FALSE, aggregation = "unweighted", prediction_level = 95, defaults = NULL) {
   glue::glue('
 
       # Study-level aggregation: "unweighted" (Borenstein et al., 2009), "gls", or "first"
@@ -28,13 +28,7 @@ labels_and_options <- function(dataset_name, correlation = .6, primary_model = N
       summary_table_main <- HTML("<h3>Effect size estimates</h3>")
        # Confidence level needs to be changed in all entries in models.R if you want to adjust it
       summary_table_notes <- HTML(glue::glue("<p>CI = <<ci_width>> confidence interval; its actual coverage depends on each model\\\'s assumptions. <i>k</i> is the number of effects or studies the model reports.{if (bayesian) " Bayesian rows show central credible intervals." else ""}</p>", .open = "<<", .close = ">>"))
-      model_help <- HTML("<h4>Default models</h4>
-        {metaUI_default_model_help(random_default, bayesian)}
-        <dt>Trim-and-fill</dt><dd>What would the average be if the funnel plot were symmetric? Studies are added as mirror images on the sparse side and the average is estimated again. The side to fill is chosen from the funnel plot&rsquo;s asymmetry (the sign of Egger&rsquo;s test), not from the direction the authors expected. Asymmetry can have causes other than publication bias. <span class=\'metaui-spec\'>Duval-Tweedie L0 estimator with common-effect trimming; random-effects model (ML) with Hartung-Knapp intervals. <i>k</i> counts the observed studies; the number added is shown beside the model.</span></dd>
-        <dt>P-uniform* and the Hedges-Vevea selection model</dt><dd>What would the average be if significant results in the expected direction were more likely to be published? Both model this selection directly, so they need the direction the authors expected and are reported as unsupported without one. <span class=\'metaui-spec\'>puniform::puni_star (ML); weightr::weightfunct with one step at one-sided <i>p</i> = .025 and random effects.</span></dd>
-        <dt>Precision Effect Test (PET); PEESE</dt><dd>What average effect would a study with no sampling error show, extending the link between effect size and its standard error (PET) or variance (PEESE)? <span class=\'metaui-spec\'>Weighted regressions of study-level effects on their standard error or variance; the intercept is reported.</span> Both rows are shown. The table also marks the conditional PET-PEESE estimate (<a href=\'https://doi.org/10.1002/jrsm.1095\'>Stanley &amp; Doucouliagos, 2014</a>): PEESE when PET&rsquo;s intercept differs from zero, PET otherwise. Following <a href=\'https://doi.org/10.1177/1948550617693062\'>Stanley (2017)</a>, the test is one-sided at the 10% level in the direction the authors expected, or two-sided at the 10% level when they stated none. The rule performs poorly when there are few studies, when all studies are small, or when effects vary a lot between studies (Stanley, 2017).</dd>{if (bayesian) "
-        <dt>Bayesian normal-normal model</dt><dd>What is the average effect, given the studies and a stated prior belief about how much true effects differ between studies? <span class=\'metaui-spec\'>One combined effect per study; flat prior on the average and half-normal prior on the between-study SD (its scale is on the Bayesian sensitivity tab). The posterior is computed by numerical integration over the between-study SD (2,000-point grid; the average given that SD is exactly normal). The estimate is the posterior median; the interval is the central 95% credible interval, which depends on the prior.</span></dd>" else ""}
-        </dl>{metaUI_custom_model_help(custom_models, model_descriptions)}")
+      model_help <- HTML("{metaUI_default_model_help(random_default, bayesian, defaults)}{metaUI_custom_model_help(custom_models, model_descriptions)}")
 
       sample_overview_main <- HTML("<h3>Sample breakdown</h3>")
       sample_table <- HTML("<h3>Effects and studies</h3>")
@@ -81,20 +75,33 @@ labels_and_options <- function(dataset_name, correlation = .6, primary_model = N
 
 # Methods text for models the authors added: their own descriptions, then a pointer for the rest.
 # Escaped for an HTML string inside a double-quoted R string in labels_and_options.R.
-# The opening of Methods' list of default models: the multilevel model and RVE, or, with one
-# effect per study, the standard random-effects model that replaces them.
-metaUI_default_model_help <- function(random_default = FALSE, bayesian = FALSE) {
-  bayes <- if (bayesian) " The Bayesian model also uses one combined effect per study, to estimate the average effect under a stated prior." else ""
-  if (random_default) return(paste0("<p>The models make different assumptions, so their estimates need not agree. The first estimates the average effect from every selected effect. ",
-    "The bias analyses explore possible publication or reporting bias, each in its own way.", bayes, " Each entry gives the question first, then the specification.</p><dl>",
-    "<dt>Random-Effects Model</dt><dd>What is the average effect, if true effects differ between studies? Each study contributes one effect. ",
-    "<span class='metaui-spec'>metafor::rma.uni, REML; Hartung-Knapp interval (a <i>t</i> distribution with <i>k</i> &minus; 1 degrees of freedom and an adjusted standard error).</span></dd>"))
-  paste0("<p>The models make different assumptions, so their estimates need not agree. The first two estimate the average effect from every selected effect. ",
-    "The bias analyses use one combined effect per study to explore possible publication or reporting bias, each in its own way.", bayes, " Each entry gives the question first, then the specification.</p><dl>",
-    "<dt>Random-Effects Multilevel Model</dt><dd>What is the average effect, if true effects differ both between studies and between effects within a study? ",
-    "<span class='metaui-spec'>metafor::rma.mv, REML; random effects for studies and for effects within studies; sampling errors of effects from the same study correlated at the within-study correlation given above (a correlated and hierarchical effects model); <i>t</i>-based intervals with containment degrees of freedom (based on the number of studies).</span></dd>",
-    "<dt>Robust Variance Estimation</dt><dd>What is the average effect, allowing for unknown correlations between effects from the same study? ",
-    "<span class='metaui-spec'>robumeta::robu with correlated-effects weights, which use the within-study correlation given above to estimate between-study variation, and the small-sample correction of Tipton (2015). Below 4 small-sample degrees of freedom its interval is flagged as unreliable.</span></dd>")
+# Methods' entries for the package's models that this app uses (`present`: their names; NULL for all of them).
+# With one effect per study, the standard random-effects model replaces the multilevel model and RVE.
+metaUI_default_model_help <- function(random_default = FALSE, bayesian = FALSE, present = NULL) {
+  if (is.null(present)) present <- c(if (random_default) "Random-Effects Model" else c("Random-Effects Multilevel Model", "Robust Variance Estimation"),
+    "Trim-and-fill", "P-uniform star", "Precision Effect Test")
+  entries <- c(
+    "Random-Effects Model" = paste0("<dt>Random-Effects Model</dt><dd>What is the average effect, if true effects differ between studies? Each study contributes one effect. ",
+      "<span class='metaui-spec'>metafor::rma.uni, REML; Hartung-Knapp interval (a <i>t</i> distribution with <i>k</i> &minus; 1 degrees of freedom and an adjusted standard error).</span></dd>"),
+    "Random-Effects Multilevel Model" = paste0("<dt>Random-Effects Multilevel Model</dt><dd>What is the average effect, if true effects differ both between studies and between effects within a study? ",
+      "<span class='metaui-spec'>metafor::rma.mv, REML; random effects for studies and for effects within studies; sampling errors of effects from the same study correlated at the within-study correlation given above (a correlated and hierarchical effects model); <i>t</i>-based intervals with containment degrees of freedom (based on the number of studies).</span></dd>"),
+    "Robust Variance Estimation" = paste0("<dt>Robust Variance Estimation</dt><dd>What is the average effect, allowing for unknown correlations between effects from the same study? ",
+      "<span class='metaui-spec'>robumeta::robu with correlated-effects weights, which use the within-study correlation given above to estimate between-study variation, and the small-sample correction of Tipton (2015). Below 4 small-sample degrees of freedom its interval is flagged as unreliable.</span></dd>"),
+    "Trim-and-fill" = "<dt>Trim-and-fill</dt><dd>What would the average be if the funnel plot were symmetric? Studies are added as mirror images on the sparse side and the average is estimated again. The side to fill is chosen from the funnel plot&rsquo;s asymmetry (the sign of Egger&rsquo;s test), not from the direction the authors expected. Asymmetry can have causes other than publication bias. <span class='metaui-spec'>Duval-Tweedie L0 estimator with common-effect trimming; random-effects model (ML) with Hartung-Knapp intervals. <i>k</i> counts the observed studies; the number added is shown beside the model.</span></dd>",
+    "P-uniform star" = "<dt>P-uniform* and the Hedges-Vevea selection model</dt><dd>What would the average be if significant results in the expected direction were more likely to be published? Both model this selection directly, so they need the direction the authors expected and are reported as unsupported without one. <span class='metaui-spec'>puniform::puni_star (ML); weightr::weightfunct with one step at one-sided <i>p</i> = .025 and random effects.</span></dd>",
+    "Precision Effect Test" = "<dt>Precision Effect Test (PET); PEESE</dt><dd>What average effect would a study with no sampling error show, extending the link between effect size and its standard error (PET) or variance (PEESE)? <span class='metaui-spec'>Weighted regressions of study-level effects on their standard error or variance; the intercept is reported.</span> Both rows are shown. The table also marks the conditional PET-PEESE estimate (<a href='https://doi.org/10.1002/jrsm.1095'>Stanley &amp; Doucouliagos, 2014</a>): PEESE when PET&rsquo;s intercept differs from zero, PET otherwise. Following <a href='https://doi.org/10.1177/1948550617693062'>Stanley (2017)</a>, the test is one-sided at the 10% level in the direction the authors expected, or two-sided at the 10% level when they stated none. The rule performs poorly when there are few studies, when all studies are small, or when effects vary a lot between studies (Stanley, 2017).</dd>",
+    "Bayesian" = "<dt>Bayesian normal-normal model</dt><dd>What is the average effect, given the studies and a stated prior belief about how much true effects differ between studies? <span class='metaui-spec'>One combined effect per study; flat prior on the average and half-normal prior on the between-study SD (its scale is on the Bayesian sensitivity tab). The posterior is computed by numerical integration over the between-study SD (2,000-point grid; the average given that SD is exactly normal). The estimate is the posterior median; the interval is the central 95% credible interval, which depends on the prior.</span></dd>")
+  # P-uniform* shares its entry with the Hedges-Vevea model, and PET with PEESE.
+  covers <- list("P-uniform star" = c("P-uniform star", "Hedges-Vevea Selection Model"), "Precision Effect Test" = c("Precision Effect Test", "Precision Effect Estimate using Standard Error"))
+  shown <- c(Filter(function(name) any((if (name %in% names(covers)) covers[[name]] else name) %in% present), setdiff(names(entries), "Bayesian")), if (bayesian) "Bayesian")
+  average <- intersect(c("Random-Effects Model", "Random-Effects Multilevel Model", "Robust Variance Estimation"), shown)
+  if (!length(shown)) return("")
+  bias <- setdiff(shown, c(average, "Bayesian"))
+  paste0("<h4>Default models</h4><p>The models make different assumptions, so their estimates need not agree. ",
+    if (length(average)) paste0(paste(average, collapse = " and "), if (length(average) == 1L) " estimates" else " estimate", " the average effect from every selected effect. ") else "",
+    if (length(bias)) if (random_default) "The bias analyses explore possible publication or reporting bias, each in its own way. " else "The bias analyses use one combined effect per study to explore possible publication or reporting bias, each in its own way. " else "",
+    if (bayesian) "The Bayesian model also uses one combined effect per study, to estimate the average effect under a stated prior. " else "",
+    "Each entry gives the question first, then the specification.</p><dl>", paste(entries[shown], collapse = ""), "</dl>")
 }
 
 metaUI_custom_model_help <- function(custom_models, descriptions) {
@@ -357,7 +364,8 @@ generate_ui <- function(data, dataset_name, about, filter_popups, opts = list())
             summary_overview_main,
             div(class = "metaui-scroll metaui-sample-note", tableOutput("sample_overview")),
             p(class = "metaui-note", {paste(deparse(paste0(if ("metaUI__article_label" %in% names(data)) "Sources are papers or reports. " else "",
-              "Studies are the samples that the models treat as independent of each other. Effects are the individual effect sizes; one study can report several.")), collapse = "")}),
+              "Studies are the samples that the models treat as independent of each other. Effects are the individual effect sizes; one study can report several.",
+              if ("metaUI__N" %in% names(data) && any(is.finite(data$metaUI__N))) " Total N adds each study\\u2019s largest sample size once, since a study\\u2019s effects can share participants; studies without a sample size are not counted." else "")), collapse = "")}),
             tags$p(class = "metaui-note", tags$a(class = "metaui-jump", href = "#metaui_sample_table", "Go to the table of effects and studies")),
             {if (any_filters) paste0("sample_overview_main,", if (any_cat_filters) " p(class = \\"metaui-note\\", \\"Hollow bars: effects without a value.\\")," else "") else ""}
             {generate_sample_description_ui(data, any_filters)}
@@ -816,20 +824,13 @@ glue_string <- ('
   sample_overview <- reactive({
     df <- df_filtered()
 
-    overview <- tibble::tribble(
-      ~Sources, ~Studies, ~Effects,
-      if ("metaUI__article_label" %in% names(df)) length(unique(df$metaUI__article_label)) else 0L, length(unique(df$metaUI__study_id)),
-      length(df$metaUI__study_id)
-    ) # No sample-size total: samples may overlap, and summing them needs a documented independent-sample rule.
-
-    if (overview$Sources == 0) {
-      overview$Sources <- "not specified"
-    }
-
-    if (overview$Sources == "not specified") {
-      overview$Sources <- NULL
-    }
-
+    count <- function(x) format(x, big.mark = ",")
+    overview <- data.frame(Sources = if ("metaUI__article_label" %in% names(df)) count(length(unique(df$metaUI__article_label))) else NA,
+      Studies = count(length(unique(df$metaUI__study_id))), Effects = count(nrow(df)), check.names = FALSE)
+    if (is.na(overview$Sources)) overview$Sources <- NULL
+    # Effects from one study can share participants, so each study counts once, at its largest N.
+    if ("metaUI__N" %in% names(df) && any(is.finite(df$metaUI__N)))
+      overview[["Total N"]] <- count(sum(tapply(df$metaUI__N, df$metaUI__study_id, function(n) if (any(is.finite(n))) max(n, na.rm = TRUE) else 0)))
     overview
   })
 
@@ -1446,7 +1447,7 @@ glue_string <- ('
     het$Q_p <- fmt_p(het$Q_p, include_equal = FALSE)
 
     # rma.mv variance components are sigma^2 , not tau^2
-    het$Q <- formatC(het$Q, format = "f", digits = 2)
+    het$Q <- formatC(het$Q, format = "f", digits = 2, big.mark = ",")
     scale <- metaUI_fit_suffix(df)
     names(het) <- c(paste0("&sigma;<sup>2</sup> between studies", scale), paste0("&sigma;<sup>2</sup> within studies", scale), paste0("Total &sigma;<sup>2</sup>", scale), "<i>Q</i>", "<i>p</i> (<i>Q</i>)", "Variance components")
     # The random-effects model (one effect per study) has a single variance, tau^2, and no within-study part.
@@ -1732,7 +1733,9 @@ glue_string <- ('
   output$distribution_note <- renderUI({
     centre <- mean(metaUI__df$metaUI__effect_size)
     # The mean stays in the formula even when it rounds to zero, so that visitors see it is subtracted.
-    numerator <- paste0("(effect ", if (centre < 0) "+" else metaUI_minus("-"), " ", formatC(abs(centre), format = "f", digits = 2), ")")
+    # A mean near zero gets the decimals that keep it from rounding to 0.00.
+    digits <- if (centre == 0) 2L else min(6L, max(2L, ceiling(-log10(abs(centre))) + 1L))
+    numerator <- paste0("(effect ", if (centre < 0) "+" else metaUI_minus("-"), " ", formatC(abs(centre), format = "f", digits = digits), ")")
     p(class = "metaui-note", HTML(paste0("The Exclude extreme effects filter uses <i>z</i> = (effect ", metaUI_minus("-"), " mean of all effects in the full dataset) / their SD = ", numerator, " / ",
       round_(sd(metaUI__df$metaUI__effect_size), 2), if (nzchar(metaUI_scale(metaUI__df$metaUI__es_type[1])$fit)) paste0(", on the ", metaUI_scale(metaUI__df$metaUI__es_type[1])$fit, " scale") else "", ".")))
   })
@@ -1966,9 +1969,10 @@ glue_string <- ('
           "A full refit also re-estimates these variances, and with them the prediction interval. With many studies the two usually agree closely on the average; with few, a refit can move the estimate and its interval further, so quick refits run automatically."))),
         tags$p(paste0("Marks: the ", ci, " now includes (or excludes) ", null, ", when that interval for the full selection excludes (or includes) it; and, with a smallest effect size of interest, the estimate itself moves across that bound. These are descriptive checks of single ", units, ", not tests. Without a refit, a mark for an interval that ends close to ", null, " can differ from what a refit would show."))))
   })
-  output$loo_csv <- downloadHandler(filename = function() download_name("leave-one-study-out.csv"), content = function(file) {
+  output$loo_csv <- downloadHandler(filename = function() download_name(if (identical(loo_result()$unit, "source")) "leave-one-source-out.csv" else "leave-one-study-out.csv"), content = function(file) {
     result <- loo_result()
     out <- result$table
+    if (identical(result$unit, "source")) names(out)[names(out) == "study"] <- "source"
     out$left_out <- result$unit
     out$model <- result$model
     out$interval <- result$interval

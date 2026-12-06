@@ -1,3 +1,9 @@
+# metaUI 0.2.0.9009
+
+- Methods lists only the package's default models that an app contains, and names the models that estimate the average effect.
+- Numbers read more easily: counts and the heterogeneity *Q* use thousands separators; the sample overview adds the total sample size when sample sizes are mapped (each study counted once, at its largest N); the outlier filter's formula shows the mean to enough decimals that it does not read as 0.00; trim-and-fill states when it imputes no studies; and leave-one-out shows the decimals needed to check a "now includes/excludes" mark against the interval.
+- Leave-one-out by source says so throughout: the baseline row reads "None (all sources)", and the download is `leave-one-source-out.csv` with a `source` column.
+
 # metaUI 0.2.0.9006
 
 - Exported reproduction code copies only the fitting functions and packages its models use. Code that metaUI quotes as data, such as the default estimators' code it uses to recognise renamed models, no longer counts, so apps without a P-curve model export no longer include `pcurve()` or require poibin and stringr (or puniform and weightr without those models).
