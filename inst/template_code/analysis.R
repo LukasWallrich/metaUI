@@ -580,6 +580,33 @@ metaUI_plot_theme <- function(colours, family = colours$family) {
       axis.ticks.x = ggplot2::element_line(colour = colours$slate, linewidth = .3))
 }
 
+# Correlations fitted on r get intervals symmetric around the estimate, which can pass -1 or 1.
+# Displays cut such limits at the bound (`bounds`, NULL for other scales); the "truncated"
+# attribute says whether any limit was cut. Downloads keep the computed limits (metaUI_truncation_label).
+metaUI_interval_columns <- c("LCL", "UCL", "PI_LCL", "PI_UCL")
+# For tables, `width = TRUE` keeps the computed LCL-UCL width as `computed_width` (forest marker sizes).
+metaUI_truncate <- function(x, bounds, cols = metaUI_interval_columns, width = FALSE) {
+  if (is.null(x)) return(x)
+  if (width && !is.null(bounds)) x$computed_width <- x$UCL - x$LCL
+  cut <- FALSE
+  if (!is.null(bounds)) for (col in intersect(cols, names(x))) {
+    out <- which(x[[col]] < bounds[1] | x[[col]] > bounds[2])
+    if (length(out)) { x[[col]][out] <- pmin(pmax(x[[col]][out], bounds[1]), bounds[2]); cut <- TRUE }
+  }
+  attr(x, "truncated") <- cut
+  x
+}
+metaUI_truncation_text <- "Interval limits beyond \u22121 or 1 are shown as \u22121 or 1 (truncated): no correlation lies beyond them, but intervals computed on the r scale can pass them. Downloads keep the computed limits."
+metaUI_truncation_note <- function(...) if (any(vapply(list(...), function(x) isTRUE(attr(x, "truncated")), logical(1))))
+  paste0('<p class="metaui-note metaui-truncation-note">', metaUI_truncation_text, "</p>") else ""
+# Downloads: the computed limits, with a column naming the rows whose limits the app shows truncated.
+metaUI_truncation_label <- function(x, bounds, cols = metaUI_interval_columns) {
+  if (is.null(bounds) || is.null(x) || !nrow(x)) return(x)
+  out <- Reduce(`|`, lapply(intersect(cols, names(x)), function(col) !is.na(x[[col]]) & (x[[col]] < bounds[1] | x[[col]] > bounds[2])), FALSE)
+  if (any(out)) x$interval_note <- ifelse(out, "Limits here pass -1 or 1 and are as computed; wherever the app shows them, it truncates them at -1 or 1.", "")
+  x
+}
+
 # Shared axis for intervals drawn in table rows. Positions are percentages of the cell,
 # so the drawing follows the column width and stays sharp at any pixel density.
 # ratio: values are ratios, drawn on the log scale around 1, so that symmetric intervals look symmetric.
@@ -879,7 +906,8 @@ metaUI_forest_html <- function(rows, axis_title, studies = NULL, details = NULL,
   ref <- if (nrow(summaries)) summaries$es[1] else NULL
   # Marker size follows precision: interval width on the drawn (log, for ratios) scale.
   span <- function(lcl, ucl) if (ratio) log(ucl) - log(lcl) else ucl - lcl
-  width <- span(effects$LCL, effects$UCL)
+  # Truncated intervals (correlations on r) carry their computed width, so that size still follows precision.
+  width <- if (is.null(effects$computed_width)) span(effects$LCL, effects$UCL) else effects$computed_width
   size <- pmin(13, pmax(6, 7 * stats::median(width) / width))
   # Only model summaries are narrow enough to need more decimals; study rows stay aligned.
   values <- function(row, digits = 2L) {
@@ -891,7 +919,7 @@ metaUI_forest_html <- function(rows, axis_title, studies = NULL, details = NULL,
   groups <- rle(as.character(effects$study))
   ends <- cumsum(groups$lengths); starts <- ends - groups$lengths + 1L
   if (is.null(studies)) studies <- data.frame(study = character(), es = numeric(), LCL = numeric(), UCL = numeric())
-  study_size <- pmin(13, pmax(6, 7 * stats::median(width) / span(studies$LCL, studies$UCL)))
+  study_size <- pmin(13, pmax(6, 7 * stats::median(width) / if (is.null(studies$computed_width)) span(studies$LCL, studies$UCL) else studies$computed_width))
   shown <- metaUI_forest_sorted(groups, starts, effects, studies, sort)
   pages <- max(1L, ceiling(length(shown) / page_size))
   page <- suppressWarnings(as.integer(page))

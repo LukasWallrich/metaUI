@@ -1,3 +1,7 @@
+# metaUI 0.2.0.9008
+
+- Correlations fitted on r (`fitting_scale = "r"`) can have intervals (such as Wald intervals, symmetric around the estimate) that pass -1 or 1. The app now shows such confidence and prediction limits truncated at -1 or 1 wherever visitors read them (the Summary, the model table, the forest plot and its image downloads, moderation, leave-one-out and the computation comparison), with a note saying so. The workbook, the forest-plot and leave-one-out CSVs keep the computed limits, with an `interval_note` column, whenever any row is truncated, that marks those rows; and the exported code says that it prints the computed limits.
+
 # metaUI 0.2.0.9007
 
 - Visitors no longer see R's error messages when a model cannot be fitted. Known messages are put in plain words, a warning that explains the failure is preferred, and any other message becomes a general sentence (too few studies or effects, or too little variation, for that model). The downloaded workbook keeps R's messages, and authors see them in the app preview and the build checklist.

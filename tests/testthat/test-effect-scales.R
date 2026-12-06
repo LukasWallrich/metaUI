@@ -68,3 +68,34 @@ test_that("ratio models are fitted on the log scale, as metafor fits them, and s
   pc <- metaUI:::metaUI_pcurve_data(d)
   expect_equal(pc$TE / pc$seTE, (-d$metaUI__effect_size / d$metaUI__se)[match(pc$studlab, d$metaUI__study_id)])
 })
+
+test_that("correlations fitted on r show interval limits truncated at -1 and 1, while downloads keep the computed limits", {
+  skip_on_cran()
+  x <- data.frame(study = paste0("S", 1:4), r = c(.82, .9, .95, .7), vi = .2)
+  d <- prepare_data(x, "study", "r", variance = "vi", es_type = "COR", variance_scale = "r", fitting_scale = "r")
+  path <- build_fixture_app(d, "Wide", options = list(opening_results = FALSE), models = metaui_default_models(one_effect_per_study = TRUE)[1, ], primary_model = "Random-Effects Model")
+  env <- local_app(path)
+  shiny::testServer(env$server, {
+    do.call(session$setInputs, default_inputs(env)); session$setInputs(sesoi = NA, go = 1) # a browser sends NA for the empty bound
+    computed <- estimatesfiltered()
+    expect_gt(computed$UCL[1], 1)
+    headline <- as.character(output$primary_estimate$html)
+    expect_match(headline, "1.00]", fixed = TRUE)
+    expect_match(headline, "shown as \u22121 or 1 (truncated)", fixed = TRUE)
+    expect_match(output$effectestimate, "shown as \u22121 or 1 (truncated)", fixed = TRUE)
+    expect_match(output$foreststudies, "shown as \u22121 or 1 (truncated)", fixed = TRUE)
+    expect_true(all(forest_shown()$UCL <= 1) && any(forest_rows()$UCL > 1))
+    # Equal variances give equal markers, truncated or not.
+    sizes <- regmatches(output$foreststudies, gregexpr(";width:[0-9.]+px;height", output$foreststudies))[[1]]
+    expect_true(length(sizes) >= 4L && length(unique(sizes)) == 1L)
+    summary <- data_list()$summary
+    expect_equal(summary$UCL, computed$UCL)
+    expect_match(summary$interval_note[1], "are as computed", fixed = TRUE)
+  })
+})
+
+test_that("interval truncation leaves other scales alone", {
+  plain <- data.frame(LCL = -2, UCL = 3)
+  expect_false(isTRUE(attr(metaUI:::metaUI_truncate(plain, NULL), "truncated")))
+  expect_identical(metaUI:::metaUI_truncation_note(metaUI:::metaUI_truncate(plain, NULL)), "")
+})
