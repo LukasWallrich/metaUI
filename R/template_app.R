@@ -1479,7 +1479,7 @@ glue_string <- ('
     metaUI_forest_rows(df, estimatesfiltered(), models_to_run, primary_model)
   })
   # What the forest plot shows; its download keeps the computed limits.
-  forest_shown <- reactive(metaUI_truncate(forest_rows(), value_bounds))
+  forest_shown <- reactive(metaUI_truncate(forest_rows(), value_bounds, width = TRUE))
   # Every page of a download shares the axis of the whole selection.
   forest_plot_for <- function(rows, top_axis = FALSE, family = plot_colours$family, capacity = NULL) metaUI_forest_plot(rows, df_filtered()$metaUI__display_scale[1],
     colours = plot_colours, top_axis = top_axis, family = family, axis_title = metaUI_eff_size_type_label, capacity = capacity,
@@ -1517,7 +1517,7 @@ glue_string <- ('
     pages <- ceiling(length(order) / 50L)
     p(class = "metaui-note metaui-forest-found", paste0(name, if (pages > 1L) paste0(" is on page ", ceiling(position / 50L), " of ", pages, ", marked") else " is marked", " in the table below."))
   })
-  forest_studies <- reactive(metaUI_truncate(metaUI_forest_studies(df_agg()), value_bounds))
+  forest_studies <- reactive(metaUI_truncate(metaUI_forest_studies(df_agg()), value_bounds, width = TRUE))
   forest_details <- reactive(metaUI_effect_details(df_filtered()))
   output$foreststudies <- renderText({
     paste0(metaUI_forest_html(forest_shown(), metaUI_eff_size_type_label, studies = forest_studies(), details = forest_details(), page = forest_view$page, sort = forest_view$sort, found = forest_view$found, ratio = ratio_scale),

@@ -584,8 +584,10 @@ metaUI_plot_theme <- function(colours, family = colours$family) {
 # Displays cut such limits at the bound (`bounds`, NULL for other scales); the "truncated"
 # attribute says whether any limit was cut. Downloads keep the computed limits (metaUI_truncation_label).
 metaUI_interval_columns <- c("LCL", "UCL", "PI_LCL", "PI_UCL")
-metaUI_truncate <- function(x, bounds, cols = metaUI_interval_columns) {
+# For tables, `width = TRUE` keeps the computed LCL-UCL width as `computed_width` (forest marker sizes).
+metaUI_truncate <- function(x, bounds, cols = metaUI_interval_columns, width = FALSE) {
   if (is.null(x)) return(x)
+  if (width && !is.null(bounds)) x$computed_width <- x$UCL - x$LCL
   cut <- FALSE
   if (!is.null(bounds)) for (col in intersect(cols, names(x))) {
     out <- which(x[[col]] < bounds[1] | x[[col]] > bounds[2])
@@ -904,7 +906,8 @@ metaUI_forest_html <- function(rows, axis_title, studies = NULL, details = NULL,
   ref <- if (nrow(summaries)) summaries$es[1] else NULL
   # Marker size follows precision: interval width on the drawn (log, for ratios) scale.
   span <- function(lcl, ucl) if (ratio) log(ucl) - log(lcl) else ucl - lcl
-  width <- span(effects$LCL, effects$UCL)
+  # Truncated intervals (correlations on r) carry their computed width, so that size still follows precision.
+  width <- if (is.null(effects$computed_width)) span(effects$LCL, effects$UCL) else effects$computed_width
   size <- pmin(13, pmax(6, 7 * stats::median(width) / width))
   # Only model summaries are narrow enough to need more decimals; study rows stay aligned.
   values <- function(row, digits = 2L) {
@@ -916,7 +919,7 @@ metaUI_forest_html <- function(rows, axis_title, studies = NULL, details = NULL,
   groups <- rle(as.character(effects$study))
   ends <- cumsum(groups$lengths); starts <- ends - groups$lengths + 1L
   if (is.null(studies)) studies <- data.frame(study = character(), es = numeric(), LCL = numeric(), UCL = numeric())
-  study_size <- pmin(13, pmax(6, 7 * stats::median(width) / span(studies$LCL, studies$UCL)))
+  study_size <- pmin(13, pmax(6, 7 * stats::median(width) / if (is.null(studies$computed_width)) span(studies$LCL, studies$UCL) else studies$computed_width))
   shown <- metaUI_forest_sorted(groups, starts, effects, studies, sort)
   pages <- max(1L, ceiling(length(shown) / page_size))
   page <- suppressWarnings(as.integer(page))

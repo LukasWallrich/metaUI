@@ -85,6 +85,9 @@ test_that("correlations fitted on r show interval limits truncated at -1 and 1, 
     expect_match(output$effectestimate, "shown as \u22121 or 1 (truncated)", fixed = TRUE)
     expect_match(output$foreststudies, "shown as \u22121 or 1 (truncated)", fixed = TRUE)
     expect_true(all(forest_shown()$UCL <= 1) && any(forest_rows()$UCL > 1))
+    # Equal variances give equal markers, truncated or not.
+    sizes <- regmatches(output$foreststudies, gregexpr(";width:[0-9.]+px;height", output$foreststudies))[[1]]
+    expect_true(length(sizes) >= 4L && length(unique(sizes)) == 1L)
     summary <- data_list()$summary
     expect_equal(summary$UCL, computed$UCL)
     expect_match(summary$interval_note[1], "as computed", fixed = TRUE)
