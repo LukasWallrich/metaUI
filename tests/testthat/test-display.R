@@ -294,16 +294,32 @@ test_that("options$primary_note labels a package primary model without duplicati
     code <- paste(reproduction_code("R"), collapse = "\n")
     expect_match(code, 'primary_model <- "Random-Effects Multilevel Model"', fixed = TRUE)
     expect_match(code, '"Random-Effects Multilevel Model" (as in paper)', fixed = TRUE)
-    # Quarto export escapes markup characters in primary_note so Pandoc renders literal text.
+    # Quarto export normalizes newlines and escapes markup characters in primary_note so Pandoc renders literal text.
     old_note <- env$primary_note
-    env$primary_note <- "<draft> *note*"
+    env$primary_note <- "<draft> *note*\n\n# heading"
     qmd <- paste(reproduction_code("qmd"), collapse = "\n")
     env$primary_note <- old_note
-    expect_match(qmd, "\\\\<draft\\\\> \\\\\\*note\\\\\\*", perl = TRUE)
-    # Downloadable forest plot (PDF/PNG) includes the primary note on the summary row.
-    plt <- forest_plot_for(forest_shown())
-    built_y <- ggplot2::ggplot_build(plt)$layout$panel_params[[1]]$y$get_labels()
-    expect_true(any(grepl("Random-Effects Multilevel Model \\(as in paper\\)", built_y)))
+    expect_match(qmd, "\\\\<draft\\\\> \\\\\\*note\\\\\\* \\\\# heading", perl = TRUE)
+    expect_no_match(qmd, "\n# heading", fixed = TRUE)
+    # Downloadable forest plot handlers (PDF and PNG) both invoke forest_plot_for() with the primary note.
+    captured_labels <- list()
+    orig_plot_for <- get("forest_plot_for", envir = session$env)
+    assign("forest_plot_for", function(...) {
+      p <- orig_plot_for(...)
+      captured_labels[[length(captured_labels) + 1L]] <<- ggplot2::ggplot_build(p)$layout$panel_params[[1]]$y$get_labels()
+      p
+    }, envir = session$env)
+    on.exit(assign("forest_plot_for", orig_plot_for, envir = session$env), add = TRUE)
+    pdf_path <- output$forest_pdf
+    png_path <- output$forest_png
+    expect_length(captured_labels, 2L)
+    expect_true(all(vapply(captured_labels, function(lbls) any(grepl("Random-Effects Multilevel Model \\(as in paper\\)", lbls)), logical(1))))
+    expect_true(file.exists(pdf_path) && file.info(pdf_path)$size > 0)
+    expect_true(file.exists(png_path) && file.info(png_path)$size > 0)
+    pdf_raw <- readBin(pdf_path, "raw", n = 5L)
+    expect_identical(rawToChar(pdf_raw), "%PDF-")
+    png_raw <- readBin(png_path, "raw", n = 8L)
+    expect_identical(paste(sprintf("%02x", as.integer(png_raw)), collapse = ""), "89504e470d0a1a0a")
   })
   # Methods: exact Bayesian match (not prefix), shared PET/PEESE & P-uniform*/Hedges-Vevea placement,
   # custom primary with no description still gets its heading and note.

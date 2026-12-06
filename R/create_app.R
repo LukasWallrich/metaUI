@@ -533,7 +533,7 @@ generate_shiny <- function(dataset, dataset_name, eff_size_type_label = NA,
   # Could consider keeping all labels in this file - but then ui.R needs less readable glue::glue syntax
   writeLines(labels_and_options(dataset_name, correlation, primary_model, primary_note = opts$primary_note, bayesian = !is.null(bayesian), scale = dataset$metaUI__es_type[1], custom_models = !package_models, random_default = random_default,
     aggregation = aggregation, prediction_level = opts$prediction_level, defaults = opts$known_interval_models,
-    model_descriptions = { custom <- models_to_run[!models_to_run$name %in% opts$known_interval_models & !grepl("^metaUI_bayesian_fit\\(", models_to_run$code), , drop = FALSE]
+    model_descriptions = { custom <- models_to_run[!models_to_run$name %in% c(opts$known_interval_models, if (is.null(bayesian)) character() else "Bayesian normal-normal model"), , drop = FALSE]
       stats::setNames(if ("description" %in% names(custom)) as.character(custom$description) else rep(NA_character_, nrow(custom)), custom$name) },
     effects = nrow(dataset), studies = length(unique(dataset$metaUI__study_id)),
     strip = metaUI_effects_strip(metaUI_show(dataset$metaUI__effect_size, dataset), eff_size_type_label, metaUI_scale(dataset$metaUI__es_type[1])$ratio),

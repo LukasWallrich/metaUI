@@ -199,9 +199,11 @@ compare changes to preserve hand edits. It never clears unrelated files from the
 ## Marking a default model as the paper's primary analysis
 
 When your paper's main analysis matches one of the built-in models (for example,
-the default CHE multilevel model at `options = list(correlation_dependent = 0.6)`),
-you do **not** need to add a custom copy of it. Point `primary_model` at the
-built-in model and attach a short display label with `options = list(primary_note = ...)`:
+the default CHE multilevel model at `options = list(correlation_dependent = 0.6)`
+for a multi-effect dataset, or `"Random-Effects Model"` for datasets with one
+effect per study), you do **not** need to add a custom copy of it. Point
+`primary_model` at the built-in model and attach a short display label with
+`options = list(primary_note = ...)`:
 
 ```{r eval = FALSE}
 generate_shiny(
