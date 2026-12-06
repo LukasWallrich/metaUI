@@ -1,5 +1,14 @@
 # Changelog
 
+## metaUI 0.2.0.9012
+
+- BibTeX exports now decode common HTML entities (including
+  Crossref/Zotero ampersand artifacts and numeric entities) and escape
+  unescaped LaTeX special characters (`&`, `%`, `#`, `_`, and unpaired
+  or HTML-encoded `$`) in text fields while keeping entry keys,
+  `@comment`/`@preamble`/`@string` directives, URL/DOI/cross-reference
+  fields, `\url`/`\href` targets, and balanced math spans intact.
+
 ## metaUI 0.2.0.9011
 
 - Multi-select filter pickers now open reliably on both Enter and Space,
