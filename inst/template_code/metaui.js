@@ -716,17 +716,42 @@
 
 
 /* Copy link: the address that reopens this selection goes to the clipboard. Plain http pages
-   cannot use the clipboard API, so a hidden text field does the copying there; failing both,
-   the link is shown selected for the visitor to copy. */
+   cannot use the clipboard API, so the copy event and a hidden text field try synchronously
+   there; failing both, the link is shown selected in a text box for the visitor to copy. */
 (function ($) {
-  function fallback(url) {
+  var checkIcon = '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false" class="metaui-check-icon"><path d="M3 8.5L6.5 12L13 4.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  function copyViaEvent(url) {
+    var wrote = false, ok = false;
+    var listener = function (event) {
+      if (!event.clipboardData) return;
+      event.clipboardData.setData('text/plain', url);
+      event.preventDefault();
+      wrote = true;
+    };
+    document.addEventListener('copy', listener);
+    try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+    document.removeEventListener('copy', listener);
+    return !!(ok && wrote);
+  }
+  function copyViaTextarea(url, returnFocus) {
     var field = document.createElement('textarea');
-    field.value = url; field.setAttribute('readonly', ''); field.style.position = 'fixed'; field.style.opacity = '0';
-    document.body.appendChild(field); field.select();
+    field.value = url;
+    field.setAttribute('readonly', '');
+    field.style.cssText = 'position:fixed;top:0;left:0;width:1px;height:1px;padding:0;border:0;opacity:0;';
+    document.body.appendChild(field);
+    try { field.focus({ preventScroll: true }); } catch (e) { field.focus(); }
+    field.select();
+    try { field.setSelectionRange(0, url.length); } catch (e) {}
     var ok = false;
     try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
     document.body.removeChild(field);
-    return ok;
+    if (returnFocus && typeof returnFocus.focus === 'function') {
+      try { returnFocus.focus({ preventScroll: true }); } catch (e) {}
+    }
+    return !!ok;
+  }
+  function fallback(url, button) {
+    return copyViaEvent(url) || copyViaTextarea(url, button);
   }
   // A static export runs the app in a frame; the link must open the page around it.
   function staticPage() {
@@ -734,22 +759,64 @@
     try { return window.parent.location.href; } catch (e) { return null; }
   }
   $(document).on('click', '.metaui-copy-link', function () {
+    var button = this;
+    var seq = (button.metauiCopySeq = (button.metauiCopySeq || 0) + 1);
     var page = staticPage();
-    var url = new URL(this.getAttribute('data-href'), page || window.location.href).href;
-    var status = this.parentNode.querySelector('.metaui-copy-status');
+    var url = new URL(button.getAttribute('data-href'), page || window.location.href).href;
+    var status = button.parentNode.querySelector('.metaui-copy-status');
     // Filters changed but not applied are not in the link, which holds the results shown.
     var pending = document.querySelector('#metaui_stale_banner.metaui-visible');
     var copied = 'Copied' + (pending ? ': the link is for the results shown, not your new filters, until you update.' :
       page ? '. The link opens once the app has loaded, which can take about a minute.' : '');
-    var show = function (ok) {
-      if (!status) return;
-      if (ok) { status.textContent = copied; clearTimeout(status.metauiTimer); status.metauiTimer = setTimeout(function () { status.textContent = ''; }, pending || page ? 8000 : 3000); return; }
-      status.textContent = 'Copy this link: ';
-      var box = document.createElement('input'); box.type = 'text'; box.readOnly = true; box.value = url;
-      box.setAttribute('aria-label', 'Link to this selection'); status.appendChild(box); box.select();
+    if (button.metauiOrigHtml === undefined) button.metauiOrigHtml = button.innerHTML;
+    var resetButton = function () {
+      clearTimeout(button.metauiTimer);
+      button.classList.remove('metaui-copied');
+      if (button.metauiOrigHtml !== undefined) button.innerHTML = button.metauiOrigHtml;
     };
-    if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(url).then(function () { show(true); }, function () { show(fallback(url)); });
-    else show(fallback(url));
+    var show = function (ok) {
+      if (seq !== button.metauiCopySeq) return;
+      if (status) clearTimeout(status.metauiTimer);
+      clearTimeout(button.metauiTimer);
+      if (ok) {
+        button.classList.add('metaui-copied');
+        button.innerHTML = checkIcon + ' Copied';
+        button.metauiTimer = setTimeout(resetButton, 3000);
+        if (!status) return;
+        status.classList.remove('metaui-copy-fallback');
+        status.classList.toggle('sr-only', !(pending || page));
+        status.textContent = copied;
+        status.metauiTimer = setTimeout(function () { status.textContent = ''; status.classList.remove('sr-only'); }, pending || page ? 8000 : 3000);
+        return;
+      }
+      resetButton();
+      if (!status) return;
+      status.classList.remove('sr-only');
+      status.classList.add('metaui-copy-fallback');
+      status.textContent = '';
+      var prompt = document.createElement('span');
+      prompt.className = 'metaui-copy-fallback-label';
+      prompt.textContent = 'Copy this link:';
+      var box = document.createElement('input');
+      box.type = 'text';
+      box.readOnly = true;
+      box.className = 'form-control input-sm';
+      box.value = url;
+      box.setAttribute('aria-label', 'Link to this selection');
+      box.addEventListener('click', function () { this.select(); });
+      status.appendChild(prompt);
+      status.appendChild(box);
+      box.focus();
+      box.select();
+    };
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function' && window.isSecureContext) {
+      navigator.clipboard.writeText(url).then(function () { show(true); }, function () {
+        if (seq !== button.metauiCopySeq) return;
+        show(fallback(url, button));
+      });
+    } else {
+      show(fallback(url, button));
+    }
   });
 })(jQuery);
 
