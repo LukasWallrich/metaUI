@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">metaUI</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.2.0.9008</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.2.0.9009</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -36,6 +36,12 @@
       <small>Source: <a href="https://github.com/LukasWallrich/metaUI/blob/main/NEWS.md" class="external-link"><code>NEWS.md</code></a></small>
     </div>
 
+    <div class="section level2">
+<h2 class="pkg-version" data-toc-text="0.2.0.9009" id="metaui-0209009">metaUI 0.2.0.9009<a class="anchor" aria-label="anchor" href="#metaui-0209009"></a></h2>
+<ul><li>Methods lists only the package’s default models that an app contains, and names the models that estimate the average effect.</li>
+<li>Numbers read more easily: counts and the heterogeneity <em>Q</em> use thousands separators; the sample overview adds the total sample size when sample sizes are mapped (each study counted once, at its largest N); the outlier filter’s formula shows the mean to enough decimals that it does not read as 0.00; trim-and-fill states when it imputes no studies; and leave-one-out shows the decimals needed to check a “now includes/excludes” mark against the interval.</li>
+<li>Leave-one-out by source says so throughout: the baseline row reads “None (all sources)”, and the download is <code>leave-one-source-out.csv</code> with a <code>source</code> column.</li>
+</ul></div>
     <div class="section level2">
 <h2 class="pkg-version" data-toc-text="0.2.0.9008" id="metaui-0209008">metaUI 0.2.0.9008<a class="anchor" aria-label="anchor" href="#metaui-0209008"></a></h2>
 <ul><li>Correlations fitted on r (<code>fitting_scale = "r"</code>) can have intervals (such as Wald intervals, symmetric around the estimate) that pass -1 or 1. The app now shows such confidence and prediction limits truncated at -1 or 1 wherever visitors read them (the Summary, the model table, the forest plot and its image downloads, moderation, leave-one-out and the computation comparison), with a note saying so. The workbook, the forest-plot and leave-one-out CSVs keep the computed limits, with an <code>interval_note</code> column, whenever any row is truncated, that marks those rows; and the exported code says that it prints the computed limits.</li>
