@@ -1,5 +1,12 @@
 # Changelog
 
+## metaUI 0.2.0.9013
+
+- Forest plot CSV downloads now include combined study rows
+  (`kind = "Combined study"`) for multi-effect studies, matching the
+  interactive forest plot while preserving computed limits and
+  truncation notes.
+
 ## metaUI 0.2.0.9012
 
 - BibTeX exports now decode common HTML entities (including
