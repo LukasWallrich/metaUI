@@ -692,7 +692,15 @@ metaUI_visitor_messages <- c(
   "Model extraction must return one value per field" = "The model gave no usable estimate.",
   "Regression requires variable precision" = "Needs at least three studies with different standard errors.",
   "all studies have the same precision" = "Needs studies with different standard errors.",
+  "correlations of -1 or 1 have no Fisher z" = "All selected correlations are \u22121 or 1, which have no Fisher z.",
   "No eligible rows" = "No effects selected.",
+  "Invalid required effect/variance inputs" = "Some selected effects have no usable effect size or variance.",
+  "P-curve effect estimation is available only for standardized mean differences" = "Available only for standardized mean differences.",
+  "requires valid N > 2" = "Needs sample sizes above 2 for the selected studies.",
+  "P-curve effect estimate fell below zero" = "The estimate fell below zero, outside the range p-curve searches, so none is reported.",
+  "fewer than two studies remain" = "Fewer than two studies remain.",
+  "Bayesian analysis exceeds the configured study limit" = "This selection has more studies than the Bayesian model is set to handle; select fewer studies.",
+  "non-finite finite-difference value" = "The model could not be fitted to so few or so similar effects.",
   "Requires explicit positive or negative effect direction" = "Needs an expected direction, which the authors did not state.",
   "P-curve requires explicit effect direction" = "Needs an expected direction, which the authors did not state.",
   "No direction-consistent first/last effects remain" = "No selected study has an effect in the expected direction.",
@@ -710,6 +718,7 @@ metaUI_visitor_messages <- c(
   "There must be at least 10 informative z-scores in the fitting range" = "Needs at least 10 significant results (z between 1.96 and 6); far more are recommended.",
   "Two or less significant" = "Needs at least three significant results (p < .05).",
   "Processing terminated since k <= 1" = "Needs at least two effects.",
+  "Processing terminated since k = 1" = "Needs at least two effects.",
   "Robust variance estimation needs at least two studies" = "Needs at least two studies.",
   "non-conformable arguments" = "The model could not be fitted to so few effects.",
   "Small-sample degrees of freedom below 4" = "Too few studies for robust variance estimation (small-sample degrees of freedom below 4): its interval and p-value are unreliable.")
@@ -717,12 +726,23 @@ metaUI_visitor_message <- function(x) {
   hit <- names(metaUI_visitor_messages)[vapply(names(metaUI_visitor_messages), grepl, logical(1), x = x, fixed = TRUE)]
   if (length(hit)) unname(metaUI_visitor_messages[hit[1]]) else x
 }
-# A failed row leads with the warning that explains it, when the package gave one.
-metaUI_visitor_reason <- function(reason, warnings = "") {
-  parts <- if (nzchar(warnings)) strsplit(warnings, "; ", fixed = TRUE)[[1]] else character()
-  explained <- vapply(parts, function(w) startsWith(metaUI_visitor_message(w), "Needs"), logical(1))
-  if (any(explained)) metaUI_visitor_message(parts[explained][1]) else metaUI_visitor_message(reason)
+# What visitors read for a message no entry above translates; downloads keep the message as R gave it.
+metaUI_visitor_general <- "The model could not be fitted to this selection, usually because it has too few studies or effects, or too little variation among them, for this model."
+# Why a model was not estimated, in plain words: a warning that says what is missing, else the reason,
+# else another warning, else the general sentence. `from_warning` says whether a warning supplied it.
+metaUI_visitor_explanation <- function(reason, warnings = "") {
+  reason <- if (is.null(reason) || is.na(reason)) "" else as.character(reason)
+  parts <- if (!is.null(warnings) && !is.na(warnings) && nzchar(warnings)) strsplit(warnings, "; ", fixed = TRUE)[[1]] else character()
+  plain <- vapply(parts, metaUI_visitor_message, character(1), USE.NAMES = FALSE)
+  known <- plain != parts
+  needs <- known & startsWith(plain, "Needs")
+  said <- metaUI_visitor_message(reason)
+  if (any(needs)) list(text = plain[needs][1], from_warning = TRUE)
+  else if (!identical(said, reason)) list(text = said, from_warning = FALSE)
+  else if (any(known)) list(text = plain[known][1], from_warning = TRUE)
+  else list(text = if (nzchar(reason)) metaUI_visitor_general else "", from_warning = FALSE)
 }
+metaUI_visitor_reason <- function(reason, warnings = "") metaUI_visitor_explanation(reason, warnings)$text
 # A failed row's reason already says that its standard errors could not be computed.
 metaUI_visitor_warnings <- function(warnings, failed = FALSE) {
   parts <- strsplit(warnings, "; ", fixed = TRUE)[[1]]
@@ -754,7 +774,7 @@ metaUI_estimates_html <- function(table, first = integer(), axis_title = "Effect
   # A failed row whose reason is its warning needs no footnote.
   # A warning that becomes empty in plain words (it only repeated the failure) gets no footnote.
   note_text <- vapply(seq_len(nrow(table)), function(i) if (nzchar(table$warnings[i])) metaUI_visitor_warnings(table$warnings[i], table$status[i] != "ok") else "", character(1))
-  warned <- order[nzchar(note_text[order]) & (table$status[order] == "ok" | vapply(order, function(i) !startsWith(metaUI_visitor_reason("", table$warnings[i]), "Needs"), logical(1)))]
+  warned <- order[nzchar(note_text[order]) & (table$status[order] == "ok" | vapply(order, function(i) !metaUI_visitor_explanation(table$reason[i], table$warnings[i])$from_warning, logical(1)))]
   rows <- vapply(order, function(i) {
     row <- table[i, ]
     ok <- row$status == "ok"

@@ -500,7 +500,12 @@ metaUI_author_tag <- function(text) {
 
 # The fix for a model row that is not estimated because the authors set no direction (HTML).
 metaUI_author_reason <- function(reason) {
-  if (is.null(getOption("metaUI.author")) || !identical(reason, "Requires explicit positive or negative effect direction")) return("")
-  as.character(htmltools::span(class = "metaui-author-inline", htmltools::tags$b("Author: "),
-    metaUI_author_html("set `direction = \"positive\"` or `\"negative\"` in `prepare_data()` if your hypothesis predicts it.")))
+  if (is.null(getOption("metaUI.author")) || is.null(reason) || is.na(reason) || !nzchar(reason)) return("")
+  if (identical(reason, "Requires explicit positive or negative effect direction"))
+    return(as.character(htmltools::span(class = "metaui-author-inline", htmltools::tags$b("Author: "),
+      metaUI_author_html("set `direction = \"positive\"` or `\"negative\"` in `prepare_data()` if your hypothesis predicts it."))))
+  # Visitors read a general sentence for a message metaUI does not translate; authors also see R's own.
+  if (identical(metaUI_visitor_message(reason), reason))
+    return(as.character(htmltools::span(class = "metaui-author-inline", htmltools::tags$b("Author: "), paste0("R reported: ", reason))))
+  ""
 }
