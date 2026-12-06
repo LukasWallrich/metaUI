@@ -38,7 +38,9 @@ without the \verb{metaUI::} prefix. See \code{vignette("customise_models")}.}
 \item{primary_model}{Optional name of the one model (a \code{name} in \code{models}) that the authors treat as their
 primary analysis. Generated apps show it first and label the other rows as explorations. If it cannot be
 estimated for a visitor's selection, the app reports why and does not substitute another model. The default,
-\code{NULL}, declares no primary model, and the app then says that it does not choose between estimators.}
+\code{NULL}, declares no primary model, and the app then says that it does not choose between estimators.
+To attach a short label to a default model without duplicating it (for example \code{"as in paper"}), pass
+\code{options = list(primary_note = "as in paper")} alongside \code{primary_model}.}
 
 \item{filter_popups}{Named list of expandable filter-help content. Plain text is escaped; wrap trusted HTML in \code{\link[htmltools:HTML]{htmltools::HTML()}}, for example \code{list(Year = htmltools::HTML("<i>Note:</i> Data collection year."))}.}
 
@@ -68,6 +70,7 @@ a character vector with all packages to display.}
 \item \code{fit_cache_entries} Integer 0 to 3. How many recent selections each visitor session keeps fitted, so that returning to one does not fit the models again; 0 turns this off. Defaults to 3 for the package's models, including any selection of rows from \code{\link[=metaui_default_models]{metaui_default_models()}}, and 0 for custom code, which may draw random numbers or read external data.
 \item \code{opening_results} Logical. Fit the default selection when the app is built, so that visitors see its results as soon as the app opens. Defaults to TRUE, for custom models too. Set it to FALSE if your models draw random numbers or read data that can change after the build, and visitors should see a fresh fit instead; with \code{static_folder} this also leaves out the static site's saved Summary, which \code{\link[=export_static]{export_static()}} otherwise adds unless \code{precompute = FALSE}.
 \item \code{prediction_level} Numeric. The level, in percent, of the prediction intervals that intercept-only metafor models give (where true effects in a comparable new study are expected to lie), shown in the Summary, the leave-one-out diagnostics and the downloads. Defaults to 95, as in metafor; 80 is common in some fields.
+\item \code{primary_note} Character. Optional short label shown next to \code{primary_model} in the Summary, tables, forest plot and Methods (for example \code{"as in paper"}), without renaming or duplicating a default model. Requires \code{primary_model} to be set. The model keeps its canonical name for Methods help, known-interval checks and code export.
 \item \code{selection_list_threshold} Numeric. From how many filter levels should a selection box be shown instead of check boxes? Defaults to 6.
 \item \code{correlation_dependent} Numeric, at least 0 and below 1. The assumed correlation between the sampling errors of effects from the same study, used to compute the sampling variance of study-level averages, in the multilevel (CHE) model and for the RVE weights. Defaults to .6.
 \item \code{aggregation_method} Character. How multiple effects from the same study are combined for study-level models (bias analyses, the opt-in Bayesian model) and combined forest-plot rows: \code{"unweighted"} (default; unweighted study-level mean with correlated sampling variance, Borenstein et al., 2009, matching \code{metafor::aggregate.escalc(..., weighted = FALSE)}), \code{"gls"} (inverse-covariance GLS average, matching \code{metafor::aggregate.escalc(..., weighted = TRUE)}; assumes zero within-study heterogeneity and warns when negative weights arise), or \code{"first"} (first selected effect per study).
@@ -115,8 +118,10 @@ raw <- data.frame(study = letters[1:6], d = c(.1, .3, -.1, .4, .2, .5),
                   vi = c(.02, .03, .02, .04, .01, .05))
 app_data <- prepare_data(raw, "study", "d", variance = "vi")
 folder <- tempfile("metaui-example-")
-generate_shiny(app_data, dataset_name = "Example", save_to_folder = folder,
-               launch_app = FALSE)
+generate_shiny(app_data, dataset_name = "Example",
+               primary_model = "Random-Effects Model",
+               options = list(primary_note = "as in paper"),
+               save_to_folder = folder, launch_app = FALSE)
 unlink(folder, recursive = TRUE)
 \dontshow{\}) # examplesIf}
 }

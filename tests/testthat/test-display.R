@@ -257,3 +257,98 @@ test_that("p-curve point labels avoid all three curves and forest sort controls 
   expect_match(html, ">largest</button>", fixed = TRUE)
   expect_match(html, ">smallest</button>", fixed = TRUE)
 })
+
+test_that("options$primary_note labels a package primary model without duplicating it", {
+  skip_on_cran()
+  skip_without_app_packages()
+  d <- prepared()
+  expect_error(generate_shiny(d, "NoPrimary", options = list(primary_note = "as in paper"), launch_app = FALSE), "requires primary_model")
+  expect_error(generate_shiny(d, "BlankNote", primary_model = "Random-Effects Multilevel Model", options = list(primary_note = "  "), launch_app = FALSE), "nonempty scalar string")
+  path <- tempfile("metaui-primary-note-"); on.exit(unlink(path, recursive = TRUE), add = TRUE)
+  suppressMessages(generate_shiny(d, "Primary Note Fixture",
+    primary_model = "Random-Effects Multilevel Model",
+    options = list(primary_note = "as in paper"),
+    save_to_folder = path, launch_app = FALSE))
+  report <- jsonlite::read_json(file.path(path, "validation.json"))
+  expect_identical(report$primary_model, "Random-Effects Multilevel Model")
+  expect_identical(report$primary_note, "as in paper")
+  expect_false(isTRUE(report$authoring$custom_models))
+  expect_identical(report$performance$fit_cache_entries, 3L)
+  # No duplicate-model warning in build checklist.
+  checks <- metaUI:::metaUI_author_checks(path)
+  expect_false(any(grepl("same estimate and interval", unlist(checks), fixed = TRUE)))
+  env <- local_app(path)
+  expect_identical(env$primary_model, "Random-Effects Multilevel Model")
+  expect_identical(env$primary_note, "as in paper")
+  # Methods shows the note next to the single default entry, without adding a custom-models section.
+  help_html <- as.character(env$model_help)
+  expect_match(help_html, "Random-Effects Multilevel Model <span class='metaui-primary-note'>\\(as in paper\\)</span></dt>", perl = TRUE)
+  expect_no_match(help_html, "Models added by the authors", fixed = TRUE)
+  # Summary, estimates table, forest plot, equivalence table and code export all show the note while keeping canonical names internally.
+  shiny::testServer(env$server, {
+    do.call(session$setInputs, default_inputs(env)); session$setInputs(go = 1, sesoi = 0.2)
+    expect_match(as.character(output$primary_estimate$html), "Random-Effects Multilevel Model \\(as in paper\\)", perl = TRUE)
+    expect_match(output$effectestimate, 'Random-Effects Multilevel Model <span class="metaui-primary-note">\\(as in paper\\)</span>', perl = TRUE)
+    expect_match(output$foreststudies, 'Random-Effects Multilevel Model <span class="metaui-primary-note">\\(as in paper\\)</span>', perl = TRUE)
+    expect_match(output$equivalence, "Random-Effects Multilevel Model \\(as in paper\\)", perl = TRUE)
+    code <- paste(reproduction_code("R"), collapse = "\n")
+    expect_match(code, 'primary_model <- "Random-Effects Multilevel Model"', fixed = TRUE)
+    expect_match(code, '"Random-Effects Multilevel Model" (as in paper)', fixed = TRUE)
+    # Quarto export normalizes newlines and escapes markup characters in primary_note so Pandoc renders literal text.
+    old_note <- env$primary_note
+    env$primary_note <- "<draft> *note*\n\n# heading"
+    qmd <- paste(reproduction_code("qmd"), collapse = "\n")
+    env$primary_note <- old_note
+    expect_match(qmd, "\\\\<draft\\\\> \\\\\\*note\\\\\\* \\\\# heading", perl = TRUE)
+    expect_no_match(qmd, "\n# heading", fixed = TRUE)
+    # Downloadable forest plot handlers (PDF and PNG) both invoke forest_plot_for() with the primary note.
+    captured_labels <- list()
+    orig_plot_for <- get("forest_plot_for", envir = session$env)
+    assign("forest_plot_for", function(...) {
+      p <- orig_plot_for(...)
+      captured_labels[[length(captured_labels) + 1L]] <<- ggplot2::ggplot_build(p)$layout$panel_params[[1]]$y$get_labels()
+      p
+    }, envir = session$env)
+    on.exit(assign("forest_plot_for", orig_plot_for, envir = session$env), add = TRUE)
+    pdf_path <- output$forest_pdf
+    png_path <- output$forest_png
+    expect_length(captured_labels, 2L)
+    expect_true(all(vapply(captured_labels, function(lbls) any(grepl("Random-Effects Multilevel Model \\(as in paper\\)", lbls)), logical(1))))
+    expect_true(file.exists(pdf_path) && file.info(pdf_path)$size > 0)
+    expect_true(file.exists(png_path) && file.info(png_path)$size > 0)
+    pdf_raw <- readBin(pdf_path, "raw", n = 5L)
+    expect_identical(rawToChar(pdf_raw), "%PDF-")
+    png_raw <- readBin(png_path, "raw", n = 8L)
+    expect_identical(paste(sprintf("%02x", as.integer(png_raw)), collapse = ""), "89504e470d0a1a0a")
+  })
+  # Methods: exact Bayesian match (not prefix), shared PET/PEESE & P-uniform*/Hedges-Vevea placement,
+  # custom primary with no description still gets its heading and note.
+  bayes_custom <- metaUI:::metaUI_default_model_help(bayesian = TRUE, primary_model = "Bayesian custom primary", primary_note = "as in paper")
+  expect_no_match(bayes_custom, "Bayesian normal-normal model <span", fixed = TRUE)
+  bayes_builtin <- metaUI:::metaUI_default_model_help(bayesian = TRUE, primary_model = "Bayesian normal-normal model", primary_note = "as in paper")
+  expect_match(bayes_builtin, "Bayesian normal-normal model <span class='metaui-primary-note'>\\(as in paper\\)</span></dt>", perl = TRUE)
+  pet_help <- metaUI:::metaUI_default_model_help(primary_model = "Precision Effect Test", primary_note = "main")
+  expect_match(pet_help, "Precision Effect Test \\(PET\\) <span class='metaui-primary-note'>\\(main\\)</span>; PEESE</dt>", perl = TRUE)
+  peese_help <- metaUI:::metaUI_default_model_help(present = c("Precision Effect Test", "Precision Effect Estimate using Standard Error"), primary_model = "Precision Effect Estimate using Standard Error", primary_note = "main")
+  expect_match(peese_help, "Precision Effect Test \\(PET\\); PEESE <span class='metaui-primary-note'>\\(main\\)</span></dt>", perl = TRUE)
+  puni_help <- metaUI:::metaUI_default_model_help(present = c("P-uniform star", "Hedges-Vevea Selection Model"), primary_model = "P-uniform star", primary_note = "main")
+  expect_match(puni_help, "P-uniform\\* <span class='metaui-primary-note'>\\(main\\)</span> and the Hedges-Vevea selection model</dt>", perl = TRUE)
+  # A custom model reusing a default name that is not in `present` must not annotate the default entry.
+  custom_reuse <- metaUI:::metaUI_default_model_help(present = "Precision Effect Test", primary_model = "Precision Effect Estimate using Standard Error", primary_note = "custom")
+  expect_no_match(custom_reuse, "metaui-primary-note", fixed = TRUE)
+  # Custom primary without description still appears in Methods with its note.
+  custom_nodesc <- metaUI:::metaUI_custom_model_help(TRUE, c("Undescribed Primary" = NA_character_), primary_model = "Undescribed Primary", primary_note = "as in paper")
+  expect_match(custom_nodesc, "<dt>Undescribed Primary <span class='metaui-primary-note'>\\(as in paper\\)</span></dt>", perl = TRUE)
+  # Mixed custom + built-in Bayesian primary shows the Bayesian heading and note only once in Methods.
+  mix_dir <- tempfile("metaui-mixed-bayes-"); on.exit(unlink(mix_dir, recursive = TRUE), add = TRUE)
+  extra_mod <- metaui_model("Extra custom model", fit = metafor::rma.uni(yi = metaUI__effect_size, vi = metaUI__variance, data = df), extract = "rma", description = "An extra model.")
+  suppressMessages(generate_shiny(d, "Mixed Bayes Primary",
+    models = dplyr::bind_rows(extra_mod, metaui_default_models()),
+    bayesian = list(enabled = TRUE, tau_scale = 0.5),
+    primary_model = "Bayesian normal-normal model",
+    options = list(primary_note = "as in paper"),
+    save_to_folder = mix_dir, launch_app = FALSE))
+  mix_help <- as.character(local_app(mix_dir)$model_help)
+  expect_identical(length(gregexpr("Bayesian normal-normal model", mix_help, fixed = TRUE)[[1]]), 1L)
+  expect_match(mix_help, "Bayesian normal-normal model <span class='metaui-primary-note'>\\(as in paper\\)</span></dt>", perl = TRUE)
+})
