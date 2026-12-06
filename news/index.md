@@ -1,5 +1,13 @@
 # Changelog
 
+## metaUI 0.2.0.9016
+
+- Added **Selected data (.xlsx)** and **Selected data (.csv)** downloads
+  alongside **All data, filters and results (.xlsx)**, exporting only
+  the currently selected rows with clean, scale-explicit column headers
+  and a clear note distinguishing the selected-rows exports from the
+  full workbook.
+
 ## metaUI 0.2.0.9015
 
 - Model fitting now displays an inline progress banner with a spinner
