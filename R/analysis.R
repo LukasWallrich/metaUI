@@ -596,14 +596,14 @@ metaUI_truncate <- function(x, bounds, cols = metaUI_interval_columns, width = F
   attr(x, "truncated") <- cut
   x
 }
-metaUI_truncation_text <- "Interval limits beyond \u22121 or 1 are shown as \u22121 or 1 (truncated): no correlation lies beyond them, but the model\u2019s interval, symmetric around the estimate, can. Downloads keep the computed limits."
+metaUI_truncation_text <- "Interval limits beyond \u22121 or 1 are shown as \u22121 or 1 (truncated): no correlation lies beyond them, but intervals computed on the r scale can pass them. Downloads keep the computed limits."
 metaUI_truncation_note <- function(...) if (any(vapply(list(...), function(x) isTRUE(attr(x, "truncated")), logical(1))))
   paste0('<p class="metaui-note metaui-truncation-note">', metaUI_truncation_text, "</p>") else ""
 # Downloads: the computed limits, with a column naming the rows whose limits the app shows truncated.
 metaUI_truncation_label <- function(x, bounds, cols = metaUI_interval_columns) {
   if (is.null(bounds) || is.null(x) || !nrow(x)) return(x)
   out <- Reduce(`|`, lapply(intersect(cols, names(x)), function(col) !is.na(x[[col]]) & (x[[col]] < bounds[1] | x[[col]] > bounds[2])), FALSE)
-  if (any(out)) x$interval_note <- ifelse(out, "Limits beyond -1 or 1 are shown truncated at -1 or 1 in the app; the values here are as computed.", "")
+  if (any(out)) x$interval_note <- ifelse(out, "Limits here pass -1 or 1 and are as computed; wherever the app shows them, it truncates them at -1 or 1.", "")
   x
 }
 

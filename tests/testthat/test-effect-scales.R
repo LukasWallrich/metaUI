@@ -90,9 +90,11 @@ test_that("correlations fitted on r show interval limits truncated at -1 and 1, 
     expect_true(length(sizes) >= 4L && length(unique(sizes)) == 1L)
     summary <- data_list()$summary
     expect_equal(summary$UCL, computed$UCL)
-    expect_match(summary$interval_note[1], "as computed", fixed = TRUE)
+    expect_match(summary$interval_note[1], "are as computed", fixed = TRUE)
   })
-  # Other scales are left alone.
+})
+
+test_that("interval truncation leaves other scales alone", {
   plain <- data.frame(LCL = -2, UCL = 3)
   expect_false(isTRUE(attr(metaUI:::metaUI_truncate(plain, NULL), "truncated")))
   expect_identical(metaUI:::metaUI_truncation_note(metaUI:::metaUI_truncate(plain, NULL)), "")
