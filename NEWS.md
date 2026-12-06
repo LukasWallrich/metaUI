@@ -1,3 +1,7 @@
+# metaUI 0.2.0.9008
+
+- Correlations fitted on r (`fitting_scale = "r"`) are drawn within -1 and 1. In the model table, forest plot, moderator and leave-one-out views, and the downloaded forest plot, an interval that passes -1 or 1 stops there with an arrow, so a few very wide intervals no longer squeeze the rest. The numbers keep the computed interval, and the Summary adds a note when the primary model's interval passes -1 or 1.
+
 # metaUI 0.2.0.9006
 
 - Exported reproduction code copies only the fitting functions and packages its models use. Code that metaUI quotes as data, such as the default estimators' code it uses to recognise renamed models, no longer counts, so apps without a P-curve model export no longer include `pcurve()` or require poibin and stringr (or puniform and weightr without those models).

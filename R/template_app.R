@@ -436,6 +436,8 @@ glue_string <- ('
   plot_palette <- reactive(if (isTRUE(input$metaui_dark)) plot_colours_dark else plot_colours)
   # Odds and risk ratios are fitted as logs and shown as ratios, on log axes around 1.
   ratio_scale <- metaUI_scale(metaUI__df$metaUI__es_type[1])$ratio
+  # Correlations fitted on r can have intervals beyond -1 or 1; plots stop at those values and mark the rest with an arrow.
+  value_bounds <- if (identical(as.character(metaUI__df$metaUI__es_type[1]), "COR")) c(-1, 1)
 
   # Set app states
     state_values <- reactiveValues(
@@ -956,6 +958,9 @@ glue_string <- ('
       # With fewer than three studies the spread between studies is barely estimable, so no interval is given.
       if (row$status == "ok" && isTRUE(is.finite(row$PI_LCL)) && isTRUE(is.finite(row$PI_UCL)) && length(unique(df_filtered()$metaUI__study_id)) >= 3L) tags$p(class = "metaui-primary-reading",
         paste0("In a comparable new study, the effect is expected to lie between ", fmt(row$PI_LCL), " and ", fmt(row$PI_UCL), " (", prediction_level, "% prediction interval).")),
+      { limits <- c(row$LCL, row$UCL, if (length(unique(df_filtered()$metaUI__study_id)) >= 3L) c(row$PI_LCL, row$PI_UCL))
+        if (row$status == "ok" && !is.null(value_bounds) && any(limits < value_bounds[1] | limits > value_bounds[2], na.rm = TRUE)) tags$p(class = "metaui-primary-reading",
+          "Correlations lie between \\u22121 and 1. This interval runs past that range because the model fits r directly, with an interval symmetric around the estimate; with few studies it can be wide enough to include values no correlation can take.") },
       # The tinted first row of the table below names the model and its k; the line here names it only when no estimate is shown.
       { label <- trimws(paste0(if (row$status != "ok") paste0(row$Model, ". Primary analysis, chosen by the authors.") else "",
           if (grepl("hedges|cohen|standardi[sz]ed mean|^smd$", metaUI_eff_size_type_label, ignore.case = TRUE)) " Effects are standardized mean differences, in standard deviations." else
@@ -1017,7 +1022,7 @@ glue_string <- ('
     metaUI_estimates_html(table, primary_index(table),
       axis_title = metaUI_eff_size_type_label,
       bound = tryCatch(chosen_bound(), error = function(e) NULL),
-      studies = length(unique(df_filtered()$metaUI__study_id)), independent = !anyDuplicated(df_filtered()$metaUI__study_id), ratio = ratio_scale)
+      studies = length(unique(df_filtered()$metaUI__study_id)), independent = !anyDuplicated(df_filtered()$metaUI__study_id), ratio = ratio_scale, bounds = value_bounds)
   })
 
 
@@ -1374,7 +1379,7 @@ glue_string <- ('
     metaUI_moderator_html(levels, metaUI_show(as.numeric(model$b), df), metaUI_show(model$ci.lb, df), metaUI_show(model$ci.ub, df),
       as.integer(counts[levels]), x, shown,
       paste0(df$metaUI__study_id, ": ", round(shown, 2)), metaUI_eff_size_type_label,
-      ref = if (length(overall)) overall[1] else NULL, ref_label = if (length(overall)) summary$Model[reference[1]], se = df$metaUI__se, show_effects = isTRUE(input$moderator_effects), keep_order = metaUI_author_order(x), ratio = ratio_scale)
+      ref = if (length(overall)) overall[1] else NULL, ref_label = if (length(overall)) summary$Model[reference[1]], se = df$metaUI__se, show_effects = isTRUE(input$moderator_effects), keep_order = metaUI_author_order(x), ratio = ratio_scale, bounds = value_bounds)
   })
 
   output$moderation_text <- shiny::renderText({
@@ -1507,7 +1512,7 @@ glue_string <- ('
   forest_studies <- reactive(metaUI_forest_studies(df_agg()))
   forest_details <- reactive(metaUI_effect_details(df_filtered()))
   output$foreststudies <- renderText({
-    metaUI_forest_html(forest_rows(), metaUI_eff_size_type_label, studies = forest_studies(), details = forest_details(), page = forest_view$page, sort = forest_view$sort, found = forest_view$found, ratio = ratio_scale)
+    metaUI_forest_html(forest_rows(), metaUI_eff_size_type_label, studies = forest_studies(), details = forest_details(), page = forest_view$page, sort = forest_view$sort, found = forest_view$found, ratio = ratio_scale, bounds = value_bounds)
   })
   output$forest_aggregation_note <- renderUI({
     req(aggregation_method[1] == "gls")
@@ -1953,7 +1958,7 @@ glue_string <- ('
       p(class = "metaui-reading", HTML(reading)),
       if (nzchar(spread)) p(class = "metaui-reading", HTML(spread)),
       p(class = "metaui-note", HTML(model_note)),
-      div(class = "metaui-scroll", HTML(metaUI_loo_html(table[shown, , drop = FALSE], full, metaUI_eff_size_type_label, bound, show = length(shown), unit = unit, interval = ci, ratio = ratio))),
+      div(class = "metaui-scroll", HTML(metaUI_loo_html(table[shown, , drop = FALSE], full, metaUI_eff_size_type_label, bound, show = length(shown), unit = unit, interval = ci, ratio = ratio, bounds = value_bounds))),
       div(class = "metaui-export-actions metaui-loo-actions",
         if (count > length(shown) || loo_show_all()) actionButton("loo_all", if (loo_show_all()) "Show the largest changes" else paste("Show all", format(count, big.mark = ","), units)),
         downloadButton("loo_csv", "Download table (.csv)")),

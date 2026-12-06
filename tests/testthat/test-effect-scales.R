@@ -68,3 +68,22 @@ test_that("ratio models are fitted on the log scale, as metafor fits them, and s
   pc <- metaUI:::metaUI_pcurve_data(d)
   expect_equal(pc$TE / pc$seTE, (-d$metaUI__effect_size / d$metaUI__se)[match(pc$studlab, d$metaUI__study_id)])
 })
+
+test_that("correlations fitted on r are drawn within -1 and 1, with arrows where intervals pass them", {
+  scale <- metaUI:::metaUI_track_scale(c(-1.08, -0.08, 0.92, 0.3), bounds = c(-1, 1))
+  expect_identical(scale$limits[1], -1)
+  row <- metaUI:::metaUI_track_row(scale, -0.08, -1.08, 0.92, diamond = TRUE)
+  expect_match(row, "metaui-track-arrow-left", fixed = TRUE)
+  expect_no_match(row, "metaui-track-arrow-right|metaui-track-diamond")
+  expect_no_match(row, "left:-")
+  # Unbounded scales are unchanged.
+  expect_lt(metaUI:::metaUI_track_scale(c(-1.08, 0.92))$limits[1], -1.08)
+  rows <- data.frame(kind = c("Model summary", "Selected effect", "Selected effect"), label = c("Model", "A", "B"), study = c(NA, "A", "B"),
+    es = c(-0.08, 0.5, -0.4), LCL = c(-1.08, 0.1, -1.6), UCL = c(0.92, 0.9, 0.8))
+  plot <- metaUI:::metaUI_forest_plot(rows, "r", limits = range(c(rows$LCL, rows$UCL)))
+  built <- ggplot2::ggplot_build(plot)
+  expect_equal(built$layout$panel_params[[1]]$x$limits[1], -1)
+  arrows <- Filter(function(layer) !is.null(layer$geom_params$arrow), plot$layers)
+  expect_length(arrows, 2L) # the effects' and the clipped summary diamond's
+  expect_true(all(unlist(lapply(built$data, function(d) c(d$x, d$xend)[is.finite(c(d$x, d$xend))])) >= -1))
+})

@@ -583,16 +583,20 @@ metaUI_plot_theme <- function(colours, family = colours$family) {
 # Shared axis for intervals drawn in table rows. Positions are percentages of the cell,
 # so the drawing follows the column width and stays sharp at any pixel density.
 # ratio: values are ratios, drawn on the log scale around 1, so that symmetric intervals look symmetric.
-metaUI_track_scale <- function(values, ratio = FALSE) {
+# bounds: the values an effect can take (correlations: -1 to 1). The axis stays within them, and
+# metaUI_track_row() ends an interval that passes them at the axis edge with an arrow.
+metaUI_track_scale <- function(values, ratio = FALSE, bounds = NULL) {
   null <- if (ratio) 1 else 0
   values <- c(null, values[is.finite(values) & (!ratio | values > 0)])
+  if (!is.null(bounds)) values <- pmin(pmax(values, bounds[1]), bounds[2])
   position <- function(x) if (ratio) log(x) else x
   limits <- range(position(values))
   pad <- max(diff(limits), .1) * .04
   limits <- limits + c(-pad, pad)
+  if (!is.null(bounds)) limits <- c(max(limits[1], bounds[1]), min(limits[2], bounds[2]))
   ticks <- if (ratio) metaUI_ratio_ticks(limits) else pretty(values, n = 5)
   ticks <- ticks[position(ticks) >= limits[1] & position(ticks) <= limits[2]]
-  list(limits = limits, ticks = ticks, null = null, ratio = ratio, at = function(x) 100 * (position(x) - limits[1]) / diff(limits))
+  list(limits = limits, ticks = ticks, null = null, ratio = ratio, bounds = bounds, at = function(x) 100 * (position(x) - limits[1]) / diff(limits))
 }
 
 metaUI_track_style <- function(left, width = NULL) {
@@ -619,6 +623,14 @@ metaUI_track_axis <- function(scale, title) {
 # hollow: an outlined diamond, for an interval that includes zero.
 metaUI_track_row <- function(scale, es, lcl, ucl, band = NULL, dots = NULL, dot_labels = NULL, size = NULL, ref = NULL, diamond = FALSE, combined = FALSE, dot_sizes = NULL, hollow = FALSE) {
   has_interval <- is.finite(lcl) && is.finite(ucl)
+  # On a bounded axis, an interval that passes an end is drawn to it, with an arrow, as a line rather than a diamond.
+  arrows <- ""
+  if (!is.null(scale$bounds) && has_interval && (lcl < scale$limits[1] || ucl > scale$limits[2])) {
+    arrows <- paste0(if (lcl < scale$limits[1]) '<i class="metaui-track-arrow metaui-track-arrow-left"></i>',
+      if (ucl > scale$limits[2]) '<i class="metaui-track-arrow metaui-track-arrow-right"></i>')
+    lcl <- max(lcl, scale$limits[1]); ucl <- min(ucl, scale$limits[2]); diamond <- FALSE
+  }
+  if (!is.null(scale$bounds) && is.finite(es) && (es < scale$limits[1] || es > scale$limits[2])) es <- NA_real_
   # A diamond always spans the interval, with its tallest point at the estimate.
   spans <- diamond && is.finite(es) && has_interval && ucl > lcl
   paste0('<div class="metaui-track" aria-hidden="true">', metaUI_track_grid(scale, band),
@@ -635,7 +647,7 @@ metaUI_track_row <- function(scale, es, lcl, ucl, band = NULL, dots = NULL, dot_
       if (has_interval) sprintf('<i class="metaui-track-ci" style="%s"></i>', metaUI_track_style(scale$at(lcl), scale$at(ucl) - scale$at(lcl))),
       if (is.finite(es)) sprintf('<i class="metaui-track-point%s" style="%s%s"></i>', if (combined) " metaui-track-combined" else "", metaUI_track_style(scale$at(es)),
         if (!is.null(size)) sprintf(";width:%1$.1fpx;height:%1$.1fpx;margin:%2$.2fpx 0 0 %2$.2fpx", size, -size / 2) else "")),
-    "</div>")
+    arrows, "</div>")
 }
 
 # An interval several times wider than is typical in the table (an estimator that broke down on
@@ -736,7 +748,7 @@ metaUI_visitor_warnings <- function(warnings, failed = FALSE) {
 # where a model was not estimated. Downloads keep the full table.
 # independent: every study contributes one effect, so effect-level and study-level models use the
 # same data and the multilevel model is the standard random-effects model.
-metaUI_estimates_html <- function(table, first = integer(), axis_title = "Effect size", bound = NULL, studies = NA, independent = FALSE, ratio = FALSE) {
+metaUI_estimates_html <- function(table, first = integer(), axis_title = "Effect size", bound = NULL, studies = NA, independent = FALSE, ratio = FALSE, bounds = NULL) {
   digits <- metaUI_digits(table$LCL[table$status == "ok"], table$UCL[table$status == "ok"])
   fmt <- function(x) if (is.na(x)) "" else metaUI_minus(formatC(x, format = "f", digits = digits))
   esc <- function(x) htmltools::htmlEscape(as.character(x))
@@ -746,7 +758,7 @@ metaUI_estimates_html <- function(table, first = integer(), axis_title = "Effect
   band <- if (!is.null(bound)) metaUI_bounds(bound, ratio)
   clipped <- metaUI_clipped_rows(table, first, ratio = ratio)
   shown <- setdiff(seq_len(nrow(table)), clipped)
-  scale <- metaUI_track_scale(c(table$es[shown], table$LCL[shown], table$UCL[shown], band), ratio)
+  scale <- metaUI_track_scale(c(table$es[shown], table$LCL[shown], table$UCL[shown], band), ratio, bounds)
   types <- unique(stats::na.omit(table$interval_type[table$status == "ok"]))
   pet_peese <- if ("pet_peese_selected" %in% names(table)) which(table$pet_peese_selected %in% TRUE) else integer()
   ref <- if (length(first) && table$status[first[1]] == "ok") table$es[first[1]] else NULL
@@ -835,11 +847,11 @@ metaUI_forest_order <- function(rows, studies = NULL, sort = "name") {
 }
 
 # found: a study the visitor searched for, marked so that it stands out on its page.
-metaUI_forest_html <- function(rows, axis_title, studies = NULL, details = NULL, page = 1L, sort = "name", page_size = 50L, found = NULL, ratio = FALSE) {
+metaUI_forest_html <- function(rows, axis_title, studies = NULL, details = NULL, page = 1L, sort = "name", page_size = 50L, found = NULL, ratio = FALSE, bounds = NULL) {
   fmt <- function(x, digits = 2L) metaUI_minus(formatC(x, format = "f", digits = digits))
   esc <- function(x) htmltools::htmlEscape(as.character(x))
   # Combined rows count too: correlated weights can put them beyond their effects.
-  scale <- metaUI_track_scale(c(rows$es, rows$LCL, rows$UCL, studies$es, studies$LCL, studies$UCL), ratio)
+  scale <- metaUI_track_scale(c(rows$es, rows$LCL, rows$UCL, studies$es, studies$LCL, studies$UCL), ratio, bounds)
   summaries <- rows[rows$kind == "Model summary", , drop = FALSE]
   # A custom or Bayesian summary may not be a confidence interval, so it must not be called one.
   types <- attr(rows, "interval_types")
@@ -1152,12 +1164,12 @@ metaUI_moderator_levels <- function(model, levels) {
 # them, it covers every effect, which can leave narrow intervals as slivers.
 # A level without an interval (a single study, where a cluster-robust interval does not exist) shows its
 # estimate as a point and "too few studies" in place of the interval.
-metaUI_moderator_html <- function(levels, estimate, lcl, ucl, k, effects, values, labels, axis_title, ref = NULL, se = NULL, show_effects = TRUE, keep_order = FALSE, ref_label = "Random-Effects Multilevel Model", ratio = FALSE) {
+metaUI_moderator_html <- function(levels, estimate, lcl, ucl, k, effects, values, labels, axis_title, ref = NULL, se = NULL, show_effects = TRUE, keep_order = FALSE, ref_label = "Random-Effects Multilevel Model", ratio = FALSE, bounds = NULL) {
   no_ci <- !is.finite(lcl) | !is.finite(ucl)
   lcl[no_ci] <- NA_real_; ucl[no_ci] <- NA_real_
   digits <- metaUI_digits(lcl, ucl)
   fmt <- function(x) metaUI_minus(formatC(x, format = "f", digits = digits))
-  scale <- metaUI_track_scale(c(estimate, lcl[!no_ci], ucl[!no_ci], ref, if (show_effects) values), ratio)
+  scale <- metaUI_track_scale(c(estimate, lcl[!no_ci], ucl[!no_ci], ref, if (show_effects) values), ratio, bounds)
   # Largest estimate first, unless the author ordered the levels (metaUI_author_order); a missing-data level stays at the end.
   order <- order(levels == "(Missing)", if (keep_order) seq_along(levels) else -estimate)
   # Dots follow precision, as in the numeric moderator's plot.
@@ -2019,13 +2031,32 @@ metaUI_forest_plot <- function(rows, scale, colours = metaUI_plot_colours(), lab
   # As on screen, a diamond spans the interval with its tallest point at the estimate.
   diamonds <- do.call(rbind, lapply(seq_len(nrow(summaries)), function(i) data.frame(id = i,
     x = c(summaries$LCL[i], summaries$es[i], summaries$UCL[i], summaries$es[i]), y = summaries$row[i] + c(0, .32, 0, -.32))))
+  # Correlations lie between -1 and 1: intervals that pass an end stop there, with an arrow, as on screen.
+  past <- past_summaries <- effects[0, , drop = FALSE]
+  if (identical(scale, "r")) {
+    limits <- if (is.null(limits)) c(-1, 1) else c(max(limits[1], -1), min(limits[2], 1))
+    clip <- function(x) pmin(pmax(x, limits[1]), limits[2])
+    ends <- function(x) {
+      lo <- x[x$LCL < limits[1], , drop = FALSE]; lo$end <- rep(limits[1], nrow(lo))
+      hi <- x[x$UCL > limits[2], , drop = FALSE]; hi$end <- rep(limits[2], nrow(hi))
+      out <- rbind(lo, hi)
+      out[is.finite(out$es), , drop = FALSE]
+    }
+    past <- ends(effects); past_summaries <- ends(summaries)
+    effects$LCL <- clip(effects$LCL); effects$UCL <- clip(effects$UCL)
+    if (!is.null(diamonds)) diamonds$x <- clip(diamonds$x)
+  }
   ggplot2::ggplot(rows, ggplot2::aes(x = .data$es, y = .data$row)) +
     ggplot2::geom_rect(data = bands, ggplot2::aes(xmin = if (ratio) 0 else -Inf, xmax = Inf, ymin = .data$ymin, ymax = .data$ymax), inherit.aes = FALSE, fill = colours$shade, colour = NA) +
     ggplot2::geom_vline(xintercept = if (ratio) 1 else 0, colour = colours$slate, linewidth = .4) +
     {if (nrow(summaries)) ggplot2::geom_hline(yintercept = min(summaries$row) - .5, colour = colours$ink, linewidth = .4)} +
     ggplot2::geom_segment(data = effects, ggplot2::aes(x = .data$LCL, xend = .data$UCL, yend = .data$row), colour = colours$ink, linewidth = .4) +
     ggplot2::geom_point(data = effects, shape = 16, size = 1.9, colour = colours$ink) +
+    {if (nrow(past)) ggplot2::geom_segment(data = past, ggplot2::aes(x = .data$es, xend = .data$end, yend = .data$row), colour = colours$ink, linewidth = .4,
+      arrow = ggplot2::arrow(length = ggplot2::unit(5, "pt"), type = "closed"))} +
     {if (nrow(summaries)) ggplot2::geom_polygon(data = diamonds, ggplot2::aes(x = .data$x, y = .data$y, group = .data$id), inherit.aes = FALSE, fill = colours$accent)} +
+    {if (nrow(past_summaries)) ggplot2::geom_segment(data = past_summaries, ggplot2::aes(x = .data$es, xend = .data$end, yend = .data$row), colour = colours$accent, linewidth = .6,
+      arrow = ggplot2::arrow(length = ggplot2::unit(6, "pt"), type = "closed"))} +
     # The top diamond reaches beyond the last row; keep it rather than drop it as out of range.
     ggplot2::scale_y_continuous(breaks = rows$row, labels = rows$label, limits = c(1, capacity), expand = ggplot2::expansion(add = .8), oob = function(x, range) x,
       sec.axis = ggplot2::dup_axis(labels = values, name = NULL)) +
@@ -2232,7 +2263,7 @@ metaUI_leave_one_out <- function(estimates, full, df, bound = NULL) {
 # The visitor's view of metaUI_leave_one_out(): the estimate with all studies, then the first `show`
 # rows (largest change first), drawn on the axis of the model table. `full` is on the display scale;
 # ratios (odds and risk ratios) are drawn on a log axis around 1.
-metaUI_loo_html <- function(table, full, axis_title = "Effect size", bound = NULL, show = 10L, unit = "study", interval = "95% CI", ratio = FALSE) {
+metaUI_loo_html <- function(table, full, axis_title = "Effect size", bound = NULL, show = 10L, unit = "study", interval = "95% CI", ratio = FALSE, bounds = NULL) {
   rows <- utils::head(table, show)
   digits <- metaUI_digits(c(full[["LCL"]], table$LCL), c(full[["UCL"]], table$UCL))
   fmt <- function(x) if (!is.finite(x)) "" else metaUI_minus(formatC(x, format = "f", digits = digits))
@@ -2243,7 +2274,7 @@ metaUI_loo_html <- function(table, full, axis_title = "Effect size", bound = NUL
   label <- if (unit == "source") "Source left out" else "Study left out"
   b <- if (!is.null(bound)) metaUI_loo_bound(bound, ratio)
   null <- if (ratio) 1 else 0
-  scale <- metaUI_track_scale(c(full[["es"]], full[["LCL"]], full[["UCL"]], rows$es, rows$LCL, rows$UCL, b$band), ratio)
+  scale <- metaUI_track_scale(c(full[["es"]], full[["LCL"]], full[["UCL"]], rows$es, rows$LCL, rows$UCL, b$band), ratio, bounds)
   bracket <- function(lcl, ucl) if (is.finite(lcl) && is.finite(ucl)) paste0("[", fmt(lcl), ", ", fmt(ucl), "]") else ""
   excludes <- is.finite(full[["LCL"]]) && (full[["LCL"]] > null || full[["UCL"]] < null)
   line <- function(label, es, lcl, ucl, change, class = "") paste0("<tr", class, "><td>", label,
