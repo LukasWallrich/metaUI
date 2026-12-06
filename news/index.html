@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">metaUI</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.2.0.9007</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.2.0.9008</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -36,6 +36,10 @@
       <small>Source: <a href="https://github.com/LukasWallrich/metaUI/blob/main/NEWS.md" class="external-link"><code>NEWS.md</code></a></small>
     </div>
 
+    <div class="section level2">
+<h2 class="pkg-version" data-toc-text="0.2.0.9008" id="metaui-0209008">metaUI 0.2.0.9008<a class="anchor" aria-label="anchor" href="#metaui-0209008"></a></h2>
+<ul><li>Correlations fitted on r (<code>fitting_scale = "r"</code>) can have intervals (such as Wald intervals, symmetric around the estimate) that pass -1 or 1. The app now shows such confidence and prediction limits truncated at -1 or 1 wherever visitors read them (the Summary, the model table, the forest plot and its image downloads, moderation, leave-one-out and the computation comparison), with a note saying so. The workbook, the forest-plot and leave-one-out CSVs keep the computed limits, with an <code>interval_note</code> column, whenever any row is truncated, that marks those rows; and the exported code says that it prints the computed limits.</li>
+</ul></div>
     <div class="section level2">
 <h2 class="pkg-version" data-toc-text="0.2.0.9007" id="metaui-0209007">metaUI 0.2.0.9007<a class="anchor" aria-label="anchor" href="#metaui-0209007"></a></h2>
 <ul><li>Visitors no longer see R’s error messages when a model cannot be fitted. Known messages are put in plain words, a warning that explains the failure is preferred, and any other message becomes a general sentence (too few studies or effects, or too little variation, for that model). The downloaded workbook keeps R’s messages, and authors see them in the app preview and the build checklist.</li>
