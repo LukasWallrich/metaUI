@@ -824,13 +824,13 @@ glue_string <- ('
   sample_overview <- reactive({
     df <- df_filtered()
 
-    count <- function(x) format(x, big.mark = ",")
+    count <- function(x) format(x, big.mark = ",", scientific = FALSE)
     overview <- data.frame(Sources = if ("metaUI__article_label" %in% names(df)) count(length(unique(df$metaUI__article_label))) else NA,
       Studies = count(length(unique(df$metaUI__study_id))), Effects = count(nrow(df)), check.names = FALSE)
     if (is.na(overview$Sources)) overview$Sources <- NULL
     # Effects from one study can share participants, so each study counts once, at its largest N.
     if ("metaUI__N" %in% names(df) && any(is.finite(df$metaUI__N)))
-      overview[["Total N"]] <- count(sum(tapply(df$metaUI__N, df$metaUI__study_id, function(n) if (any(is.finite(n))) max(n, na.rm = TRUE) else 0)))
+      overview[["Total N"]] <- count(sum(tapply(df$metaUI__N, as.character(df$metaUI__study_id), function(n) if (any(is.finite(n))) max(n, na.rm = TRUE) else 0)))
     overview
   })
 
