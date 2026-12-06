@@ -747,6 +747,8 @@ metaUI_visitor_reason <- function(reason, warnings = "") metaUI_visitor_explanat
 metaUI_visitor_warnings <- function(warnings, failed = FALSE) {
   parts <- strsplit(warnings, "; ", fixed = TRUE)[[1]]
   if (failed) parts <- parts[!grepl("NaNs produced", parts, fixed = TRUE)]
+  # A model that was not estimated already has a plain reason; only warnings metaUI can put in plain words add to it.
+  if (failed) parts <- parts[vapply(parts, function(w) !identical(metaUI_visitor_message(w), w), logical(1))]
   # "No effects in a range" already covers "few effects in a range".
   if (any(grepl("contains no effect sizes", parts, fixed = TRUE))) parts <- parts[!grepl("three or fewer effect sizes", parts, fixed = TRUE)]
   paste(unique(vapply(parts, metaUI_visitor_message, character(1))), collapse = " ")

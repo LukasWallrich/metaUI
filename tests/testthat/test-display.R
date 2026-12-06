@@ -84,6 +84,10 @@ test_that("visitors read failed models in plain words, while downloads and autho
   needs <- metaUI:::metaUI_visitor_explanation("optim failed", "Minimal number of three studies required")
   expect_true(needs$from_warning)
   expect_identical(needs$text, "Needs at least three studies.")
+  # A failed row's footnotes keep only warnings in plain words.
+  raw_warning <- metaUI:::metaUI_visitor_warnings("Ratio of largest to smallest sampling variance extremely large.", failed = TRUE)
+  expect_identical(raw_warning, "")
   withr::local_options(metaUI.author = TRUE)
+  expect_match(metaUI:::metaUI_author_reason(one$reason), "R reported: Processing terminated since k = 1", fixed = TRUE)
   expect_match(metaUI:::metaUI_author_reason(raw), "R reported: Cannot find", fixed = TRUE)
 })

@@ -504,8 +504,6 @@ metaUI_author_reason <- function(reason) {
   if (identical(reason, "Requires explicit positive or negative effect direction"))
     return(as.character(htmltools::span(class = "metaui-author-inline", htmltools::tags$b("Author: "),
       metaUI_author_html("set `direction = \"positive\"` or `\"negative\"` in `prepare_data()` if your hypothesis predicts it."))))
-  # Visitors read a general sentence for a message metaUI does not translate; authors also see R's own.
-  if (identical(metaUI_visitor_message(reason), reason))
-    return(as.character(htmltools::span(class = "metaui-author-inline", htmltools::tags$b("Author: "), paste0("R reported: ", reason))))
-  ""
+  # Visitors read plain words; authors also see the message as R gave it.
+  as.character(htmltools::span(class = "metaui-author-inline", htmltools::tags$b("Author: "), paste0("R reported: ", reason)))
 }
