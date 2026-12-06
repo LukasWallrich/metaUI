@@ -59,3 +59,39 @@ test_that("fetch_study_metadata() reports unmatched DOIs, never guesses, keeps k
   expect_length(calls, 1) # the found DOI is reused; the failure is retried
   expect_identical(again$title, info$title)
 })
+
+test_that("visitors read failed models in plain words, while downloads and authors keep R's message", {
+  d <- prepared()
+  che <- metaui_model("Our CHE model", fit = { V <- metafor::vcalc(metaUI__variance, cluster = metaUI__study_id, obs = metaUI__effect_id, data = df, rho = .6)
+    metafor::rma.mv(metaUI__effect_size, V, random = ~ 1 | metaUI__study_id/metaUI__effect_id, data = df) }, extract = "rma")
+  one <- metaUI:::metaUI_fit_models(d[1, ], che)$table
+  expect_identical(one$status, "failed")
+  expect_match(one$reason, "k = 1", fixed = TRUE) # downloads keep R's message
+  expect_identical(metaUI:::metaUI_visitor_reason(one$reason, one$warnings), "Needs at least two effects.")
+  # A message metaUI does not know becomes a general sentence; a known warning explains a raw failure in a footnote.
+  raw <- "Cannot find the object/variable ('vi') specified for the 'V' argument."
+  table <- data.frame(Model = c("Our CHE model", "Hedges-Vevea Selection Model"), es = NA_real_, LCL = NA_real_, UCL = NA_real_, k = NA_real_,
+    status = "failed", reason = c(raw, "non-finite finite-difference value [1]"),
+    warnings = c("", "One of your p-value intervals contains three or fewer effect sizes, which may lead to estimation problems."),
+    aggregated = c(FALSE, TRUE), interval_type = NA_character_)
+  html <- metaUI:::metaUI_estimates_html(table)
+  expect_no_match(html, "Cannot find|finite-difference")
+  expect_match(html, "usually because it has too few studies or effects", fixed = TRUE)
+  expect_match(html, "could not be fitted to so few or so similar effects.", fixed = TRUE)
+  expect_match(html, "Hedges-Vevea Selection Model<sup", fixed = TRUE)
+  expect_match(html, "Few studies fall in one of the p-value ranges", fixed = TRUE)
+  # A warning that says what is missing replaces the reason, so it needs no footnote.
+  needs <- metaUI:::metaUI_visitor_explanation("optim failed", "Minimal number of three studies required")
+  expect_true(needs$from_warning)
+  expect_identical(needs$text, "Needs at least three studies.")
+  # A failed row's footnotes keep only warnings in plain words, apart from the one already given as its reason.
+  raw_warning <- metaUI:::metaUI_visitor_warnings("Ratio of largest to smallest sampling variance extremely large.", failed = TRUE)
+  expect_identical(raw_warning, "")
+  footnote <- metaUI:::metaUI_visitor_footnote("optim failed", "Minimal number of three studies required; NaNs produced; Single-level factor(s) found in 'random'", TRUE)
+  expect_identical(footnote, "There is only one study, so the variance between studies cannot be estimated and is set to 0.")
+  # Without any recorded reason, a failed row still says why in general terms.
+  expect_identical(metaUI:::metaUI_visitor_reason("", ""), metaUI:::metaUI_visitor_general)
+  old <- options(metaUI.author = TRUE); on.exit(options(old), add = TRUE)
+  expect_match(metaUI:::metaUI_author_reason(one$reason), "original message: \u201cProcessing terminated since k = 1", fixed = TRUE)
+  expect_match(metaUI:::metaUI_author_reason(raw), "original message: \u201cCannot find", fixed = TRUE)
+})
