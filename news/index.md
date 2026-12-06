@@ -1,5 +1,15 @@
 # Changelog
 
+## metaUI 0.2.0.9014
+
+- Narrow-screen layout fixes: Publication bias plots no longer overflow
+  horizontally after resizing to 390 px, and the Forest plot **Order
+  by** control (`study` / `largest` / `smallest`) stays on a single row
+  at 390 px.
+- **p-curve** point percentage labels now avoid all three curves and
+  stagger cleanly so adjacent low-percentage labels do not collide or
+  overlap on narrow plots.
+
 ## metaUI 0.2.0.9013
 
 - Forest plot CSV downloads now include combined study rows
