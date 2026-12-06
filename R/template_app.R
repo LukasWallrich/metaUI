@@ -1484,7 +1484,7 @@ glue_string <- ('
   forest_plot_for <- function(rows, top_axis = FALSE, family = plot_colours$family, capacity = NULL) metaUI_forest_plot(rows, df_filtered()$metaUI__display_scale[1],
     colours = plot_colours, top_axis = top_axis, family = family, axis_title = metaUI_eff_size_type_label, capacity = capacity,
     limits = range(c(forest_shown()$LCL, forest_shown()$UCL, forest_shown()$es), na.rm = TRUE)) +
-    if (isTRUE(attr(forest_shown(), "truncated")) || isTRUE(attr(forest_studies(), "truncated"))) ggplot2::labs(caption = metaUI_truncation_text)
+    if (isTRUE(attr(forest_shown(), "truncated")) || isTRUE(attr(forest_studies(), "truncated"))) ggplot2::labs(caption = "Interval limits beyond -1 or 1 are shown truncated at -1 or 1.")
   forest_height <- function(rows) 90 + 20 * rows
   # Downloads follow the order on screen: the PNG is the page shown, the PDF every study, a few dozen effects to a page.
   forest_screen_order <- function() metaUI_forest_order(forest_rows(), forest_studies(), forest_view$sort)
