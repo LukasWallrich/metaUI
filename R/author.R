@@ -75,6 +75,7 @@ metaUI_author_checks <- function(app_dir) {
   if (!is.null(table)) for (i in seq_len(nrow(table))) {
     if (table$status[i] != "ok" && !identical(table$reason[i], direction_reason))
       add(paste0(table$Model[i], " is not estimated on the full data: ", metaUI_visitor_reason(table$reason[i], table$warnings[i]),
+        if (!identical(metaUI_visitor_reason(table$reason[i], table$warnings[i]), table$reason[i])) paste0(" Original message: \u201c", table$reason[i], "\u201d."),
         " Check your data, or the model's code in `models.R`."), "summary")
     else if (table$status[i] == "ok" && nzchar(table$warnings[i]))
       add(paste0(table$Model[i], " gives a warning on the full data: ", metaUI_visitor_message(table$warnings[i])), "summary")

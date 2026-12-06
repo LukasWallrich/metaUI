@@ -4,6 +4,11 @@
 - Numbers read more easily: counts and the heterogeneity *Q* use thousands separators; the sample overview adds the total sample size when sample sizes are mapped (each study counted once, at its largest N); the outlier filter's formula shows the mean to enough decimals that it does not read as 0.00; trim-and-fill states when it imputes no studies; and leave-one-out shows the decimals needed to check a "now includes/excludes" mark against the interval.
 - Leave-one-out by source says so throughout: the baseline row reads "None (all sources)", and the download is `leave-one-source-out.csv` with a `source` column.
 
+# metaUI 0.2.0.9007
+
+- Visitors no longer see R's error messages when a model cannot be fitted. Known messages are put in plain words, a warning that explains the failure is preferred, and any other message becomes a general sentence (too few studies or effects, or too little variation, for that model). The downloaded workbook keeps R's messages, and authors see them in the app preview and the build checklist.
+- The data download is labelled "All data, filters and results (.xlsx)", matching the note that the workbook holds every row, not only the selection.
+
 # metaUI 0.2.0.9006
 
 - Exported reproduction code copies only the fitting functions and packages its models use. Code that metaUI quotes as data, such as the default estimators' code it uses to recognise renamed models, no longer counts, so apps without a P-curve model export no longer include `pcurve()` or require poibin and stringr (or puniform and weightr without those models).
