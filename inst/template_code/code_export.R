@@ -207,7 +207,9 @@ metaUI_reproduction_code <- function(format = c("R", "qmd"), applied, filters, s
     vapply(helpers, function(x) x$text, character(1)), "functions")
 
   primary_text <- if (is.null(settings$primary_model)) "The authors chose no primary model; the rows are alternative estimators." else
-    paste0("The authors chose \"", settings$primary_model, "\" as their primary analysis. Other rows are explorations.")
+    paste0("The authors chose \"", settings$primary_model, "\"",
+      if (!is.null(settings$primary_note) && nzchar(settings$primary_note)) paste0(" (", settings$primary_note, ")"),
+      " as their primary analysis. Other rows are explorations.")
   models_section <- section("Model specifications",
     c(paste(models_note, "Each metaui_model() call names a model, says whether it uses study-level (aggregated) data, gives the code that fits it to `df`,",
       "and says how the estimate, interval limits and k are read from the fitted object `mod`."), primary_text),

@@ -304,6 +304,7 @@ html.shiny-busy #primary_estimate:empty::before { content: "Fitting the models\2
 .metaui-primary-reading { margin-top: 4px !important; font-size: 1rem; color: var(--metaui-ink); }
 .metaui-primary-label { margin-top: 6px !important; font-size: .875rem; color: var(--metaui-slate); }
 .metaui-primary-tag { font-size: .8125rem; font-weight: 400; color: var(--metaui-slate); }
+.metaui-primary-note { font-weight: 400; color: var(--metaui-slate); }
 .metaui-primary-warning { margin-top: 3px !important; font-size: .9375rem; color: var(--metaui-attention); }
 .metaui-primary-gap { font-size: 1.0625rem; color: var(--metaui-attention); }
 .metaui-primary-none, .metaui-primary-missing { font-size: .9375rem; color: var(--metaui-slate); max-width: 75ch; }

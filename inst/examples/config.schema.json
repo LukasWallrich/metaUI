@@ -616,6 +616,11 @@
           "default": 95,
           "description": "Level, in percent, of the prediction intervals of intercept-only metafor models."
         },
+        "primary_note": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Optional short label shown next to primary_model in the Summary, tables, forest plot and Methods (e.g. \"as in paper\"); requires primary_model."
+        },
         "opening_results": {
           "type": "boolean",
           "default": true,

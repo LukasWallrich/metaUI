@@ -298,6 +298,16 @@ metaUI_first_family <- function(authors) {
   if (length(names) == 1) family else if (length(names) == 2) paste(family, collapse = " & ") else paste(family[1], "et al.")
 }
 
+# Formats the primary model's name with an optional short author note ("as in paper", say)
+# for display, while the model keeps its canonical name internally.
+metaUI_primary_label <- function(name, primary_model = NULL, primary_note = NULL) {
+  if (is.null(primary_note) || !length(primary_note) || is.na(primary_note[1]) || !nzchar(primary_note[1])) return(name)
+  out <- as.character(name)
+  hit <- if (is.null(primary_model)) rep(TRUE, length(out)) else !is.na(out) & out == primary_model
+  out[hit] <- paste0(out[hit], " (", primary_note[1], ")")
+  out
+}
+
 # One field of a BibTeX entry, without braces or LaTeX commands; NA where it is missing.
 metaUI_bib_field <- function(bibtex, field) {
   if (is.null(bibtex) || is.na(bibtex)) return(NA_character_)

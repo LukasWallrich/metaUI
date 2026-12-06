@@ -844,10 +844,11 @@ metaUI_visitor_footnote <- function(reason, warnings, failed) {
 # where a model was not estimated. Downloads keep the full table.
 # independent: every study contributes one effect, so effect-level and study-level models use the
 # same data and the multilevel model is the standard random-effects model.
-metaUI_estimates_html <- function(table, first = integer(), axis_title = "Effect size", bound = NULL, studies = NA, independent = FALSE, ratio = FALSE) {
+metaUI_estimates_html <- function(table, first = integer(), axis_title = "Effect size", bound = NULL, studies = NA, independent = FALSE, ratio = FALSE, primary_note = NULL) {
   digits <- metaUI_digits(table$LCL[table$status == "ok"], table$UCL[table$status == "ok"])
   fmt <- function(x) if (is.na(x)) "" else metaUI_minus(formatC(x, format = "f", digits = digits))
   esc <- function(x) htmltools::htmlEscape(as.character(x))
+  has_note <- !is.null(primary_note) && length(primary_note) == 1L && !is.na(primary_note) && nzchar(primary_note)
   # Other estimators sit under the primary analysis, grouped by the level they are fitted at.
   rest <- setdiff(seq_len(nrow(table)), first)
   order <- c(first, rest[order(table$aggregated[rest])])
@@ -865,7 +866,10 @@ metaUI_estimates_html <- function(table, first = integer(), axis_title = "Effect
     row <- table[i, ]
     ok <- row$status == "ok"
     # The footnote mark follows the name, so that it cannot wrap onto a line of its own.
-    label <- paste0(esc(row$Model), if (i %in% warned) paste0('<sup class="metaui-note-mark">', match(i, warned), "</sup>"), if (i %in% first) paste0(' <span class="metaui-primary-tag">primary', if (!independent) paste0(", ", if (row$aggregated) "study-level" else "effect-level", " fit"), "</span>"),
+    label <- paste0(esc(row$Model),
+      if (i %in% first && has_note) paste0(' <span class="metaui-primary-note">(', esc(primary_note), ")</span>"),
+      if (i %in% warned) paste0('<sup class="metaui-note-mark">', match(i, warned), "</sup>"),
+      if (i %in% first) paste0(' <span class="metaui-primary-tag">primary', if (!independent) paste0(", ", if (row$aggregated) "study-level" else "effect-level", " fit"), "</span>"),
       # Confidence intervals need no note; only the rows that differ from them do.
       if (ok && length(types) > 1L && !startsWith(row$interval_type, "Confidence")) paste0('<span class="metaui-row-note">', esc(row$interval_type), "</span>"),
       if (ok && i %in% pet_peese) '<span class="metaui-row-note">PET-PEESE estimate</span>',
@@ -905,7 +909,7 @@ metaUI_estimates_html <- function(table, first = integer(), axis_title = "Effect
     if ("trimfill_away_from_zero" %in% names(table) && any(table$trimfill_away_from_zero %in% TRUE & table$status == "ok"))
       paste0("Trim-and-fill added studies on the same side as the overall estimate, so it moved the estimate further from ", if (ratio) "a ratio of 1" else "zero", " rather than towards it. This happens when smaller studies show weaker effects than larger ones."))
   bias <- if (length(bias)) paste0('<p class="metaui-note metaui-bias-notes">', paste(bias, collapse = " "), "</p>")
-  notes <- if (length(warned)) paste0('<ol class="metaui-warnings">', paste0("<li>", esc(table$Model[warned]), ": ", esc(note_text[warned]), "</li>", collapse = ""), "</ol>")
+  notes <- if (length(warned)) paste0('<ol class="metaui-warnings">', paste0("<li>", esc(ifelse(warned %in% first & has_note, paste0(table$Model[warned], " (", primary_note, ")"), table$Model[warned])), ": ", esc(note_text[warned]), "</li>", collapse = ""), "</ol>")
   paste0('<table class="table metaui-estimates metaui-models metaui-custom"><thead><tr data-head="Model, estimate [', interval_head, ']"><th>Model</th><th class="num">Estimate</th><th class="num">',
     interval_head, '</th><th class="num metaui-k" title="Number of effects or studies the model uses; trim-and-fill counts observed studies, not imputed ones."><i>k</i></th><th></th><th class="metaui-track-cell">', metaUI_track_axis(scale, axis_title), "</th></tr></thead><tbody>",
     paste(rows, collapse = ""), '</tbody><tfoot class="metaui-phone-axis"><tr><td colspan="5"></td><td class="metaui-track-cell">', metaUI_track_axis(scale, axis_title), "</td></tr></tfoot></table>", others, bias, notes)
@@ -941,9 +945,11 @@ metaUI_forest_order <- function(rows, studies = NULL, sort = "name") {
 }
 
 # found: a study the visitor searched for, marked so that it stands out on its page.
-metaUI_forest_html <- function(rows, axis_title, studies = NULL, details = NULL, page = 1L, sort = "name", page_size = 50L, found = NULL, ratio = FALSE) {
+metaUI_forest_html <- function(rows, axis_title, studies = NULL, details = NULL, page = 1L, sort = "name", page_size = 50L, found = NULL, ratio = FALSE, primary_model = NULL, primary_note = NULL) {
   fmt <- function(x, digits = 2L) metaUI_minus(formatC(x, format = "f", digits = digits))
   esc <- function(x) htmltools::htmlEscape(as.character(x))
+  has_note <- !is.null(primary_model) && !is.null(primary_note) && length(primary_note) == 1L && !is.na(primary_note) && nzchar(primary_note)
+  summary_note <- function(name) if (has_note && identical(as.character(name), primary_model)) paste0(' <span class="metaui-primary-note">(', esc(primary_note), ")</span>") else ""
   # Combined rows count too: correlated weights can put them beyond their effects.
   scale <- metaUI_track_scale(c(rows$es, rows$LCL, rows$UCL, studies$es, studies$LCL, studies$UCL), ratio)
   summaries <- rows[rows$kind == "Model summary", , drop = FALSE]
@@ -963,7 +969,7 @@ metaUI_forest_html <- function(rows, axis_title, studies = NULL, details = NULL,
     paste0('<td class="num">', fmt(row$es, digits), '</td><td class="num">[', fmt(row$LCL, digits), ", ", fmt(row$UCL, digits), "]</td>")
   }
   grid <- paste0('<td class="metaui-track-cell">', metaUI_track_row(scale, NA_real_, NA_real_, NA_real_, ref = ref), "</td>")
-  summary_rows <- if (nrow(summaries)) paste(vapply(seq_len(nrow(summaries)), function(i) paste0('<tr class="metaui-primary-row"><td>', esc(summaries$label[i]), if (nzchar(other_type(summaries$label[i]))) paste0('<span class="metaui-row-note">', esc(other_type(summaries$label[i])), "</span>"), "</td>", values(summaries[i, ], metaUI_digits(summaries$LCL[i], summaries$UCL[i])),
+  summary_rows <- if (nrow(summaries)) paste(vapply(seq_len(nrow(summaries)), function(i) paste0('<tr class="metaui-primary-row"><td>', esc(summaries$label[i]), summary_note(summaries$label[i]), if (nzchar(other_type(summaries$label[i]))) paste0('<span class="metaui-row-note">', esc(other_type(summaries$label[i])), "</span>"), "</td>", values(summaries[i, ], metaUI_digits(summaries$LCL[i], summaries$UCL[i])),
     '<td class="metaui-track-cell">', metaUI_track_row(scale, summaries$es[i], summaries$LCL[i], summaries$UCL[i], ref = ref, diamond = TRUE), "</td></tr>"), character(1)), collapse = "")
   groups <- rle(as.character(effects$study))
   ends <- cumsum(groups$lengths); starts <- ends - groups$lengths + 1L
@@ -1001,7 +1007,7 @@ metaUI_forest_html <- function(rows, axis_title, studies = NULL, details = NULL,
   paste0('<p class="metaui-note metaui-key metaui-forest-key"><span><i class="metaui-glyph metaui-glyph-dot"></i>One effect; larger is more precise</span>',
     if (any(groups$lengths > 1L)) '<span><i class="metaui-glyph metaui-glyph-square"></i>A study\'s effects combined</span>',
     '<span><i class="metaui-glyph metaui-glyph-diamond"></i>Model summary; its width is the ', interval_head, '</span>',
-    if (!is.null(ref)) paste0('<span><i class="metaui-glyph metaui-glyph-dash"></i>', esc(summaries$label[1]), ", ", fmt(ref, metaUI_digits(summaries$LCL[1], summaries$UCL[1])), "</span>"), "</p>",
+    if (!is.null(ref)) paste0('<span><i class="metaui-glyph metaui-glyph-dash"></i>', esc(summaries$label[1]), summary_note(summaries$label[1]), ", ", fmt(ref, metaUI_digits(summaries$LCL[1], summaries$UCL[1])), "</span>"), "</p>",
     '<p class="metaui-note metaui-key metaui-forest-controls">',
     if (any(groups$lengths > 1L)) metaUI_switch("Effects within studies", "metaui-forest-all", c(studies = "hidden", effects = "shown"), "studies"),
     metaUI_switch("Order by", "metaui-forest-sort", c(name = "study", estimate = "largest", estimate_low = "smallest"), if (sort %in% c("estimate", "estimate_low")) sort else "name"), "</p>", pager,

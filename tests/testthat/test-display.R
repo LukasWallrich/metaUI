@@ -257,3 +257,42 @@ test_that("p-curve point labels avoid all three curves and forest sort controls 
   expect_match(html, ">largest</button>", fixed = TRUE)
   expect_match(html, ">smallest</button>", fixed = TRUE)
 })
+
+test_that("options$primary_note labels a package primary model without duplicating it", {
+  skip_on_cran()
+  skip_without_app_packages()
+  d <- prepared()
+  expect_error(generate_shiny(d, "NoPrimary", options = list(primary_note = "as in paper"), launch_app = FALSE), "requires primary_model")
+  expect_error(generate_shiny(d, "BlankNote", primary_model = "Random-Effects Multilevel Model", options = list(primary_note = "  "), launch_app = FALSE), "nonempty scalar string")
+  path <- tempfile("metaui-primary-note-"); on.exit(unlink(path, recursive = TRUE), add = TRUE)
+  suppressMessages(generate_shiny(d, "Primary Note Fixture",
+    primary_model = "Random-Effects Multilevel Model",
+    options = list(primary_note = "as in paper"),
+    save_to_folder = path, launch_app = FALSE))
+  report <- jsonlite::read_json(file.path(path, "validation.json"))
+  expect_identical(report$primary_model, "Random-Effects Multilevel Model")
+  expect_identical(report$primary_note, "as in paper")
+  expect_false(isTRUE(report$authoring$custom_models))
+  expect_identical(report$performance$fit_cache_entries, 3L)
+  # No duplicate-model warning in build checklist.
+  checks <- metaUI:::metaUI_author_checks(path)
+  expect_false(any(grepl("same estimate and interval", unlist(checks), fixed = TRUE)))
+  env <- local_app(path)
+  expect_identical(env$primary_model, "Random-Effects Multilevel Model")
+  expect_identical(env$primary_note, "as in paper")
+  # Methods shows the note next to the single default entry, without adding a custom-models section.
+  help_html <- as.character(env$model_help)
+  expect_match(help_html, "Random-Effects Multilevel Model <span class='metaui-primary-note'>\\(as in paper\\)</span></dt>", perl = TRUE)
+  expect_no_match(help_html, "Models added by the authors", fixed = TRUE)
+  # Summary, estimates table, forest plot, equivalence table and code export all show the note while keeping canonical names internally.
+  shiny::testServer(env$server, {
+    do.call(session$setInputs, default_inputs(env)); session$setInputs(go = 1, sesoi = 0.2)
+    expect_match(as.character(output$primary_estimate$html), "Random-Effects Multilevel Model \\(as in paper\\)", perl = TRUE)
+    expect_match(output$effectestimate, 'Random-Effects Multilevel Model <span class="metaui-primary-note">\\(as in paper\\)</span>', perl = TRUE)
+    expect_match(output$foreststudies, 'Random-Effects Multilevel Model <span class="metaui-primary-note">\\(as in paper\\)</span>', perl = TRUE)
+    expect_match(output$equivalence, "Random-Effects Multilevel Model \\(as in paper\\)", perl = TRUE)
+    code <- paste(reproduction_code("R"), collapse = "\n")
+    expect_match(code, 'primary_model <- "Random-Effects Multilevel Model"', fixed = TRUE)
+    expect_match(code, '"Random-Effects Multilevel Model" (as in paper)', fixed = TRUE)
+  })
+})

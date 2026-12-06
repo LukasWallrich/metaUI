@@ -1,6 +1,6 @@
 # Wrap in function so that it can be saved more easily
 
-labels_and_options <- function(dataset_name, correlation = .6, primary_model = NULL, bayesian = FALSE, scale = "SMD", custom_models = FALSE, model_descriptions = character(), effects = NA, studies = NA, strip = "", citation = "", intro = "", random_default = FALSE, aggregation = "unweighted", prediction_level = 95, defaults = NULL) {
+labels_and_options <- function(dataset_name, correlation = .6, primary_model = NULL, primary_note = NULL, bayesian = FALSE, scale = "SMD", custom_models = FALSE, model_descriptions = character(), effects = NA, studies = NA, strip = "", citation = "", intro = "", random_default = FALSE, aggregation = "unweighted", prediction_level = 95, defaults = NULL) {
   glue::glue('
 
       # Study-level aggregation: "unweighted" (Borenstein et al., 2009), "gls", or "first"
@@ -14,6 +14,8 @@ labels_and_options <- function(dataset_name, correlation = .6, primary_model = N
       # Name of the authors\' primary model, exactly as in models.R, or NULL for none.
       # It is shown first; other rows are labelled explorations. Never substituted.
       primary_model <- {if (is.null(primary_model)) "NULL" else paste(deparse(primary_model), collapse = "")}
+      # Optional short display note shown next to primary_model (e.g. "as in paper"), or NULL.
+      primary_note <- {if (is.null(primary_note)) "NULL" else paste(deparse(primary_note), collapse = "")}
 
       # Fixed texts
       # Optional introduction shown under the title; leave empty for none.
@@ -28,7 +30,7 @@ labels_and_options <- function(dataset_name, correlation = .6, primary_model = N
       summary_table_main <- HTML("<h3>Effect size estimates</h3>")
        # Confidence level needs to be changed in all entries in models.R if you want to adjust it
       summary_table_notes <- HTML(glue::glue("<p>CI = <<ci_width>> confidence interval; its actual coverage depends on each model\\\'s assumptions. <i>k</i> is the number of effects or studies the model reports.{if (bayesian) " Bayesian rows show central credible intervals." else ""}</p>", .open = "<<", .close = ">>"))
-      model_help <- HTML("{metaUI_default_model_help(random_default, bayesian, defaults)}{metaUI_custom_model_help(custom_models, model_descriptions)}")
+      model_help <- HTML("{metaUI_default_model_help(random_default, bayesian, defaults, primary_model, primary_note)}{metaUI_custom_model_help(custom_models, model_descriptions, primary_model, primary_note)}")
 
       sample_overview_main <- HTML("<h3>Sample breakdown</h3>")
       sample_table <- HTML("<h3>Effects and studies</h3>")
@@ -77,7 +79,7 @@ labels_and_options <- function(dataset_name, correlation = .6, primary_model = N
 # Escaped for an HTML string inside a double-quoted R string in labels_and_options.R.
 # Methods' entries for the package's models that this app uses (`present`: their names; NULL for all of them).
 # With one effect per study, the standard random-effects model replaces the multilevel model and RVE.
-metaUI_default_model_help <- function(random_default = FALSE, bayesian = FALSE, present = NULL) {
+metaUI_default_model_help <- function(random_default = FALSE, bayesian = FALSE, present = NULL, primary_model = NULL, primary_note = NULL) {
   if (is.null(present)) present <- c(if (random_default) "Random-Effects Model" else c("Random-Effects Multilevel Model", "Robust Variance Estimation"),
     "Trim-and-fill", "P-uniform star", "Precision Effect Test")
   entries <- c(
@@ -94,6 +96,17 @@ metaUI_default_model_help <- function(random_default = FALSE, bayesian = FALSE, 
   # P-uniform* shares its entry with the Hedges-Vevea model, and PET with PEESE.
   covers <- list("P-uniform star" = c("P-uniform star", "Hedges-Vevea Selection Model"), "Precision Effect Test" = c("Precision Effect Test", "Precision Effect Estimate using Standard Error"))
   shown <- c(Filter(function(name) any((if (name %in% names(covers)) covers[[name]] else name) %in% present), setdiff(names(entries), "Bayesian")), if (bayesian) "Bayesian")
+  if (!is.null(primary_model) && !is.null(primary_note) && nzchar(primary_note)) {
+    esc <- function(x) gsub("\\\\", "&#92;", htmltools::htmlEscape(x, attribute = TRUE))
+    note_tag <- paste0(" <span class='metaui-primary-note'>(", esc(primary_note), ")</span>")
+    target <- if (primary_model %in% shown) primary_model
+      else if ("Bayesian" %in% shown && grepl("^Bayesian", primary_model)) "Bayesian"
+      else {
+        hit <- Filter(function(name) name %in% shown && primary_model %in% covers[[name]], names(covers))
+        if (length(hit)) hit[1] else NULL
+      }
+    if (!is.null(target)) entries[target] <- sub("</dt>", paste0(note_tag, "</dt>"), entries[target], fixed = TRUE)
+  }
   average <- intersect(c("Random-Effects Model", "Random-Effects Multilevel Model", "Robust Variance Estimation"), shown)
   if (!length(shown)) return("")
   bias <- setdiff(shown, c(average, "Bayesian"))
@@ -104,11 +117,13 @@ metaUI_default_model_help <- function(random_default = FALSE, bayesian = FALSE, 
     "Each entry gives the question first, then the specification.</p><dl>", paste(entries[shown], collapse = ""), "</dl>")
 }
 
-metaUI_custom_model_help <- function(custom_models, descriptions) {
+metaUI_custom_model_help <- function(custom_models, descriptions, primary_model = NULL, primary_note = NULL) {
   if (!custom_models) return("")
   esc <- function(x) gsub("\\\\", "&#92;", htmltools::htmlEscape(x, attribute = TRUE))
   described <- descriptions[!is.na(descriptions) & nzchar(descriptions)]
-  paste0(if (length(described)) paste0("<h4>Models added by the authors</h4><dl>", paste0("<dt>", esc(names(described)), "</dt><dd>", esc(described), "</dd>", collapse = ""), "</dl>") else "",
+  note_for <- function(nm) if (!is.null(primary_model) && !is.null(primary_note) && nzchar(primary_note) && identical(nm, primary_model))
+    paste0(" <span class='metaui-primary-note'>(", esc(primary_note), ")</span>") else ""
+  paste0(if (length(described)) paste0("<h4>Models added by the authors</h4><dl>", paste0("<dt>", esc(names(described)), vapply(names(described), note_for, character(1)), "</dt><dd>", esc(described), "</dd>", collapse = ""), "</dl>") else "",
     if (length(described) < length(descriptions) || !length(descriptions)) "<p>Rows not described here were added by the authors; their code is in models.R in the app source.</p>" else "")
 }
 
@@ -775,7 +790,9 @@ glue_string <- ('
       mark <- if (i %in% warned) paste0(\'<sup class="metaui-note-mark">\', match(i, warned), "</sup>") else ""
       type_note <- if (ok[i] && !default_ci && !is.na(table$interval_type[i]) && !identical(table$interval_type[i], "Confidence interval (coverage model-dependent)"))
         paste0(\'<span class="metaui-row-note">\', esc(table$interval_type[i]), "</span>") else ""
-      model_cell <- paste0(esc(table$Model[i]), mark, type_note)
+      model_cell <- paste0(esc(table$Model[i]),
+        if (!is.null(primary_model) && !is.null(primary_note) && nzchar(primary_note) && identical(table$Model[i], primary_model)) paste0(\' <span class="metaui-primary-note">(\', esc(primary_note), ")</span>"),
+        mark, type_note)
       if (ok[i]) {
         est_cell <- paste0("<td", num, ">", f(table$es[i]), "</td>")
         ci_cell <- if (is.finite(table$LCL[i]) && is.finite(table$UCL[i]))
@@ -893,8 +910,9 @@ glue_string <- ('
       formatC(shown, format = "f", digits = digits)
     }, character(1))
     within <- if (ratio_scale) "90% interval lies within 1/x to x, x =" else "90% interval lies within \\u00b1"
-    if (is.null(bound)) return(stats::setNames(data.frame(table$Model, threshold), c("Model", within)))
-    stats::setNames(data.frame(table$Model, table$assessment, threshold), c("Model", "Assessment", within))
+    shown_model <- metaUI_primary_label(table$Model, primary_model, primary_note)
+    if (is.null(bound)) return(stats::setNames(data.frame(shown_model, threshold), c("Model", within)))
+    stats::setNames(data.frame(shown_model, table$assessment, threshold), c("Model", "Assessment", within))
   }, align = "?")
   # The answer leads, directly under the bound it answers.
   output$equivalence_verdict <- renderUI({
@@ -986,8 +1004,9 @@ glue_string <- ('
       { shown_limits <- intersect(c("LCL", "UCL", if (length(unique(df_filtered()$metaUI__study_id)) >= 3L) c("PI_LCL", "PI_UCL")), names(row))
         if (row$status == "ok" && any(unlist(row[shown_limits]) != unlist(computed[index[1], shown_limits]), na.rm = TRUE))
           tags$p(class = "metaui-primary-reading metaui-truncation-note", metaUI_truncation_text) },
-      # The tinted first row of the table below names the model and its k; the line here names it only when no estimate is shown.
-      { label <- trimws(paste0(if (row$status != "ok") paste0(row$Model, ". Primary analysis, chosen by the authors.") else "",
+      # The tinted first row of the table below names the model and its k; the line here names it when no estimate is shown or when the authors attached a primary note.
+      { primary_shown <- metaUI_primary_label(row$Model, primary_model, primary_note)
+        label <- trimws(paste0(if (row$status != "ok") paste0(primary_shown, ". Primary analysis, chosen by the authors.") else if (!is.null(primary_note) && nzchar(primary_note)) paste0("Primary analysis: ", primary_shown, ".") else "",
           if (grepl("hedges|cohen|standardi[sz]ed mean|^smd$", metaUI_eff_size_type_label, ignore.case = TRUE)) " Effects are standardized mean differences, in standard deviations." else
           # The headline names r alone; a qualified label (adjusted for attenuation, say) is given here.
           if (metaUI__df$metaUI__es_type[1] %in% c("ZCOR", "COR") && !tolower(metaUI_eff_size_type_label) %in% c("r", "correlation r", "correlation")) paste0(" Effects are correlations: ", metaUI_eff_size_type_label, ".") else
@@ -1047,7 +1066,7 @@ glue_string <- ('
     paste0(metaUI_estimates_html(table, primary_index(table),
       axis_title = metaUI_eff_size_type_label,
       bound = tryCatch(chosen_bound(), error = function(e) NULL),
-      studies = length(unique(df_filtered()$metaUI__study_id)), independent = !anyDuplicated(df_filtered()$metaUI__study_id), ratio = ratio_scale),
+      studies = length(unique(df_filtered()$metaUI__study_id)), independent = !anyDuplicated(df_filtered()$metaUI__study_id), ratio = ratio_scale, primary_note = primary_note),
       metaUI_truncation_note(table))
   })
 
@@ -1308,7 +1327,7 @@ glue_string <- ('
     few_df <- fitted$omnibus && model_sig[["QMdf"]][2] < 4
     moderation_text <- paste0(moderation_text, \'<p class="metaui-note">\', "Tested in ",
       if (fitted$method == "knha") "the random-effects model (REML) with the Hartung-Knapp adjustment, as on the Summary: each study contributes one effect, so there is no dependence to allow for." else paste0(
-        if (fitted$working == "primary") paste0("the primary model (", htmltools::htmlEscape(primary_model), ")") else "the random-effects multilevel model",
+        if (fitted$working == "primary") paste0("the primary model (", htmltools::htmlEscape(metaUI_primary_label(primary_model, primary_model, primary_note)), ")") else "the random-effects multilevel model",
         if (fitted$robust) " with cluster-robust standard errors by study (CR2)." else
           ". Cluster-robust standard errors could not be computed for this selection, so the test is model-based and can be too liberal when effects from the same study are dependent."),
       if (few_df) paste0(" Its small-sample degrees of freedom are below 4, which happens when ", if (numeric) "few studies enter the test" else "categories hold few studies", ", so the test has little power and its p-value is rough.") else "", "</p>")
@@ -1461,7 +1480,7 @@ glue_string <- ('
     reading <- if (het$Q_p < .05) paste0("Effects vary <b>more</b> than sampling error alone would predict (<i>Q</i> test, <i>p</i> ", fmt_p(het$Q_p), ").") else
       paste0("The <i>Q</i> test does not detect more variation than sampling error would produce (<i>p</i> ", fmt_p(het$Q_p), "); with few studies it has little power to do so.")
     tagList(p(class = "metaui-reading", HTML(paste0(reading, tau, i2))),
-      p(class = "metaui-note", if (!is.null(primary_model) && !source$primary) paste0("From the ", source$model, "; the primary model, ", primary_model, ", does not report these variance components.")
+      p(class = "metaui-note", if (!is.null(primary_model) && !source$primary) paste0("From the ", source$model, "; the primary model, ", metaUI_primary_label(primary_model, primary_model, primary_note), ", does not report these variance components.")
         else paste0("From the ", source$model, ".")))
   })
 
@@ -1543,7 +1562,7 @@ glue_string <- ('
   forest_studies <- reactive(metaUI_truncate(metaUI_forest_studies(df_agg()), value_bounds, width = TRUE))
   forest_details <- reactive(metaUI_effect_details(df_filtered()))
   output$foreststudies <- renderText({
-    paste0(metaUI_forest_html(forest_shown(), metaUI_eff_size_type_label, studies = forest_studies(), details = forest_details(), page = forest_view$page, sort = forest_view$sort, found = forest_view$found, ratio = ratio_scale),
+    paste0(metaUI_forest_html(forest_shown(), metaUI_eff_size_type_label, studies = forest_studies(), details = forest_details(), page = forest_view$page, sort = forest_view$sort, found = forest_view$found, ratio = ratio_scale, primary_model = primary_model, primary_note = primary_note),
       metaUI_truncation_note(forest_shown(), forest_studies()))
   })
   output$forest_aggregation_note <- renderUI({
@@ -1602,7 +1621,7 @@ glue_string <- ('
   output$funnel_key <- renderUI({
     p(class = "metaui-note metaui-key", HTML(paste0("Shaded regions: <i>p</i> &lt; .05 against ", if (ratio_scale) "a ratio of 1" else "zero", ". Vertical dashed line: the random-effects estimate from the study-level effects shown here (",
       metaUI_minus(round_(metaUI_show(as.numeric(meta_agg()$b), bias_agg()), metaUI_digits(meta_agg()$ci.lb, meta_agg()$ci.ub))), ")",
-      if (!is.null(primary_model)) paste0(", which can differ from the primary estimate on the Summary, from the ", htmltools::htmlEscape(primary_model)) else "", ". Sloping dashed lines: where 95% of studies with that standard error would fall if they all estimated this effect; they widen as studies get smaller.",
+      if (!is.null(primary_model)) paste0(", which can differ from the primary estimate on the Summary, from the ", htmltools::htmlEscape(metaUI_primary_label(primary_model, primary_model, primary_note))) else "", ". Sloping dashed lines: where 95% of studies with that standard error would fall if they all estimated this effect; they widen as studies get smaller.",
       if (bias_agg()$metaUI__es_type[1] == "ZCOR") " Positions follow the Fisher <i>z</i> scale, on which standard errors do not depend on the effect, so the <i>r</i> ticks are unevenly spaced." else
       if (ratio_scale) " Positions follow the log scale, on which the standard errors are measured, so the ratio ticks are unevenly spaced." else "")))
   })
@@ -1980,7 +1999,7 @@ glue_string <- ('
     sources <- "metaUI__article_label" %in% names(df)
     model_note <- paste0(if (!is.null(result$problem)) paste0(result$problem, " ") else "",
       "From the ", htmltools::htmlEscape(result$model), if (result$primary) ", the primary model chosen by the authors" else "", ".",
-      if (!is.null(result$why)) paste0(" The primary model, ", htmltools::htmlEscape(primary_model), ", is not used here because ", htmltools::htmlEscape(result$why), ".") else "",
+      if (!is.null(result$why)) paste0(" The primary model, ", htmltools::htmlEscape(metaUI_primary_label(primary_model, primary_model, primary_note)), ", is not used here because ", htmltools::htmlEscape(result$why), ".") else "",
       if (result$refit) paste0(" Each row refits the model without that ", unit, ".") else paste0(" Each row recomputes the estimate without that ", unit, ", with the variation between and within studies held at its value for all studies (see below).",
         # Benchmarks on 8 to 120 studies: below about 30, holding the variances fixed often misranks studies.
         if (studies < loo_few_studies) " With so few studies, this can misstate how much one study matters; a refit gives exact values." else "",
@@ -2168,7 +2187,7 @@ glue_string <- ('
     metaUI_reproduction_code(format, applied = attr(df, "metaUI_applied_filters"), filters = filters,
       source = metaUI_workbook_dataset(attr(df, "metaUI_source_data"), metaUI__df), built = metaUI__df, models = models_to_run,
       estimates = if (nrow(df)) estimatesfiltered() else NULL,
-      settings = list(dataset_name = dataset_name, workbook = workbook_name(), primary_model = primary_model,
+      settings = list(dataset_name = dataset_name, workbook = workbook_name(), primary_model = primary_model, primary_note = primary_note,
         correlation = correlation_dependent, aggregation = aggregation_method[1], prediction_level = prediction_level,
         bound = tryCatch(chosen_bound(), error = function(e) NULL), known_models = known_interval_models,
         upload = attr(df, "metaUI_upload_info"), selected_rows = nrow(df),
