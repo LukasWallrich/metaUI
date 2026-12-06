@@ -2192,10 +2192,14 @@ metaUI_forest_chunks <- function(rows, order, per_page) {
 # axis_title names the effect size as on screen; without it the axis gives the scale.
 # capacity: rows a page has room for, so that a short last page keeps the spacing of the others.
 # limits: the x range, so that the pages of one download share their axis.
-metaUI_forest_plot <- function(rows, scale, colours = metaUI_plot_colours(), label_width = NULL, top_axis = FALSE, family = colours$family, axis_title = NULL, capacity = NULL, limits = NULL) {
+metaUI_forest_plot <- function(rows, scale, colours = metaUI_plot_colours(), label_width = NULL, top_axis = FALSE, family = colours$family, axis_title = NULL, capacity = NULL, limits = NULL, primary_model = NULL, primary_note = NULL) {
   # As on screen: model summaries first, and an effect is named by its study, with its number
   # only where the study has several.
   rows <- rbind(rows[rows$kind == "Model summary", , drop = FALSE], rows[rows$kind != "Model summary", , drop = FALSE])
+  if (!is.null(primary_model) && !is.null(primary_note) && length(primary_note) == 1L && !is.na(primary_note) && nzchar(primary_note)) {
+    hit <- rows$kind == "Model summary" & as.character(rows$label) == primary_model
+    rows$label[hit] <- paste0(rows$label[hit], " (", primary_note, ")")
+  }
   # Ratios are drawn on a log axis around 1, so that symmetric intervals look symmetric.
   ratio <- scale %in% c("OR", "RR")
   capacity <- max(nrow(rows), capacity)

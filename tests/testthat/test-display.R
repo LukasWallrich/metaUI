@@ -294,5 +294,33 @@ test_that("options$primary_note labels a package primary model without duplicati
     code <- paste(reproduction_code("R"), collapse = "\n")
     expect_match(code, 'primary_model <- "Random-Effects Multilevel Model"', fixed = TRUE)
     expect_match(code, '"Random-Effects Multilevel Model" (as in paper)', fixed = TRUE)
+    # Quarto export escapes markup characters in primary_note so Pandoc renders literal text.
+    old_note <- env$primary_note
+    env$primary_note <- "<draft> *note*"
+    qmd <- paste(reproduction_code("qmd"), collapse = "\n")
+    env$primary_note <- old_note
+    expect_match(qmd, "\\\\<draft\\\\> \\\\\\*note\\\\\\*", perl = TRUE)
+    # Downloadable forest plot (PDF/PNG) includes the primary note on the summary row.
+    plt <- forest_plot_for(forest_shown())
+    built_y <- ggplot2::ggplot_build(plt)$layout$panel_params[[1]]$y$get_labels()
+    expect_true(any(grepl("Random-Effects Multilevel Model \\(as in paper\\)", built_y)))
   })
+  # Methods: exact Bayesian match (not prefix), shared PET/PEESE & P-uniform*/Hedges-Vevea placement,
+  # custom primary with no description still gets its heading and note.
+  bayes_custom <- metaUI:::metaUI_default_model_help(bayesian = TRUE, primary_model = "Bayesian custom primary", primary_note = "as in paper")
+  expect_no_match(bayes_custom, "Bayesian normal-normal model <span", fixed = TRUE)
+  bayes_builtin <- metaUI:::metaUI_default_model_help(bayesian = TRUE, primary_model = "Bayesian normal-normal model", primary_note = "as in paper")
+  expect_match(bayes_builtin, "Bayesian normal-normal model <span class='metaui-primary-note'>\\(as in paper\\)</span></dt>", perl = TRUE)
+  pet_help <- metaUI:::metaUI_default_model_help(primary_model = "Precision Effect Test", primary_note = "main")
+  expect_match(pet_help, "Precision Effect Test \\(PET\\) <span class='metaui-primary-note'>\\(main\\)</span>; PEESE</dt>", perl = TRUE)
+  peese_help <- metaUI:::metaUI_default_model_help(present = c("Precision Effect Test", "Precision Effect Estimate using Standard Error"), primary_model = "Precision Effect Estimate using Standard Error", primary_note = "main")
+  expect_match(peese_help, "Precision Effect Test \\(PET\\); PEESE <span class='metaui-primary-note'>\\(main\\)</span></dt>", perl = TRUE)
+  puni_help <- metaUI:::metaUI_default_model_help(present = c("P-uniform star", "Hedges-Vevea Selection Model"), primary_model = "P-uniform star", primary_note = "main")
+  expect_match(puni_help, "P-uniform\\* <span class='metaui-primary-note'>\\(main\\)</span> and the Hedges-Vevea selection model</dt>", perl = TRUE)
+  # A custom model reusing a default name that is not in `present` must not annotate the default entry.
+  custom_reuse <- metaUI:::metaUI_default_model_help(present = "Precision Effect Test", primary_model = "Precision Effect Estimate using Standard Error", primary_note = "custom")
+  expect_no_match(custom_reuse, "metaui-primary-note", fixed = TRUE)
+  # Custom primary without description still appears in Methods with its note.
+  custom_nodesc <- metaUI:::metaUI_custom_model_help(TRUE, c("Undescribed Primary" = NA_character_), primary_model = "Undescribed Primary", primary_note = "as in paper")
+  expect_match(custom_nodesc, "<dt>Undescribed Primary <span class='metaui-primary-note'>\\(as in paper\\)</span></dt>", perl = TRUE)
 })

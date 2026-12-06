@@ -99,13 +99,19 @@ metaUI_default_model_help <- function(random_default = FALSE, bayesian = FALSE, 
   if (!is.null(primary_model) && !is.null(primary_note) && nzchar(primary_note)) {
     esc <- function(x) gsub("\\\\", "&#92;", htmltools::htmlEscape(x, attribute = TRUE))
     note_tag <- paste0(" <span class='metaui-primary-note'>(", esc(primary_note), ")</span>")
-    target <- if (primary_model %in% shown) primary_model
-      else if ("Bayesian" %in% shown && grepl("^Bayesian", primary_model)) "Bayesian"
-      else {
-        hit <- Filter(function(name) name %in% shown && primary_model %in% covers[[name]], names(covers))
-        if (length(hit)) hit[1] else NULL
-      }
-    if (!is.null(target)) entries[target] <- sub("</dt>", paste0(note_tag, "</dt>"), entries[target], fixed = TRUE)
+    if ("P-uniform star" %in% shown && primary_model == "P-uniform star" && "P-uniform star" %in% present) {
+      entries["P-uniform star"] <- sub("P-uniform*", paste0("P-uniform*", note_tag), entries["P-uniform star"], fixed = TRUE)
+    } else if ("P-uniform star" %in% shown && primary_model == "Hedges-Vevea Selection Model" && "Hedges-Vevea Selection Model" %in% present) {
+      entries["P-uniform star"] <- sub("</dt>", paste0(note_tag, "</dt>"), entries["P-uniform star"], fixed = TRUE)
+    } else if ("Precision Effect Test" %in% shown && primary_model == "Precision Effect Test" && "Precision Effect Test" %in% present) {
+      entries["Precision Effect Test"] <- sub("Precision Effect Test (PET)", paste0("Precision Effect Test (PET)", note_tag), entries["Precision Effect Test"], fixed = TRUE)
+    } else if ("Precision Effect Test" %in% shown && primary_model == "Precision Effect Estimate using Standard Error" && "Precision Effect Estimate using Standard Error" %in% present) {
+      entries["Precision Effect Test"] <- sub("</dt>", paste0(note_tag, "</dt>"), entries["Precision Effect Test"], fixed = TRUE)
+    } else if (primary_model %in% present && primary_model %in% shown) {
+      entries[primary_model] <- sub("</dt>", paste0(note_tag, "</dt>"), entries[primary_model], fixed = TRUE)
+    } else if ("Bayesian" %in% shown && identical(primary_model, "Bayesian normal-normal model")) {
+      entries["Bayesian"] <- sub("</dt>", paste0(note_tag, "</dt>"), entries["Bayesian"], fixed = TRUE)
+    }
   }
   average <- intersect(c("Random-Effects Model", "Random-Effects Multilevel Model", "Robust Variance Estimation"), shown)
   if (!length(shown)) return("")
@@ -121,10 +127,15 @@ metaUI_custom_model_help <- function(custom_models, descriptions, primary_model 
   if (!custom_models) return("")
   esc <- function(x) gsub("\\\\", "&#92;", htmltools::htmlEscape(x, attribute = TRUE))
   described <- descriptions[!is.na(descriptions) & nzchar(descriptions)]
-  note_for <- function(nm) if (!is.null(primary_model) && !is.null(primary_note) && nzchar(primary_note) && identical(nm, primary_model))
+  has_note <- !is.null(primary_model) && !is.null(primary_note) && nzchar(primary_note)
+  if (has_note && primary_model %in% names(descriptions) && !primary_model %in% names(described)) {
+    described <- c(stats::setNames("Primary model added by the authors; its code is in models.R in the app source.", primary_model), described)
+  }
+  note_for <- function(nm) if (has_note && identical(nm, primary_model))
     paste0(" <span class='metaui-primary-note'>(", esc(primary_note), ")</span>") else ""
+  undescribed_left <- setdiff(names(descriptions), names(described))
   paste0(if (length(described)) paste0("<h4>Models added by the authors</h4><dl>", paste0("<dt>", esc(names(described)), vapply(names(described), note_for, character(1)), "</dt><dd>", esc(described), "</dd>", collapse = ""), "</dl>") else "",
-    if (length(described) < length(descriptions) || !length(descriptions)) "<p>Rows not described here were added by the authors; their code is in models.R in the app source.</p>" else "")
+    if (length(undescribed_left) || !length(descriptions)) "<p>Rows not described here were added by the authors; their code is in models.R in the app source.</p>" else "")
 }
 
 # Wrapped in function so that it is only created once custom variables are set
@@ -1525,7 +1536,7 @@ glue_string <- ('
   # Every page of a download shares the axis of the whole selection.
   forest_plot_for <- function(rows, top_axis = FALSE, family = plot_colours$family, capacity = NULL) metaUI_forest_plot(rows, df_filtered()$metaUI__display_scale[1],
     colours = plot_colours, top_axis = top_axis, family = family, axis_title = metaUI_eff_size_type_label, capacity = capacity,
-    limits = range(c(forest_shown()$LCL, forest_shown()$UCL, forest_shown()$es), na.rm = TRUE)) +
+    limits = range(c(forest_shown()$LCL, forest_shown()$UCL, forest_shown()$es), na.rm = TRUE), primary_model = primary_model, primary_note = primary_note) +
     if (isTRUE(attr(forest_shown(), "truncated")) || isTRUE(attr(forest_studies(), "truncated"))) ggplot2::labs(caption = "Interval limits beyond -1 or 1 are shown truncated at -1 or 1.")
   forest_height <- function(rows) 90 + 20 * rows
   # Downloads follow the order on screen: the PNG is the page shown, the PDF every study, a few dozen effects to a page.

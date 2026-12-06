@@ -206,9 +206,10 @@ metaUI_reproduction_code <- function(format = c("R", "qmd"), applied, filters, s
       "the authors expected is negative, extracts the estimate, interval and k, and back-transforms correlations to r.", pcurve_note),
     vapply(helpers, function(x) x$text, character(1)), "functions")
 
+  md_escape <- function(x) if (format == "qmd") gsub("([\\\\`*_{}\\[\\]()#+\\-.!|~<>^$&])", "\\\\\\1", as.character(x), perl = TRUE) else as.character(x)
   primary_text <- if (is.null(settings$primary_model)) "The authors chose no primary model; the rows are alternative estimators." else
-    paste0("The authors chose \"", settings$primary_model, "\"",
-      if (!is.null(settings$primary_note) && nzchar(settings$primary_note)) paste0(" (", settings$primary_note, ")"),
+    paste0("The authors chose \"", md_escape(settings$primary_model), "\"",
+      if (!is.null(settings$primary_note) && nzchar(settings$primary_note)) paste0(" (", md_escape(settings$primary_note), ")"),
       " as their primary analysis. Other rows are explorations.")
   models_section <- section("Model specifications",
     c(paste(models_note, "Each metaui_model() call names a model, says whether it uses study-level (aggregated) data, gives the code that fits it to `df`,",
