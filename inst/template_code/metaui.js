@@ -1083,7 +1083,9 @@ document.addEventListener('DOMContentLoaded', function () {
 });
 
 /* Pickers: the button names its filter, so a screen reader says "Country: 3 of 34 selected"
-   rather than the count alone. */
+   rather than the count alone. Also fixes bootstrap-select's keyboard handling: Enter and Space
+   both open a closed picker, and Space toggles the focused option cleanly without polluting
+   typeahead keyHistory. */
 (function ($) {
   function name(select) {
     var label = select.id && document.getElementById(select.id + '-label');
@@ -1097,6 +1099,80 @@ document.addEventListener('DOMContentLoaded', function () {
   $(document).on('loaded.bs.select rendered.bs.select changed.bs.select refreshed.bs.select', 'select', function () {
     var select = this; setTimeout(function () { name(select); }, 0);
   });
+
+  function keyState(container) {
+    var select = container && container.querySelector('select');
+    var sp = select && $(select).data('selectpicker');
+    return sp && sp.selectpicker && sp.selectpicker.keydown ? sp.selectpicker.keydown : null;
+  }
+  function clearHistory(container) {
+    var ks = keyState(container);
+    if (ks) {
+      if (ks.resetKeyHistory && typeof ks.resetKeyHistory.cancel === 'function') ks.resetKeyHistory.cancel();
+      else clearTimeout(ks.resetKeyHistory);
+      ks.keyHistory = '';
+    }
+  }
+  var swallowSpaceUp = false;
+  window.addEventListener('blur', function () { swallowSpaceUp = false; });
+  document.addEventListener('keydown', function (event) {
+    var key = event.key;
+    var isSpace = key === ' ' || key === 'Spacebar' || event.keyCode === 32;
+    var isEnter = key === 'Enter' || event.keyCode === 13;
+    if (!isSpace && !isEnter) return;
+    var target = event.target;
+    if (!target || !target.closest) return;
+    var container = target.closest('.bootstrap-select');
+    if (!container) return;
+    // Leave live-search inputs and Select/Deselect All action buttons alone.
+    if (target.closest('.bs-searchbox, .bs-actionsbox')) return;
+
+    var toggle = target.closest('button.dropdown-toggle');
+    var isOpen = container.classList.contains('open') || container.classList.contains('show');
+    var ks = keyState(container);
+    var inTypeahead = !!(isSpace && ks && ks.keyHistory && /\S/.test(ks.keyHistory));
+
+    if (toggle) {
+      if (isOpen && inTypeahead) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      if (event.repeat) return;
+      clearHistory(container);
+      if (isSpace) swallowSpaceUp = true;
+      $(toggle).trigger('click.bs.dropdown.data-api');
+      return;
+    }
+
+    if (!isOpen) return;
+    var listbox = target.closest('[role="listbox"]');
+    if (!listbox) return;
+    // If the user is mid-typeahead with non-space characters, let Space be part of the search.
+    if (inTypeahead) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    if (event.repeat) return;
+    clearHistory(container);
+    if (isSpace) swallowSpaceUp = true;
+
+    // Prefer an explicitly focused option link so Space always toggles the element with keyboard focus;
+    // otherwise use bootstrap-select's highlighted .active option.
+    var active = (target.matches && target.matches('a[role="option"]')) ? target : listbox.querySelector('li.active a, a.active');
+    if (active) {
+      $(active).trigger('click', true);
+      if (container.classList.contains('open') || container.classList.contains('show')) {
+        try { listbox.focus({ preventScroll: true }); } catch (e) { listbox.focus(); }
+      }
+    }
+  }, true);
+
+  document.addEventListener('keyup', function (event) {
+    if (!swallowSpaceUp) return;
+    if (event.key === ' ' || event.key === 'Spacebar' || event.keyCode === 32) {
+      swallowSpaceUp = false;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    }
+  }, true);
 })(jQuery);
 
 /* Links in notes that open another tab. */
