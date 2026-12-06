@@ -764,6 +764,8 @@
     var page = staticPage();
     var url = new URL(button.getAttribute('data-href'), page || window.location.href).href;
     var status = button.parentNode.querySelector('.metaui-copy-status');
+    clearTimeout(button.metauiTimer);
+    if (status) clearTimeout(status.metauiTimer);
     // Filters changed but not applied are not in the link, which holds the results shown.
     var pending = document.querySelector('#metaui_stale_banner.metaui-visible');
     var copied = 'Copied' + (pending ? ': the link is for the results shown, not your new filters, until you update.' :
@@ -781,12 +783,19 @@
       if (ok) {
         button.classList.add('metaui-copied');
         button.innerHTML = checkIcon + ' Copied';
-        button.metauiTimer = setTimeout(resetButton, 3000);
+        button.metauiTimer = setTimeout(function () {
+          if (seq !== button.metauiCopySeq) return;
+          resetButton();
+        }, 3000);
         if (!status) return;
         status.classList.remove('metaui-copy-fallback');
         status.classList.toggle('sr-only', !(pending || page));
         status.textContent = copied;
-        status.metauiTimer = setTimeout(function () { status.textContent = ''; status.classList.remove('sr-only'); }, pending || page ? 8000 : 3000);
+        status.metauiTimer = setTimeout(function () {
+          if (seq !== button.metauiCopySeq) return;
+          status.textContent = '';
+          status.classList.remove('sr-only');
+        }, pending || page ? 8000 : 3000);
         return;
       }
       resetButton();
