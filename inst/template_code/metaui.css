@@ -553,8 +553,13 @@ div[id^="summary_metaUI__filter_"] img { max-width: 100%; height: auto; }
 .metaui-export-actions .btn, .metaui-share .btn { padding: 4px 10px; font-size: .875rem; }
 .metaui-export-label { color: var(--metaui-slate); font-size: .875rem; }
 .metaui-export-actions { align-items: baseline; }
-.metaui-copy-status { margin-left: 8px; font-size: .875rem; color: var(--metaui-slate); }
-.metaui-copy-status input { display: block; width: 100%; margin-top: 4px; font-size: .8125rem; }
+.metaui-copy-link.metaui-copied { border-color: var(--metaui-accent); background: var(--metaui-tint); color: var(--metaui-accent); }
+.metaui-copy-link .metaui-check-icon { vertical-align: -2px; }
+.metaui-share .metaui-copy-status { display: block; margin: 6px 0 0; font-size: .8125rem; color: var(--metaui-slate); font-weight: 400; }
+.metaui-share .metaui-copy-status:empty { margin: 0; }
+.metaui-copy-status.metaui-copy-fallback { display: block; margin: 6px 0 0; color: var(--metaui-ink); font-weight: 400; }
+.metaui-copy-fallback-label { display: block; margin-bottom: 4px; font-size: .8125rem; color: var(--metaui-slate); }
+.metaui-copy-status input { display: block; width: 100%; margin-top: 0; font-size: .8125rem; }
 @media (min-width: 768px) { #sample_table td:first-child { min-width: 11rem; } }
 
 /* DataTables */
@@ -618,7 +623,7 @@ table.dataTable td.metaui-study-child { background: var(--metaui-surface); paddi
 .metaui-study-title { font-weight: 600; }
 .metaui-copy-ref { border: 0; padding: 2px 4px; margin-left: 2px; background: none; color: var(--metaui-slate); vertical-align: -2px; cursor: pointer; border-radius: var(--metaui-radius); }
 .metaui-copy-ref:hover { color: var(--metaui-accent); background: var(--metaui-rule); }
-.metaui-copy-status { margin-left: 4px; color: var(--metaui-slate); font-size: .875rem; }
+.metaui-study-ref .metaui-copy-status { margin-left: 4px; color: var(--metaui-slate); font-size: .875rem; font-weight: 400; }
 h4.metaui-study-heading { font-size: .9375rem; font-weight: 600; margin: 12px 0 4px; }
 
 /* About */
