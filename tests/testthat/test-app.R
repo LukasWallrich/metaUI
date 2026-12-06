@@ -50,10 +50,18 @@ test_that("a default build parses quoted labels, runs its server, handles upload
       metaUI__filter_Group = c('"quoted" G1', "G2"), go = 3)
     expect_true(is.null(state_values$pending_upload_filters) && nrow(df_filtered()) == 4L &&
       df_filtered()$metaUI__es_z[1] == 20 && is.na(df_filtered()$metaUI__filter_Year[2]))
+    sel <- selected_export()
+    expect_equal(nrow(sel), 4L)
+    expect_false(any(grepl("^metaUI__", names(sel))))
+    expect_true(all(c("study", "effect_id", "effect_size", "variance", "se", "z_score", "Year", "Group") %in% names(sel)))
+    session$setInputs(sesoi = NA_real_)
+    expect_equal(nrow(data_list()$dataset), 16L)
     expect_false(estimatesreactive()$cache_hit || identical(estimatesfiltered()$fit_es, table$fit_es))
     # Empty category selection survives workbook round trip instead of becoming "all categories".
     session$setInputs(metaUI__filter_Group = character(), go = 4)
     expect_equal(nrow(df_filtered()), 0L)
+    expect_equal(nrow(selected_export()), 0L)
+    expect_true(all(c("study", "effect_size", "Group") %in% names(selected_export())))
     writexl::write_xlsx(data_list(), xlsx); session$setInputs(metaUI__filter_Group = "G2")
     session$setInputs(uploadData = list(datapath = xlsx, name = "empty.xlsx"), executeUpload = 2)
     expect_identical(state_values$pending_upload_filters$metaUI__filter_Group$selection, character())
@@ -124,4 +132,34 @@ test_that("one effect per study: defaults to one random-effects model and refuse
     session$setInputs(uploadData = list(datapath = dep, name = "dependent.xlsx"), executeUpload = 2)
     expect_null(state_values$uploaded_data)
   })
+})
+
+test_that("metaUI_selected_data() exports readable columns on displayed and fitting scales", {
+  x <- data.frame(study = c("S1", "S2"), r = c(0.3, -0.2), vr = c(0.02, 0.03),
+    country = factor(c("DE", "UK")), note = c("a", "b"), se = c("extra1", "extra2"))
+  d <- prepare_data(x, "study", "r", variance = "vr", es_type = "COR", variance_scale = "r", filters = c(Country = "country"))
+  d$tags <- I(list(c("one", "two"), "three"))
+  d$mat <- I(matrix(1:4, nrow = 2))
+  out <- metaUI:::metaUI_selected_data(d[1, , drop = FALSE], d)
+  expect_equal(nrow(out), 1L)
+  expect_false(any(grepl("^metaUI__", names(out))))
+  expect_true(all(c("study", "effect_id", "r", "fisher_z", "variance_z", "se_z", "z_score", "Country", "note", "se", "tags", "mat") %in% names(out)))
+  expect_equal(out$r, 0.3, tolerance = 1e-12)
+  expect_equal(out$fisher_z, atanh(0.3), tolerance = 1e-12)
+  expect_identical(out$tags, "one; two")
+  expect_identical(out$mat, "1; 3")
+  # Filter name colliding with core column is disambiguated instead of overwriting.
+  d2 <- prepare_data(x, "study", "r", variance = "vr", es_type = "COR", variance_scale = "r", fitting_scale = "r", filters = c(study = "country"))
+  out2 <- metaUI:::metaUI_selected_data(d2, d2)
+  expect_true(all(c("study", "study_1", "r", "variance_r", "se_r", "se") %in% names(out2)))
+  expect_identical(out2$study, c("S1", "S2"))
+  expect_identical(as.character(out2$study_1), c("DE", "UK"))
+  # 2x2 counts remain exported even when uploaded source lacks metaUI_validation, and list-valued mapped labels normalize.
+  or_raw <- data.frame(study = c("S1", "S2"), a = c(10, 12), b = c(20, 18), c = c(5, 8), d = c(25, 22))
+  or_built <- prepare_data(or_raw, "study", counts = c(ai = "a", bi = "b", ci = "c", di = "d"), es_type = "OR")
+  or_uploaded <- or_built; attr(or_uploaded, "metaUI_validation") <- NULL
+  or_uploaded$metaUI__es_label <- I(list(c("one", "two"), "three"))
+  or_out <- metaUI:::metaUI_selected_data(or_uploaded[1, , drop = FALSE], or_uploaded, or_built)
+  expect_true(all(c("odds_ratio", "log_or", "ai", "bi", "ci", "di", "effect_label") %in% names(or_out)))
+  expect_identical(or_out$effect_label, "one; two")
 })

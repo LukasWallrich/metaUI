@@ -1863,6 +1863,72 @@ metaUI_workbook_dataset <- function(data, built) {
   data[c(order, setdiff(names(data), order))]
 }
 
+# Only the selected rows, with readable, scale-explicit column names for visitors who want a clean
+# data table rather than the full round-trip workbook.
+metaUI_selected_data <- function(df, source = df, built = source) {
+  if (is.null(source)) source <- df
+  if (is.null(built)) built <- source
+  has_values <- function(col) col %in% names(df) && (any(!is.na(df[[col]])) || (col %in% names(source) && any(!is.na(source[[col]]))))
+  flatten_col <- function(v) {
+    if (is.matrix(v) || is.data.frame(v)) {
+      m <- as.matrix(v)
+      if (!nrow(m)) return(character())
+      return(apply(m, 1L, function(r) paste(as.character(r), collapse = "; ")))
+    }
+    if (is.list(v)) {
+      if (!length(v)) return(character())
+      return(vapply(v, function(el) if (is.null(el) || !length(el)) NA_character_ else paste(as.character(el), collapse = "; "), character(1)))
+    }
+    v
+  }
+  cols <- list(study = df$metaUI__study_id, effect_id = df$metaUI__effect_id)
+  if (has_values("metaUI__es_label")) cols$effect_label <- df$metaUI__es_label
+  if (has_values("metaUI__article_label")) cols$source <- df$metaUI__article_label
+  es_type <- as.character(source$metaUI__es_type[1])
+  if (identical(es_type, "ZCOR")) {
+    cols$r <- metaUI_show(df$metaUI__effect_size, source)
+    cols$fisher_z <- df$metaUI__effect_size
+    cols$variance_z <- df$metaUI__variance
+    cols$se_z <- df$metaUI__se
+  } else if (identical(es_type, "COR")) {
+    cols$r <- df$metaUI__effect_size
+    cols$variance_r <- df$metaUI__variance
+    cols$se_r <- df$metaUI__se
+  } else if (identical(es_type, "OR")) {
+    cols$odds_ratio <- metaUI_show(df$metaUI__effect_size, source)
+    cols$log_or <- df$metaUI__effect_size
+    cols$variance_log_or <- df$metaUI__variance
+    cols$se_log_or <- df$metaUI__se
+  } else if (identical(es_type, "RR")) {
+    cols$risk_ratio <- metaUI_show(df$metaUI__effect_size, source)
+    cols$log_rr <- df$metaUI__effect_size
+    cols$variance_log_rr <- df$metaUI__variance
+    cols$se_log_rr <- df$metaUI__se
+  } else {
+    cols$effect_size <- df$metaUI__effect_size
+    cols$variance <- df$metaUI__variance
+    cols$se <- df$metaUI__se
+  }
+  if (has_values("metaUI__pvalue")) cols$p_value <- df$metaUI__pvalue
+  if (has_values("metaUI__N")) cols$sample_size <- df$metaUI__N
+  cols$z_score <- df$metaUI__es_z
+  if (has_values("metaUI__url")) cols$url <- df$metaUI__url
+  counts <- metaUI_count_columns(built)
+  for (nm in names(counts)) if (counts[[nm]] %in% names(df)) cols[[nm]] <- df[[counts[[nm]]]]
+  filter_cols <- grep("^metaUI__filter_", names(df), value = TRUE)
+  other_cols <- setdiff(names(df), grep("^metaUI__", names(df), value = TRUE))
+  extra_cols <- c(filter_cols, other_cols)
+  extra_names <- c(sub("^metaUI__filter_", "", filter_cols), other_cols)
+  if (length(extra_cols)) {
+    start <- length(cols) + 1L
+    for (col in extra_cols) cols[[length(cols) + 1L]] <- df[[col]]
+    names(cols)[seq(start, length.out = length(extra_cols))] <- extra_names
+  }
+  cols <- lapply(cols, flatten_col)
+  names(cols) <- make.unique(names(cols), sep = "_")
+  structure(cols, class = "data.frame", row.names = .set_row_names(nrow(df)))
+}
+
 # The instructions sheet that precedes the dataset sheet.
 metaUI_workbook_instructions <- function(built) {
   roles <- metaUI_upload_roles(built)

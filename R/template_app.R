@@ -65,7 +65,7 @@ labels_and_options <- function(dataset_name, correlation = .6, primary_model = N
         conditionalPanel("!output.metaui_ready", div(class = "metaui-empty", role = "status", placeholder)),
         conditionalPanel("output.metaui_ready && output.no_effects", div(class = \'metaui-empty\', role = \'status\', p(class = \'metaui-empty-title\', \'No effects match this selection\'), p(\'Change the filters, or reset them to select every effect again.\'))),
         conditionalPanel("output.metaui_ready && !output.no_effects", ...))
-      data_help <- HTML("<p class=\'metaui-help-text\'>The workbook holds all rows (not only the selection), the last applied filters and the last results.{if (bayesian) " With Bayesian models, it waits for two extra prior-sensitivity fits." else ""}<br/>Upload is for reanalysis: edit a downloaded workbook and upload it to analyze your version. Its first sheet, instructions, marks the columns you can edit; the others are recomputed from them. Rows may be edited, added or removed, and new categories join their filter. Saved filters and the equivalence bound are restored and analyzed.</p><p class=\'metaui-help-text\'>The R script and Quarto file reproduce the applied selection and its model rows from the workbook of the same analysis, without metaUI. They do not reproduce the plots or diagnostic tabs.</p>")
+      data_help <- HTML("<p class=\'metaui-help-text\'><b>Selected data (.csv / .xlsx)</b> downloads only the rows in the last applied selection, with readable column names. <b>All data, filters and results (.xlsx)</b> holds the full dataset (not only the selection), the last applied filters and the last results.{if (bayesian) " With Bayesian models, it waits for two extra prior-sensitivity fits." else ""}<br/>Upload is for reanalysis: edit a downloaded full workbook and upload it to analyze your version. Its first sheet, instructions, marks the columns you can edit; the others are recomputed from them. Rows may be edited, added or removed, and new categories join their filter. Saved filters and the equivalence bound are restored and analyzed.</p><p class=\'metaui-help-text\'>The R script and Quarto file reproduce the applied selection and its model rows from the full workbook of the same analysis, without metaUI. They do not reproduce the plots or diagnostic tabs.</p>")
 
 
   ')
@@ -307,11 +307,17 @@ generate_ui <- function(data, dataset_name, about, filter_popups, opts = list())
         tags$details(class = "metaui-help metaui-data-tools",
         tags$summary("Download data or code, upload data"),
         metaUI_author_note("download"),
-        actionButton("downloadData", "All data, filters and results (.xlsx)", icon = icon("download")),
+        div(class = "metaui-code-actions", tags$span(class = "metaui-code-label", "Selected rows only"),
+          actionButton("downloadSelectedXlsx", "Selected data (.xlsx)", icon = icon("download")),
+          actionButton("downloadSelectedCsv", "Selected data (.csv)", icon = icon("download"))),
+        div(class = "metaui-code-actions", tags$span(class = "metaui-code-label", "Full workbook (for upload or code)"),
+          actionButton("downloadData", "All data, filters and results (.xlsx)", icon = icon("download"))),
         div(class = "metaui-code-actions", tags$span(class = "metaui-code-label", "Code for the applied selection"),
           actionButton("downloadCode", "R script", icon = icon("download")),
           actionButton("downloadQuarto", "Quarto file", icon = icon("download"))),
         conditionalPanel("false",
+          downloadButton("executeSelectedXlsx", "Execute the selected data Excel download"),
+          downloadButton("executeSelectedCsv", "Execute the selected data CSV download"),
           downloadButton("executeDownload", "Execute the download"),
           downloadButton("executeCodeDownload", "Execute the R script download"),
           downloadButton("executeQuartoDownload", "Execute the Quarto download")
@@ -2096,6 +2102,37 @@ glue_string <- ('
 
 
   workbook_name <- function() paste0(Sys.Date(), "-", gsub("^_+|_+$", "", gsub("[^A-Za-z0-9-]+", "_", dataset_name)), "-metaUI-data.xlsx")
+
+  selected_export <- reactive({
+    req(is.null(state_values$pending_upload_filters))
+    df <- df_filtered()
+    metaUI_selected_data(df, attr(df, "metaUI_source_data"), metaUI__df)
+  })
+
+  output$executeSelectedXlsx <- downloadHandler(
+    filename = function() download_name("selected-data.xlsx"),
+    content = function(file) writexl::write_xlsx(list(selected_data = selected_export()), file)
+  )
+  output$executeSelectedCsv <- downloadHandler(
+    filename = function() download_name("selected-data.csv"),
+    content = function(file) utils::write.csv(selected_export(), file, row.names = FALSE)
+  )
+  outputOptions(output, "executeSelectedXlsx", suspendWhenHidden = FALSE)
+  outputOptions(output, "executeSelectedCsv", suspendWhenHidden = FALSE)
+
+  trigger_selected_download <- function(target_id) {
+    if (!is.null(state_values$pending_upload_filters)) {
+      showModal(modalDialog(title = "Restoring filters", "Wait until the uploaded selection has been analyzed."))
+      return()
+    }
+    if (state_values$ever_analyzed == TRUE) {
+      shinyjs::runjs(paste0("$(\'#", target_id, "\')[0].click();"))
+    } else {
+      showModal(modalDialog(title = "Not analyzed yet", HTML("Click <i>Update results</i> first to apply your selection.")))
+    }
+  }
+  observeEvent(input$downloadSelectedXlsx, trigger_selected_download("executeSelectedXlsx"))
+  observeEvent(input$downloadSelectedCsv, trigger_selected_download("executeSelectedCsv"))
 
   output$executeDownload <- downloadHandler(
     filename = function() {
