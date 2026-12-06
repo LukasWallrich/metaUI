@@ -24,7 +24,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">metaUI</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.2.0.9016</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.2.0.9017</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -277,29 +277,56 @@ so build into a fresh folder and compare changes to preserve hand edits.
 It never clears unrelated files from the folder.</p>
 </div>
 <div class="section level2">
-<h2 id="a-worked-example-the-papers-che-model-as-the-primary-analysis">A worked example: the paper’s CHE model as the primary analysis<a class="anchor" aria-label="anchor" href="#a-worked-example-the-papers-che-model-as-the-primary-analysis"></a>
+<h2 id="marking-a-default-model-as-the-papers-primary-analysis">Marking a default model as the paper’s primary analysis<a class="anchor" aria-label="anchor" href="#marking-a-default-model-as-the-papers-primary-analysis"></a>
 </h2>
-<p>The meta-analysis of team diversity and performance (Wallrich et al.,
-2024) used a CHE model with a within-study correlation of .6. The
-default multilevel model is also a CHE model, at the app’s
-<code>correlation_dependent</code>; this adds the paper’s exact
-specification as a named primary analysis, next to the default
-models:</p>
+<p>When your paper’s main analysis matches one of the built-in models
+(for example, the default CHE multilevel model at
+<code>options = list(correlation_dependent = 0.6)</code> for a
+multi-effect dataset, or <code>"Random-Effects Model"</code> for
+datasets with one effect per study), you do <strong>not</strong> need to
+add a custom copy of it. Point <code>primary_model</code> at the
+built-in model and attach a short display label with
+<code>options = list(primary_note = ...)</code>:</p>
 <div class="sourceCode" id="cb8"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">che</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/metaui_model.html">metaui_model</a></span><span class="op">(</span><span class="st">"Correlated and Hierarchical Effects Model (as in paper)"</span>,</span>
+<code class="sourceCode R"><span><span class="fu"><a href="../reference/generate_shiny.html">generate_shiny</a></span><span class="op">(</span></span>
+<span>  <span class="va">my_data</span>,</span>
+<span>  dataset_name <span class="op">=</span> <span class="st">"Team diversity and performance"</span>,</span>
+<span>  primary_model <span class="op">=</span> <span class="st">"Random-Effects Multilevel Model"</span>,</span>
+<span>  options <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>primary_note <span class="op">=</span> <span class="st">"as in paper"</span><span class="op">)</span>,</span>
+<span>  save_to_folder <span class="op">=</span> <span class="st">"app"</span></span>
+<span><span class="op">)</span></span></code></pre></div>
+<p>This shows
+<code>"Random-Effects Multilevel Model (as in paper)"</code> in the
+Summary, tables, forest plot and Methods while keeping its canonical
+name internally for Methods help, known-interval checks, session caching
+and code export — without fitting the model twice or triggering a
+duplicate-model warning.</p>
+</div>
+<div class="section level2">
+<h2 id="a-worked-example-a-custom-che-model-as-the-primary-analysis">A worked example: a custom CHE model as the primary analysis<a class="anchor" aria-label="anchor" href="#a-worked-example-a-custom-che-model-as-the-primary-analysis"></a>
+</h2>
+<p>When your paper’s primary analysis differs from the default
+multilevel model (for example, using a different within-study
+correlation, a different random-effects structure or cluster-robust
+variance estimation), define it with <code><a href="../reference/metaui_model.html">metaui_model()</a></code> and
+bind it ahead of the default models:</p>
+<div class="sourceCode" id="cb9"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">che</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/metaui_model.html">metaui_model</a></span><span class="op">(</span><span class="st">"Correlated and Hierarchical Effects Model (rho = 0.8)"</span>,</span>
 <span>  fit <span class="op">=</span> <span class="fu">metafor</span><span class="fu">::</span><span class="fu"><a href="https://wviechtb.github.io/metafor/reference/rma.mv.html" class="external-link">rma.mv</a></span><span class="op">(</span></span>
 <span>    yi <span class="op">=</span> <span class="va">metaUI__effect_size</span>,</span>
 <span>    V <span class="op">=</span> <span class="fu">metafor</span><span class="fu">::</span><span class="fu"><a href="https://wviechtb.github.io/metafor/reference/vcalc.html" class="external-link">vcalc</a></span><span class="op">(</span>vi <span class="op">=</span> <span class="va">metaUI__variance</span>, cluster <span class="op">=</span> <span class="va">metaUI__study_id</span>,</span>
-<span>                       obs <span class="op">=</span> <span class="va">metaUI__effect_id</span>, rho <span class="op">=</span> <span class="fl">0.6</span>, data <span class="op">=</span> <span class="va">df</span><span class="op">)</span>,</span>
+<span>                       obs <span class="op">=</span> <span class="va">metaUI__effect_id</span>, rho <span class="op">=</span> <span class="fl">0.8</span>, data <span class="op">=</span> <span class="va">df</span><span class="op">)</span>,</span>
 <span>    random <span class="op">=</span> <span class="op">~</span> <span class="fl">1</span> <span class="op">|</span> <span class="va">metaUI__study_id</span><span class="op">/</span><span class="va">metaUI__effect_id</span>,</span>
 <span>    test <span class="op">=</span> <span class="st">"t"</span>, dfs <span class="op">=</span> <span class="st">"contain"</span>, data <span class="op">=</span> <span class="va">df</span>, method <span class="op">=</span> <span class="st">"REML"</span>, sparse <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span>,</span>
 <span>  extract <span class="op">=</span> <span class="st">"rma"</span>,</span>
 <span>  interval_type <span class="op">=</span> <span class="st">"95% confidence interval"</span>,</span>
-<span>  description <span class="op">=</span> <span class="st">"The paper's main analysis: random effects for studies and for effects within studies, with sampling errors of effects from the same study assumed to correlate at 0.6."</span><span class="op">)</span></span>
+<span>  description <span class="op">=</span> <span class="st">"The paper's main analysis: random effects for studies and for effects within studies, with sampling errors of effects from the same study assumed to correlate at 0.8."</span><span class="op">)</span></span>
 <span></span>
 <span><span class="fu"><a href="../reference/generate_shiny.html">generate_shiny</a></span><span class="op">(</span><span class="va">my_data</span>, dataset_name <span class="op">=</span> <span class="st">"Diversity and team performance"</span>,</span>
 <span>               models <span class="op">=</span> <span class="fu">dplyr</span><span class="fu">::</span><span class="fu"><a href="https://dplyr.tidyverse.org/reference/bind_rows.html" class="external-link">bind_rows</a></span><span class="op">(</span><span class="va">che</span>, <span class="fu"><a href="../reference/metaui_default_models.html">metaui_default_models</a></span><span class="op">(</span><span class="op">)</span><span class="op">)</span>,</span>
-<span>               primary_model <span class="op">=</span> <span class="va">che</span><span class="op">$</span><span class="va">name</span>, save_to_folder <span class="op">=</span> <span class="st">"app"</span><span class="op">)</span></span></code></pre></div>
+<span>               primary_model <span class="op">=</span> <span class="va">che</span><span class="op">$</span><span class="va">name</span>,</span>
+<span>               options <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>primary_note <span class="op">=</span> <span class="st">"as in paper"</span><span class="op">)</span>,</span>
+<span>               save_to_folder <span class="op">=</span> <span class="st">"app"</span><span class="op">)</span></span></code></pre></div>
 <p>The <strong>Moderation</strong> tab extends this model too, because
 it is an effect-level <code><a href="https://wviechtb.github.io/metafor/reference/rma.mv.html" class="external-link">metafor::rma.mv()</a></code> call (optionally
 wrapped in <code><a href="https://wviechtb.github.io/metafor/reference/robust.html" class="external-link">metafor::robust()</a></code>): it adds the moderator to

@@ -1,5 +1,14 @@
 # Changelog
 
+## metaUI 0.2.0.9017
+
+- Added `options = list(primary_note = ...)` (and matching JSON
+  configuration support) to attach a short display label (such as
+  `"as in paper"`) next to `primary_model` across the Summary headline,
+  model and equivalence tables, interactive and downloadable forest
+  plots, Methods, and exported code prose, without duplicating a default
+  model or changing its canonical internal name.
+
 ## metaUI 0.2.0.9016
 
 - Added **Selected data (.xlsx)** and **Selected data (.csv)** downloads

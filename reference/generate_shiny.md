@@ -70,7 +70,10 @@ generate_shiny(
   label the other rows as explorations. If it cannot be estimated for a
   visitor's selection, the app reports why and does not substitute
   another model. The default, `NULL`, declares no primary model, and the
-  app then says that it does not choose between estimators.
+  app then says that it does not choose between estimators. To attach a
+  short label to a default model without duplicating it (for example
+  `"as in paper"`), pass `options = list(primary_note = "as in paper")`
+  alongside `primary_model`.
 
 - filter_popups:
 
@@ -173,6 +176,13 @@ generate_shiny(
     Summary, the leave-one-out diagnostics and the downloads. Defaults
     to 95, as in metafor; 80 is common in some fields.
 
+  - `primary_note` Character. Optional short label shown next to
+    `primary_model` in the Summary, tables, forest plot and Methods (for
+    example `"as in paper"`), without renaming or duplicating a default
+    model. Requires `primary_model` to be set. The model keeps its
+    canonical name for Methods help, known-interval checks and code
+    export.
+
   - `selection_list_threshold` Numeric. From how many filter levels
     should a selection box be shown instead of check boxes? Defaults to
     6.
@@ -273,19 +283,18 @@ raw <- data.frame(study = letters[1:6], d = c(.1, .3, -.1, .4, .2, .5),
                   vi = c(.02, .03, .02, .04, .01, .05))
 app_data <- prepare_data(raw, "study", "d", variance = "vi")
 folder <- tempfile("metaui-example-")
-generate_shiny(app_data, dataset_name = "Example", save_to_folder = folder,
-               launch_app = FALSE)
+generate_shiny(app_data, dataset_name = "Example",
+               primary_model = "Random-Effects Model",
+               options = list(primary_note = "as in paper"),
+               save_to_folder = folder, launch_app = FALSE)
 #> Every study has one effect, so the default models use one random-effects model (metafor::rma.uni, REML, Hartung-Knapp interval) instead of the multilevel model and robust variance estimation. To keep those, pass models = metaui_default_models().
-#> Built the app in /tmp/Rtmp9aZ7qE/metaui-example-1bfd18fc3bcc (6 effects from 6 studies).
+#> Built the app in /tmp/Rtmpdp1ArQ/metaui-example-1bfc3a5e4ab9 (6 effects from 6 studies).
 #> 
 #> Before publishing, check:
 #> - No expected direction is set, so P-uniform star, Hedges-Vevea Selection Model and
 #>   p-curve are not estimated, and PET-PEESE tests two-sided. If your hypothesis predicts
 #>   the direction of the effects, set direction = "positive" or "negative" in
 #>   prepare_data().
-#> - No primary model is set, so the Summary leads with no headline estimate. To lead with
-#>   your main analysis, add primary_model = "Random-Effects Model" (or another model name
-#>   from models.R) to generate_shiny().
 #> - There is no introduction under the title. Say in one or two sentences what question
 #>   the app answers and what positive values mean, with options = list(intro = "...") in
 #>   generate_shiny().
@@ -300,6 +309,6 @@ generate_shiny(app_data, dataset_name = "Example", save_to_folder = folder,
 #> - Studies have no references for visitors to open. Map DOIs with url in prepare_data(),
 #>   then add study_info = fetch_study_metadata(data) to generate_shiny().
 #> 
-#> See these notes in the app with metaUI::preview_app("/tmp/Rtmp9aZ7qE/metaui-example-1bfd18fc3bcc").
+#> See these notes in the app with metaUI::preview_app("/tmp/Rtmpdp1ArQ/metaui-example-1bfc3a5e4ab9").
 unlink(folder, recursive = TRUE)
 ```

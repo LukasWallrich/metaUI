@@ -225,30 +225,60 @@ as `analysis.R` have been edited, and names them;
 folder and compare changes to preserve hand edits. It never clears
 unrelated files from the folder.
 
-## A worked example: the paper’s CHE model as the primary analysis
+## Marking a default model as the paper’s primary analysis
 
-The meta-analysis of team diversity and performance (Wallrich et al.,
-2024) used a CHE model with a within-study correlation of .6. The
-default multilevel model is also a CHE model, at the app’s
-`correlation_dependent`; this adds the paper’s exact specification as a
-named primary analysis, next to the default models:
+When your paper’s main analysis matches one of the built-in models (for
+example, the default CHE multilevel model at
+`options = list(correlation_dependent = 0.6)` for a multi-effect
+dataset, or `"Random-Effects Model"` for datasets with one effect per
+study), you do **not** need to add a custom copy of it. Point
+`primary_model` at the built-in model and attach a short display label
+with `options = list(primary_note = ...)`:
 
 ``` r
 
-che <- metaui_model("Correlated and Hierarchical Effects Model (as in paper)",
+generate_shiny(
+  my_data,
+  dataset_name = "Team diversity and performance",
+  primary_model = "Random-Effects Multilevel Model",
+  options = list(primary_note = "as in paper"),
+  save_to_folder = "app"
+)
+```
+
+This shows `"Random-Effects Multilevel Model (as in paper)"` in the
+Summary, tables, forest plot and Methods while keeping its canonical
+name internally for Methods help, known-interval checks, session caching
+and code export — without fitting the model twice or triggering a
+duplicate-model warning.
+
+## A worked example: a custom CHE model as the primary analysis
+
+When your paper’s primary analysis differs from the default multilevel
+model (for example, using a different within-study correlation, a
+different random-effects structure or cluster-robust variance
+estimation), define it with
+[`metaui_model()`](https://lukaswallrich.github.io/metaUI/reference/metaui_model.md)
+and bind it ahead of the default models:
+
+``` r
+
+che <- metaui_model("Correlated and Hierarchical Effects Model (rho = 0.8)",
   fit = metafor::rma.mv(
     yi = metaUI__effect_size,
     V = metafor::vcalc(vi = metaUI__variance, cluster = metaUI__study_id,
-                       obs = metaUI__effect_id, rho = 0.6, data = df),
+                       obs = metaUI__effect_id, rho = 0.8, data = df),
     random = ~ 1 | metaUI__study_id/metaUI__effect_id,
     test = "t", dfs = "contain", data = df, method = "REML", sparse = TRUE),
   extract = "rma",
   interval_type = "95% confidence interval",
-  description = "The paper's main analysis: random effects for studies and for effects within studies, with sampling errors of effects from the same study assumed to correlate at 0.6.")
+  description = "The paper's main analysis: random effects for studies and for effects within studies, with sampling errors of effects from the same study assumed to correlate at 0.8.")
 
 generate_shiny(my_data, dataset_name = "Diversity and team performance",
                models = dplyr::bind_rows(che, metaui_default_models()),
-               primary_model = che$name, save_to_folder = "app")
+               primary_model = che$name,
+               options = list(primary_note = "as in paper"),
+               save_to_folder = "app")
 ```
 
 The **Moderation** tab extends this model too, because it is an
