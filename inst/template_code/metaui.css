@@ -216,7 +216,8 @@ html.shiny-busy:not(.metaui-background) .metaui-actions #go { opacity: .75; }
 /* While an update runs (metaui.js), the line says so in place of the pending-selection notice. */
 #apply_state_box.metaui-updating { display: block; color: var(--metaui-slate); }
 #apply_state_box.metaui-updating > .shiny-text-output { display: none; }
-.metaui-actions #go.metaui-updating { cursor: progress; }
+.metaui-actions #go.metaui-updating { cursor: progress; pointer-events: none; opacity: .85; }
+html.metaui-fitting .shiny-notification:has(.shiny-progress-notification) { display: none; }
 #executeUpload { margin-bottom: 10px; }
 .metaui-share { margin: 10px 0 0; }
 #link_notice { font-size: .875rem; color: var(--metaui-slate); }
@@ -243,10 +244,16 @@ body:has(.metaui-basis.metaui-stale) #metaui_results .tab-content { opacity: .82
 /* Above the tabs while the results are out of date; the server shows it (metaui-visible). */
 .metaui-stale-banner { display: none; }
 .metaui-link-banner { margin: 0 0 10px; padding: 6px 10px 6px 12px; font-size: .9375rem; line-height: 1.35; color: var(--metaui-attention); background: var(--metaui-attention-bg); border: 1px solid var(--metaui-rule); border-left: 3px solid var(--metaui-attention); border-radius: var(--metaui-radius); }
-.metaui-stale-banner.metaui-visible { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin: 0 0 10px; padding: 6px 10px 6px 12px; font-size: .9375rem; line-height: 1.35; color: var(--metaui-attention); background: var(--metaui-attention-bg); border: 1px solid var(--metaui-rule); border-left: 3px solid var(--metaui-attention); border-radius: var(--metaui-radius); }
+.metaui-stale-banner.metaui-visible, .metaui-stale-banner.metaui-updating { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin: 0 0 10px; padding: 6px 10px 6px 12px; font-size: .9375rem; line-height: 1.35; color: var(--metaui-attention); background: var(--metaui-attention-bg); border: 1px solid var(--metaui-rule); border-left: 3px solid var(--metaui-attention); border-radius: var(--metaui-radius); }
 .metaui-stale-banner .metaui-banner-go { margin: 0; padding: 3px 10px; font-size: .875rem; font-weight: 600; line-height: 1.35; color: var(--metaui-button); background: var(--metaui-accent); border: 1px solid var(--metaui-accent); border-radius: var(--metaui-radius); cursor: pointer; }
 /* Nothing to update while a link or upload is being applied, or when no effects match. */
 .metaui-stale-banner.metaui-restoring .metaui-banner-go { display: none; }
+.metaui-stale-banner.metaui-updating { color: var(--metaui-ink); background: var(--metaui-tint); border-left-color: var(--metaui-accent); }
+.metaui-stale-banner.metaui-updating > .shiny-text-output, .metaui-stale-banner.metaui-updating .metaui-banner-go { display: none; }
+.metaui-updating-banner { display: inline-flex; align-items: center; gap: 8px; font-weight: 500; }
+.metaui-spinner { display: inline-block; width: 14px; height: 14px; flex: 0 0 auto; border: 2px solid var(--metaui-rule); border-top-color: var(--metaui-accent); border-radius: 50%; animation: metaui-spin .75s linear infinite; }
+@keyframes metaui-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .metaui-spinner { animation: none; border-color: var(--metaui-accent); } }
 .metaui-stale-banner .metaui-banner-go:hover { background: var(--metaui-hover); border-color: var(--metaui-hover); }
 .metaui-basis.metaui-stale #selection_overview { color: var(--metaui-attention); }
 .metaui-selection-details { font-size: .875rem; }
