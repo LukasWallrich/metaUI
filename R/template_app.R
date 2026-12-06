@@ -444,6 +444,8 @@ glue_string <- ('
   plot_palette <- reactive(if (isTRUE(input$metaui_dark)) plot_colours_dark else plot_colours)
   # Odds and risk ratios are fitted as logs and shown as ratios, on log axes around 1.
   ratio_scale <- metaUI_scale(metaUI__df$metaUI__es_type[1])$ratio
+  # Correlations fitted on r can have interval limits beyond -1 or 1; displays truncate them there (metaUI_truncate).
+  value_bounds <- if (identical(as.character(metaUI__df$metaUI__es_type[1]), "COR")) c(-1, 1)
 
   # Set app states
     state_values <- reactiveValues(
@@ -731,7 +733,7 @@ glue_string <- ('
   })
   # Shown like the Summary table; downloads keep all raw columns.
   output$computation_comparison <- renderText({
-    table <- computations_comparison()
+    table <- metaUI_truncate(computations_comparison(), value_bounds, c("LCL", "UCL"))
     esc <- function(x) htmltools::htmlEscape(as.character(x))
     if (!"es" %in% names(table))
       return(paste0(\'<table class="table"><thead><tr><th>Note</th></tr></thead><tbody>\',
@@ -769,7 +771,7 @@ glue_string <- ('
       paste0("<li>", esc(table$computation[warned]), " \\u2014 ", esc(table$Model[warned]), ": ", esc(note_text[warned]), "</li>", collapse = ""), "</ol>") else ""
     paste0(\'<table class="table"><thead><tr><th>Computation</th><th>Model</th><th\', num, \'>Estimate</th><th\', num, \'>\',
       esc(interval_head), \'</th><th\', num, \'><i>k</i></th></tr></thead><tbody>\',
-      paste(rows, collapse = ""), "</tbody></table>", notes)
+      paste(rows, collapse = ""), "</tbody></table>", notes, metaUI_truncation_note(table))
   })
   output$computation_note <- renderUI({
     id <- if (is.null(input$computation)) "primary" else input$computation
@@ -917,8 +919,9 @@ glue_string <- ('
       return(div(class = "metaui-empty", role = "status", tags$p(class = "metaui-empty-title", "No effects match this selection"),
         tags$p(if (length(last)) paste0("The ", unname(labels[last]), " filter removed the last remaining effects. "), "Change it, or ", tags$button(type = "button", class = "metaui-reset-link", "reset the filters"), " to select every effect again.")))
     }
-    table <- estimatesfiltered()
-    req(table)
+    computed <- estimatesfiltered()
+    req(computed)
+    table <- metaUI_truncate(computed, value_bounds)
     # Small selections are where the caveat matters most, with or without a declared primary model.
     few_studies <- function(estimated) {
       studies <- length(unique(df_filtered()$metaUI__study_id))
@@ -957,6 +960,10 @@ glue_string <- ('
       # With fewer than three studies the spread between studies is barely estimable, so no interval is given.
       if (row$status == "ok" && isTRUE(is.finite(row$PI_LCL)) && isTRUE(is.finite(row$PI_UCL)) && length(unique(df_filtered()$metaUI__study_id)) >= 3L) tags$p(class = "metaui-primary-reading",
         paste0("In a comparable new study, the effect is expected to lie between ", fmt(row$PI_LCL), " and ", fmt(row$PI_UCL), " (", prediction_level, "% prediction interval).")),
+      # A limit shown here that was truncated at -1 or 1 is named as such.
+      { shown_limits <- intersect(c("LCL", "UCL", if (length(unique(df_filtered()$metaUI__study_id)) >= 3L) c("PI_LCL", "PI_UCL")), names(row))
+        if (row$status == "ok" && any(unlist(row[shown_limits]) != unlist(computed[index[1], shown_limits]), na.rm = TRUE))
+          tags$p(class = "metaui-primary-reading metaui-truncation-note", metaUI_truncation_text) },
       # The tinted first row of the table below names the model and its k; the line here names it only when no estimate is shown.
       { label <- trimws(paste0(if (row$status != "ok") paste0(row$Model, ". Primary analysis, chosen by the authors.") else "",
           if (grepl("hedges|cohen|standardi[sz]ed mean|^smd$", metaUI_eff_size_type_label, ignore.case = TRUE)) " Effects are standardized mean differences, in standard deviations." else
@@ -1013,12 +1020,13 @@ glue_string <- ('
   # Display formatting only: downloads keep the full estimatesfiltered() table.
   # Summary rows are back-transformed to r for correlations; say so on the axis.
   output$effectestimate <- renderText({
-    table <- estimatesfiltered()
+    table <- metaUI_truncate(estimatesfiltered(), value_bounds, c("LCL", "UCL"))
     req(table)
-    metaUI_estimates_html(table, primary_index(table),
+    paste0(metaUI_estimates_html(table, primary_index(table),
       axis_title = metaUI_eff_size_type_label,
       bound = tryCatch(chosen_bound(), error = function(e) NULL),
-      studies = length(unique(df_filtered()$metaUI__study_id)), independent = !anyDuplicated(df_filtered()$metaUI__study_id), ratio = ratio_scale)
+      studies = length(unique(df_filtered()$metaUI__study_id)), independent = !anyDuplicated(df_filtered()$metaUI__study_id), ratio = ratio_scale),
+      metaUI_truncation_note(table))
   })
 
 
@@ -1355,15 +1363,15 @@ glue_string <- ('
       # These coefficients have no r equivalent.
       fisher <- metaUI_fit_suffix(df)
       row <- function(label, value) paste0("<tr><td>", label, \'</td><td class="num">\', value, "</td></tr>")
+      at_mean <- metaUI_truncate(stats::setNames(metaUI_show(c(model$centre$pred, model$centre$ci.lb, model$centre$ci.ub), df), c("es", "LCL", "UCL")), value_bounds)
       return(paste0(\'<table class="table metaui-custom metaui-stats"><tbody>\',
         # The intercept would be the effect at a moderator value of 0, often far outside the data; the mean is inside it.
-        { centre <- model$centre
-          shown <- metaUI_show(c(centre$pred, centre$ci.lb, centre$ci.ub), df)
+        { shown <- at_mean
           digits <- metaUI_digits(shown[2], shown[3]); value <- function(v) metaUI_minus(formatC(v, format = "f", digits = digits))
           row(paste0("Effect at the mean ", htmltools::htmlEscape(sub("^metaUI__filter_", "", input$moderator)), " (", stat(mean(x, na.rm = TRUE)), ") [95% CI]"),
             paste0(value(shown[1]), " [", value(shown[2]), ", ", value(shown[3]), "]")) }, row(paste0("Slope, per unit of ", htmltools::htmlEscape(sub("^metaUI__filter_", "", input$moderator)), fisher, " [95% CI]"), slope_text(model$b[2], model$ci.lb[2], model$ci.ub[2])), row("<i>k</i>", format(sum(!is.na(x)), big.mark = ",")),
         row("Moderator mean (SD)", paste0(stat(mean(x, na.rm = TRUE)), " (", stat(stats::sd(x, na.rm = TRUE)), ")")),
-        row("Moderator range", range_text), "</tbody></table>"))
+        row("Moderator range", range_text), "</tbody></table>", metaUI_truncation_note(at_mean)))
     }
     levels <- model$levels
     counts <- table(x)
@@ -1372,10 +1380,12 @@ glue_string <- ('
     reference <- intersect(c(primary_index(summary), which(models_to_run$code %in% c(metaUI_code_multilevel, metaUI_code_random))), which(summary$status == "ok"))
     overall <- summary$es[reference]
     shown <- metaUI_show(df$metaUI__effect_size, df)
-    metaUI_moderator_html(levels, metaUI_show(as.numeric(model$b), df), metaUI_show(model$ci.lb, df), metaUI_show(model$ci.ub, df),
+    ci <- metaUI_truncate(data.frame(LCL = metaUI_show(model$ci.lb, df), UCL = metaUI_show(model$ci.ub, df)), value_bounds)
+    paste0(metaUI_moderator_html(levels, metaUI_show(as.numeric(model$b), df), ci$LCL, ci$UCL,
       as.integer(counts[levels]), x, shown,
       paste0(df$metaUI__study_id, ": ", round(shown, 2)), metaUI_eff_size_type_label,
-      ref = if (length(overall)) overall[1] else NULL, ref_label = if (length(overall)) summary$Model[reference[1]], se = df$metaUI__se, show_effects = isTRUE(input$moderator_effects), keep_order = metaUI_author_order(x), ratio = ratio_scale)
+      ref = if (length(overall)) overall[1] else NULL, ref_label = if (length(overall)) summary$Model[reference[1]], se = df$metaUI__se, show_effects = isTRUE(input$moderator_effects), keep_order = metaUI_author_order(x), ratio = ratio_scale),
+      metaUI_truncation_note(ci))
   })
 
   output$moderation_text <- shiny::renderText({
@@ -1469,10 +1479,13 @@ glue_string <- ('
     validate(need(nrow(df) > 0, "No effects selected."))
     metaUI_forest_rows(df, estimatesfiltered(), models_to_run, primary_model)
   })
+  # What the forest plot shows; its download keeps the computed limits.
+  forest_shown <- reactive(metaUI_truncate(forest_rows(), value_bounds, width = TRUE))
   # Every page of a download shares the axis of the whole selection.
   forest_plot_for <- function(rows, top_axis = FALSE, family = plot_colours$family, capacity = NULL) metaUI_forest_plot(rows, df_filtered()$metaUI__display_scale[1],
     colours = plot_colours, top_axis = top_axis, family = family, axis_title = metaUI_eff_size_type_label, capacity = capacity,
-    limits = range(c(forest_rows()$LCL, forest_rows()$UCL, forest_rows()$es), na.rm = TRUE))
+    limits = range(c(forest_shown()$LCL, forest_shown()$UCL, forest_shown()$es), na.rm = TRUE)) +
+    if (isTRUE(attr(forest_shown(), "truncated")) || isTRUE(attr(forest_studies(), "truncated"))) ggplot2::labs(caption = "Interval limits beyond -1 or 1 are shown truncated at -1 or 1.")
   forest_height <- function(rows) 90 + 20 * rows
   # Downloads follow the order on screen: the PNG is the page shown, the PDF every study, a few dozen effects to a page.
   forest_screen_order <- function() metaUI_forest_order(forest_rows(), forest_studies(), forest_view$sort)
@@ -1505,10 +1518,11 @@ glue_string <- ('
     pages <- ceiling(length(order) / 50L)
     p(class = "metaui-note metaui-forest-found", paste0(name, if (pages > 1L) paste0(" is on page ", ceiling(position / 50L), " of ", pages, ", marked") else " is marked", " in the table below."))
   })
-  forest_studies <- reactive(metaUI_forest_studies(df_agg()))
+  forest_studies <- reactive(metaUI_truncate(metaUI_forest_studies(df_agg()), value_bounds, width = TRUE))
   forest_details <- reactive(metaUI_effect_details(df_filtered()))
   output$foreststudies <- renderText({
-    metaUI_forest_html(forest_rows(), metaUI_eff_size_type_label, studies = forest_studies(), details = forest_details(), page = forest_view$page, sort = forest_view$sort, found = forest_view$found, ratio = ratio_scale)
+    paste0(metaUI_forest_html(forest_shown(), metaUI_eff_size_type_label, studies = forest_studies(), details = forest_details(), page = forest_view$page, sort = forest_view$sort, found = forest_view$found, ratio = ratio_scale),
+      metaUI_truncation_note(forest_shown(), forest_studies()))
   })
   output$forest_aggregation_note <- renderUI({
     req(aggregation_method[1] == "gls")
@@ -1516,7 +1530,7 @@ glue_string <- ('
     if (nzchar(note)) p(class = "metaui-note metaui-warning-text", note)
   })
   output$forest_pdf <- downloadHandler(filename = function() download_name("forest-plot.pdf"), content = function(file) {
-    pages <- metaUI_forest_chunks(forest_rows(), forest_screen_order(), <<opts$max_forest_plot_rows>>)
+    pages <- metaUI_forest_chunks(forest_shown(), forest_screen_order(), <<opts$max_forest_plot_rows>>)
     capacity <- max(vapply(pages, nrow, integer(1)))
     # Cairo embeds the letters of any study name; the plain PDF device lacks some (\\u0131, say).
     # A Mac without XQuartz reports cairo but cannot load it (a warning, and no device opens);
@@ -1537,12 +1551,12 @@ glue_string <- ('
   output$forest_png <- downloadHandler(filename = function() download_name("forest-plot.png"), content = function(file) {
     order <- forest_screen_order()
     page <- max(1L, min(forest_view$page, ceiling(length(order) / 50L)))
-    rows <- metaUI_forest_subset(forest_rows(), order[seq((page - 1L) * 50L + 1L, min(page * 50L, length(order)))])
+    rows <- metaUI_forest_subset(forest_shown(), order[seq((page - 1L) * 50L + 1L, min(page * 50L, length(order)))])
     ggplot2::ggsave(file, forest_plot_for(rows, top_axis = forest_height(nrow(rows)) > 700), device = "png", width = 10,
       height = forest_height(nrow(rows)) / 96, dpi = 120, limitsize = FALSE)
   })
   output$forest_csv <- downloadHandler(filename = function() download_name("forest-plot-data.csv"), content = function(file) {
-    utils::write.csv(forest_rows(), file, row.names = FALSE)
+    utils::write.csv(metaUI_truncation_label(forest_rows(), value_bounds), file, row.names = FALSE)
   })
 
   # FUNNEL PLOT -------------------------------------------------------------
@@ -1886,11 +1900,11 @@ glue_string <- ('
   output$loo_panel <- renderUI({
     result <- loo_result()
     df <- df_filtered()
-    table <- result$table
+    table <- metaUI_truncate(result$table, value_bounds)
     unit <- result$unit
     ci <- result$interval
     units <- if (unit == "source") "sources" else "studies"
-    full <- metaUI_show(result$full[c("es", "LCL", "UCL")], result$scale)
+    full <- metaUI_truncate(metaUI_show(result$full[c("es", "LCL", "UCL")], result$scale), value_bounds)
     bound <- tryCatch(chosen_bound(), error = function(e) NULL)
     digits <- metaUI_digits(c(full[["LCL"]], table$LCL), c(full[["UCL"]], table$UCL))
     fmt <- function(x) metaUI_minus(formatC(x, format = "f", digits = digits))
@@ -1927,12 +1941,14 @@ glue_string <- ('
     # How the spread of true effects changes: only refits re-estimate it. The prediction interval where
     # the model gives one (display scale), otherwise tau (fitting scale).
     spread <- if (!result$refit || !any(estimated)) "" else {
-      pi_full <- metaUI_show(unname(result$full[c("PI_LCL", "PI_UCL")]), result$scale)
+      # Widths compare the computed intervals; the limits shown are truncated at -1 or 1 for correlations on r.
+      pi_computed <- metaUI_show(result$full[c("PI_LCL", "PI_UCL")], result$scale)
+      pi_full <- unname(metaUI_truncate(pi_computed, value_bounds)); pi_computed <- unname(pi_computed)
       if (all(is.finite(pi_full)) && !is.null(table$PI_LCL) && any(is.finite(table$PI_LCL))) {
-        width <- table$PI_UCL - table$PI_LCL
-        most <- which.max(abs(width - diff(pi_full)))
+        width <- result$table$PI_UCL - result$table$PI_LCL
+        most <- which.max(abs(width - diff(pi_computed)))
         paste0("With all ", units, ", the ", prediction_level, "% prediction interval (where true effects are expected to lie) is [", fmt(pi_full[1]), ", ", fmt(pi_full[2]),
-          "]. Leaving out one ", unit, " at a time, its width ranges from ", fmt(min(width, na.rm = TRUE)), " to ", fmt(max(width, na.rm = TRUE)), " (all ", units, ": ", fmt(diff(pi_full)),
+          "]. Leaving out one ", unit, " at a time, its width ranges from ", fmt(min(width, na.rm = TRUE)), " to ", fmt(max(width, na.rm = TRUE)), " (all ", units, ": ", fmt(diff(pi_computed)),
           "); leaving out ", htmltools::htmlEscape(table$study[most]), " changes it most, to [", fmt(table$PI_LCL[most]), ", ", fmt(table$PI_UCL[most]), "].")
       } else if (isTRUE(is.finite(result$full[["tau"]])) && !is.null(table$tau) && any(is.finite(table$tau)))
         paste0("The SD of true effects (&tau;, on the fitting scale) is ", fmt(result$full[["tau"]]), " with all ", units, " and ranges from ", fmt(min(table$tau, na.rm = TRUE)), " to ", fmt(max(table$tau, na.rm = TRUE)), " leaving out one ", unit, " at a time.")
@@ -1958,6 +1974,7 @@ glue_string <- ('
       if (nzchar(spread)) p(class = "metaui-reading", HTML(spread)),
       p(class = "metaui-note", HTML(model_note)),
       div(class = "metaui-scroll", HTML(metaUI_loo_html(table[shown, , drop = FALSE], full, metaUI_eff_size_type_label, bound, show = length(shown), unit = unit, interval = ci, ratio = ratio))),
+      HTML(metaUI_truncation_note(table, full)),
       div(class = "metaui-export-actions metaui-loo-actions",
         if (count > length(shown) || loo_show_all()) actionButton("loo_all", if (loo_show_all()) "Show the largest changes" else paste("Show all", format(count, big.mark = ","), units)),
         downloadButton("loo_csv", "Download table (.csv)")),
@@ -1972,7 +1989,7 @@ glue_string <- ('
   })
   output$loo_csv <- downloadHandler(filename = function() download_name(if (identical(loo_result()$unit, "source")) "leave-one-source-out.csv" else "leave-one-study-out.csv"), content = function(file) {
     result <- loo_result()
-    out <- result$table
+    out <- metaUI_truncation_label(result$table, value_bounds)
     if (identical(result$unit, "source")) names(out)[names(out) == "study"] <- "source"
     out$left_out <- result$unit
     out$model <- result$model
@@ -2044,9 +2061,9 @@ glue_string <- ('
     list(
       instructions = metaUI_workbook_instructions(metaUI__df),
       dataset = metaUI_workbook_dataset(attr(df_filtered(), "metaUI_source_data"), metaUI__df),
-      summary = if (nrow(df_filtered())) as.data.frame(estimatesfiltered()) else data.frame(status = "unsupported", reason = "No eligible rows selected"),
+      summary = if (nrow(df_filtered())) metaUI_truncation_label(as.data.frame(estimatesfiltered()), value_bounds) else data.frame(status = "unsupported", reason = "No eligible rows selected"),
       filters = filter_selections,
-      computations = if (length(metaUI_computation_specs(metaUI__df)) && nrow(df_filtered())) computations_comparison() else data.frame(computation = "As supplied"),
+      computations = if (length(metaUI_computation_specs(metaUI__df)) && nrow(df_filtered())) metaUI_truncation_label(computations_comparison(), value_bounds) else data.frame(computation = "As supplied"),
       bayesian_sensitivity = if (!is.null(bayesian_options) && nrow(df_filtered())) bayesian_sensitivity() else data.frame(status = "not enabled"),
       equivalence = if (nrow(df_filtered())) interval_assessment() else data.frame(assessment = "Not assessed", reason = "No eligible rows selected",
         bound = if (is.null(bound <- tryCatch(chosen_bound(), error = function(e) NULL))) NA_real_ else bound),
