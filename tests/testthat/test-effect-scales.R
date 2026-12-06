@@ -86,4 +86,10 @@ test_that("correlations fitted on r are drawn within -1 and 1, with arrows where
   arrows <- Filter(function(layer) !is.null(layer$geom_params$arrow), plot$layers)
   expect_length(arrows, 2L) # the effects' and the clipped summary diamond's
   expect_true(all(unlist(lapply(built$data, function(d) c(d$x, d$xend)[is.finite(c(d$x, d$xend))])) >= -1))
+  # An estimate beyond 1 still gets its arrow, drawn just inside the end.
+  beyond <- data.frame(kind = c("Model summary", "Selected effect"), label = c("Model", "A"), study = c(NA, "A"), es = c(1.1, .5), LCL = c(.7, .1), UCL = c(1.5, .9))
+  plot <- metaUI:::metaUI_forest_plot(beyond, "r", limits = c(.1, 1.5))
+  arrow <- suppressWarnings(ggplot2::ggplot_build(plot))$data[[which(vapply(plot$layers, function(l) !is.null(l$geom_params$arrow), logical(1)))]]
+  expect_equal(nrow(arrow), 1L)
+  expect_true(arrow$x < 1 && arrow$xend == 1)
 })

@@ -2037,8 +2037,10 @@ metaUI_forest_plot <- function(rows, scale, colours = metaUI_plot_colours(), lab
     limits <- if (is.null(limits)) c(-1, 1) else c(max(limits[1], -1), min(limits[2], 1))
     clip <- function(x) pmin(pmax(x, limits[1]), limits[2])
     ends <- function(x) {
-      lo <- x[x$LCL < limits[1], , drop = FALSE]; lo$end <- rep(limits[1], nrow(lo))
-      hi <- x[x$UCL > limits[2], , drop = FALSE]; hi$end <- rep(limits[2], nrow(hi))
+      # An arrow starts at the estimate, or just inside the end when the estimate lies beyond it.
+      step <- diff(limits) / 25
+      lo <- x[x$LCL < limits[1], , drop = FALSE]; lo$end <- rep(limits[1], nrow(lo)); lo$start <- pmax(clip(lo$es), limits[1] + step)
+      hi <- x[x$UCL > limits[2], , drop = FALSE]; hi$end <- rep(limits[2], nrow(hi)); hi$start <- pmin(clip(hi$es), limits[2] - step)
       out <- rbind(lo, hi)
       out[is.finite(out$es), , drop = FALSE]
     }
@@ -2052,10 +2054,10 @@ metaUI_forest_plot <- function(rows, scale, colours = metaUI_plot_colours(), lab
     {if (nrow(summaries)) ggplot2::geom_hline(yintercept = min(summaries$row) - .5, colour = colours$ink, linewidth = .4)} +
     ggplot2::geom_segment(data = effects, ggplot2::aes(x = .data$LCL, xend = .data$UCL, yend = .data$row), colour = colours$ink, linewidth = .4) +
     ggplot2::geom_point(data = effects, shape = 16, size = 1.9, colour = colours$ink) +
-    {if (nrow(past)) ggplot2::geom_segment(data = past, ggplot2::aes(x = .data$es, xend = .data$end, yend = .data$row), colour = colours$ink, linewidth = .4,
+    {if (nrow(past)) ggplot2::geom_segment(data = past, ggplot2::aes(x = .data$start, xend = .data$end, yend = .data$row), colour = colours$ink, linewidth = .4,
       arrow = ggplot2::arrow(length = ggplot2::unit(5, "pt"), type = "closed"))} +
     {if (nrow(summaries)) ggplot2::geom_polygon(data = diamonds, ggplot2::aes(x = .data$x, y = .data$y, group = .data$id), inherit.aes = FALSE, fill = colours$accent)} +
-    {if (nrow(past_summaries)) ggplot2::geom_segment(data = past_summaries, ggplot2::aes(x = .data$es, xend = .data$end, yend = .data$row), colour = colours$accent, linewidth = .6,
+    {if (nrow(past_summaries)) ggplot2::geom_segment(data = past_summaries, ggplot2::aes(x = .data$start, xend = .data$end, yend = .data$row), colour = colours$accent, linewidth = .6,
       arrow = ggplot2::arrow(length = ggplot2::unit(6, "pt"), type = "closed"))} +
     # The top diamond reaches beyond the last row; keep it rather than drop it as out of range.
     ggplot2::scale_y_continuous(breaks = rows$row, labels = rows$label, limits = c(1, capacity), expand = ggplot2::expansion(add = .8), oob = function(x, range) x,
