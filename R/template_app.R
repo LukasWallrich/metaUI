@@ -1734,8 +1734,9 @@ glue_string <- ('
     centre <- mean(metaUI__df$metaUI__effect_size)
     # The mean stays in the formula even when it rounds to zero, so that visitors see it is subtracted.
     # A mean near zero gets the decimals that keep it from rounding to 0.00.
-    digits <- if (centre == 0) 2L else min(6L, max(2L, ceiling(-log10(abs(centre))) + 1L))
-    numerator <- paste0("(effect ", if (centre < 0) "+" else metaUI_minus("-"), " ", formatC(abs(centre), format = "f", digits = digits), ")")
+    # Below 0.000001 it is given in scientific notation instead.
+    digits <- if (centre == 0) 2L else max(2L, ceiling(-log10(abs(centre))) + 1L)
+    numerator <- paste0("(effect ", if (centre < 0) "+" else metaUI_minus("-"), " ", if (digits > 6L) formatC(abs(centre), format = "e", digits = 1) else formatC(abs(centre), format = "f", digits = digits), ")")
     p(class = "metaui-note", HTML(paste0("The Exclude extreme effects filter uses <i>z</i> = (effect ", metaUI_minus("-"), " mean of all effects in the full dataset) / their SD = ", numerator, " / ",
       round_(sd(metaUI__df$metaUI__effect_size), 2), if (nzchar(metaUI_scale(metaUI__df$metaUI__es_type[1])$fit)) paste0(", on the ", metaUI_scale(metaUI__df$metaUI__es_type[1])$fit, " scale") else "", ".")))
   })
