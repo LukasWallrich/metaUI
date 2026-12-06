@@ -1,3 +1,7 @@
+# metaUI 0.2.0.9015
+
+- Model fitting now displays an inline progress banner with a spinner and per-model step updates directly above the results headline (replacing the stale-filters notice while an update is running and suppressing the duplicate corner notification shell).
+
 # metaUI 0.2.0.9014
 
 - Narrow-screen layout fixes: Publication bias plots no longer overflow horizontally after resizing to 390 px, and the Forest plot **Order by** control (`study` / `largest` / `smallest`) stays on a single row at 390 px.

@@ -692,8 +692,24 @@ glue_string <- ('
 
    state_values$ever_analyzed <- TRUE
 
-    fit_cached(df, models_to_run, correlation_dependent, aggregation_method[1], prediction_level)
+    prog_state <- new.env(parent = emptyenv())
+    on.exit(if (!is.null(prog_state$prog)) prog_state$prog$close(), add = TRUE)
+    fit_cached(df, models_to_run, correlation_dependent, aggregation_method[1], prediction_level,
+      progress = function(i, total, name) {
+        if (is.null(prog_state$prog)) {
+          prog_state$prog <- shiny::Progress$new(session, min = 0, max = total)
+          prog_state$prog$set(message = "Updating results")
+        }
+        prog_state$prog$set(value = i - 1, detail = sprintf("Fitting %s (%d of %d)", name, i, total))
+      })
   })
+
+  # Tell the browser when a requested update has finished (even for cached or empty selections)
+  # so the inline progress banner clears at the right idle boundary, not on an earlier filter flush.
+  observeEvent(input$go, {
+    try(estimatesreactive(), silent = TRUE)
+    session$sendCustomMessage("metaui_fit_done", list(go = as.integer(input$go)))
+  }, priority = -10)
 
   # Results replace the opening view only when they exist, so visitors never see empty sections.
   output$metaui_ready <- reactive({

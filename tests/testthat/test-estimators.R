@@ -186,3 +186,18 @@ test_that("the shipped CC-BY example keeps its membership and reproduces the sou
   expect_equal(c(actual$fit_es, actual$fit_LCL, actual$fit_UCL), c(as.numeric(reference$b), reference$ci.lb, reference$ci.ub), tolerance = 1e-8)
   expect_lt(abs(actual$es - as.numeric(provenance$gate$replicated_r)), 5e-5)
 })
+
+test_that("metaUI_fit_models() and metaUI_fit_cache() report progress only on cache misses", {
+  d <- prepared()
+  models <- metaui_default_models()[1:2, ]
+  seen <- character()
+  cache <- metaUI:::metaUI_fit_cache(2L)
+  cb <- function(i, total, name) seen <<- c(seen, sprintf("%d/%d:%s", i, total, name))
+  first <- cache(d, models, progress = cb)
+  expect_false(first$cache_hit)
+  expect_identical(seen, paste0(1:2, "/2:", models$name))
+  seen <- character()
+  second <- cache(d, models, progress = cb)
+  expect_true(second$cache_hit)
+  expect_identical(seen, character())
+})

@@ -1385,7 +1385,7 @@ metaUI_fit_cache <- function(max_entries = 3L, limit = 3L, seed = NULL) {
   # every visitor opens on it anyway. Apps that must fit afresh are built with opening_results = FALSE.
   entries <- if (is.null(seed)) list() else list(seed)
   # The prediction level is fixed for an app, so it is not part of the key.
-  cached <- function(df, models, correlation = .6, aggregation = "unweighted", prediction_level = 95) {
+  cached <- function(df, models, correlation = .6, aggregation = "unweighted", prediction_level = 95, progress = NULL) {
     started <- proc.time()[["elapsed"]]
     key <- list(data = df, models = models, correlation = correlation, aggregation = aggregation)
     match <- which(vapply(entries, function(x) identical(x$key, key), logical(1)))
@@ -1395,7 +1395,7 @@ metaUI_fit_cache <- function(max_entries = 3L, limit = 3L, seed = NULL) {
       entries <<- c(list(entry), entries[-match[1]])
       result <- entry$value
     } else {
-      result <- metaUI_fit_models(df, models, correlation, aggregation, prediction_level)
+      result <- metaUI_fit_models(df, models, correlation, aggregation, prediction_level, progress = progress)
       if (max_entries > 0L) entries <<- utils::head(c(list(list(key = key, value = result)), entries), max_entries)
     }
     result$table$cache_hit <- hit
@@ -1586,7 +1586,7 @@ metaUI_model_reason <- function(spec, df) {
   NULL
 }
 
-metaUI_fit_models <- function(df, models, correlation = .6, aggregation = "unweighted", prediction_level = 95) {
+metaUI_fit_models <- function(df, models, correlation = .6, aggregation = "unweighted", prediction_level = 95, progress = NULL) {
   metaUI_validate_prepared(df)
   if (!nrow(df)) stop("No eligible rows remain after filtering.")
   df_agg <- metaUI_aggregate(df, correlation, aggregation)
@@ -1605,6 +1605,7 @@ metaUI_fit_models <- function(df, models, correlation = .6, aggregation = "unwei
   loo <- vector("list", nrow(models))
   rows <- lapply(seq_len(nrow(models)), function(i) {
     spec <- models[i, , drop = FALSE]
+    if (is.function(progress)) progress(i, nrow(models), spec$name)
     bias <- metaUI_model_role(spec, NA_character_) %in% metaUI_bias_roles
     x <- if (bias) { if (isTRUE(spec$aggregated)) bias_agg else bias_df } else if (isTRUE(spec$aggregated)) df_agg else df
     reason <- if (nrow(x)) metaUI_model_reason(spec, x) else "No eligible rows: correlations of -1 or 1 have no Fisher z"

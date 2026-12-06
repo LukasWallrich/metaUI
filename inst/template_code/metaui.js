@@ -829,58 +829,197 @@
   });
 })(jQuery);
 
-/* Update results: a new fit can take several seconds, so the button and the status line say
-   that it is running until the new results have arrived; the server then rewrites the status
-   line itself. Updates that finish quickly (cached fits) change nothing on screen, nor do clicks
-   with nothing to apply (such as the automatic opening run). */
+/* Update results: a new fit can take several seconds, so the button, the sidebar status line
+   and the banner above the results say that an update is running until the server signals
+   metaui_fit_done for that run's go counter. Server-side shiny::Progress details are mirrored
+   into the banner near the headline, including for uncached opening fits. */
 (function ($) {
   'use strict';
-  var run = 0, label = null, showTimer;
+  var run = 0, label = null, showTimer = null, dirty = false, observer = null, currentDone = null, lastDetail = '', active = false, expectedGo = 0, activeGo = 0, disabledByUs = false;
   function parts() {
     var go = document.getElementById('go');
-    return { go: go, text: go && (go.querySelector('.action-label') || go), box: document.getElementById('apply_state_box') };
+    return {
+      go: go,
+      text: go && (go.querySelector('.action-label') || go),
+      box: document.getElementById('apply_state_box'),
+      banner: document.getElementById('metaui_stale_banner')
+    };
   }
-  function show() {
+  function setDetail(detail) {
+    if (detail === lastDetail) return;
+    lastDetail = detail;
+    var msg = detail ? ('Updating results: ' + detail + '…') : 'Updating results…';
     var p = parts();
-    if (!p.go) return;
-    if (label === null) label = p.text.textContent;
-    p.text.textContent = 'Updating…';
-    p.go.classList.add('metaui-updating');
-    if (!p.box) return;
-    var note = p.box.querySelector('.metaui-updating-note');
-    if (!note) { note = document.createElement('span'); note.className = 'metaui-updating-note'; p.box.appendChild(note); }
-    note.textContent = 'Updating results…';
-    p.box.classList.add('metaui-updating');
+    var bText = p.banner && p.banner.querySelector('.metaui-updating-text');
+    if (bText && bText.textContent !== msg) bText.textContent = msg;
+    var sNote = p.box && p.box.querySelector('.metaui-updating-note');
+    if (sNote && sNote.textContent !== msg) sNote.textContent = msg;
+  }
+  function findFitNotification() {
+    var notes = document.querySelectorAll('#shiny-notification-panel .shiny-progress-notification');
+    for (var i = notes.length - 1; i >= 0; i--) {
+      if (notes[i].metauiFitDone) continue;
+      var msgEl = notes[i].querySelector('.progress-message');
+      if (msgEl && msgEl.textContent.trim() === 'Updating results') return notes[i];
+    }
+    return null;
+  }
+  function markCurrentNotificationsDone() {
+    var notes = document.querySelectorAll('#shiny-notification-panel .shiny-progress-notification');
+    for (var i = 0; i < notes.length; i++) notes[i].metauiFitDone = true;
+  }
+  function show(detail) {
+    active = true;
+    var p = parts();
+    if (p.go) {
+      if (label === null) label = p.text.textContent;
+      p.text.textContent = 'Updating…';
+      p.go.classList.add('metaui-updating');
+      p.go.setAttribute('aria-busy', 'true');
+      if (!disabledByUs && !p.go.disabled) {
+        p.go.disabled = true;
+        disabledByUs = true;
+      }
+    }
+    document.documentElement.classList.add('metaui-fitting');
+    if (p.box) {
+      var note = p.box.querySelector('.metaui-updating-note');
+      if (!note) { note = document.createElement('span'); note.className = 'metaui-updating-note'; p.box.appendChild(note); }
+      note.textContent = detail ? ('Updating results: ' + detail + '…') : 'Updating results…';
+      p.box.classList.add('metaui-updating');
+    }
+    if (p.banner) {
+      var bar = p.banner.querySelector('.metaui-updating-banner');
+      if (!bar) {
+        bar = document.createElement('span');
+        bar.className = 'metaui-updating-banner';
+        bar.innerHTML = '<span class="metaui-spinner" aria-hidden="true"></span><span class="metaui-updating-text">Updating results…</span>';
+        p.banner.appendChild(bar);
+      }
+      p.banner.classList.add('metaui-updating');
+    }
+    if (detail) setDetail(detail);
   }
   function restore() {
     clearTimeout(showTimer);
+    markCurrentNotificationsDone();
+    active = false;
+    lastDetail = '';
+    document.documentElement.classList.remove('metaui-fitting');
     var p = parts();
     if (p.go && label !== null) p.text.textContent = label;
     label = null;
-    if (p.go) p.go.classList.remove('metaui-updating');
+    if (p.go) {
+      p.go.classList.remove('metaui-updating');
+      p.go.removeAttribute('aria-busy');
+      if (disabledByUs) {
+        p.go.disabled = false;
+        disabledByUs = false;
+      }
+    }
     if (p.box) {
       p.box.classList.remove('metaui-updating');
       var note = p.box.querySelector('.metaui-updating-note');
       if (note) note.remove();
     }
+    if (p.banner) {
+      p.banner.classList.remove('metaui-updating');
+      var bar = p.banner.querySelector('.metaui-updating-banner');
+      if (bar) bar.remove();
+    }
+    dirty = false;
   }
+  function syncProgress() {
+    var note = findFitNotification();
+    if (!note) return;
+    var detailEl = note.querySelector('.progress-detail');
+    var txt = detailEl ? detailEl.textContent.trim() : '';
+    // Uncached opening fits (such as opening_results = FALSE or static exports) emit a server
+    // progress notification without a user click; show the inline banner near the headline there too.
+    if (!active) show(txt);
+    else if (txt) setDetail(txt);
+  }
+  function startObserver() {
+    if (observer || !document.body) return;
+    observer = new MutationObserver(function (mutations) {
+      for (var i = 0; i < mutations.length; i++) {
+        var t = mutations[i].target;
+        if (t && t.closest && t.closest('#shiny-notification-panel')) { syncProgress(); return; }
+        var added = mutations[i].addedNodes;
+        for (var j = 0; j < added.length; j++) {
+          if (added[j].nodeType === 1 && (added[j].id === 'shiny-notification-panel' || added[j].querySelector && added[j].querySelector('.shiny-progress-notification'))) {
+            syncProgress(); return;
+          }
+        }
+      }
+    });
+    observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+  }
+  $(document).on('input change changed.bs.select', '#filters, #z_score_filter', function () {
+    dirty = true;
+  });
+  $(document).on('shiny:idle', function () {
+    if (active || !dirty) return;
+    var p = parts();
+    var needsRun = !!(p.go && p.go.classList.contains('metaui-needs-run'));
+    var hasStale = !!(p.banner && p.banner.classList.contains('metaui-visible'));
+    if (!needsRun && !hasStale) dirty = false;
+  });
+  var bindHandler = function () {
+    startObserver();
+    if (!window.Shiny || !window.Shiny.addCustomMessageHandler) return;
+    window.Shiny.addCustomMessageHandler('metaui_fit_done', function (msg) {
+      var doneGo = msg && msg.go !== undefined ? Number(msg.go) : 0;
+      if (doneGo > activeGo) activeGo = doneGo;
+      if (currentDone) {
+        currentDone(doneGo);
+      } else if (active && doneGo >= expectedGo) {
+        // Completes an uncached opening fit that had no user click handler waiting on it.
+        var clearOpening = function () {
+          $(document).off('shiny:idle', clearOpening);
+          if (!currentDone && active) restore();
+        };
+        if (!document.documentElement.classList.contains('shiny-busy')) restore();
+        else $(document).on('shiny:idle', clearOpening);
+      }
+    });
+  };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bindHandler);
+  else bindHandler();
+
   $(document).on('click', '#go', function () {
-    if (this.disabled || !this.classList.contains('metaui-needs-run')) return;
+    var banner = document.getElementById('metaui_stale_banner');
+    var hasStale = !!(banner && banner.classList.contains('metaui-visible'));
+    if (this.disabled || this.classList.contains('metaui-updating')) return;
+    if (!this.classList.contains('metaui-needs-run') && !dirty && !hasStale) return;
+    // Shiny's action-button handler binds before metaui.js and increments $(this).data('val')
+    // (and sends it under 'go:shiny.action'), so read that exact counter for this click.
+    var btnVal = Number($(this).data('val')) || 0;
+    var inputVals = window.Shiny && window.Shiny.shinyapp && window.Shiny.shinyapp.$inputValues;
+    var inputGo = Number(inputVals && (inputVals['go:shiny.action'] !== undefined ? inputVals['go:shiny.action'] : inputVals.go)) || 0;
+    expectedGo = Math.max(btnVal, inputGo, expectedGo + 1, activeGo + 1);
+    var targetGo = expectedGo;
     var mine = ++run, answered = false;
     clearTimeout(showTimer);
-    showTimer = setTimeout(function () { if (mine === run) show(); }, 300);
-    // Shiny goes idle several times during one update (outputs that do not need the fit come
-    // first). The selection line is redrawn with the fitted results, so the update has finished
-    // at the first idle after it.
-    var value = function (event) { if (event.name === 'selection_overview') answered = true; };
-    var idle = function () { if (answered) finish(); };
+    if (hasStale) show();
+    else showTimer = setTimeout(function () { if (mine === run && !answered) show(); }, 150);
     var finish = function () {
       clearTimeout(giveUp);
-      $(document).off('shiny:value', value).off('shiny:idle', idle);
+      if (currentDone === onDone) currentDone = null;
+      $(document).off('shiny:idle', idle).off('shiny:disconnected', abort);
       if (mine === run) restore();
     };
+    var onDone = function (doneGo) {
+      if (mine !== run || (doneGo && doneGo < targetGo)) return;
+      answered = true;
+      clearTimeout(showTimer);
+      if (!document.documentElement.classList.contains('shiny-busy')) finish();
+    };
+    var idle = function () { if (answered) finish(); };
+    var abort = function () { finish(); };
+    currentDone = onDone;
     var giveUp = setTimeout(finish, 300000);
-    $(document).on('shiny:value', value).on('shiny:idle', idle);
+    $(document).on('shiny:idle', idle).on('shiny:disconnected', abort);
   });
 })(jQuery);
 
