@@ -178,14 +178,17 @@ test_that("BibTeX export escapes LaTeX specials and HTML entities without breaki
   expect_match(res[1], "year = \\{2020\\}", perl = TRUE)
   expect_match(res[2], "title = \\{See \\\\url\\{https://ex\\.org/a_b%20#1&x=2\\} \\\\& 50\\\\%\\}", perl = TRUE)
 
-  # Round-2/3 edge cases: brace-safe numeric entities, math spanning \href, \url with space, math preservation, parenthesized directives.
+  # Round-2/3/4 edge cases: brace-safe numeric entities, math spanning \href, \url with space,
+  # adjacent inline math, concatenated math spans, and parenthesized directives.
   edge <- data.frame(study = "e1", bibtex = paste0(
     "@string(ex = \"A {\"}) @article{fake, title = {A & B}} end\")\n",
     "@article{real_2022,\n",
-    "  title = {A &#125; B: &#36;10 with $2 xy$, $2 - xy$ plus $x_i$, $$x_i + \\href{https://ex.org/a_b}{y_j}$$ and \\url {https://ex.org/c_d}},\n",
+    "  title = {A &#125; B: &#36;10 with $2 xy$, $2 - xy$ plus $x_i$$y_j$, $$x_i + \\href{https://ex.org/a_b}{y_j}$$ and \\url {https://ex.org/c_d}},\n",
+    "  note = {$x_i} # {+ y_j$ & 5%},\n",
     "  journal = {X & Y}\n}"), stringsAsFactors = FALSE)
   eout <- metaUI:::metaUI_study_bibtex(edge)
   expect_match(eout, "@string\\(ex = \"A \\{\"\\}\\) @article\\{fake, title = \\{A & B\\}\\} end\"\\)", perl = TRUE)
-  expect_match(eout, "A \\\\textbraceright\\{\\} B: \\\\\\$10 with \\$2 xy\\$, \\$2 - xy\\$ plus \\$x_i\\$, \\$\\$x_i \\+ \\\\href\\{https://ex\\.org/a_b\\}\\{y_j\\}\\$\\$ and \\\\url \\{https://ex\\.org/c_d\\}", perl = TRUE)
+  expect_match(eout, "A \\\\textbraceright\\{\\} B: \\\\\\$10 with \\$2 xy\\$, \\$2 - xy\\$ plus \\$x_i\\$\\$y_j\\$, \\$\\$x_i \\+ \\\\href\\{https://ex\\.org/a_b\\}\\{y_j\\}\\$\\$ and \\\\url \\{https://ex\\.org/c_d\\}", perl = TRUE)
+  expect_match(eout, "note = \\{\\$x_i\\} # \\{\\+ y_j\\$ \\\\& 5\\\\%\\}", perl = TRUE)
   expect_match(eout, "journal = \\{X \\\\& Y\\}", perl = TRUE)
 })

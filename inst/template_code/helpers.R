@@ -421,39 +421,42 @@ metaUI_study_reference <- function(info) {
 }
 
 # Decode HTML entities that commonly appear in bibliographic metadata and escape LaTeX specials
-# inside BibTeX text values without breaking already-escaped commands, math spans or URLs.
-metaUI_escape_bibtex_value <- function(value, quoted = FALSE, plain = FALSE) {
-  if (is.na(value) || !nzchar(value)) return(value)
-  # Mask \url{...} and the URL argument of \href{...}{...} (allowing optional space before "{")
-  # so entity decoding never touches URLs, while math spans across \href stay contiguous.
-  chars0 <- strsplit(value, "", fixed = TRUE)[[1]]
-  n0 <- length(chars0)
-  segments <- list()
-  buf <- character()
-  k <- 1L
-  while (k <= n0) {
-    if (chars0[k] == "\\") {
-      rest <- paste(chars0[k:n0], collapse = "")
-      if (grepl("^\\\\(?:url|href)\\s*\\{", rest)) {
-        if (length(buf)) { segments[[length(segments) + 1L]] <- list(text = paste(buf, collapse = ""), verbatim = FALSE); buf <- character() }
-        open <- regexpr("\\{", rest)[1]
-        depth <- 1L; j <- k + open
-        while (j <= n0 && depth > 0L) {
-          if (chars0[j] == "\\") { j <- j + 2L; next }
-          if (chars0[j] == "{") depth <- depth + 1L else if (chars0[j] == "}") depth <- depth - 1L
-          j <- j + 1L
+# across one or more concatenated BibTeX value fragments without breaking already-escaped
+# commands, math spans (including adjacent or concatenated spans) or URLs.
+metaUI_escape_bibtex_parts <- function(values, quoted = rep(FALSE, length(values)), plain = FALSE) {
+  n_parts <- length(values)
+  if (!n_parts) return(character())
+  split_url_segments <- function(value) {
+    chars0 <- strsplit(value, "", fixed = TRUE)[[1]]
+    n0 <- length(chars0)
+    segments <- list()
+    buf <- character()
+    k <- 1L
+    while (k <= n0) {
+      if (chars0[k] == "\\") {
+        rest <- paste(chars0[k:n0], collapse = "")
+        if (grepl("^\\\\(?:url|href)\\s*\\{", rest)) {
+          if (length(buf)) { segments[[length(segments) + 1L]] <- list(text = paste(buf, collapse = ""), verbatim = FALSE); buf <- character() }
+          open <- regexpr("\\{", rest)[1]
+          depth <- 1L; j <- k + open
+          while (j <= n0 && depth > 0L) {
+            if (chars0[j] == "\\") { j <- j + 2L; next }
+            if (chars0[j] == "{") depth <- depth + 1L else if (chars0[j] == "}") depth <- depth - 1L
+            j <- j + 1L
+          }
+          segments[[length(segments) + 1L]] <- list(text = paste(chars0[k:min(j - 1L, n0)], collapse = ""), verbatim = TRUE)
+          k <- j
+          next
         }
-        segments[[length(segments) + 1L]] <- list(text = paste(chars0[k:min(j - 1L, n0)], collapse = ""), verbatim = TRUE)
-        k <- j
-        next
+        if (k < n0) { buf <- c(buf, chars0[k], chars0[k + 1L]); k <- k + 2L; next }
       }
-      if (k < n0) { buf <- c(buf, chars0[k], chars0[k + 1L]); k <- k + 2L; next }
+      buf <- c(buf, chars0[k]); k <- k + 1L
     }
-    buf <- c(buf, chars0[k]); k <- k + 1L
+    if (length(buf)) segments[[length(segments) + 1L]] <- list(text = paste(buf, collapse = ""), verbatim = FALSE)
+    segments
   }
-  if (length(buf)) segments[[length(segments) + 1L]] <- list(text = paste(buf, collapse = ""), verbatim = FALSE)
 
-  decode_entities <- function(chunk) {
+  decode_entities <- function(chunk, is_quoted) {
     if (!nzchar(chunk)) return(chunk)
     # Decode non-ampersand HTML entities first, then "&amp;" (and Crossref/Zotero double-mangled
     # ampersands) last so "&amp;lt;" stays literal "\&lt;" instead of turning into "\<".
@@ -466,7 +469,7 @@ metaUI_escape_bibtex_value <- function(value, quoted = FALSE, plain = FALSE) {
       c("&#(?:0*92|[xX]0*5[cC]);", "\\\\textbackslash{}"),
       c("&nbsp;|&#(?:0*160|[xX]0*[aA]0);", " "), c("&ndash;|&#(?:0*8211|[xX]0*2013);", "--"), c("&mdash;|&#(?:0*8212|[xX]0*2014);", "---"),
       c("&lt;|&#(?:0*60|[xX]0*3[cC]);", "<"), c("&gt;|&#(?:0*62|[xX]0*3[eE]);", ">"),
-      c("&apos;|&#(?:0*39|[xX]0*27);", "'"), c("&quot;|&#(?:0*34|[xX]0*22);", if (quoted) "{\\\"}" else "\"")
+      c("&apos;|&#(?:0*39|[xX]0*27);", "'"), c("&quot;|&#(?:0*34|[xX]0*22);", if (is_quoted) "{\\\"}" else "\"")
     )
     for (pair in entities) x <- gsub(pair[1], pair[2], x, ignore.case = TRUE, perl = TRUE)
     for (code in unique(unlist(regmatches(x, gregexpr("&#([xX][0-9A-Fa-f]+|[0-9]+);", x))))) {
@@ -482,84 +485,125 @@ metaUI_escape_bibtex_value <- function(value, quoted = FALSE, plain = FALSE) {
   }
 
   if (plain) {
-    return(paste(vapply(segments, function(seg) {
-      if (seg$verbatim) seg$text
-      else gsub("(?<!\\\\)((?:\\\\\\\\)*)([&%#_$])", "\\1\\\\\\2", decode_entities(seg$text), perl = TRUE)
-    }, character(1)), collapse = ""))
+    return(vapply(seq_len(n_parts), function(idx) {
+      val <- values[[idx]]
+      if (is.na(val) || !nzchar(val)) return(val)
+      paste(vapply(split_url_segments(val), function(seg) {
+        if (seg$verbatim) seg$text
+        else gsub("(?<!\\\\)((?:\\\\\\\\)*)([&%#_$])", "\\1\\\\\\2", decode_entities(seg$text, quoted[[idx]]), perl = TRUE)
+      }, character(1)), collapse = "")
+    }, character(1)))
   }
 
-  # Reassemble characters with a per-character verbatim mask so math spans stay intact across \url/\href.
-  chars <- character(); verbatim <- logical()
-  for (seg in segments) {
-    txt <- if (seg$verbatim) seg$text else decode_entities(seg$text)
-    if (!nzchar(txt)) next
-    cs <- strsplit(txt, "", fixed = TRUE)[[1]]
-    chars <- c(chars, cs)
-    verbatim <- c(verbatim, rep(seg$verbatim, length(cs)))
+  # Reassemble characters across all fragments with per-character verbatim and fragment masks so
+  # math spans stay intact across \url/\href and BibTeX "#" concatenation.
+  chars <- character(); verbatim <- logical(); frag_id <- integer()
+  for (idx in seq_len(n_parts)) {
+    val <- values[[idx]]
+    if (is.na(val) || !nzchar(val)) next
+    for (seg in split_url_segments(val)) {
+      txt <- if (seg$verbatim) seg$text else decode_entities(seg$text, quoted[[idx]])
+      if (!nzchar(txt)) next
+      cs <- strsplit(txt, "", fixed = TRUE)[[1]]
+      chars <- c(chars, cs)
+      verbatim <- c(verbatim, rep(seg$verbatim, length(cs)))
+      frag_id <- c(frag_id, rep(idx, length(cs)))
+    }
   }
   n <- length(chars)
-  if (!n) return("")
+  res <- values
+  res[!is.na(res)] <- ""
+  if (!n) return(res)
 
-  # Locate unescaped "$" and "$$" tokens outside verbatim URL arguments.
-  tokens <- list()
+  # Scan math spans sequentially so adjacent inline spans ("$x_i$$y_j$") close on the first "$"
+  # before opening the next span, while balanced "$$...$$" display spans stay intact.
+  in_math <- rep(FALSE, n)
   escape_dollar <- rep(FALSE, n)
   i <- 1L
   while (i <= n) {
     if (verbatim[i]) { i <- i + 1L; next }
-    if (chars[i] == "\\") { i <- i + 2L; next }
+    if (chars[i] == "\\") {
+      i <- i + if (i < n && frag_id[i + 1L] == frag_id[i]) 2L else 1L
+      next
+    }
     if (chars[i] == "$") {
-      if (i < n && !verbatim[i + 1L] && chars[i + 1L] == "$") {
-        tokens[[length(tokens) + 1L]] <- list(start = i, end = i + 1L, display = TRUE)
-        i <- i + 2L; next
+      is_display <- i < n && !verbatim[i + 1L] && chars[i + 1L] == "$"
+      if (is_display) {
+        j <- i + 2L; close_at <- NA_integer_
+        while (j <= n) {
+          if (verbatim[j]) { j <- j + 1L; next }
+          if (chars[j] == "\\") {
+            j <- j + if (j < n && frag_id[j + 1L] == frag_id[j]) 2L else 1L
+            next
+          }
+          if (chars[j] == "$" && j < n && !verbatim[j + 1L] && chars[j + 1L] == "$") { close_at <- j + 1L; break }
+          j <- j + 1L
+        }
+        if (!is.na(close_at)) {
+          in_math[i:close_at] <- TRUE
+          i <- close_at + 1L
+        } else {
+          escape_dollar[c(i, i + 1L)] <- TRUE
+          i <- i + 2L
+        }
+        next
+      } else {
+        j <- i + 1L; close_at <- NA_integer_
+        while (j <= n) {
+          if (verbatim[j]) { j <- j + 1L; next }
+          if (chars[j] == "\\") {
+            j <- j + if (j < n && frag_id[j + 1L] == frag_id[j]) 2L else 1L
+            next
+          }
+          if (chars[j] == "$") { close_at <- j; break }
+          j <- j + 1L
+        }
+        if (!is.na(close_at)) {
+          in_math[i:close_at] <- TRUE
+          i <- close_at + 1L
+        } else {
+          escape_dollar[i] <- TRUE
+          i <- i + 1L
+        }
+        next
       }
-      tokens[[length(tokens) + 1L]] <- list(start = i, end = i, display = FALSE)
     }
     i <- i + 1L
   }
-  in_math <- rep(FALSE, n)
-  # Pair display "$$...$$" spans first.
-  disp_idx <- which(vapply(tokens, function(t) t$display, logical(1)))
-  if (length(disp_idx) >= 2L) {
-    for (p in seq(1L, length(disp_idx) - (length(disp_idx) %% 2L), by = 2L)) {
-      in_math[tokens[[disp_idx[p]]]$start:tokens[[disp_idx[p + 1L]]]$end] <- TRUE
-    }
-  }
-  if (length(disp_idx) %% 2L == 1L) {
-    t_last <- tokens[[disp_idx[length(disp_idx)]]]
-    escape_dollar[c(t_last$start, t_last$end)] <- TRUE
-  }
-  # Pair inline "$...$" spans; preserve balanced LaTeX math and escape any unpaired "$".
-  inl_idx <- which(vapply(tokens, function(t) !t$display && !in_math[t$start], logical(1)))
-  if (length(inl_idx) >= 2L) {
-    for (p in seq(1L, length(inl_idx) - (length(inl_idx) %% 2L), by = 2L)) {
-      in_math[tokens[[inl_idx[p]]]$start:tokens[[inl_idx[p + 1L]]]$end] <- TRUE
-    }
-  }
-  if (length(inl_idx) %% 2L == 1L) escape_dollar[tokens[[inl_idx[length(inl_idx)]]]$start] <- TRUE
 
-  out <- character()
+  out_by_frag <- replicate(n_parts, character(), simplify = FALSE)
   i <- 1L
   while (i <= n) {
-    if (verbatim[i]) { out <- c(out, chars[i]); i <- i + 1L; next }
+    fid <- frag_id[i]
+    if (verbatim[i]) { out_by_frag[[fid]] <- c(out_by_frag[[fid]], chars[i]); i <- i + 1L; next }
     ch <- chars[i]
     if (ch == "\\") {
-      if (i < n) { out <- c(out, paste0("\\", chars[i + 1L])); i <- i + 2L; next }
-      out <- c(out, "\\"); i <- i + 1L; next
+      if (i < n && frag_id[i + 1L] == fid) {
+        out_by_frag[[fid]] <- c(out_by_frag[[fid]], paste0("\\", chars[i + 1L]))
+        i <- i + 2L; next
+      }
+      out_by_frag[[fid]] <- c(out_by_frag[[fid]], "\\"); i <- i + 1L; next
     }
     if (ch %in% c("%", "#")) {
-      out <- c(out, paste0("\\", ch))
+      out_by_frag[[fid]] <- c(out_by_frag[[fid]], paste0("\\", ch))
     } else if (ch == "&" && !in_math[i]) {
-      out <- c(out, "\\&")
+      out_by_frag[[fid]] <- c(out_by_frag[[fid]], "\\&")
     } else if (ch == "_" && !in_math[i]) {
-      out <- c(out, "\\_")
+      out_by_frag[[fid]] <- c(out_by_frag[[fid]], "\\_")
     } else if (ch == "$" && escape_dollar[i]) {
-      out <- c(out, "\\$")
+      out_by_frag[[fid]] <- c(out_by_frag[[fid]], "\\$")
     } else {
-      out <- c(out, ch)
+      out_by_frag[[fid]] <- c(out_by_frag[[fid]], ch)
     }
     i <- i + 1L
   }
-  paste(out, collapse = "")
+  for (idx in seq_len(n_parts)) if (!is.na(values[[idx]])) res[[idx]] <- paste(out_by_frag[[idx]], collapse = "")
+  res
+}
+
+metaUI_escape_bibtex_value <- function(value, quoted = FALSE, plain = FALSE) {
+  if (is.na(value) || !nzchar(value)) return(value)
+  metaUI_escape_bibtex_parts(value, quoted = quoted, plain = plain)[[1L]]
 }
 
 # Escape LaTeX specials inside text fields of a raw BibTeX entry, leaving entry keys, comments,
@@ -624,11 +668,13 @@ metaUI_escape_bibtex_entry <- function(entry) {
     out <- paste0(out, field_name, if (i > ws_start) paste(chars[ws_start:(i - 1L)], collapse = "") else "", "=")
     i <- i + 1L
     skip_escape <- tolower(field_name) %in% verbatim_fields || grepl("^bdsk-url-", tolower(field_name))
-    # A field value may concatenate braced, quoted or bare tokens with "#".
+    # Collect all "#"-concatenated fragments of the field value first so math spans that cross
+    # concatenation boundaries (e.g. {$x_i} # {+ y_j$}) stay intact.
+    parts <- list()
     repeat {
       ws_start <- i
       while (i <= n && grepl("[[:space:]]", chars[i])) i <- i + 1L
-      if (i > ws_start) out <- paste0(out, paste(chars[ws_start:(i - 1L)], collapse = ""))
+      if (i > ws_start) parts[[length(parts) + 1L]] <- list(raw = paste(chars[ws_start:(i - 1L)], collapse = ""))
       if (i > n) break
       if (chars[i] == "{") {
         val_start <- i + 1L; depth <- 1L; i <- i + 1L
@@ -639,8 +685,7 @@ metaUI_escape_bibtex_entry <- function(entry) {
         }
         end_idx <- if (depth == 0L) i - 2L else n
         inner <- if (end_idx >= val_start) paste(chars[val_start:end_idx], collapse = "") else ""
-        out <- paste0(out, "{", if (skip_escape) inner else metaUI_escape_bibtex_value(inner, quoted = FALSE),
-          if (depth == 0L) "}" else "")
+        parts[[length(parts) + 1L]] <- list(open = "{", inner = inner, close = if (depth == 0L) "}" else "", quoted = FALSE)
       } else if (chars[i] == "\"") {
         val_start <- i + 1L; depth <- 0L; i <- i + 1L
         while (i <= n) {
@@ -653,22 +698,34 @@ metaUI_escape_bibtex_entry <- function(entry) {
         closed <- i <= n + 1L && chars[i - 1L] == "\"" && depth == 0L
         end_idx <- if (closed) i - 2L else n
         inner <- if (end_idx >= val_start) paste(chars[val_start:end_idx], collapse = "") else ""
-        out <- paste0(out, "\"", if (skip_escape) inner else metaUI_escape_bibtex_value(inner, quoted = TRUE),
-          if (closed) "\"" else "")
+        parts[[length(parts) + 1L]] <- list(open = "\"", inner = inner, close = if (closed) "\"" else "", quoted = TRUE)
       } else {
         tok_start <- i
         while (i <= n && !chars[i] %in% c(",", close_delim, "#")) i <- i + 1L
-        if (i > tok_start) out <- paste0(out, paste(chars[tok_start:(i - 1L)], collapse = ""))
+        if (i > tok_start) parts[[length(parts) + 1L]] <- list(raw = paste(chars[tok_start:(i - 1L)], collapse = ""))
       }
       ws_start <- i
       while (i <= n && grepl("[[:space:]]", chars[i])) i <- i + 1L
       if (i <= n && chars[i] == "#") {
-        out <- paste0(out, if (i > ws_start) paste(chars[ws_start:(i - 1L)], collapse = "") else "", "#")
+        parts[[length(parts) + 1L]] <- list(raw = paste0(if (i > ws_start) paste(chars[ws_start:(i - 1L)], collapse = "") else "", "#"))
         i <- i + 1L
       } else {
-        if (i > ws_start) out <- paste0(out, paste(chars[ws_start:(i - 1L)], collapse = ""))
+        if (i > ws_start) parts[[length(parts) + 1L]] <- list(raw = paste(chars[ws_start:(i - 1L)], collapse = ""))
         break
       }
+    }
+    lit_idx <- which(vapply(parts, function(p) !is.null(p$inner), logical(1)))
+    if (!skip_escape && length(lit_idx)) {
+      escaped_lits <- metaUI_escape_bibtex_parts(
+        vapply(parts[lit_idx], `[[`, character(1), "inner"),
+        quoted = vapply(parts[lit_idx], `[[`, logical(1), "quoted"),
+        plain = FALSE
+      )
+      for (k_lit in seq_along(lit_idx)) parts[[lit_idx[k_lit]]]$inner <- escaped_lits[[k_lit]]
+    }
+    for (p in parts) {
+      if (!is.null(p$raw)) out <- paste0(out, p$raw)
+      else out <- paste0(out, p$open, p$inner, p$close)
     }
   }
   out
