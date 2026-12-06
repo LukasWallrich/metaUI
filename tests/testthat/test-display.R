@@ -84,10 +84,14 @@ test_that("visitors read failed models in plain words, while downloads and autho
   needs <- metaUI:::metaUI_visitor_explanation("optim failed", "Minimal number of three studies required")
   expect_true(needs$from_warning)
   expect_identical(needs$text, "Needs at least three studies.")
-  # A failed row's footnotes keep only warnings in plain words.
+  # A failed row's footnotes keep only warnings in plain words, apart from the one already given as its reason.
   raw_warning <- metaUI:::metaUI_visitor_warnings("Ratio of largest to smallest sampling variance extremely large.", failed = TRUE)
   expect_identical(raw_warning, "")
+  footnote <- metaUI:::metaUI_visitor_footnote("optim failed", "Minimal number of three studies required; NaNs produced; Single-level factor(s) found in 'random'", TRUE)
+  expect_identical(footnote, "There is only one study, so the variance between studies cannot be estimated and is set to 0.")
+  # Without any recorded reason, a failed row still says why in general terms.
+  expect_identical(metaUI:::metaUI_visitor_reason("", ""), metaUI:::metaUI_visitor_general)
   old <- options(metaUI.author = TRUE); on.exit(options(old), add = TRUE)
-  expect_match(metaUI:::metaUI_author_reason(one$reason), "R reported: Processing terminated since k = 1", fixed = TRUE)
-  expect_match(metaUI:::metaUI_author_reason(raw), "R reported: Cannot find", fixed = TRUE)
+  expect_match(metaUI:::metaUI_author_reason(one$reason), "original message: \u201cProcessing terminated since k = 1", fixed = TRUE)
+  expect_match(metaUI:::metaUI_author_reason(raw), "original message: \u201cCannot find", fixed = TRUE)
 })

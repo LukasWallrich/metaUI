@@ -730,6 +730,7 @@ metaUI_visitor_message <- function(x) {
 metaUI_visitor_general <- "The model could not be fitted to this selection, usually because it has too few studies or effects, or too little variation among them, for this model."
 # Why a model was not estimated, in plain words: a warning that says what is missing, else the reason,
 # else another warning, else the general sentence. `from_warning` says whether a warning supplied it.
+# A failed model without any recorded reason also gets the general sentence.
 metaUI_visitor_explanation <- function(reason, warnings = "") {
   reason <- if (is.null(reason) || is.na(reason)) "" else as.character(reason)
   parts <- if (!is.null(warnings) && !is.na(warnings) && nzchar(warnings)) strsplit(warnings, "; ", fixed = TRUE)[[1]] else character()
@@ -740,18 +741,27 @@ metaUI_visitor_explanation <- function(reason, warnings = "") {
   if (any(needs)) list(text = plain[needs][1], from_warning = TRUE)
   else if (!identical(said, reason)) list(text = said, from_warning = FALSE)
   else if (any(known)) list(text = plain[known][1], from_warning = TRUE)
-  else list(text = if (nzchar(reason)) metaUI_visitor_general else "", from_warning = FALSE)
+  else list(text = metaUI_visitor_general, from_warning = FALSE)
 }
 metaUI_visitor_reason <- function(reason, warnings = "") metaUI_visitor_explanation(reason, warnings)$text
 # A failed row's reason already says that its standard errors could not be computed.
-metaUI_visitor_warnings <- function(warnings, failed = FALSE) {
+# `except` is a plain message already shown as the failure reason, so it is not repeated.
+metaUI_visitor_warnings <- function(warnings, failed = FALSE, except = "") {
   parts <- strsplit(warnings, "; ", fixed = TRUE)[[1]]
   if (failed) parts <- parts[!grepl("NaNs produced", parts, fixed = TRUE)]
   # A model that was not estimated already has a plain reason; only warnings metaUI can put in plain words add to it.
   if (failed) parts <- parts[vapply(parts, function(w) !identical(metaUI_visitor_message(w), w), logical(1))]
   # "No effects in a range" already covers "few effects in a range".
   if (any(grepl("contains no effect sizes", parts, fixed = TRUE))) parts <- parts[!grepl("three or fewer effect sizes", parts, fixed = TRUE)]
-  paste(unique(vapply(parts, metaUI_visitor_message, character(1))), collapse = " ")
+  plain <- unique(vapply(parts, metaUI_visitor_message, character(1)))
+  paste(plain[plain != except], collapse = " ")
+}
+# A row's footnote: its warnings in plain words, without one a failed row already gives as its reason.
+metaUI_visitor_footnote <- function(reason, warnings, failed) {
+  if (is.null(warnings) || is.na(warnings) || !nzchar(warnings)) return("")
+  if (!failed) return(metaUI_visitor_warnings(warnings))
+  why <- metaUI_visitor_explanation(reason, warnings)
+  metaUI_visitor_warnings(warnings, TRUE, if (why$from_warning) why$text else "")
 }
 
 # Visitor-facing table of model estimates: one row per model, every model named, with reasons
@@ -773,10 +783,8 @@ metaUI_estimates_html <- function(table, first = integer(), axis_title = "Effect
   pet_peese <- if ("pet_peese_selected" %in% names(table)) which(table$pet_peese_selected %in% TRUE) else integer()
   ref <- if (length(first) && table$status[first[1]] == "ok") table$es[first[1]] else NULL
   # Warnings are footnotes, so that one long message does not break the rows.
-  # A failed row whose reason is its warning needs no footnote.
-  # A warning that becomes empty in plain words (it only repeated the failure) gets no footnote.
-  note_text <- vapply(seq_len(nrow(table)), function(i) if (nzchar(table$warnings[i])) metaUI_visitor_warnings(table$warnings[i], table$status[i] != "ok") else "", character(1))
-  warned <- order[nzchar(note_text[order]) & (table$status[order] == "ok" | vapply(order, function(i) !metaUI_visitor_explanation(table$reason[i], table$warnings[i])$from_warning, logical(1)))]
+  note_text <- vapply(seq_len(nrow(table)), function(i) metaUI_visitor_footnote(table$reason[i], table$warnings[i], table$status[i] != "ok"), character(1))
+  warned <- order[nzchar(note_text[order])]
   rows <- vapply(order, function(i) {
     row <- table[i, ]
     ok <- row$status == "ok"

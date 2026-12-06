@@ -736,8 +736,8 @@ glue_string <- ('
     default_ci <- length(types) == 1L && identical(types, "Confidence interval (coverage model-dependent)")
     interval_head <- if (default_ci) ci_label else "Interval"
     warn_raw <- if ("warnings" %in% names(table)) ifelse(is.na(table$warnings), "", as.character(table$warnings)) else rep("", nrow(table))
-    note_text <- vapply(seq_len(nrow(table)), function(i) if (nzchar(warn_raw[i])) metaUI_visitor_warnings(warn_raw[i], !ok[i]) else "", character(1))
-    warned <- which(nzchar(note_text) & (ok | vapply(seq_len(nrow(table)), function(i) !metaUI_visitor_explanation(table$reason[i], warn_raw[i])$from_warning, logical(1))))
+    note_text <- vapply(seq_len(nrow(table)), function(i) metaUI_visitor_footnote(table$reason[i], warn_raw[i], !ok[i]), character(1))
+    warned <- which(nzchar(note_text))
     num <- \' style="text-align:right;white-space:nowrap;"\'
     rows <- vapply(seq_len(nrow(table)), function(i) {
       mark <- if (i %in% warned) paste0(\'<sup class="metaui-note-mark">\', match(i, warned), "</sup>") else ""
