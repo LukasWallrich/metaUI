@@ -191,4 +191,11 @@ test_that("BibTeX export escapes LaTeX specials and HTML entities without breaki
   expect_match(eout, "A \\\\textbraceright\\{\\} B: \\\\\\$10 with \\$2 xy\\$, \\$2 - xy\\$ plus \\$x_i\\$\\$y_j\\$, \\$\\$x_i \\+ \\\\href\\{https://ex\\.org/a_b\\}\\{y_j\\}\\$\\$ and \\\\url \\{https://ex\\.org/c_d\\}", perl = TRUE)
   expect_match(eout, "note = \\{\\$x_i\\} # \\{\\+ y_j\\$ \\\\& 5\\\\%\\}", perl = TRUE)
   expect_match(eout, "journal = \\{X \\\\& Y\\}", perl = TRUE)
+  # Non-dollar LaTeX math spans: \(...\), \[...\] and \ensuremath{...}.
+  nd <- data.frame(study = "nd1", bibtex = paste0(
+    "@article{nd_2023,\n",
+    "  title = {Estimating \\(x_i\\), \\[a_1 & b_2\\] and \\ensuremath{z_k} with A & B}\n}"),
+    stringsAsFactors = FALSE)
+  ndout <- metaUI:::metaUI_study_bibtex(nd)
+  expect_match(ndout, "Estimating \\\\\\(x_i\\\\\\), \\\\\\[a_1 & b_2\\\\\\] and \\\\ensuremath\\{z_k\\} with A \\\\& B", perl = TRUE)
 })

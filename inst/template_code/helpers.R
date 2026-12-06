@@ -515,14 +515,44 @@ metaUI_escape_bibtex_parts <- function(values, quoted = rep(FALSE, length(values
   res[!is.na(res)] <- ""
   if (!n) return(res)
 
-  # Scan math spans sequentially so adjacent inline spans ("$x_i$$y_j$") close on the first "$"
-  # before opening the next span, while balanced "$$...$$" display spans stay intact.
+  # Scan math spans sequentially: $...$, $$...$$, \(...\), \[...\] and \ensuremath{...}.
+  # Adjacent inline spans ("$x_i$$y_j$") close on the first "$" before opening the next span.
   in_math <- rep(FALSE, n)
   escape_dollar <- rep(FALSE, n)
   i <- 1L
   while (i <= n) {
     if (verbatim[i]) { i <- i + 1L; next }
     if (chars[i] == "\\") {
+      if (i < n && !verbatim[i + 1L] && frag_id[i + 1L] == frag_id[i] && chars[i + 1L] %in% c("(", "[")) {
+        close_ch <- if (chars[i + 1L] == "(") ")" else "]"
+        j <- i + 2L; close_at <- NA_integer_
+        while (j <= n) {
+          if (verbatim[j]) { j <- j + 1L; next }
+          if (chars[j] == "\\") {
+            if (j < n && !verbatim[j + 1L] && frag_id[j + 1L] == frag_id[j] && chars[j + 1L] == close_ch) {
+              close_at <- j + 1L; break
+            }
+            j <- j + if (j < n && frag_id[j + 1L] == frag_id[j]) 2L else 1L
+            next
+          }
+          j <- j + 1L
+        }
+        if (!is.na(close_at)) { in_math[i:close_at] <- TRUE; i <- close_at + 1L; next }
+      } else if (i + 10L <= n && all(!verbatim[i:(i + 10L)]) && all(frag_id[i:(i + 10L)] == frag_id[i]) &&
+          paste(chars[i:(i + 10L)], collapse = "") == "\\ensuremath") {
+        j <- i + 11L
+        while (j <= n && !verbatim[j] && grepl("[[:space:]]", chars[j])) j <- j + 1L
+        if (j <= n && !verbatim[j] && chars[j] == "{") {
+          depth <- 1L; j <- j + 1L; close_at <- NA_integer_
+          while (j <= n && depth > 0L) {
+            if (verbatim[j]) { j <- j + 1L; next }
+            if (chars[j] == "\\") { j <- j + if (j < n && frag_id[j + 1L] == frag_id[j]) 2L else 1L; next }
+            if (chars[j] == "{") depth <- depth + 1L else if (chars[j] == "}") { depth <- depth - 1L; if (depth == 0L) { close_at <- j; break } }
+            j <- j + 1L
+          }
+          if (!is.na(close_at)) { in_math[i:close_at] <- TRUE; i <- close_at + 1L; next }
+        }
+      }
       i <- i + if (i < n && frag_id[i + 1L] == frag_id[i]) 2L else 1L
       next
     }
