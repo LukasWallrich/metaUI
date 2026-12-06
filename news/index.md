@@ -1,5 +1,13 @@
 # Changelog
 
+## metaUI 0.2.0.9010
+
+- **Copy link** now visibly confirms a successful copy on the button
+  (“Copied”) as well as in the screen-reader status region, tries
+  synchronous copy fallbacks on plain `http://` origins where the
+  Clipboard API is unavailable, and shows a focused, preselected text
+  field to copy by hand whenever clipboard access is blocked.
+
 ## metaUI 0.2.0.9009
 
 - Methods lists only the package’s default models that an app contains,
