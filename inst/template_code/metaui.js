@@ -835,7 +835,7 @@
    into the banner near the headline, including for uncached opening fits. */
 (function ($) {
   'use strict';
-  var run = 0, label = null, showTimer = null, dirty = false, observer = null, currentDone = null, lastDetail = '', active = false, expectedGo = 0, activeGo = 0;
+  var run = 0, label = null, showTimer = null, dirty = false, observer = null, currentDone = null, lastDetail = '', active = false, expectedGo = 0, activeGo = 0, disabledByUs = false;
   function parts() {
     var go = document.getElementById('go');
     return {
@@ -876,6 +876,10 @@
       p.text.textContent = 'Updating…';
       p.go.classList.add('metaui-updating');
       p.go.setAttribute('aria-busy', 'true');
+      if (!disabledByUs && !p.go.disabled) {
+        p.go.disabled = true;
+        disabledByUs = true;
+      }
     }
     document.documentElement.classList.add('metaui-fitting');
     if (p.box) {
@@ -908,6 +912,10 @@
     if (p.go) {
       p.go.classList.remove('metaui-updating');
       p.go.removeAttribute('aria-busy');
+      if (disabledByUs) {
+        p.go.disabled = false;
+        disabledByUs = false;
+      }
     }
     if (p.box) {
       p.box.classList.remove('metaui-updating');
@@ -949,6 +957,13 @@
   }
   $(document).on('input change changed.bs.select', '#filters, #z_score_filter', function () {
     dirty = true;
+  });
+  $(document).on('shiny:idle', function () {
+    if (active || !dirty) return;
+    var p = parts();
+    var needsRun = !!(p.go && p.go.classList.contains('metaui-needs-run'));
+    var hasStale = !!(p.banner && p.banner.classList.contains('metaui-visible'));
+    if (!needsRun && !hasStale) dirty = false;
   });
   var bindHandler = function () {
     startObserver();

@@ -216,7 +216,7 @@ html.shiny-busy:not(.metaui-background) .metaui-actions #go { opacity: .75; }
 /* While an update runs (metaui.js), the line says so in place of the pending-selection notice. */
 #apply_state_box.metaui-updating { display: block; color: var(--metaui-slate); }
 #apply_state_box.metaui-updating > .shiny-text-output { display: none; }
-.metaui-actions #go.metaui-updating { cursor: progress; pointer-events: none; opacity: .85; }
+.metaui-actions #go.metaui-updating { cursor: progress; }
 html.metaui-fitting .shiny-notification:has(.shiny-progress-notification) { display: none; }
 #executeUpload { margin-bottom: 10px; }
 .metaui-share { margin: 10px 0 0; }
