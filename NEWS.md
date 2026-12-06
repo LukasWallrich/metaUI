@@ -2,6 +2,11 @@
 
 - Correlations fitted on r (`fitting_scale = "r"`) can have intervals, symmetric around the estimate, that pass -1 or 1. The app now shows such confidence and prediction limits truncated at -1 or 1 wherever visitors read them (the Summary, the model table, the forest plot and its image downloads, moderation, leave-one-out and the computation comparison), with a note saying so. The workbook, the forest-plot and leave-one-out CSVs keep the computed limits, with an `interval_note` column marking the rows the app truncates, and the exported code says that it prints the computed limits.
 
+# metaUI 0.2.0.9007
+
+- Visitors no longer see R's error messages when a model cannot be fitted. Known messages are put in plain words, a warning that explains the failure is preferred, and any other message becomes a general sentence (too few studies or effects, or too little variation, for that model). The downloaded workbook keeps R's messages, and authors see them in the app preview and the build checklist.
+- The data download is labelled "All data, filters and results (.xlsx)", matching the note that the workbook holds every row, not only the selection.
+
 # metaUI 0.2.0.9006
 
 - Exported reproduction code copies only the fitting functions and packages its models use. Code that metaUI quotes as data, such as the default estimators' code it uses to recognise renamed models, no longer counts, so apps without a P-curve model export no longer include `pcurve()` or require poibin and stringr (or puniform and weightr without those models).
