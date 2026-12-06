@@ -221,3 +221,39 @@ test_that("BibTeX export escapes LaTeX specials and HTML entities without breaki
   ndout <- metaUI:::metaUI_study_bibtex(nd)
   expect_match(ndout, "Estimating \\\\\\(x_i\\\\\\), \\\\\\[a_1 & b_2\\\\\\] and \\\\ensuremath\\{z_k\\} with A \\\\& B, p \\\\textless\\{\\} \\.05 \\\\textgreater\\{\\} 0", perl = TRUE)
 })
+
+test_that("p-curve point labels avoid all three curves and forest sort controls stay concise", {
+  check_curve <- function(observed) {
+    d <- data.frame(p = c(.01, .02, .03, .04, .05), observed = observed,
+      power = c(43.9, 20.5, 15.1, 13.4, 10.03), flat = rep(20, 5))
+    top <- min(110, max(d$observed, d$power, d$flat) * 1.16 + 4)
+    spots <- metaUI:::metaUI_pcurve_label_spots(d, top)
+    expect_identical(nrow(spots), 5L)
+    expect_true(all(spots$y > 0 & spots$y < top))
+    # Check full label width against dense polyline samples of all three curves, not just label centres.
+    xs <- unlist(lapply(1:4, function(i) seq(d$p[i], d$p[i + 1L], length.out = 40L)))
+    obs_y <- unlist(lapply(1:4, function(i) seq(d$observed[i], d$observed[i + 1L], length.out = 40L)))
+    pow_y <- unlist(lapply(1:4, function(i) seq(d$power[i], d$power[i + 1L], length.out = 40L)))
+    all_x <- c(xs, xs, xs); all_y <- c(obs_y, pow_y, rep(20, length(xs)))
+    for (i in seq_len(5L)) {
+      w <- 0.0022 * nchar(paste0(round(d$observed[i]), "%")) + 0.0026
+      h <- top * 0.064
+      inside <- sum(abs(all_x - spots$x[i]) <= w / 2 & abs(all_y - spots$y[i]) <= h / 2)
+      expect_equal(inside, 0L, info = sprintf("curve=%s point=%d", paste(observed, collapse = ","), i))
+      if (i > 1L) for (j in seq_len(i - 1L)) {
+        wj <- 0.0022 * nchar(paste0(round(d$observed[j]), "%")) + 0.0026
+        expect_false(abs(spots$x[i] - spots$x[j]) < (w + wj) / 2 + 0.0025 && abs(spots$y[i] - spots$y[j]) < h * 1.1,
+          info = sprintf("label overlap curve=%s points=%d,%d", paste(observed, collapse = ","), i, j))
+      }
+    }
+  }
+  check_curve(c(74, 10, 6, 5, 5))
+  check_curve(c(40, 5, 45, 5, 5))
+  check_curve(c(24, 3, 2, 1, 1) / 31 * 100)
+  rows <- data.frame(kind = c("Selected effect", "Model summary"), study = c("A", NA),
+    effect_id = c("1", NA), label = c("A: 1", "Random-Effects Model"), es = .2, LCL = .1, UCL = .3)
+  html <- metaUI:::metaUI_forest_html(rows, "g")
+  expect_match(html, ">study</button>", fixed = TRUE)
+  expect_match(html, ">largest</button>", fixed = TRUE)
+  expect_match(html, ">smallest</button>", fixed = TRUE)
+})

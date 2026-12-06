@@ -530,29 +530,78 @@ metaUI_zcurve_plot <- function(fit, colours, narrow = FALSE) {
   plot
 }
 
+# Choose non-overlapping positions for the five p-curve percentage labels against all three curves.
+metaUI_pcurve_label_spots <- function(d, top) {
+  sample_curve <- function(y) {
+    xs <- unlist(lapply(seq_len(nrow(d) - 1L), function(i) seq(d$p[i], d$p[i + 1L], length.out = 40L)))
+    ys <- unlist(lapply(seq_len(nrow(d) - 1L), function(i) seq(y[i], y[i + 1L], length.out = 40L)))
+    data.frame(x = xs, y = ys)
+  }
+  all_pts <- rbind(sample_curve(d$observed), sample_curve(d$power), sample_curve(d$flat))
+  # Size the collision box for narrow (~420 px) plots too, where fixed-pt text spans more x units.
+  h <- top * 0.064
+  dx_grid <- c(0, 0.0022, -0.0022, 0.0038, -0.0038, 0.0052, -0.0052)
+  dy_grid <- c(0.75, -0.75, 1.05, -1.05, 0, 1.5, -1.5, 2.1, 2.8, 3.6, 4.4, 5.4, 6.4) * h
+  placed <- data.frame(x = numeric(), y = numeric(), w = numeric())
+  out_x <- numeric(nrow(d))
+  out_y <- numeric(nrow(d))
+  for (i in seq_len(nrow(d))) {
+    lab <- paste0(round(d$observed[i]), "%")
+    w <- 0.0022 * nchar(lab) + 0.0026
+    px <- d$p[i]; py <- d$observed[i]
+    cand <- expand.grid(dx = dx_grid, dy = dy_grid)
+    cand <- cand[!(cand$dx == 0 & cand$dy == 0), , drop = FALSE]
+    cand$x <- px + cand$dx
+    cand$y <- py + cand$dy
+    # Keep inside the plot area; stay above y = 0 so labels never cross the axis.
+    cand <- cand[cand$x - w / 2 >= 0.0080 & cand$x + w / 2 <= 0.0512 &
+      cand$y - h / 2 >= top * 0.008 & cand$y + h / 2 <= top * 0.985, , drop = FALSE]
+    if (!nrow(cand)) {
+      out_x[i] <- px; out_y[i] <- min(top * 0.94, py + h)
+      next
+    }
+    score <- vapply(seq_len(nrow(cand)), function(j) {
+      cx <- cand$x[j]; cy <- cand$y[j]
+      hit_curve <- sum(abs(all_pts$x - cx) <= w / 2 + 0.0008 & abs(all_pts$y - cy) <= h / 2 + top * 0.014)
+      hit_dot <- sum(abs(d$p - cx) <= w / 2 + 0.0012 & abs(d$observed - cy) <= h / 2 + top * 0.018)
+      hit_lab <- if (nrow(placed)) sum(abs(placed$x - cx) <= (w + placed$w) / 2 + 0.0032 & abs(placed$y - cy) <= h * 1.25) else 0
+      cross_power <- as.numeric((cy - d$power[i]) * (py - d$power[i]) < 0 && abs(py - d$power[i]) > top * 0.015)
+      # Strongly prefer staying horizontally aligned with the dot when clear, while allowing
+      # sideways escape from steep V-shaped valleys.
+      dist <- ((cx - px) / 0.0025)^2 + ((cy - py) / h)^2
+      hit_curve * 150 + hit_dot * 300 + hit_lab * 600 + cross_power * 4 + dist + if (cy < py) 0.15 else 0
+    }, numeric(1))
+    best <- which.min(score)
+    out_x[i] <- cand$x[best]
+    out_y[i] <- cand$y[best]
+    placed <- rbind(placed, data.frame(x = out_x[i], y = out_y[i], w = w))
+  }
+  data.frame(x = out_x, y = out_y)
+}
+
 # The p-curve's values (pcurve()$PlotData) in the same plot system as every other chart.
 metaUI_pcurve_plot <- function(data, colours) {
   d <- data.frame(p = data[[1]], observed = data[[2]], power = data[[3]], flat = data[[4]])
   top <- min(110, max(d$observed, d$power, d$flat) * 1.16 + 4)
   step <- top * .05
-  # A value sits above its point, clear of the reference lines; under both of them it goes below.
-  below <- d$observed - 2 * step > 0 & d$observed < pmin(d$flat, d$power)
-  height <- ifelse(below, d$observed - step * .8, vapply(seq_len(nrow(d)), function(i) {
-    y <- d$observed[i] + step * .8
-    for (try in 1:4) if (min(abs(y - c(d$flat[i], d$power[i]))) < step * .7) y <- y + step * .6
-    y
-  }, numeric(1)))
+  spots <- metaUI_pcurve_label_spots(d, top)
   ends <- c(observed = d$observed[5], power = d$power[5], flat = d$flat[5])
   placed <- ends
   for (name in names(sort(ends))[-1]) placed[name] <- max(ends[name], max(placed[ends <= ends[name] & names(ends) != name]) + step * 1.1)
-  text <- function(...) ggplot2::annotate("text", size = 4.9, family = colours$family, ...)
+  text <- function(...) ggplot2::annotate("text", size = 4.4, family = colours$family, ...)
+  point_label <- function(...) {
+    args <- list("label", size = 4.2, family = colours$family, fill = colours$background,
+      label.padding = grid::unit(0.1, "lines"), ...)
+    if (utils::packageVersion("ggplot2") >= "4.0.0") args$border.colour <- NA else args$label.size <- 0
+    do.call(ggplot2::annotate, args)
+  }
   ggplot2::ggplot(d, ggplot2::aes(x = .data$p)) +
     ggplot2::geom_line(ggplot2::aes(y = .data$flat), colour = colours$slate, linetype = 3, linewidth = .5) +
     ggplot2::geom_line(ggplot2::aes(y = .data$power), colour = colours$slate, linetype = 5, linewidth = .5) +
     ggplot2::geom_line(ggplot2::aes(y = .data$observed), colour = colours$accent, linewidth = .8) +
     ggplot2::geom_point(ggplot2::aes(y = .data$observed), colour = colours$accent, size = 1.8) +
-    # Values sit directly above their points, or below where the reference lines leave no room.
-    text(x = d$p, y = height, label = paste0(round(d$observed), "%"), colour = colours$accent) +
+    # Values sit near their points, clear of the observed and reference lines.
+    point_label(x = spots$x, y = spots$y, label = paste0(round(d$observed), "%"), colour = colours$accent) +
     text(x = .0511, y = placed[["observed"]], label = "Observed", hjust = 0, colour = colours$accent, fontface = "bold") +
     text(x = .0511, y = placed[["power"]], label = "33% power", hjust = 0, colour = colours$slate) +
     text(x = .0511, y = placed[["flat"]], label = "No effect", hjust = 0, colour = colours$slate) +
@@ -955,7 +1004,7 @@ metaUI_forest_html <- function(rows, axis_title, studies = NULL, details = NULL,
     if (!is.null(ref)) paste0('<span><i class="metaui-glyph metaui-glyph-dash"></i>', esc(summaries$label[1]), ", ", fmt(ref, metaUI_digits(summaries$LCL[1], summaries$UCL[1])), "</span>"), "</p>",
     '<p class="metaui-note metaui-key metaui-forest-controls">',
     if (any(groups$lengths > 1L)) metaUI_switch("Effects within studies", "metaui-forest-all", c(studies = "hidden", effects = "shown"), "studies"),
-    metaUI_switch("Order by", "metaui-forest-sort", c(name = "study name", estimate = "largest estimate", estimate_low = "smallest estimate"), if (sort %in% c("estimate", "estimate_low")) sort else "name"), "</p>", pager,
+    metaUI_switch("Order by", "metaui-forest-sort", c(name = "study", estimate = "largest", estimate_low = "smallest"), if (sort %in% c("estimate", "estimate_low")) sort else "name"), "</p>", pager,
     '<table class="table metaui-estimates metaui-forest metaui-custom"><thead><tr data-head="Study, estimate [', interval_head, ']"><th>Study</th><th class="num">Estimate</th><th class="num">', interval_head, '</th><th class="metaui-track-cell">',
     metaUI_track_axis(scale, axis_title), "</th></tr></thead><tbody>", summary_rows, paste(study_rows, collapse = ""),
     '</tbody><tfoot><tr><td colspan="3"></td><td class="metaui-track-cell">', metaUI_track_axis(scale, axis_title), "</td></tr></tfoot></table>", pager)
