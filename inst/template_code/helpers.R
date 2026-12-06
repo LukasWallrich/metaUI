@@ -304,6 +304,7 @@ metaUI_bib_field <- function(bibtex, field) {
   hit <- regmatches(bibtex, regexec(paste0("(?i)\\b", field, "\\s*=\\s*\\{((?:[^{}]|\\{(?:[^{}]|\\{[^{}]*\\})*\\})*)\\}"), bibtex, perl = TRUE))[[1]]
   if (length(hit) < 2L) return(NA_character_)
   value <- gsub("\\{?\\\\?&\\}?(amp;?(\\$\\\\mathsemicolon\\$)?)?", "&", hit[2])
+  value <- gsub("\\\\([%#_$])", "\\1", value)
   # Common accents, so that names written in LaTeX still match the reference text.
   accents <- list("'" = c(a = "\u00e1", e = "\u00e9", i = "\u00ed", o = "\u00f3", u = "\u00fa"), '"' = c(a = "\u00e4", e = "\u00eb", i = "\u00ef", o = "\u00f6", u = "\u00fc"),
     "`" = c(a = "\u00e0", e = "\u00e8", i = "\u00ec", o = "\u00f2", u = "\u00f9"), "~" = c(n = "\u00f1", a = "\u00e3", o = "\u00f5"), "^" = c(a = "\u00e2", e = "\u00ea", o = "\u00f4"))
@@ -419,19 +420,277 @@ metaUI_study_reference <- function(info) {
   }, character(1))
 }
 
+# Decode HTML entities that commonly appear in bibliographic metadata and escape LaTeX specials
+# inside BibTeX text values without breaking already-escaped commands, math spans or URLs.
+metaUI_escape_bibtex_value <- function(value, quoted = FALSE, plain = FALSE) {
+  if (is.na(value) || !nzchar(value)) return(value)
+  # Mask \url{...} and the URL argument of \href{...}{...} (allowing optional space before "{")
+  # so entity decoding never touches URLs, while math spans across \href stay contiguous.
+  chars0 <- strsplit(value, "", fixed = TRUE)[[1]]
+  n0 <- length(chars0)
+  segments <- list()
+  buf <- character()
+  k <- 1L
+  while (k <= n0) {
+    if (chars0[k] == "\\") {
+      rest <- paste(chars0[k:n0], collapse = "")
+      if (grepl("^\\\\(?:url|href)\\s*\\{", rest)) {
+        if (length(buf)) { segments[[length(segments) + 1L]] <- list(text = paste(buf, collapse = ""), verbatim = FALSE); buf <- character() }
+        open <- regexpr("\\{", rest)[1]
+        depth <- 1L; j <- k + open
+        while (j <= n0 && depth > 0L) {
+          if (chars0[j] == "\\") { j <- j + 2L; next }
+          if (chars0[j] == "{") depth <- depth + 1L else if (chars0[j] == "}") depth <- depth - 1L
+          j <- j + 1L
+        }
+        segments[[length(segments) + 1L]] <- list(text = paste(chars0[k:min(j - 1L, n0)], collapse = ""), verbatim = TRUE)
+        k <- j
+        next
+      }
+      if (k < n0) { buf <- c(buf, chars0[k], chars0[k + 1L]); k <- k + 2L; next }
+    }
+    buf <- c(buf, chars0[k]); k <- k + 1L
+  }
+  if (length(buf)) segments[[length(segments) + 1L]] <- list(text = paste(buf, collapse = ""), verbatim = FALSE)
+
+  decode_entities <- function(chunk) {
+    if (!nzchar(chunk)) return(chunk)
+    # Decode non-ampersand HTML entities first, then "&amp;" (and Crossref/Zotero double-mangled
+    # ampersands) last so "&amp;lt;" stays literal "\&lt;" instead of turning into "\<".
+    # Escape numeric braces/backslashes so decoded entities can never close a BibTeX field early.
+    x <- chunk
+    entities <- list(
+      c("&#(?:0*37|[xX]0*25);", "\\\\%"), c("&#(?:0*35|[xX]0*23);", "\\\\#"),
+      c("&#(?:0*36|[xX]0*24);", "\\\\$"), c("&#(?:0*95|[xX]0*5[fF]);", "\\\\_"),
+      c("&#(?:0*123|[xX]0*7[bB]);", "\\\\textbraceleft{}"), c("&#(?:0*125|[xX]0*7[dD]);", "\\\\textbraceright{}"),
+      c("&#(?:0*92|[xX]0*5[cC]);", "\\\\textbackslash{}"),
+      c("&nbsp;|&#(?:0*160|[xX]0*[aA]0);", " "), c("&ndash;|&#(?:0*8211|[xX]0*2013);", "--"), c("&mdash;|&#(?:0*8212|[xX]0*2014);", "---"),
+      c("&lt;|&#(?:0*60|[xX]0*3[cC]);", "<"), c("&gt;|&#(?:0*62|[xX]0*3[eE]);", ">"),
+      c("&apos;|&#(?:0*39|[xX]0*27);", "'"), c("&quot;|&#(?:0*34|[xX]0*22);", if (quoted) "{\\\"}" else "\"")
+    )
+    for (pair in entities) x <- gsub(pair[1], pair[2], x, ignore.case = TRUE, perl = TRUE)
+    for (code in unique(unlist(regmatches(x, gregexpr("&#([xX][0-9A-Fa-f]+|[0-9]+);", x))))) {
+      n_str <- sub("^&#[xX]?([0-9A-Fa-f]+);$", "\\1", code)
+      val <- suppressWarnings(if (grepl("^&#[xX]", code)) strtoi(n_str, 16L) else as.integer(n_str))
+      if (!is.na(val) && val > 0L && !val %in% c(38L, 37L, 35L, 36L, 95L, 92L, 123L, 125L)) {
+        ch <- intToUtf8(val)
+        if (!is.na(ch)) x <- gsub(code, ch, x, fixed = TRUE)
+      }
+    }
+    gsub("\\{\\\\?&amp;\\}|\\{\\\\?&\\}amp(?:;|\\$\\\\mathsemicolon\\$)|\\\\?&amp(?:;|\\$\\\\mathsemicolon\\$)|&#(?:0*38|[xX]0*26);",
+      "\\\\&", x, ignore.case = TRUE, perl = TRUE)
+  }
+
+  if (plain) {
+    return(paste(vapply(segments, function(seg) {
+      if (seg$verbatim) seg$text
+      else gsub("(?<!\\\\)((?:\\\\\\\\)*)([&%#_$])", "\\1\\\\\\2", decode_entities(seg$text), perl = TRUE)
+    }, character(1)), collapse = ""))
+  }
+
+  # Reassemble characters with a per-character verbatim mask so math spans stay intact across \url/\href.
+  chars <- character(); verbatim <- logical()
+  for (seg in segments) {
+    txt <- if (seg$verbatim) seg$text else decode_entities(seg$text)
+    if (!nzchar(txt)) next
+    cs <- strsplit(txt, "", fixed = TRUE)[[1]]
+    chars <- c(chars, cs)
+    verbatim <- c(verbatim, rep(seg$verbatim, length(cs)))
+  }
+  n <- length(chars)
+  if (!n) return("")
+
+  # Locate unescaped "$" and "$$" tokens outside verbatim URL arguments.
+  tokens <- list()
+  escape_dollar <- rep(FALSE, n)
+  i <- 1L
+  while (i <= n) {
+    if (verbatim[i]) { i <- i + 1L; next }
+    if (chars[i] == "\\") { i <- i + 2L; next }
+    if (chars[i] == "$") {
+      if (i < n && !verbatim[i + 1L] && chars[i + 1L] == "$") {
+        tokens[[length(tokens) + 1L]] <- list(start = i, end = i + 1L, display = TRUE)
+        i <- i + 2L; next
+      }
+      tokens[[length(tokens) + 1L]] <- list(start = i, end = i, display = FALSE)
+    }
+    i <- i + 1L
+  }
+  in_math <- rep(FALSE, n)
+  # Pair display "$$...$$" spans first.
+  disp_idx <- which(vapply(tokens, function(t) t$display, logical(1)))
+  if (length(disp_idx) >= 2L) {
+    for (p in seq(1L, length(disp_idx) - (length(disp_idx) %% 2L), by = 2L)) {
+      in_math[tokens[[disp_idx[p]]]$start:tokens[[disp_idx[p + 1L]]]$end] <- TRUE
+    }
+  }
+  if (length(disp_idx) %% 2L == 1L) {
+    t_last <- tokens[[disp_idx[length(disp_idx)]]]
+    escape_dollar[c(t_last$start, t_last$end)] <- TRUE
+  }
+  # Pair inline "$...$" spans; preserve balanced LaTeX math and escape any unpaired "$".
+  inl_idx <- which(vapply(tokens, function(t) !t$display && !in_math[t$start], logical(1)))
+  if (length(inl_idx) >= 2L) {
+    for (p in seq(1L, length(inl_idx) - (length(inl_idx) %% 2L), by = 2L)) {
+      in_math[tokens[[inl_idx[p]]]$start:tokens[[inl_idx[p + 1L]]]$end] <- TRUE
+    }
+  }
+  if (length(inl_idx) %% 2L == 1L) escape_dollar[tokens[[inl_idx[length(inl_idx)]]]$start] <- TRUE
+
+  out <- character()
+  i <- 1L
+  while (i <= n) {
+    if (verbatim[i]) { out <- c(out, chars[i]); i <- i + 1L; next }
+    ch <- chars[i]
+    if (ch == "\\") {
+      if (i < n) { out <- c(out, paste0("\\", chars[i + 1L])); i <- i + 2L; next }
+      out <- c(out, "\\"); i <- i + 1L; next
+    }
+    if (ch %in% c("%", "#")) {
+      out <- c(out, paste0("\\", ch))
+    } else if (ch == "&" && !in_math[i]) {
+      out <- c(out, "\\&")
+    } else if (ch == "_" && !in_math[i]) {
+      out <- c(out, "\\_")
+    } else if (ch == "$" && escape_dollar[i]) {
+      out <- c(out, "\\$")
+    } else {
+      out <- c(out, ch)
+    }
+    i <- i + 1L
+  }
+  paste(out, collapse = "")
+}
+
+# Escape LaTeX specials inside text fields of a raw BibTeX entry, leaving entry keys, comments,
+# cross-references and URL/identifier fields untouched.
+metaUI_escape_bibtex_entry <- function(entry) {
+  if (is.na(entry) || !nzchar(entry)) return(entry)
+  verbatim_fields <- c("url", "doi", "file", "eprint", "eprinttype", "archiveprefix",
+    "isbn", "issn", "urldate", "pdf", "link", "crossref", "xref", "ids", "related")
+  chars <- strsplit(entry, "", fixed = TRUE)[[1]]
+  n <- length(chars)
+  # Walk sequentially so @comment/@preamble/@string bodies (even if they contain "@article{...}")
+  # are skipped completely before locating the real bibliographic entry.
+  start_at <- NA_integer_; open_idx <- NA_integer_; close_delim <- "}"
+  pos <- 1L
+  while (pos <= n) {
+    if (chars[pos] != "@") { pos <- pos + 1L; next }
+    j <- pos + 1L
+    while (j <= n && grepl("[A-Za-z]", chars[j])) j <- j + 1L
+    etype <- tolower(if (j > pos + 1L) paste(chars[(pos + 1L):(j - 1L)], collapse = "") else "")
+    while (j <= n && grepl("[[:space:]]", chars[j])) j <- j + 1L
+    if (!nzchar(etype) || j > n || !chars[j] %in% c("{", "(")) { pos <- pos + 1L; next }
+    o_del <- chars[j]; c_del <- if (o_del == "{") "}" else ")"
+    if (etype %in% c("comment", "preamble", "string")) {
+      depth <- 1L; brace_depth <- 0L; in_quote <- FALSE; j <- j + 1L
+      while (j <= n && depth > 0L) {
+        if (chars[j] == "\\") { j <- j + 2L; next }
+        if (o_del == "(") {
+          if (chars[j] == "{") { brace_depth <- brace_depth + 1L; j <- j + 1L; next }
+          if (chars[j] == "}" && brace_depth > 0L) { brace_depth <- brace_depth - 1L; j <- j + 1L; next }
+          if (chars[j] == "\"" && brace_depth == 0L) { in_quote <- !in_quote; j <- j + 1L; next }
+        }
+        if (!in_quote && brace_depth == 0L) {
+          if (chars[j] == o_del) depth <- depth + 1L else if (chars[j] == c_del) depth <- depth - 1L
+        }
+        j <- j + 1L
+      }
+      pos <- j
+      next
+    }
+    start_at <- pos; open_idx <- j; close_delim <- c_del; break
+  }
+  if (is.na(start_at)) return(entry)
+  comma <- which(chars == "," & seq_len(n) > open_idx)[1]
+  if (is.na(comma)) return(entry)
+  out <- paste(chars[1L:comma], collapse = "")
+  i <- comma + 1L
+  while (i <= n) {
+    start <- i
+    while (i <= n && grepl("[[:space:],]", chars[i])) i <- i + 1L
+    if (i > start) out <- paste0(out, paste(chars[start:(i - 1L)], collapse = ""))
+    if (i > n) break
+    if (chars[i] == close_delim) { out <- paste0(out, paste(chars[i:n], collapse = "")); break }
+    # Read field name.
+    name_start <- i
+    while (i <= n && grepl("[A-Za-z0-9_:-]", chars[i])) i <- i + 1L
+    field_name <- if (i > name_start) paste(chars[name_start:(i - 1L)], collapse = "") else ""
+    ws_start <- i
+    while (i <= n && grepl("[[:space:]]", chars[i])) i <- i + 1L
+    if (!nzchar(field_name) || i > n || chars[i] != "=") {
+      out <- paste0(out, paste(chars[name_start:n], collapse = "")); break
+    }
+    out <- paste0(out, field_name, if (i > ws_start) paste(chars[ws_start:(i - 1L)], collapse = "") else "", "=")
+    i <- i + 1L
+    skip_escape <- tolower(field_name) %in% verbatim_fields || grepl("^bdsk-url-", tolower(field_name))
+    # A field value may concatenate braced, quoted or bare tokens with "#".
+    repeat {
+      ws_start <- i
+      while (i <= n && grepl("[[:space:]]", chars[i])) i <- i + 1L
+      if (i > ws_start) out <- paste0(out, paste(chars[ws_start:(i - 1L)], collapse = ""))
+      if (i > n) break
+      if (chars[i] == "{") {
+        val_start <- i + 1L; depth <- 1L; i <- i + 1L
+        while (i <= n && depth > 0L) {
+          if (chars[i] == "\\") { i <- i + 2L; next }
+          if (chars[i] == "{") depth <- depth + 1L else if (chars[i] == "}") depth <- depth - 1L
+          i <- i + 1L
+        }
+        end_idx <- if (depth == 0L) i - 2L else n
+        inner <- if (end_idx >= val_start) paste(chars[val_start:end_idx], collapse = "") else ""
+        out <- paste0(out, "{", if (skip_escape) inner else metaUI_escape_bibtex_value(inner, quoted = FALSE),
+          if (depth == 0L) "}" else "")
+      } else if (chars[i] == "\"") {
+        val_start <- i + 1L; depth <- 0L; i <- i + 1L
+        while (i <= n) {
+          if (chars[i] == "\\") { i <- i + 2L; next }
+          if (chars[i] == "{") { depth <- depth + 1L; i <- i + 1L; next }
+          if (chars[i] == "}" && depth > 0L) { depth <- depth - 1L; i <- i + 1L; next }
+          if (chars[i] == "\"" && depth == 0L) { i <- i + 1L; break }
+          i <- i + 1L
+        }
+        closed <- i <= n + 1L && chars[i - 1L] == "\"" && depth == 0L
+        end_idx <- if (closed) i - 2L else n
+        inner <- if (end_idx >= val_start) paste(chars[val_start:end_idx], collapse = "") else ""
+        out <- paste0(out, "\"", if (skip_escape) inner else metaUI_escape_bibtex_value(inner, quoted = TRUE),
+          if (closed) "\"" else "")
+      } else {
+        tok_start <- i
+        while (i <= n && !chars[i] %in% c(",", close_delim, "#")) i <- i + 1L
+        if (i > tok_start) out <- paste0(out, paste(chars[tok_start:(i - 1L)], collapse = ""))
+      }
+      ws_start <- i
+      while (i <= n && grepl("[[:space:]]", chars[i])) i <- i + 1L
+      if (i <= n && chars[i] == "#") {
+        out <- paste0(out, if (i > ws_start) paste(chars[ws_start:(i - 1L)], collapse = "") else "", "#")
+        i <- i + 1L
+      } else {
+        if (i > ws_start) out <- paste0(out, paste(chars[ws_start:(i - 1L)], collapse = ""))
+        break
+      }
+    }
+  }
+  out
+}
+
 # BibTeX entries: the authors' own where supplied, else built from the study's fields.
 metaUI_study_bibtex <- function(info) {
   field <- function(name, i) if (name %in% names(info) && !is.na(info[[name]][i])) as.character(info[[name]][i]) else NA_character_
+  verbatim_fields <- c("doi", "url")
   vapply(seq_len(nrow(info)), function(i) {
     own <- field("bibtex", i)
-    if (!is.na(own)) return(own)
+    if (!is.na(own)) return(metaUI_escape_bibtex_entry(own))
     authors <- field("authors", i); title <- field("title", i); year <- field("year", i)
     if (is.na(title) || is.na(authors)) return(NA_character_)
     key <- paste0(gsub("[^[:alnum:]]", "", metaUI_first_family(authors)), if (!is.na(year)) year, "_", i)
     values <- c(author = gsub("; ", " and ", authors, fixed = TRUE), title = title, year = year, journal = field("journal", i),
       volume = field("volume", i), number = field("issue", i), pages = field("pages", i), doi = field("doi", i), url = field("url", i))
     values <- values[!is.na(values)]
-    paste0("@article{", key, ",\n", paste0("  ", names(values), " = {", values, "}", collapse = ",\n"), "\n}")
+    escaped <- vapply(names(values), function(nm) {
+      if (nm %in% verbatim_fields) values[[nm]] else metaUI_escape_bibtex_value(values[[nm]], plain = TRUE)
+    }, character(1))
+    paste0("@article{", key, ",\n", paste0("  ", names(values), " = {", escaped, "}", collapse = ",\n"), "\n}")
   }, character(1))
 }
 

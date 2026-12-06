@@ -119,3 +119,73 @@ test_that("visitors read failed models in plain words, while downloads and autho
   expect_match(metaUI:::metaUI_author_reason(one$reason), "original message: \u201cProcessing terminated since k = 1", fixed = TRUE)
   expect_match(metaUI:::metaUI_author_reason(raw), "original message: \u201cCannot find", fixed = TRUE)
 })
+
+test_that("BibTeX export escapes LaTeX specials and HTML entities without breaking URLs, math or existing escapes", {
+  info <- data.frame(
+    study = c("syn", "raw", "quoted", "clean"),
+    authors = c("Smith, A.; Lee & Co, B.", NA, NA, NA),
+    title = c("50% of R&D #1 cost $10_000 &amp; &#37; &#35; &#36; &#95; &amp;lt;", NA, NA, NA),
+    year = c("2020", NA, NA, NA),
+    journal = c("Journal of A & B", NA, NA, NA),
+    doi = c("10.1000/a_b#1", NA, NA, NA),
+    url = c("https://doi.org/10.1108%2Ffoo_bar#1&x=2", NA, NA, NA),
+    bibtex = c(
+      NA,
+      paste0("@article{smith_2020,\n  title = {R&D at 50% #1 with $p < .05$ and $\\text{CO}_2$ and foo_bar and $100},\n",
+        "  journal = {A &amp; B and {\\&}amp$\\mathsemicolon$ C},\n",
+        "  url = {https://doi.org/10.1108%2Ffoo_bar#1&x=2},\n  doi = {10.1000/a_b#1}\n}"),
+      "@misc{z_2021,\n  title = \"100% &quot;quoted&quot; A & B \\& C\",\n  note = {See \\url{https://example.org/a_b%20c#d&e=1} for 5%}\n}",
+      "@article{esc_2022,\n  title = {Already \\& \\% \\# \\_ \\$ escaped}\n}"
+    ),
+    stringsAsFactors = FALSE
+  )
+  out <- metaUI:::metaUI_study_bibtex(info)
+  # Synthesized entry escapes text fields but keeps DOI and URL verbatim.
+  expect_match(out[1], "author = \\{Smith, A\\. and Lee \\\\& Co, B\\.\\}", perl = TRUE)
+  expect_match(out[1], "title = \\{50\\\\% of R\\\\&D \\\\#1 cost \\\\\\$10\\\\_000 \\\\& \\\\% \\\\# \\\\\\$ \\\\_ \\\\&lt;\\}", perl = TRUE)
+  expect_match(out[1], "journal = \\{Journal of A \\\\& B\\}", perl = TRUE)
+  expect_match(out[1], "doi = \\{10\\.1000/a_b#1\\}", perl = TRUE)
+  expect_match(out[1], "url = \\{https://doi\\.org/10\\.1108%2Ffoo_bar#1&x=2\\}", perl = TRUE)
+  # Author-supplied entry escapes raw specials & entities, keeps key, math, URL and DOI intact.
+  expect_match(out[2], "@article\\{smith_2020,", perl = TRUE)
+  expect_match(out[2], "title = \\{R\\\\&D at 50\\\\% \\\\#1 with \\$p < \\.05\\$ and \\$\\\\text\\{CO\\}_2\\$ and foo\\\\_bar and \\\\\\$100\\}", perl = TRUE)
+  expect_match(out[2], "journal = \\{A \\\\& B and \\\\& C\\}", perl = TRUE)
+  expect_match(out[2], "url = \\{https://doi\\.org/10\\.1108%2Ffoo_bar#1&x=2\\}", perl = TRUE)
+  expect_match(out[2], "doi = \\{10\\.1000/a_b#1\\}", perl = TRUE)
+  # Quoted values keep quotes balanced and \url{...} stays untouched.
+  expect_match(out[3], 'title = "100\\\\% \\{"\\}quoted\\{"\\} A \\\\& B \\\\& C"', perl = TRUE)
+  expect_match(out[3], "note = \\{See \\\\url\\{https://example\\.org/a_b%20c#d&e=1\\} for 5\\\\%\\}", perl = TRUE)
+  # Already-escaped entries are unchanged and escaping is idempotent.
+  expect_identical(out[4], info$bibtex[4])
+  expect_identical(metaUI:::metaUI_escape_bibtex_entry(out[2]), out[2])
+
+  # Regression checks: braced {\&amp;}, crossref keys, \url{...&amp;...}, display math $$...$$,
+  # leading-zero/Unicode entities, howpublished prose, parenthesized entries and @comment headers.
+  extra <- data.frame(study = c("b1", "b2"), bibtex = c(
+    paste0("@comment{title = {ignored & 10%}}\n@article(paren_2020,\n",
+      "  title = {A {\\&amp;} B with $$x_i & y_j$$ and &#0038; &#233;},\n",
+      "  crossref = {parent_2020},\n",
+      "  howpublished = {R&D 50% at \\url{https://ex.org/?a=1&amp;b=2_3%20#x}},\n",
+      "  year = {2020}\n)"),
+    NA
+  ), authors = c(NA, "Doe, J."), title = c(NA, "See \\url{https://ex.org/a_b%20#1&x=2} & 50%"),
+  year = c(NA, "2021"), stringsAsFactors = FALSE)
+  res <- metaUI:::metaUI_study_bibtex(extra)
+  expect_match(res[1], "@comment\\{title = \\{ignored & 10%\\}\\}", perl = TRUE)
+  expect_match(res[1], "title = \\{A \\\\& B with \\$\\$x_i & y_j\\$\\$ and \\\\& \u00e9\\}", perl = TRUE)
+  expect_match(res[1], "crossref = \\{parent_2020\\}", perl = TRUE)
+  expect_match(res[1], "howpublished = \\{R\\\\&D 50\\\\% at \\\\url\\{https://ex\\.org/\\?a=1&amp;b=2_3%20#x\\}\\}", perl = TRUE)
+  expect_match(res[1], "year = \\{2020\\}", perl = TRUE)
+  expect_match(res[2], "title = \\{See \\\\url\\{https://ex\\.org/a_b%20#1&x=2\\} \\\\& 50\\\\%\\}", perl = TRUE)
+
+  # Round-2/3 edge cases: brace-safe numeric entities, math spanning \href, \url with space, math preservation, parenthesized directives.
+  edge <- data.frame(study = "e1", bibtex = paste0(
+    "@string(ex = \"A {\"}) @article{fake, title = {A & B}} end\")\n",
+    "@article{real_2022,\n",
+    "  title = {A &#125; B: &#36;10 with $2 xy$, $2 - xy$ plus $x_i$, $$x_i + \\href{https://ex.org/a_b}{y_j}$$ and \\url {https://ex.org/c_d}},\n",
+    "  journal = {X & Y}\n}"), stringsAsFactors = FALSE)
+  eout <- metaUI:::metaUI_study_bibtex(edge)
+  expect_match(eout, "@string\\(ex = \"A \\{\"\\}\\) @article\\{fake, title = \\{A & B\\}\\} end\"\\)", perl = TRUE)
+  expect_match(eout, "A \\\\textbraceright\\{\\} B: \\\\\\$10 with \\$2 xy\\$, \\$2 - xy\\$ plus \\$x_i\\$, \\$\\$x_i \\+ \\\\href\\{https://ex\\.org/a_b\\}\\{y_j\\}\\$\\$ and \\\\url \\{https://ex\\.org/c_d\\}", perl = TRUE)
+  expect_match(eout, "journal = \\{X \\\\& Y\\}", perl = TRUE)
+})
