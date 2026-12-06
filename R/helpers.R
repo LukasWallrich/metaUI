@@ -468,7 +468,7 @@ metaUI_escape_bibtex_parts <- function(values, quoted = rep(FALSE, length(values
       c("&#(?:0*123|[xX]0*7[bB]);", "\\\\textbraceleft{}"), c("&#(?:0*125|[xX]0*7[dD]);", "\\\\textbraceright{}"),
       c("&#(?:0*92|[xX]0*5[cC]);", "\\\\textbackslash{}"),
       c("&nbsp;|&#(?:0*160|[xX]0*[aA]0);", " "), c("&ndash;|&#(?:0*8211|[xX]0*2013);", "--"), c("&mdash;|&#(?:0*8212|[xX]0*2014);", "---"),
-      c("&lt;|&#(?:0*60|[xX]0*3[cC]);", "<"), c("&gt;|&#(?:0*62|[xX]0*3[eE]);", ">"),
+      c("&lt;|&#(?:0*60|[xX]0*3[cC]);", "\\\\textless{}"), c("&gt;|&#(?:0*62|[xX]0*3[eE]);", "\\\\textgreater{}"),
       c("&apos;|&#(?:0*39|[xX]0*27);", "'"), c("&quot;|&#(?:0*34|[xX]0*22);", if (is_quoted) "{\\\"}" else "\"")
     )
     for (pair in entities) x <- gsub(pair[1], pair[2], x, ignore.case = TRUE, perl = TRUE)

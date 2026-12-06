@@ -194,8 +194,8 @@ test_that("BibTeX export escapes LaTeX specials and HTML entities without breaki
   # Non-dollar LaTeX math spans: \(...\), \[...\] and \ensuremath{...}.
   nd <- data.frame(study = "nd1", bibtex = paste0(
     "@article{nd_2023,\n",
-    "  title = {Estimating \\(x_i\\), \\[a_1 & b_2\\] and \\ensuremath{z_k} with A & B}\n}"),
+    "  title = {Estimating \\(x_i\\), \\[a_1 & b_2\\] and \\ensuremath{z_k} with A & B, p &lt; .05 &gt; 0}\n}"),
     stringsAsFactors = FALSE)
   ndout <- metaUI:::metaUI_study_bibtex(nd)
-  expect_match(ndout, "Estimating \\\\\\(x_i\\\\\\), \\\\\\[a_1 & b_2\\\\\\] and \\\\ensuremath\\{z_k\\} with A \\\\& B", perl = TRUE)
+  expect_match(ndout, "Estimating \\\\\\(x_i\\\\\\), \\\\\\[a_1 & b_2\\\\\\] and \\\\ensuremath\\{z_k\\} with A \\\\& B, p \\\\textless\\{\\} \\.05 \\\\textgreater\\{\\} 0", perl = TRUE)
 })
