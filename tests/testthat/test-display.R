@@ -374,3 +374,31 @@ test_that("metaUI_bars_html does not count (Missing) as an empty category", {
   expect_match(html4, "<td>(Missing)</td>", fixed = TRUE)
   expect_no_match(html4, "no selected effects", fixed = TRUE)
 })
+
+test_that("moderator forest uses distinct marks and legend entries for hollow CI diamonds vs estimate-only levels", {
+  html <- metaUI:::metaUI_moderator_html(
+    levels = c("sig", "null", "few"),
+    estimate = c(0.25, -0.022, -0.002),
+    lcl = c(0.10, -0.050, NA_real_),
+    ucl = c(0.40, 0.006, NA_real_),
+    k = c(30L, 187L, 9L),
+    effects = c("sig", "null", "few"),
+    values = c(0.25, -0.022, -0.002),
+    labels = c("A", "B", "C"),
+    axis_title = "Correlation (r)",
+    show_effects = FALSE
+  )
+  expect_match(html, "metaui-track-hollow", fixed = TRUE)
+  expect_match(html, "metaui-track-bare", fixed = TRUE)
+  expect_match(html, "metaui-glyph-diamond-hollow", fixed = TRUE)
+  expect_match(html, "metaui-glyph-tick", fixed = TRUE)
+  expect_match(html, "Point estimate only \\(too few studies for a reliable 95% CI\\)", perl = TRUE)
+  expect_no_match(html, "Small grey outlined diamonds", fixed = TRUE)
+  # When all levels have intervals, the estimate-only tick legend is omitted.
+  html_full <- metaUI:::metaUI_moderator_html(
+    levels = c("sig", "null"), estimate = c(0.25, -0.02), lcl = c(0.1, -0.05), ucl = c(0.4, 0.01),
+    k = c(30L, 50L), effects = c("sig", "null"), values = c(0.25, -0.02), labels = c("A", "B"),
+    axis_title = "Correlation (r)", show_effects = FALSE
+  )
+  expect_no_match(html_full, "metaui-glyph-tick", fixed = TRUE)
+})

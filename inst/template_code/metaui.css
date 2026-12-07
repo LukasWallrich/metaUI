@@ -405,6 +405,8 @@ tfoot.metaui-phone-axis { display: none; }
 .metaui-glyph-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--metaui-ink); }
 .metaui-glyph-square { width: 8px; height: 8px; background: var(--metaui-ink); }
 .metaui-glyph-diamond { width: 9px; height: 9px; transform: rotate(45deg); background: var(--metaui-accent); }
+.metaui-glyph-diamond-hollow { width: 9px; height: 9px; transform: rotate(45deg); background: var(--metaui-background); border: 1.5px solid var(--metaui-accent); }
+.metaui-glyph-tick { width: 3px; height: 12px; vertical-align: -2px; border-radius: 1px; background: var(--metaui-slate); }
 .metaui-glyph-dash { width: 0; height: 13px; vertical-align: -2px; border-left: 2px dashed var(--metaui-accent); }
 .metaui-forest-controls { display: flex; gap: 6px 8px; flex-wrap: wrap; }
 .metaui-forest .metaui-forest-effect td { border-bottom-color: transparent; }
@@ -442,7 +444,8 @@ body .dataTables_wrapper .dataTables_paginate .paginate_button + .paginate_butto
 svg.metaui-track-hollow { background: none; overflow: visible; }
 svg.metaui-track-hollow polygon { fill: var(--metaui-background); stroke: var(--metaui-accent); stroke-width: 1.5px; }
 .metaui-moderators .metaui-track-point { background: var(--metaui-accent); border-radius: 0; transform: rotate(45deg); }
-.metaui-moderators .metaui-track-point.metaui-track-bare { background: transparent; border: 1.5px solid var(--metaui-slate); box-sizing: border-box; }
+/* Estimate only (too few studies for a reliable CI): a vertical tick with a thin halo so it stays legible near zero. */
+.metaui-moderators .metaui-track-point.metaui-track-bare { width: 3px; height: 12px; margin: -6px 0 0 -1.5px; border: 0; border-radius: 1px; background: var(--metaui-slate); box-shadow: 0 0 0 1.5px var(--metaui-background); transform: none; }
 .metaui-moderators .metaui-track-dot { opacity: .8; }
 .metaui-moderators .metaui-track { min-height: 38px; }
 /* Until the server has wired up a download, a click would save the page itself. */

@@ -1290,11 +1290,13 @@ metaUI_moderator_html <- function(levels, estimate, lcl, ucl, k, effects, values
     metaUI_switch("Individual effects", "metaui-moderator-effects", c(hide = "hidden", show = "shown"), if (show_effects) "show" else "hide"), "</p>",
     '<table class="table metaui-estimates metaui-moderators', if (!show_effects) " metaui-moderators-plain", ' metaui-custom"><thead><tr data-head="Level, estimate [95% CI]"><th>Level</th><th class="num">Estimate</th><th class="num">95% CI</th><th class="num metaui-k"><i>k</i></th><th class="metaui-track-cell">',
     metaUI_track_axis(scale, axis_title), "</th></tr></thead><tbody>", paste(rows, collapse = ""), "</tbody></table>",
-    '<p class="metaui-note metaui-key">Diamonds: level estimates from the moderator model named above; each spans its 95% CI, and is filled where the CI excludes ', if (ratio) "1" else "zero", ', outlined where it includes it.',
-    if (any(no_ci)) " Small grey outlined diamonds: estimates of levels without an interval.",
-    if (show_effects) '<span class="metaui-dots-note"> Grey dots beneath: selected effects, larger when more precise, stacked only so that none hides another.</span>',
-    if (!is.null(ref)) paste0(" Dashed line: overall estimate of the ", htmltools::htmlEscape(ref_label), ", as on the Summary (", fmt(ref), ")."),
-    if (show_effects) '<span class="metaui-hist-note" hidden> Levels with many effects show bars instead of dots: the number of effects in each range (tallest bar: <span class="metaui-hist-max"></span> effects).</span>',
+    '<p class="metaui-note metaui-key metaui-forest-key">',
+    '<span><i class="metaui-glyph metaui-glyph-diamond"></i>Level estimate (95% CI excludes ', if (ratio) "1" else "zero", ')</span>',
+    '<span><i class="metaui-glyph metaui-glyph-diamond-hollow"></i>Level estimate (95% CI includes ', if (ratio) "1" else "zero", ')</span>',
+    if (any(no_ci)) '<span><i class="metaui-glyph metaui-glyph-tick"></i>Point estimate only (too few studies for a reliable 95% CI)</span>',
+    if (!is.null(ref)) paste0('<span><i class="metaui-glyph metaui-glyph-dash"></i>', htmltools::htmlEscape(ref_label), " (", fmt(ref), ")</span>"),
+    if (show_effects) '<span class="metaui-dots-note">Grey dots beneath: selected effects, larger when more precise, stacked only so that none hides another.</span>',
+    if (show_effects) '<span class="metaui-hist-note" hidden>Levels with many effects show bars instead of dots: the number of effects in each range (tallest bar: <span class="metaui-hist-max"></span> effects).</span>',
     "</p>")
 }
 
