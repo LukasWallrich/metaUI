@@ -169,6 +169,21 @@
 (function ($) {
   'use strict';
   var activeButton = null, popover = null;
+  function escHtml(s) {
+    return String(s == null ? '' : s)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
+  window.metaUI_render_ref = function (data, type, row) {
+    if (type !== 'display') return data;
+    var label = escHtml(data);
+    var details = row && row[row.length - 1];
+    if (!details) return label;
+    var title = escHtml(row[row.length - 2] || '');
+    var aria = escHtml('Show reference for ' + (data == null ? '' : data));
+    return label + ' <button type="button" class="metaui-ref-toggle" aria-haspopup="dialog" aria-expanded="false" aria-label="' +
+      aria + '" title="' + title + '"><span class="metaui-ref-label" aria-hidden="true"></span></button>';
+  };
   function ensurePopover() {
     if (popover && document.body.contains(popover)) return popover;
     popover = document.createElement('div');
