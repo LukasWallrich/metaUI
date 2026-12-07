@@ -627,14 +627,22 @@ body table.dataTable thead th:last-child { padding-right: 14px !important; }
 .metaui-zstats { margin-top: 10px; }
 .metaui-notes b { font-weight: 600; }
 
-/* Study details in the effect-size list (author-supplied; see fetch_study_metadata()) */
-.metaui-study-toggle { border: 0; padding: 0; background: none; color: var(--metaui-accent); text-align: left; cursor: pointer; }
-.metaui-study-toggle::before { content: '▸'; display: inline-block; width: 1.1em; }
-.metaui-study-toggle[aria-expanded="true"]::before { content: '▾'; }
-.metaui-study-toggle:hover { text-decoration: underline; }
-table.dataTable td.metaui-study-child { background: var(--metaui-surface); padding: 12px 16px 6px; white-space: normal; }
-.metaui-study-info { position: sticky; left: 16px; max-width: min(75ch, calc(100vw - 80px)); font-size: .9375rem; line-height: 1.5; }
+/* Study and source reference popover in the Sample table (author-supplied; see fetch_study_metadata()) */
+.metaui-ref-toggle { display: inline-flex; align-items: center; margin-left: 6px; padding: 1px 6px; border: 1px solid var(--metaui-rule); border-radius: 3px; background: var(--metaui-surface); color: var(--metaui-accent); font-size: .75rem; font-weight: 500; line-height: 1.35; vertical-align: 1px; cursor: pointer; }
+.metaui-ref-label::after { content: 'ref'; }
+.metaui-ref-toggle:hover, .metaui-ref-toggle[aria-expanded="true"] { background: var(--metaui-tint); border-color: var(--metaui-accent); text-decoration: none; }
+.metaui-ref-toggle:focus-visible { outline: 2px solid var(--metaui-accent); outline-offset: 2px; }
+.metaui-popover { position: absolute; z-index: 1050; width: max-content; max-width: min(540px, calc(100vw - 24px)); max-height: 70vh; overflow-y: auto; background: var(--metaui-panel); color: var(--metaui-ink); border: 1px solid var(--metaui-rule); border-radius: var(--metaui-radius); box-shadow: 0 8px 24px rgba(26, 37, 48, .18); font-size: .9375rem; line-height: 1.5; }
+.metaui-popover[hidden] { display: none; }
+.metaui-popover-header { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 12px; border-bottom: 1px solid var(--metaui-rule); background: var(--metaui-surface); }
+.metaui-popover-title { font-weight: 600; font-size: .875rem; color: var(--metaui-ink); overflow-wrap: anywhere; }
+.metaui-popover-close { border: 0; padding: 0 5px; background: none; color: var(--metaui-slate); font-size: 1.25rem; line-height: 1; cursor: pointer; border-radius: var(--metaui-radius); }
+.metaui-popover-close:hover { color: var(--metaui-ink); background: var(--metaui-rule); }
+.metaui-popover-close:focus-visible { outline: 2px solid var(--metaui-accent); outline-offset: 1px; }
+.metaui-popover-body { padding: 10px 12px 6px; }
+.metaui-study-info { max-width: 100%; font-size: .9375rem; line-height: 1.5; }
 .metaui-study-info p { margin: 0 0 8px; overflow-wrap: anywhere; }
+.metaui-study-sep { margin: 10px 0; border: 0; border-top: 1px solid var(--metaui-rule); }
 .metaui-study-title { font-weight: 600; }
 .metaui-copy-ref { border: 0; padding: 2px 4px; margin-left: 2px; background: none; color: var(--metaui-slate); vertical-align: -2px; cursor: pointer; border-radius: var(--metaui-radius); }
 .metaui-copy-ref:hover { color: var(--metaui-accent); background: var(--metaui-rule); }
@@ -804,9 +812,6 @@ a:focus-visible, .btn:focus-visible, summary:focus-visible, .nav-tabs > li > a:f
   table.metaui-stack > caption { display: block; width: 100%; }
   table.metaui-stack-named > tbody > tr > td[data-label]:first-child { display: block; font-weight: 600; color: var(--metaui-ink); padding: 2px 0 4px !important; }
   table.metaui-stack-named > tbody > tr > td[data-label]:first-child::before { content: none; }
-  table.metaui-stack > tbody > tr > td.metaui-study-child { padding: 10px 12px !important; }
-  table.metaui-stack > tbody > tr:has(> td.metaui-study-child) { padding: 0; background: var(--metaui-surface) !important; }
-  .metaui-study-info { position: static; max-width: none; }
   /* DataTables: sortable headings become a row of sort buttons above the rows. */
   table.metaui-stack-sortable.dataTable > thead { position: static; width: auto; height: auto; overflow: visible; clip: auto; white-space: normal; display: block; margin-bottom: 8px; }
   table.metaui-stack-sortable.dataTable > thead > tr { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; }

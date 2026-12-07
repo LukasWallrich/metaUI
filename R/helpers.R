@@ -806,15 +806,51 @@ metaUI_selected_references <- function(info, studies) {
   out[order(tolower(key[keep])), , drop = FALSE]
 }
 
-# Effect-list cells: escaped study labels, as disclosure buttons where study details exist,
-# and the details HTML for the hidden column that metaui.js shows as a child row.
+# Effect-list metadata lookup: keeps `label` as plain text (so server-side DataTables search
+# and sort operate strictly on study/source names, never button HTML), and returns `ref_title`
+# (hover citation) and `details` (popover HTML) for hidden DataTables columns.
+# `ids` may be a character vector (one study ID per row) or a list of character vectors
+# (for source rows spanning multiple studies, deduplicating by DOI/URL/reference and keeping
+# the most complete metadata entry when duplicates exist).
 metaUI_study_cells <- function(labels, ids, info, details_html, reference_text) {
-  index <- match(as.character(ids), info$study)
-  # Built as strings: thousands of rows, and tag objects take a second or more.
-  escaped <- htmltools::htmlEscape(as.character(labels))
-  label <- ifelse(is.na(index), escaped, sprintf('<button type="button" class="metaui-study-toggle" aria-expanded="false" title="%s">%s</button>',
-    htmltools::htmlEscape(as.character(reference_text[index]), attribute = TRUE), escaped))
-  list(label = label, details = ifelse(is.na(index), "", details_html[index]))
+  plain <- as.character(labels)
+  n <- length(plain)
+  if (is.null(info) || !nrow(info) || !n) {
+    return(list(label = plain, ref_title = rep("", n), details = rep("", n)))
+  }
+  if (!is.list(ids)) {
+    index <- match(as.character(ids), info$study)
+    return(list(
+      label = plain,
+      ref_title = ifelse(is.na(index), "", as.character(reference_text[index])),
+      details = ifelse(is.na(index), "", as.character(details_html[index]))
+    ))
+  }
+  doi_col <- if ("doi" %in% names(info)) tolower(trimws(as.character(info$doi))) else rep(NA_character_, nrow(info))
+  url_col <- if ("url" %in% names(info)) trimws(as.character(info$url)) else rep(NA_character_, nrow(info))
+  abs_col <- if ("abstract" %in% names(info)) !is.na(info$abstract) & nzchar(trimws(as.character(info$abstract))) else rep(FALSE, nrow(info))
+  id_key <- function(h) {
+    if (!is.na(doi_col[h]) && nzchar(doi_col[h])) return(paste0("doi:", doi_col[h]))
+    if (!is.na(url_col[h]) && nzchar(url_col[h])) return(paste0("url:", url_col[h]))
+    if (!is.na(reference_text[h]) && nzchar(trimws(reference_text[h]))) return(paste0("ref:", tolower(trimws(reference_text[h]))))
+    paste0("html:", details_html[h])
+  }
+  ref_title <- rep("", n)
+  details <- rep("", n)
+  for (i in seq_len(n)) {
+    hits <- unique(stats::na.omit(match(as.character(ids[[i]]), info$study)))
+    if (!length(hits)) next
+    keys <- vapply(hits, id_key, character(1))
+    best <- vapply(unique(keys), function(k) {
+      grp <- hits[keys == k]
+      scores <- as.numeric(abs_col[grp]) * 1e6 + nchar(as.character(details_html[grp]))
+      grp[which.max(scores)]
+    }, integer(1))
+    rt <- as.character(reference_text[best])
+    ref_title[i] <- paste(unique(rt[!is.na(rt) & nzchar(rt)]), collapse = " | ")
+    details[i] <- paste(as.character(details_html[best]), collapse = '<hr class="metaui-study-sep">')
+  }
+  list(label = plain, ref_title = ref_title, details = details)
 }
 
 # Notes for authors. metaUI::preview_app() sets this option while it runs the app; published

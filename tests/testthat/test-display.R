@@ -417,3 +417,36 @@ test_that("moderator forest uses distinct marks and legend entries for hollow CI
   expect_match(html_full, "metaui-glyph-slate-dot", fixed = TRUE)
   expect_match(html_full, "metaui-glyph-bar", fixed = TRUE)
 })
+
+test_that("Sample table keeps plain searchable labels and deduplicates by-source references by DOI/completeness", {
+  info <- data.frame(
+    study = c("Smith (2020) S1", "Smith (2020) S2", "DupRefA", "DupRefB"),
+    title = c("Shared paper", "Shared paper", "Same short ref", "Same short ref"),
+    authors = c("Smith, A.", "Smith, A.", "Doe, J.", "Doe, J."),
+    year = c("2020", "2020", "2021", "2021"),
+    doi = c("10.1000/smith", "10.1000/smith", "10.1000/doe-a", "10.1000/doe-b"),
+    abstract = c(NA_character_, "Detailed abstract for shared paper.", NA_character_, NA_character_),
+    stringsAsFactors = FALSE
+  )
+  details <- metaUI:::metaUI_study_details(info)
+  refs <- metaUI:::metaUI_study_reference(info)
+  # Study view keeps label plain (no embedded trigger HTML for server-side DT search).
+  study_cells <- metaUI:::metaUI_study_cells(c("Smith (2020) S1", "Unknown"), c("Smith (2020) S1", "Unknown"), info, details, refs)
+  expect_identical(study_cells$label, c("Smith (2020) S1", "Unknown"))
+  expect_match(study_cells$ref_title[1], "Shared paper", fixed = TRUE)
+  expect_match(study_cells$details[1], "https://doi.org/10.1000/smith", fixed = TRUE)
+  expect_identical(study_cells$ref_title[2], "")
+  expect_identical(study_cells$details[2], "")
+  # By-source view deduplicates shared DOI keeping the entry with the abstract, while preserving distinct DOIs with identical short refs.
+  src_cells <- metaUI:::metaUI_study_cells(
+    c("Smith (2020)", "(Missing)", "NoRef"),
+    list(c("Smith (2020) S1", "Smith (2020) S2"), c("DupRefA", "DupRefB"), c("OtherStudy")),
+    info, details, refs
+  )
+  expect_identical(src_cells$label, c("Smith (2020)", "(Missing)", "NoRef"))
+  expect_identical(length(gregexpr("Shared paper", src_cells$details[1], fixed = TRUE)[[1]]), 1L)
+  expect_match(src_cells$details[1], "Detailed abstract for shared paper.", fixed = TRUE)
+  expect_match(src_cells$details[2], "https://doi.org/10.1000/doe-a", fixed = TRUE)
+  expect_match(src_cells$details[2], "https://doi.org/10.1000/doe-b", fixed = TRUE)
+  expect_identical(src_cells$details[3], "")
+})

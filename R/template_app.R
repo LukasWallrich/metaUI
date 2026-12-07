@@ -34,7 +34,7 @@ labels_and_options <- function(dataset_name, correlation = .6, primary_model = N
 
       sample_overview_main <- HTML("<h3>Sample breakdown</h3>")
       sample_table <- HTML("<h3>Effects and studies</h3>")
-      study_details_hint <- HTML("<p class=\'metaui-note\'>Select a study name for its reference and, where the authors could include it, its abstract.</p>")
+      study_details_hint <- HTML("<p class=\'metaui-note\'>Select <b>ref</b> beside a study or source to view and copy its full reference and, where included, its abstract.</p>")
       sample_moderation_main <- HTML("<h3>Simple tests of moderation</h3>")
       sample_moderation_notes <- HTML("<p class=\'metaui-note\'>One moderator at a time; correlations between moderators are ignored. {if (random_default) "Each moderator is added to the random-effects model, and tests and intervals use the Hartung-Knapp adjustment, as on the Summary." else "Each moderator is added to the primary model where that is a multilevel metafor model, and otherwise to the random-effects multilevel model; tests and intervals are cluster-robust by study (CR2, with small-sample degrees of freedom), so they allow for dependent effects. The overall test uses the matching small-sample correction (HTZ) and compares the categories with at least two studies; with many categories that hold few studies it has little power. Categories with fewer than 4 small-sample degrees of freedom show no interval. In a selection where every study contributes one effect, the random-effects model with the Hartung-Knapp adjustment is used instead, as on the Summary."} These are exploratory tests without adjustment for multiple testing: trying many moderators or selections makes some false positives likely. <i>k</i> = number of effects.</p>")
 
@@ -1156,18 +1156,17 @@ glue_string <- ('
     if (!is.null(source) && all(is.na(source) | startsWith(as.character(out$Study), source))) out$Source <- NULL
     view <- if (identical(input$sample_view, "sources") && !is.null(source)) "sources" else if (identical(input$sample_view, "studies")) "studies" else "effects"
     if (view == "studies") out <- metaUI_study_rows(out)
+    source_studies <- NULL
     if (view == "sources") {
       # One row per source: its studies are counted, and the source label stands in the first column.
       source[is.na(source)] <- "(Missing)"
       study_count <- tapply(out$Study, source, function(x) length(unique(x)))
+      source_studies <- split(as.character(out$metaUI__key), source)
       out$Source <- NULL
       out$Study <- source; out$metaUI__key <- source
       out <- metaUI_study_rows(out)
       out <- cbind(out[1], Studies = as.vector(study_count[out$Study]), out[-1])
     }
-    # Source labels are data: they are shown as text (the table does not escape this column, as
-    # in the sources view it holds the escaped study cells built below).
-    if ("Source" %in% names(out)) out$Source <- ifelse(is.na(out$Source), NA_character_, htmltools::htmlEscape(as.character(out$Source)))
     unit <- view
 
     if ("URL" %in% names(out)) {
@@ -1179,14 +1178,17 @@ glue_string <- ('
     # Columns with no values for this dataset only take room from the others.
     out <- out[, c(TRUE, vapply(out[-1], function(x) !length(x) || !all(is.na(x) | x == ""), logical(1))), drop = FALSE]
 
-    # Studies with author-supplied information get a disclosure button; metaui.js shows
-    # the hidden details column as a child row. Nothing is fetched while the app runs.
+    # Studies and sources keep plain text for server-side DataTables search and sort; the display
+    # renderer appends an explicit "ref" popover trigger when hidden details exist.
     # The year stays with the last word of the title.
     out$Study <- sub(" [(]([0-9]{4}[a-z]?)[)]$", "\\u00a0(\\\\1)", out$Study)
-    cells <- metaUI_study_cells(out$Study, if (view == "sources") rep(NA_character_, nrow(out)) else out$metaUI__key, metaUI_study_info, metaUI_study_details_html, metaUI_study_reference_text)
+    ref_ids <- if (view == "sources") lapply(as.character(out$metaUI__key), function(src) unique(source_studies[[src]])) else out$metaUI__key
+    cells <- metaUI_study_cells(out$Study, ref_ids, metaUI_study_info, metaUI_study_details_html, metaUI_study_reference_text)
     out$Study <- cells$label
+    out$metaUI__ref_title <- cells$ref_title
     out$metaUI__details <- cells$details
     out$metaUI__key <- NULL
+    ref_col <- if (view == "sources") "Source" else "Study"
     if (view == "sources") names(out)[names(out) == "Study"] <- "Source"
 
     # Non-integer numeric columns show 2 decimals where a value needs them (whole numbers such as
@@ -1195,6 +1197,7 @@ glue_string <- ('
     # Study rows give their range of effect sizes as text, already formatted.
     three_decimals <- DT::JS("function(data, type) { return type === \'display\' && typeof data === \'number\' ? data.toFixed(3).replace(\'-\', \'\\u2212\') : data; }")
     two_decimals <- DT::JS("function(data, type) { if (type !== \'display\' || data === null || data === \'\') return data; var x = Number(data); return String(Number(x.toFixed(2))).replace(\'-\', \'\\u2212\'); }")
+    ref_render <- DT::JS("function(data, type, row) { if (window.metaUI_render_ref) return window.metaUI_render_ref(data, type, row); return type === \'display\' ? $(\'<div>\').text(data == null ? \'\' : data).html() : data; }")
     targets <- function(columns) match(intersect(columns, names(out)), names(out)) - 1
 
     # Named only now, so that a filter labelled "p" keeps its own column.
@@ -1202,14 +1205,16 @@ glue_string <- ('
 
     table <- out %>% DT::datatable(
       rownames = FALSE, style = "default", class = "compact",
-      options = list(autoWidth = FALSE, dom = \'<"metaui-dt-top"lfp>r<"metaui-dt-scroll"t><"metaui-dt-bottom"ip>\', columnDefs = list(list(targets = ncol(out) - 1, visible = FALSE, searchable = FALSE),
+      options = list(autoWidth = FALSE, dom = \'<"metaui-dt-top"lfp>r<"metaui-dt-scroll"t><"metaui-dt-bottom"ip>\', columnDefs = list(
+          list(targets = c(ncol(out) - 2, ncol(out) - 1), visible = FALSE, searchable = FALSE),
+          list(targets = targets(ref_col), render = ref_render),
           list(targets = targets(decimals), render = two_decimals, className = "dt-right"),
           list(targets = targets("Effect size"), render = three_decimals, className = "dt-right"),
           list(targets = union(unname(which(vapply(out, is.numeric, logical(1)))) - 1, targets(c("N", "Effects", "Studies"))), className = "dt-right"),
           list(targets = "_all", defaultContent = "(Missing)")),
         language = list(search = paste("Search", unit), lengthMenu = "Show _MENU_ per page", info = paste("_START_ to _END_ of _TOTAL_", unit), infoFiltered = "(from _MAX_)",
           infoEmpty = paste("0", unit), zeroRecords = paste("No", unit, "match this search."), emptyTable = paste("No", unit, "selected."))),
-      escape = setdiff(names(out), c("URL", "Study", "Source", "metaUI__details")), # built (and escaped) above
+      escape = setdiff(names(out), c("URL", ref_col, "metaUI__ref_title", "metaUI__details")), # URL and ref_col escaped in render/HTML above
       caption = tags$caption(
         style = "caption-side: bottom; text-align: left; margin: 8px 0;",
         HTML(paste0(if (view != "effects") paste0("One row per ", if (view == "sources") "source" else "study", ". Values that differ between its effects show their range, or \\u201cseveral\\u201d. "), "Effect size: ", metaUI_label_html(metaUI_eff_size_type_label), "."))
