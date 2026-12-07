@@ -1,3 +1,8 @@
+# metaUI 0.2.0.9020
+
+- In the **Sample** table, the **by source** view now displays full references (title, citation, DOI/URL link, copy button, and abstract when supplied), deduplicated across studies sharing a source.
+- Replaced the misleading `▸` study expander in the Sample table with an explicit `ref` trigger button opening an accessible floating reference popover across effect, study, and source views while keeping `Study` and `Source` cells plain text for server-side DataTables search and sorting.
+
 # metaUI 0.2.0.9019
 
 - In the **Moderation** forest table, levels with too few studies for a reliable 95% CI now use a distinct vertical tick mark with a subtle halo (`.metaui-track-bare`) instead of a small outlined diamond, keeping them unmistakable from hollow diamonds (95% CI includes zero) and individual-effect dots; the legend displays matching glyphs for every mark.
