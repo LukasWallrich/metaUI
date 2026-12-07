@@ -337,9 +337,10 @@ test_that("background subprocess worker orders models, harvests parts cleanly, a
   backtick_extractor_m <- metaui_model(
     "Multilevel Backtick Symbol",
     fit = metaUI_multilevel_fit(df),
-    extract = "rma"
+    extract = "rma",
+    es = `mod$b`
   )
-  backtick_extractor_m$es <- "`mod$b`"
+  expect_identical(backtick_extractor_m$es, "`mod$b`")
   mixed <- dplyr::bind_rows(m2, custom_m, custom_extractor_m, backtick_extractor_m)
   expect_identical(metaUI:::metaUI_bg_builtin_indices(mixed), c(1L, 2L))
   # All default models (both multi-effect and one-effect-per-study) qualify as built-in.

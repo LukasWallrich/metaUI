@@ -14,16 +14,16 @@ metaUI_format_code <- function(expr, width = 72L) {
   indent <- function(x) gsub("(^|\n)", "\\1  ", x)
   infix <- c("+", "-", "*", "/", "^", "|", "||", "&", "&&", "==", "!=", "<", ">", "<=", ">=")
   fmt <- function(e, width) {
-    text <- deparse(e, width.cutoff = 500L)
+    text <- deparse(e, width.cutoff = 500L, backtick = TRUE)
     if (length(text) == 1L && nchar(text) <= width) return(text)
     f <- if (is.call(e)) e[[1]]
     head <- if (is.name(f)) as.character(f) else ""
     args <- if (is.call(e)) as.list(e)[-1]
     empty <- vapply(seq_along(args), function(i) is.name(args[[i]]) && !nzchar(as.character(args[[i]])), logical(1))
-    if (!is.call(e) || any(empty)) return(paste(deparse(e, width.cutoff = max(40L, width)), collapse = "\n"))
+    if (!is.call(e) || any(empty)) return(paste(deparse(e, width.cutoff = max(40L, width), backtick = TRUE), collapse = "\n"))
     if (head == "{") return(paste(c("{", vapply(args, function(x) indent(fmt(x, width - 2L)), ""), "}"), collapse = "\n"))
     if (length(args) == 2L && head %in% c("<-", "=") && is.name(args[[1]]))
-      return(paste(deparse(args[[1]]), head, fmt(args[[2]], width)))
+      return(paste(deparse(args[[1]], backtick = TRUE), head, fmt(args[[2]], width)))
     if (length(args) == 2L && (head %in% infix || grepl("^%.*%$", head)))
       return(paste0(fmt(args[[1]], width), " ", head, "\n", indent(fmt(args[[2]], width - 2L))))
     if (length(args) && ((grepl("^[A-Za-z.][A-Za-z0-9._]*$", head) && !head %in% c("if", "for", "while", "repeat", "function")) ||
@@ -31,16 +31,16 @@ metaUI_format_code <- function(expr, width = 72L) {
       tags <- if (is.null(names(args))) rep("", length(args)) else names(args)
       tags <- ifelse(!nzchar(tags), "", paste0(ifelse(make.names(tags) == tags, tags, paste0("`", tags, "`")), " = "))
       values <- vapply(args, function(x) fmt(x, width - 2L), "")
-      return(paste0(deparse(f), "(\n", indent(paste0(tags, values, collapse = ",\n")), "\n)"))
+      return(paste0(deparse(f, backtick = TRUE), "(\n", indent(paste0(tags, values, collapse = ",\n")), "\n)"))
     }
-    paste(deparse(e, width.cutoff = max(40L, width)), collapse = "\n")
+    paste(deparse(e, width.cutoff = max(40L, width), backtick = TRUE), collapse = "\n")
   }
   same <- function(text) {
     parsed <- tryCatch(parse(text = text, keep.source = FALSE), error = function(e) NULL)
-    length(parsed) == 1L && identical(deparse(parsed[[1]]), deparse(expr))
+    length(parsed) == 1L && identical(deparse(parsed[[1]], backtick = TRUE), deparse(expr, backtick = TRUE))
   }
   out <- fmt(expr, width)
-  if (!same(out)) out <- paste(deparse(expr, width.cutoff = 60L), collapse = "\n")
+  if (!same(out)) out <- paste(deparse(expr, width.cutoff = 60L, backtick = TRUE), collapse = "\n")
   if (!same(out)) stop("This code cannot be written back as R code: ", out,
     ". Insert only numbers, strings or vectors into it with !!.", call. = FALSE)
   out
