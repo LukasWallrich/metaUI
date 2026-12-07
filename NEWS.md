@@ -1,3 +1,9 @@
+# metaUI 0.2.0.9027
+
+- Improved **Sample** table column sizing and mobile stacked-card alignment:
+  - Widened the desktop first column (`Source` / `Study`) minimum width (`14rem` from 768 px, `16rem` from 1024 px) so typical author–year names stay on a single line alongside the quote-mark reference trigger while genuinely long labels still wrap with the icon attached.
+  - Scoped the extra spacing between right-aligned numeric columns and following text columns (`td.dt-right + td:not(.dt-right)`) to desktop widths (`min-width: 768px`) so stacked mobile cards at 390 px no longer indent rows that follow numeric columns (such as `Domain`, `p`, or `Country`) across source, study, and effect views.
+
 # metaUI 0.2.0.9026
 
 - Redesigned the **Sample** table reference trigger across effect, study, and source views:

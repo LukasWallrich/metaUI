@@ -454,6 +454,11 @@ test_that("Sample table keeps plain searchable labels and deduplicates by-source
   expect_match(opts_code, "Point at a row and select", fixed = TRUE)
   expect_match(opts_code, "metaui-ref-hint-icon", fixed = TRUE)
   expect_no_match(opts_code, "Select <b>ref</b>", fixed = TRUE)
+  # Sample-table desktop first-column width and desktop-only numeric-to-text gap (prevents 390px card indentation).
+  css_text <- paste(readLines(system.file("template_code", "metaui.css", package = "metaUI"), warn = FALSE), collapse = "\n")
+  expect_match(css_text, "@media \\(min-width: 768px\\)\\s*\\{[\\s\\S]*?td\\.dt-right \\+ td:not\\(\\.dt-right\\)[\\s\\S]*?\\n\\}", perl = TRUE)
+  expect_no_match(css_text, "(?m)^#sample_table tbody td\\.dt-right \\+ td:not\\(\\.dt-right\\)", perl = TRUE)
+  expect_match(css_text, "@media \\(min-width: 1024px\\)\\s*\\{[^}]*#sample_table td:first-child[^}]*min-width: 16rem", perl = TRUE)
 })
 
 test_that("metaUI_outlier_details formats reference, study, effect label, truncated CI, N and moderators safely", {

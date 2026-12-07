@@ -579,7 +579,11 @@ div[id^="summary_metaUI__filter_"] img { max-width: 100%; height: auto; }
 .metaui-copy-status.metaui-copy-fallback { display: block; margin: 6px 0 0; color: var(--metaui-ink); font-weight: 400; }
 .metaui-copy-fallback-label { display: block; margin-bottom: 4px; font-size: .8125rem; color: var(--metaui-slate); }
 .metaui-copy-status input { display: block; width: 100%; margin-top: 0; font-size: .8125rem; }
-@media (min-width: 768px) { #sample_table td:first-child { min-width: 11rem; } }
+@media (min-width: 768px) {
+  #sample_table td:first-child, #sample_table th:first-child { min-width: 14rem; }
+  #sample_table tbody td.dt-right + td:not(.dt-right), #sample_table thead th.dt-right + th:not(.dt-right) { padding-left: 24px !important; }
+}
+@media (min-width: 1024px) { #sample_table td:first-child, #sample_table th:first-child { min-width: 16rem; } }
 
 /* DataTables */
 .dataTables_wrapper { max-width: 100%; font-size: .9375rem; color: var(--metaui-ink); }
@@ -612,7 +616,6 @@ body .dataTables_wrapper .dataTables_paginate .ellipsis { color: var(--metaui-sl
 #sample_table tbody td:not(:first-child) { white-space: nowrap; }
 #sample_table thead th { white-space: normal; max-width: 7em; text-align: left; }
 #sample_table thead th.dt-right { text-align: right; }
-#sample_table tbody td.dt-right + td:not(.dt-right), #sample_table thead th.dt-right + th:not(.dt-right) { padding-left: 24px !important; }
 #sample_table thead th:first-child { max-width: none; }
 #sample_table thead th { overflow-wrap: normal; word-break: normal; hyphens: manual; }
 /* Tables wider than the page (metaui.js marks them): a shade at the right edge that the
