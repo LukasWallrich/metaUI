@@ -1025,15 +1025,15 @@ glue_string <- ('
     fmt <- function(x) metaUI_minus(formatC(x, format = "f", digits = digits))
     # Default models give 95% intervals; custom models are labelled as their authors declared them.
     type <- if (is.na(row$interval_type)) "" else row$interval_type
-    interval <- gsub(" ", "\\u00a0", if (startsWith(type, "Confidence interval (coverage model-dependent)")) ci_label else
+    interval <- if (startsWith(type, "Confidence interval (coverage model-dependent)")) ci_label else
       if (startsWith(type, "95% central credible")) "95% credible interval" else
-      if (!nzchar(type) || grepl("unknown", type, fixed = TRUE)) "interval (coverage unknown)" else htmltools::htmlEscape(type), fixed = TRUE)
+      if (!nzchar(type) || grepl("unknown", type, fixed = TRUE)) "interval (coverage unknown)" else htmltools::htmlEscape(type)
     unit <- metaUI_count_unit(row, length(unique(df_filtered()$metaUI__study_id)))
     if (isTRUE(as.numeric(row$k) == 1)) unit <- c(studies = "study", effects = "effect", "")[[if (unit %in% c("studies", "effects")) unit else 3L]]
     div(class = "metaui-primary", role = "region", `aria-label` = "Primary analysis",
       if (row$status == "ok") tags$p(class = "metaui-primary-value", HTML(paste0("Estimated effect: ", metaUI_label_html(if (metaUI__df$metaUI__es_type[1] %in% c("ZCOR", "COR")) "r" else metaUI_eff_size_type_label), " = <b>", fmt(row$es), "</b>, ",
         if (is.na(row$LCL) || is.na(row$UCL)) "no interval reported"
-        else if (nchar(interval) <= 10L) paste0(\'<span class="metaui-ci-nowrap">\', interval, "\\u00a0[", fmt(row$LCL), ", ", fmt(row$UCL), "]</span>")
+        else if (nchar(interval) <= 10L) paste0(\'<span class="metaui-ci-nowrap">\', interval, " [", fmt(row$LCL), ", ", fmt(row$UCL), "]</span>")
         else paste0(interval, \' <span class="metaui-ci-nowrap">[\', fmt(row$LCL), ", ", fmt(row$UCL), "]</span>"))))
       else tags$p(class = "metaui-primary-gap", tags$b("Not estimated for this selection: "), metaUI_visitor_reason(row$reason, row$warnings), " The app does not substitute another model.", HTML(metaUI_author_reason(row$reason))),
       # The headline already gives the sign and the interval; this adds what it cannot.

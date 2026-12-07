@@ -97,7 +97,7 @@ test_that("custom models run through the server with primary headline, moderator
     expect_identical(tbl$interval_type, c("95% CI (CR2 cluster-robust)", rep("Confidence interval (coverage model-dependent)", 2)))
     headline <- as.character(output$primary_estimate$html)
     expect_match(headline, metaUI:::metaUI_minus(formatC(tbl$es[1], format = "f", digits = 2)), fixed = TRUE)
-    expect_match(headline, "95%\u00a0CI\u00a0(CR2\u00a0cluster-robust)\u00a0[", fixed = TRUE)
+    expect_match(headline, '95% CI (CR2 cluster-robust) <span class="metaui-ci-nowrap">[', fixed = TRUE)
     expect_match(output$effectestimate, '<tbody><tr class="metaui-primary-row"><td>CHE + CR2', fixed = TRUE)
     # Moderator analysis extends the primary (ML) model, not the default REML one.
     session$setInputs(moderator = "metaUI__filter_Region")
