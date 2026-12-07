@@ -177,7 +177,13 @@ create_about <- function(dataset_name, date = format(Sys.Date(), "%d %b %Y"), ci
 #'   the suggested shinylive package. The app is generated in save_to_folder first
 #'   (a temporary folder when NA), then exported with precomputed results. Must
 #'   be outside save_to_folder. Static generation never launches the app.
-#' @param design Optional settings from [app_design()]. Use [design_app()] to preview and export them.
+#' @param design Optional appearance settings: either a single main colour
+#'   string — one of the curated presets (`"forest"`, `"teal"`, `"blue"`,
+#'   `"navy"`, `"plum"`, `"burgundy"`, `"terracotta"`, `"slate"`), a hex colour
+#'   (`"#69429A"` or `"#257"`), or an R colour name (`"steelblue4"`) — or a
+#'   full settings list from [app_design()]. Keeping the default light canvas
+#'   automatically adapts the chosen colour for system dark mode. Use
+#'   [design_app()] to preview and export designs interactively.
 #' @param bayesian NULL (default), or list(enabled = TRUE, tau_scale = .5). Adds a deterministic study-level normal-normal model with a flat prior on the mean and a half-normal heterogeneity prior, computed by grid quadrature over the heterogeneity (no extra package needed). Correlation default tau_scale is .25, on Fisher z or r. An optional `max_studies` (integer, at least 2) caps the number of studies; by default there is no cap. Sensitivity analyses use half and double the scale. Cannot be combined with a `models` file path; supply [metaui_model()] rows or [metaui_default_models] instead.
 #' @param study_info Optional study information shown to visitors: a data frame (or CSV path) with one row per
 #' study and a `study` column matching the study IDs, as returned by [fetch_study_metadata()] or written by the

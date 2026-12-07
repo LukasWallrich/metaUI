@@ -28,10 +28,11 @@
   --metaui-mark-y: calc(var(--metaui-row) + .65rem);
 }
 
-/* Dark mode, for the default design only. It follows the visitor's system setting, and
-   data-theme="light" or "dark" on <html> forces either. An app_design() theme (app-design.css)
-   and the designer's preview (metaui-design/) keep their own colours. The server draws
-   plots in matching dark colours (metaui.js tells it the scheme). */
+/* Dark mode, for the default design (when app-design.css is absent). Designs that keep the
+   default light canvas supply their own matching dark tokens in app-design.css and set
+   data-metaui-dark="auto" on its <link>; custom canvas designs and the designer's preview
+   (metaui-design/) keep their own colours. The server draws plots in matching dark colours
+   (metaui.js tells it the scheme). */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]):not(:has(link[href$="app-design.css"], link[href^="metaui-design/"])) {
     color-scheme: dark;
@@ -883,9 +884,9 @@ table.metaui-forest tr.metaui-found > td:first-child { box-shadow: inset 3px 0 0
 /* Author notes: only metaUI::preview_app() renders them. A colour of their own keeps them apart from the app. */
 :root { --metaui-author: #5b3fa0; --metaui-author-bg: #f4f0fb; --metaui-author-ink: #231b33; }
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]):not(:has(link[href$="app-design.css"], link[href^="metaui-design/"])) { --metaui-author: #c7b6f2; --metaui-author-bg: #241f33; --metaui-author-ink: #ece6fa; }
+  :root:not([data-theme="light"]):not(:has(link[href$="app-design.css"]:not([data-metaui-dark="auto"]), link[href^="metaui-design/"])) { --metaui-author: #c7b6f2; --metaui-author-bg: #241f33; --metaui-author-ink: #ece6fa; }
 }
-:root[data-theme="dark"]:not(:has(link[href$="app-design.css"], link[href^="metaui-design/"])) { --metaui-author: #c7b6f2; --metaui-author-bg: #241f33; --metaui-author-ink: #ece6fa; }
+:root[data-theme="dark"]:not(:has(link[href$="app-design.css"]:not([data-metaui-dark="auto"]), link[href^="metaui-design/"])) { --metaui-author: #c7b6f2; --metaui-author-bg: #241f33; --metaui-author-ink: #ece6fa; }
 .metaui-author-panel, .metaui-author-note { border: 1px dashed var(--metaui-author); border-radius: var(--metaui-radius); background: var(--metaui-author-bg); color: var(--metaui-author-ink); }
 .metaui-author-panel { margin: 0 0 1rem; padding: .5rem .85rem; font-size: .9375rem; }
 .metaui-author-panel > summary { color: var(--metaui-author); font-weight: 600; cursor: pointer; }

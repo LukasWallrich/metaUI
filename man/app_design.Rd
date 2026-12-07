@@ -16,13 +16,16 @@ app_design(
 )
 }
 \arguments{
-\item{accent}{Colour for actions, links and primary estimates.}
+\item{accent}{Main colour for actions, links and primary estimates: a preset
+name (\code{"forest"}, \code{"teal"}, \code{"blue"}, \code{"navy"}, \code{"plum"}, \code{"burgundy"},
+\code{"terracotta"}, \code{"slate"}), hex colour (\code{"#RRGGBB"} or \code{"#RGB"}), or R
+colour name.}
 
-\item{background}{Page background colour.}
+\item{background}{Page background colour (hex or R colour name).}
 
-\item{surface}{Panel background colour.}
+\item{surface}{Panel background colour (hex or R colour name).}
 
-\item{text}{Main text colour.}
+\item{text}{Main text colour (hex or R colour name).}
 
 \item{font}{One of \code{source}, \code{system}, \code{arial}, \code{verdana} or \code{georgia}.}
 
@@ -33,17 +36,34 @@ app_design(
 \item{radius}{Corner radius of buttons and fields in pixels, from 0 to 16.}
 }
 \value{
-A named list of validated design settings.
+A named list of validated design settings with normalised uppercase
+six-digit hex colours.
 }
 \description{
-Create settings for \code{\link[=generate_shiny]{generate_shiny()}} or \code{\link[=design_app]{design_app()}}. Colours must be
-opaque six-digit hex values. Text and accent colours must have at least 4.5:1
-contrast against the page, panels and derived tints. The default font is the
-open-licensed Source Sans and Source Serif pair, which ships inside each app.
-The other fonts come from each visitor's device, use fallbacks and may be
-substituted on other platforms.
+Create settings for \code{\link[=generate_shiny]{generate_shiny()}} or \code{\link[=design_app]{design_app()}}. For \code{accent}, you
+can pass one of the curated preset names (\code{"forest"}, \code{"teal"}, \code{"blue"},
+\code{"navy"}, \code{"plum"}, \code{"burgundy"}, \code{"terracotta"}, or \code{"slate"}), an opaque
+six- or three-digit hex colour (such as \code{"#69429A"} or \code{"#257"}), or any
+named R colour from \code{\link[grDevices:colors]{grDevices::colors()}} (such as \code{"steelblue4"} or
+\code{"firebrick"}). \code{background}, \code{surface} and \code{text} accept opaque hex colours
+or named R colours.
+}
+\details{
+Text and accent colours must have at least 4.5:1 WCAG contrast against the
+page, panels and derived tints. When a colour falls short, \code{app_design()}
+stops and suggests the nearest accessible shade of the same hue. When the
+default light canvas (\code{background = "#FFFFFF"}, \code{surface = "#FFFFFF"},
+\code{text = "#1A2530"}) is kept, generated apps also derive a matching
+WCAG-accessible dark-mode colour ramp so automatic dark mode continues to
+work in both the interface and plots.
+
+The default font is the open-licensed Source Sans and Source Serif pair,
+which ships inside each app. The other fonts come from each visitor's
+device, use fallbacks and may be substituted on other platforms.
 }
 \examples{
-design <- app_design(accent = "#69429A", font = "georgia", radius = 4)
-# generate_shiny(dataset, "My analysis", design = design)
+design <- app_design(accent = "burgundy", font = "georgia", radius = 4)
+# Shortcut for changing only the main colour:
+# generate_shiny(dataset, "My analysis", design = "plum")
+# generate_shiny(dataset, "My analysis", design = "steelblue4")
 }

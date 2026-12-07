@@ -4,13 +4,16 @@
 #' the same stylesheet and design settings as generated apps, with illustrative
 #' results. Copy or download the R settings and pass them to `generate_shiny()`.
 #' The JSON download is the object used by `build_app()`'s `design` field.
-#' @param design Initial settings from [app_design()] or a named list.
+#' @param design Initial settings from [app_design()], a main colour string
+#'   (preset name, hex colour or R colour name), or a named list.
 #' @return A Shiny app object. Printing it launches the helper; assigning it does not.
 #' @export
 #' @examples
 #' if (interactive()) design_app()
 design_app <- function(design = app_design()) {
   initial <- validate_design(design)
+  palette_keys <- names(design_palettes())
+  palette_choices <- c(stats::setNames(palette_keys, paste0(toupper(substring(palette_keys, 1L, 1L)), substring(palette_keys, 2L))), Custom = "custom")
   shiny::addResourcePath("metaui-design", system.file("template_code", package = "metaUI"))
   picker <- function(id, label) shinyWidgets::colorPickr(id, label,
     selected = initial[[id]], opacity = FALSE, update = "change", theme = "monolith",
@@ -23,7 +26,7 @@ design_app <- function(design = app_design()) {
       shiny::tags$span("metaUI"), shiny::h1("App design")),
     shiny::div(class = "designer-layout",
       shiny::tags$aside(class = "designer-controls", `aria-label` = "Design settings",
-        shiny::selectInput("palette", "Palette", c("Forest" = "forest", "Teal" = "teal", "Blue" = "blue", "Plum" = "plum", "Custom" = "custom"), selected = design_palette_name(initial), selectize = FALSE),
+        shiny::selectInput("palette", "Palette", palette_choices, selected = design_palette_name(initial), selectize = FALSE),
         shiny::div(class = "designer-colours", picker("accent", "Accent"), picker("text", "Text"),
           picker("background", "Page"), picker("surface", "Panels")),
         shiny::selectInput("font", "Interface font", c("Bundled sans (based on Source Sans 3)" = "source", "System sans" = "system", "Arial" = "arial", "Verdana" = "verdana", "Georgia" = "georgia"), initial$font, selectize = FALSE),
@@ -35,7 +38,9 @@ design_app <- function(design = app_design()) {
         shiny::div(class = "designer-feedback", role = "status", `aria-live` = "polite", shiny::textOutput("contrast"))),
       shiny::tags$main(class = "designer-main",
         shiny::div(class = "designer-preview-bar", shiny::h2("Preview"),
-          shiny::radioButtons("viewport", NULL, c("Desktop" = "desktop", "Phone" = "phone"), inline = TRUE)),
+          shiny::div(class = "designer-preview-toggles",
+            shiny::radioButtons("scheme", NULL, c("Light" = "light", "Dark" = "dark"), inline = TRUE),
+            shiny::radioButtons("viewport", NULL, c("Desktop" = "desktop", "Phone" = "phone"), inline = TRUE))),
         shiny::p(class = "designer-note", "Illustrative results."),
         shiny::div(id = "preview", class = "designer-preview", shiny::uiOutput("preview")),
         shiny::div(class = "designer-export", shiny::h2("Use this design"),
@@ -87,12 +92,16 @@ design_app <- function(design = app_design()) {
     output$contrast <- shiny::renderText({
       d <- current_design()
       if (inherits(d, "error")) return(paste(conditionMessage(d), "Preview keeps the last valid design; export is unavailable."))
-      paste0("Minimum text/accent contrast: ", format(round(min(design_contrasts(d)), 1), nsmall = 1), ":1 (required: 4.5:1).")
+      dark_note <- if (design_supports_dark(d)) " Automatic dark mode adapts this accent." else " Custom page, panel or text colours keep a fixed light/dark scheme."
+      paste0("Minimum text/accent contrast: ", format(round(min(design_contrasts(d)), 1), nsmall = 1), ":1 (required: 4.5:1).", dark_note)
     })
     output$preview <- shiny::renderUI({
       phone <- identical(input$viewport, "phone")
-      shiny::tags$iframe(title = "App design preview", srcdoc = design_preview(last_valid()),
-        style = paste0("width:", if (phone) "390px" else "100%", ";height:720px;max-width:100%;border:0;display:block;margin:auto;background:white;"))
+      scheme <- if (identical(input$scheme, "dark")) "dark" else "light"
+      d <- last_valid()
+      bg <- if (scheme == "dark" && design_supports_dark(d)) "#191C20" else d$background
+      shiny::tags$iframe(title = "App design preview", srcdoc = design_preview(d, theme = scheme),
+        style = paste0("width:", if (phone) "390px" else "100%", ";height:720px;max-width:100%;border:0;display:block;margin:auto;background:", bg, ";"))
     })
     output$r_code <- shiny::renderText(design_r_code(valid_design()))
     output$json_code <- shiny::renderText(jsonlite::toJSON(valid_design(), auto_unbox = TRUE, pretty = TRUE))
@@ -117,7 +126,8 @@ body{background:#edf3f7;color:#182f46;font-family:"Segoe UI",Arial,sans-serif;fo
 .designer-controls{background:#fff;border:1px solid #d9e3eb;border-radius:8px;padding:20px;}
 .designer-controls .shiny-input-container{width:100%;}.designer-controls .control-label{font-size:14px;font-weight:600;}
 .designer-colours{display:grid;grid-template-columns:1fr 1fr;gap:0 14px;}.designer-colours .pickr{margin-bottom:10px;}
-.designer-main{min-width:0;}.designer-preview-bar{display:flex;justify-content:space-between;align-items:center;gap:20px;}
+.designer-main{min-width:0;}.designer-preview-bar{display:flex;justify-content:space-between;align-items:center;gap:20px;flex-wrap:wrap;}
+.designer-preview-toggles{display:flex;align-items:center;gap:18px;flex-wrap:wrap;}
 .designer-preview-bar .shiny-input-container{width:auto;margin:0;}.designer-preview-bar h2,.designer-export h2{font-size:21px;font-weight:600;margin:0 0 10px;}
 .designer-note{font-size:13px;color:#506477;}.designer-preview{border:1px solid #c6d5df;border-radius:8px;overflow:hidden;background:#dce6ed;}
 .designer-export{background:white;border:1px solid #d9e3eb;border-radius:8px;padding:20px;margin-top:24px;}
@@ -128,7 +138,8 @@ body{background:#edf3f7;color:#182f46;font-family:"Segoe UI",Arial,sans-serif;fo
 @media(max-width:850px){.designer-layout{grid-template-columns:1fr;}.container-fluid{padding:0 16px 24px;}.designer-controls{display:block;}.designer-preview-bar{flex-wrap:wrap;}}
 ')
 
-design_preview <- function(d) {
+design_preview <- function(d, theme = "light") {
+  theme <- if (identical(theme, "dark")) "dark" else "light"
   # A fixed illustrative selection, using the generated UI's classes and CSS.
   html <- shiny::tagList(shiny::div(class = "container-fluid",
     shiny::div(class = "metaui-header", shiny::h2("Example meta-analysis")),
@@ -152,5 +163,5 @@ design_preview <- function(d) {
           shiny::HTML(metaUI_estimates_html(data.frame(Model = c("Random-effects multilevel model", "Robust variance estimation"),
             es = c(.24, .23), LCL = c(.11, .03), UCL = c(.38, .43), k = c(16L, 8L), input_rows = c(16L, 16L), status = "ok", reason = "", warnings = "",
             aggregated = c(FALSE, FALSE), interval_type = "Confidence interval (coverage model-dependent)"), 1L, axis_title = "SMD")))))))
-  paste0('<!doctype html><html lang="en"><head><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="shinythemes/css/yeti.min.css"><link rel="stylesheet" href="metaui-design/metaui.css"><style>', design_css(d), '</style></head><body>', as.character(html), '</body></html>')
+  paste0('<!doctype html><html lang="en" data-theme="', theme, '"><head><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="shinythemes/css/yeti.min.css"><link rel="stylesheet" href="metaui-design/metaui.css"><style>', design_css(d), '</style></head><body>', as.character(html), '</body></html>')
 }
