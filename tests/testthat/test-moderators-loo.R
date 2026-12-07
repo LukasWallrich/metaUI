@@ -311,4 +311,33 @@ test_that("background subprocess worker orders models, harvests parts cleanly, a
   expect_equal(assembled$table$LCL, direct$table$LCL, tolerance = 1e-10)
   expect_equal(assembled$df_agg$metaUI__effect_size, direct$df_agg$metaUI__effect_size, tolerance = 1e-12)
   expect_equal(assembled$df_agg$metaUI__variance, direct$df_agg$metaUI__variance, tolerance = 1e-12)
+  # Worker function wrapper guarantees exited.txt is written on normal exit and PID verification rejects unrelated PIDs.
+  exited_deadline <- proc.time()[["elapsed"]] + 5
+  while (!file.exists(file.path(proc$dir, "exited.txt")) && proc.time()[["elapsed"]] < exited_deadline) Sys.sleep(0.05)
+  expect_true(file.exists(file.path(proc$dir, "exited.txt")))
+  expect_false(metaUI:::metaUI_bg_alive(proc))
+  expect_false(metaUI:::metaUI_bg_pid_matches(Sys.getpid(), proc$dir))
+  # Custom author models are excluded from subprocess execution so parent options and metaUI__df stay exact.
+  custom_m <- metaui_model(
+    "Custom Offset",
+    fit = list(est = getOption("metaui.test.offset", 0) + nrow(metaUI__df) / 100, se = 0.1, k = nrow(df)),
+    es = mod$est, LCL = mod$est - 0.2, UCL = mod$est + 0.2, k = mod$k
+  )
+  mixed <- dplyr::bind_rows(m2, custom_m)
+  expect_identical(metaUI:::metaUI_bg_builtin_indices(mixed), c(1L, 2L))
+  # Vectorized unweighted aggregation does not overflow integer k * k at >46,340 effects in one study.
+  big_k <- 46341L
+  big_df <- data.frame(
+    metaUI__study_id = rep("S_big", big_k),
+    metaUI__effect_size = rep(0.2, big_k),
+    metaUI__variance = rep(0.04, big_k),
+    metaUI__se = rep(0.2, big_k),
+    metaUI__pvalue = rep(0.05, big_k),
+    metaUI__N = rep(50, big_k),
+    stringsAsFactors = FALSE
+  )
+  big_agg <- metaUI:::metaUI_aggregate(big_df, correlation = 0.6, method = "unweighted")
+  expect_true(is.finite(big_agg$metaUI__variance))
+  expected_v <- (0.6 * (big_k * 0.2)^2 + 0.4 * big_k * 0.04) / (as.numeric(big_k)^2)
+  expect_equal(big_agg$metaUI__variance, expected_v, tolerance = 1e-12)
 })

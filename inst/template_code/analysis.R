@@ -1571,8 +1571,10 @@ metaUI_aggregate <- function(df, correlation = .6, method = "unweighted") {
         vr[g] <- vi_all[idx]
       } else {
         # Exact identity for sum(tcrossprod(sqrt(vi)) * (rho + diag(1 - rho, k))) / k^2
-        es[g] <- sum(yi_all[idx]) / k
-        vr[g] <- (correlation * (sum(si_all[idx])^2) + (1 - correlation) * sum(vi_all[idx])) / (k * k)
+        # Use double precision for k so large clusters (> 46,340 effects) never overflow integer.
+        kd <- as.numeric(k)
+        es[g] <- sum(yi_all[idx]) / kd
+        vr[g] <- (correlation * (sum(si_all[idx])^2) + (1 - correlation) * sum(vi_all[idx])) / (kd * kd)
       }
     }
     out$metaUI__effect_size <- es
@@ -1895,6 +1897,12 @@ metaUI_bg_rscript <- function() {
   if (nzchar(found)) unname(found) else ""
 }
 
+metaUI_bg_builtin_indices <- function(models) {
+  n <- nrow(models)
+  if (!n) return(integer())
+  which(!is.na(vapply(seq_len(n), function(i) metaUI_model_role(models[i, , drop = FALSE], NA_character_), character(1))))
+}
+
 metaUI_bg_worker_supported <- function(session = NULL, app_dir = ".") {
   if (grepl("emscripten", R.version$os)) return(FALSE)
   if (!is.null(session) && inherits(session, "MockShinySession")) return(FALSE)
@@ -1924,52 +1932,56 @@ metaUI_bg_spawn <- function(df, models, correlation = .6, aggregation = "unweigh
     done_idx = as.integer(done_idx)
   ), file.path(job_dir, "job.rds"))
   worker_code <- c(
-    'args <- commandArgs(trailingOnly = TRUE)',
-    'job_dir <- args[1]',
-    'cancel_path <- file.path(job_dir, "cancel")',
-    'atomic_write_lines <- function(txt, path) {',
-    '  tmp <- paste0(path, ".tmp")',
-    '  writeLines(txt, tmp)',
-    '  file.rename(tmp, path)',
+    'run_worker <- function() {',
+    '  args <- commandArgs(trailingOnly = TRUE)',
+    '  job_dir <- args[1]',
+    '  cancel_path <- file.path(job_dir, "cancel")',
+    '  atomic_write_lines <- function(txt, path) {',
+    '    tmp <- paste0(path, ".tmp")',
+    '    writeLines(txt, tmp)',
+    '    file.rename(tmp, path)',
+    '  }',
+    '  atomic_save_rds <- function(obj, path) {',
+    '    tmp <- paste0(path, ".tmp")',
+    '    saveRDS(obj, tmp)',
+    '    file.rename(tmp, path)',
+    '  }',
+    '  on.exit(try(atomic_write_lines("1", file.path(job_dir, "exited.txt")), silent = TRUE), add = TRUE)',
+    '  atomic_write_lines(as.character(Sys.getpid()), file.path(job_dir, "pid.txt"))',
+    '  if (file.exists(cancel_path)) return(invisible(NULL))',
+    '  tryCatch({',
+    '    job <- readRDS(file.path(job_dir, "job.rds"))',
+    '    if (length(job$lib_paths)) .libPaths(job$lib_paths)',
+    '    setwd(job$app_dir)',
+    '    blas_control <- "RhpcBLASctl"',
+    '    if (!grepl("emscripten", R.version$os) && requireNamespace(blas_control, quietly = TRUE)) {',
+    '      try(getExportedValue(blas_control, "blas_set_num_threads")(1L), silent = TRUE)',
+    '    }',
+    '    suppressPackageStartupMessages({ library(dplyr); library(shiny) })',
+    '    work_env <- new.env(parent = globalenv())',
+    '    for (fn in c("helpers.R", "analysis.R", "computations.R", "bayesian.R", "models.R", "labels_and_options.R", "dmetar_contributions.R")) {',
+    '      if (file.exists(fn)) source(fn, local = work_env)',
+    '    }',
+    '    if (file.exists(cancel_path)) return(invisible(NULL))',
+    '    ctx <- work_env$metaUI_fit_prepare(job$df, job$correlation, job$aggregation)',
+    '    todo <- setdiff(job$order_idx, job$done_idx)',
+    '    for (i in todo) {',
+    '      if (file.exists(cancel_path)) return(invisible(NULL))',
+    '      t0 <- proc.time()[["elapsed"]]',
+    '      part <- work_env$metaUI_fit_one_model(job$models[i, , drop = FALSE], ctx, job$correlation, job$prediction_level, parent_env = work_env)',
+    '      dt <- proc.time()[["elapsed"]] - t0',
+    '      if (file.exists(cancel_path)) return(invisible(NULL))',
+    '      atomic_save_rds(list(part = part, seconds = dt), file.path(job_dir, sprintf("part_%d.rds", i)))',
+    '    }',
+    '    if (file.exists(cancel_path)) return(invisible(NULL))',
+    '    atomic_save_rds(list(df_agg = ctx$get_df_agg(), bias_agg = ctx$get_bias_agg()), file.path(job_dir, "agg.rds"))',
+    '    atomic_write_lines("1", file.path(job_dir, "done.txt"))',
+    '  }, error = function(e) {',
+    '    try(atomic_save_rds(conditionMessage(e), file.path(job_dir, "error.rds")), silent = TRUE)',
+    '  })',
+    '  invisible(NULL)',
     '}',
-    'atomic_save_rds <- function(obj, path) {',
-    '  tmp <- paste0(path, ".tmp")',
-    '  saveRDS(obj, tmp)',
-    '  file.rename(tmp, path)',
-    '}',
-    'on.exit(try(atomic_write_lines("1", file.path(job_dir, "exited.txt")), silent = TRUE), add = TRUE)',
-    'atomic_write_lines(as.character(Sys.getpid()), file.path(job_dir, "pid.txt"))',
-    'if (file.exists(cancel_path)) quit(save = "no", status = 0L)',
-    'tryCatch({',
-    '  job <- readRDS(file.path(job_dir, "job.rds"))',
-    '  if (length(job$lib_paths)) .libPaths(job$lib_paths)',
-    '  setwd(job$app_dir)',
-    '  blas_control <- "RhpcBLASctl"',
-    '  if (!grepl("emscripten", R.version$os) && requireNamespace(blas_control, quietly = TRUE)) {',
-    '    try(getExportedValue(blas_control, "blas_set_num_threads")(1L), silent = TRUE)',
-    '  }',
-    '  suppressPackageStartupMessages({ library(dplyr); library(shiny) })',
-    '  work_env <- new.env(parent = globalenv())',
-    '  for (fn in c("helpers.R", "analysis.R", "computations.R", "bayesian.R", "models.R", "labels_and_options.R", "dmetar_contributions.R")) {',
-    '    if (file.exists(fn)) source(fn, local = work_env)',
-    '  }',
-    '  if (file.exists(cancel_path)) quit(save = "no", status = 0L)',
-    '  ctx <- work_env$metaUI_fit_prepare(job$df, job$correlation, job$aggregation)',
-    '  todo <- setdiff(job$order_idx, job$done_idx)',
-    '  for (i in todo) {',
-    '    if (file.exists(cancel_path)) quit(save = "no", status = 0L)',
-    '    t0 <- proc.time()[["elapsed"]]',
-    '    part <- work_env$metaUI_fit_one_model(job$models[i, , drop = FALSE], ctx, job$correlation, job$prediction_level, parent_env = work_env)',
-    '    dt <- proc.time()[["elapsed"]] - t0',
-    '    if (file.exists(cancel_path)) quit(save = "no", status = 0L)',
-    '    atomic_save_rds(list(part = part, seconds = dt), file.path(job_dir, sprintf("part_%d.rds", i)))',
-    '  }',
-    '  if (file.exists(cancel_path)) quit(save = "no", status = 0L)',
-    '  atomic_save_rds(list(df_agg = ctx$get_df_agg(), bias_agg = ctx$get_bias_agg()), file.path(job_dir, "agg.rds"))',
-    '  atomic_write_lines("1", file.path(job_dir, "done.txt"))',
-    '}, error = function(e) {',
-    '  try(atomic_save_rds(conditionMessage(e), file.path(job_dir, "error.rds")), silent = TRUE)',
-    '})'
+    'run_worker()'
   )
   worker_script <- file.path(job_dir, "worker.R")
   writeLines(worker_code, worker_script)
@@ -1985,6 +1997,26 @@ metaUI_bg_read_pid <- function(proc) {
   if (length(val) == 1L && is.finite(val) && val > 0L) val else NULL
 }
 
+metaUI_bg_pid_matches <- function(pid, job_dir) {
+  if (is.null(pid) || !is.finite(pid) || pid <= 0L) return(FALSE)
+  tag <- basename(job_dir)
+  if (.Platform$OS.type == "unix") {
+    if (dir.exists("/proc")) {
+      cmd_file <- file.path("/proc", pid, "cmdline")
+      if (!file.exists(cmd_file)) return(FALSE)
+      raw_bytes <- tryCatch(readBin(cmd_file, what = "raw", n = 4096L), error = function(e) raw())
+      if (!length(raw_bytes)) return(FALSE)
+      raw_bytes[raw_bytes == as.raw(0L)] <- charToRaw(" ")
+      cmd <- tryCatch(rawToChar(raw_bytes), error = function(e) "")
+      return(grepl(tag, cmd, fixed = TRUE))
+    }
+    cmd <- tryCatch(suppressWarnings(system2("ps", c("-p", as.character(pid), "-o", "command="), stdout = TRUE, stderr = FALSE)),
+      error = function(e) character())
+    return(length(cmd) > 0L && any(grepl(tag, cmd, fixed = TRUE)))
+  }
+  !file.exists(file.path(job_dir, "exited.txt"))
+}
+
 metaUI_bg_alive <- function(proc) {
   if (is.null(proc) || is.null(proc$dir) || !dir.exists(proc$dir)) return(FALSE)
   if (file.exists(file.path(proc$dir, "exited.txt"))) return(FALSE)
@@ -1995,9 +2027,11 @@ metaUI_bg_alive <- function(proc) {
       st_file <- file.path("/proc", pid, "status")
       if (!file.exists(st_file)) return(FALSE)
       st <- tryCatch(readLines(st_file, warn = FALSE), error = function(e) character())
-      return(!any(grepl("^State:\\s*Z", st)))
+      if (any(grepl("^State:\\s*Z", st))) return(FALSE)
+      return(metaUI_bg_pid_matches(pid, proc$dir))
     }
-    return(identical(suppressWarnings(system2("kill", c("-0", as.character(pid)), stdout = FALSE, stderr = FALSE)), 0L))
+    if (!identical(suppressWarnings(system2("kill", c("-0", as.character(pid)), stdout = FALSE, stderr = FALSE)), 0L)) return(FALSE)
+    return(metaUI_bg_pid_matches(pid, proc$dir))
   }
   TRUE
 }
@@ -2041,8 +2075,12 @@ metaUI_bg_stop <- function(proc, remove_dir = FALSE) {
   if (is.null(proc) || is.null(proc$dir)) return(invisible(NULL))
   if (dir.exists(proc$dir)) {
     try(writeLines("1", file.path(proc$dir, "cancel")), silent = TRUE)
-    pid <- metaUI_bg_read_pid(proc)
-    if (!is.null(pid)) try(tools::pskill(pid), silent = TRUE)
+    if (!file.exists(file.path(proc$dir, "exited.txt"))) {
+      pid <- metaUI_bg_read_pid(proc)
+      if (!is.null(pid) && metaUI_bg_pid_matches(pid, proc$dir)) {
+        try(tools::pskill(pid), silent = TRUE)
+      }
+    }
     if (isTRUE(remove_dir)) try(unlink(proc$dir, recursive = TRUE, force = TRUE), silent = TRUE)
   }
   invisible(NULL)
