@@ -218,6 +218,10 @@ test_that("background Summary refitting respects fit_cache_entries = 0 and clear
     session$setInputs(metaui_tabs = "Summary")
     expect_equal(nrow(estimatesfiltered()), 2L)
     expect_match(output$calculation_status, "^Fitted in ", perl = TRUE)
+    # With fit_cache_entries = 0, downloading after Summary completes reuses the active result without refitting.
+    env$metaUI_fit_prepare <- function(...) stop("estimates_table_sync must not refit completed Summary")
+    expect_identical(estimates_table_sync(), estimatesfiltered())
+    env$metaUI_fit_prepare <- orig_prepare
   })
 })
 
@@ -330,7 +334,13 @@ test_that("background subprocess worker orders models, harvests parts cleanly, a
     es = mod$b + getOption("metaui.test.offset", 0),
     LCL = mod$ci.lb, UCL = mod$ci.ub, k = nrow(metaUI__df)
   )
-  mixed <- dplyr::bind_rows(m2, custom_m, custom_extractor_m)
+  backtick_extractor_m <- metaui_model(
+    "Multilevel Backtick Symbol",
+    fit = metaUI_multilevel_fit(df),
+    extract = "rma"
+  )
+  backtick_extractor_m$es <- "`mod$b`"
+  mixed <- dplyr::bind_rows(m2, custom_m, custom_extractor_m, backtick_extractor_m)
   expect_identical(metaUI:::metaUI_bg_builtin_indices(mixed), c(1L, 2L))
   # All default models (both multi-effect and one-effect-per-study) qualify as built-in.
   all_def <- metaui_default_models(FALSE)

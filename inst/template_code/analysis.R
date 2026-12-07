@@ -1897,14 +1897,15 @@ metaUI_bg_rscript <- function() {
   if (nzchar(found)) unname(found) else ""
 }
 
-metaUI_bg_norm_expr <- function(x) {
-  if (is.null(x) || !length(x) || is.na(x[1])) return(NA_character_)
+metaUI_bg_parse_expr <- function(x) {
+  if (is.null(x) || !length(x) || is.na(x[1])) return(NULL)
   txt <- as.character(x[1])
-  if (!nzchar(trimws(txt))) return(NA_character_)
+  if (!nzchar(trimws(txt))) return(NULL)
   parsed <- tryCatch(parse(text = txt), error = function(e) NULL)
-  if (is.null(parsed) || length(parsed) != 1L) return(gsub("\\s+", "", txt))
-  if (is.atomic(parsed[[1]]) && length(parsed[[1]]) == 1L && is.na(parsed[[1]])) return(NA_character_)
-  gsub("\\s+", "", paste(deparse(parsed[[1]], width.cutoff = 500L), collapse = ""))
+  if (is.null(parsed) || length(parsed) != 1L) return(list(invalid = TRUE))
+  expr <- parsed[[1]]
+  if (is.atomic(expr) && length(expr) == 1L && is.na(expr)) return(NULL)
+  list(expr = expr)
 }
 
 metaUI_bg_builtin_indices <- function(models) {
@@ -1947,9 +1948,9 @@ metaUI_bg_builtin_indices <- function(models) {
     if (is.na(role) || !role %in% names(expected_by_role)) return(FALSE)
     exp_ex <- expected_by_role[[role]]
     for (f in fields) {
-      actual <- if (f %in% names(spec)) metaUI_bg_norm_expr(spec[[f]][1]) else NA_character_
-      expected <- metaUI_bg_norm_expr(exp_ex[[f]])
-      if (f %in% c("LCL90", "UCL90") && is.na(actual)) next
+      actual <- if (f %in% names(spec)) metaUI_bg_parse_expr(spec[[f]][1]) else NULL
+      expected <- metaUI_bg_parse_expr(exp_ex[[f]])
+      if (f %in% c("LCL90", "UCL90") && is.null(actual)) next
       if (!identical(actual, expected)) return(FALSE)
     }
     TRUE

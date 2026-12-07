@@ -1180,6 +1180,7 @@ glue_string <- ('
         }
         prog_state$prog$set(value = i - 1, detail = sprintf("Fitting %s (%d of %d)", name, i, total))
       })
+    bg_state$latest <- list(df = df, result = res)
     fit_status_state(list(df = df, status = "done", precomputed = isTRUE(res$precomputed), cache_hit = isTRUE(res$cache_hit), seconds = res$calculation_seconds))
     go_now <- as.integer(if (is.null(isolate(input$go))) 0L else isolate(input$go))
     session$onFlushed(function() session$sendCustomMessage("metaui_fit_done", list(go = go_now)), once = TRUE)
@@ -1363,8 +1364,14 @@ glue_string <- ('
   estimates_table_sync <- function() {
     df <- df_filtered()
     if (!nrow(df)) return(NULL)
-    res <- estimates_complete_sync(df, with_progress = FALSE)
-    if (is.null(res)) NULL else res$table
+    # Only bypass estimatesfiltered() when an active background subprocess is mid-fit and would
+    # otherwise yield a progress validation message; completed Summary results (including with
+    # fit_cache_entries = 0) are reused directly without refitting.
+    if (identical(bg_state$df, df) && !is.null(bg_state$proc) && isTRUE(bg_state$active)) {
+      res <- estimates_complete_sync(df, with_progress = FALSE)
+      return(if (is.null(res)) NULL else res$table)
+    }
+    estimatesfiltered()
   }
 
   # Aggregated values meta-analysis ----------------------------------------------
