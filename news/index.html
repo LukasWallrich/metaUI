@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">metaUI</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.2.0.9023</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.2.0.9024</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -36,6 +36,15 @@
       <small>Source: <a href="https://github.com/LukasWallrich/metaUI/blob/main/NEWS.md" class="external-link"><code>NEWS.md</code></a></small>
     </div>
 
+    <div class="section level2">
+<h2 class="pkg-version" data-toc-text="0.2.0.9024" id="metaui-0209024">metaUI 0.2.0.9024<a class="anchor" aria-label="anchor" href="#metaui-0209024"></a></h2>
+<ul><li>Reworked <strong>Outlier diagnostics</strong> point inspection so dense stacked clusters remain fully reachable:
+<ul><li>Hovering an outlier dot now shows a compact <code>pointer-events: none</code> tooltip (study, effect label, effect size [95% CI], and <em>N</em>) offset away from neighbouring dots, tracking whichever dot is hovered even while a details panel is open.</li>
+<li>Full outlier details (formatted reference with DOI/URL link and copy button, study, effect, effect size with truncated 95% CI, <em>z</em>-score, <em>N</em>, and all moderators) now open only on click, tap, or keyboard activation in a docked panel below the distribution plot so it never covers the plot; clicking another dot switches details immediately, and <code>Esc</code> or the close button dismisses it.</li>
+<li>Disambiguated effect labels across outlier tooltips, details panels, outlier lists, and forest plots/CSV downloads: auto-numbered effects without an author <code>es_label</code> now display as <code>effect &lt;n&gt;</code> rather than a bare number after a dash, and author-supplied <code>es_label</code> values display as <code>Effect: &lt;label&gt;</code>.</li>
+<li>Responsive Plotly resizing now adapts cleanly to viewport changes on narrow screens.</li>
+</ul></li>
+</ul></div>
     <div class="section level2">
 <h2 class="pkg-version" data-toc-text="0.2.0.9023" id="metaui-0209023">metaUI 0.2.0.9023<a class="anchor" aria-label="anchor" href="#metaui-0209023"></a></h2>
 <ul><li>Expanded appearance customisation in <code><a href="../reference/app_design.html">app_design()</a></code>, <code><a href="../reference/generate_shiny.html">generate_shiny()</a></code>, <code><a href="../reference/build_app.html">build_app()</a></code>, and <code><a href="../reference/design_app.html">design_app()</a></code>:
