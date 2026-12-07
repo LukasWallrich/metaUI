@@ -1,5 +1,16 @@
 # Changelog
 
+## metaUI 0.2.0.9022
+
+- In **Outlier diagnostics**, hovering, tapping, or inspecting outlier
+  points via keyboard now opens a rich HTML details popover showing the
+  formatted source reference (with clickable DOI/URL link and copy
+  button), study, effect label, effect size with truncated 95% CI,
+  *z*-score, sample size (*N*), and all moderator values; coincident
+  outlier points are stacked vertically so every point is individually
+  accessible, and the collapsible outlier table includes per-row
+  **Details** triggers.
+
 ## metaUI 0.2.0.9021
 
 - Updating filters on **Moderation**, **Sample**, **Forest plot**,
