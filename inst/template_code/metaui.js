@@ -1445,3 +1445,235 @@ document.addEventListener('DOMContentLoaded', function () {
     if (tab) { $(tab).tab('show'); tab.focus(); window.scrollTo(0, 0); }
   });
 })(jQuery);
+
+/* Outlier diagnostics: rich hover, tap, and keyboard-accessible popover for outlier points. */
+(function ($) {
+  'use strict';
+  var pop = null, pinned = false, activeTrigger = null, activeIdx = null, hideTimer = null, overPopover = false, justClickedPoint = false, wireTimer = null, violinObserver = null;
+
+  function ensurePopover() {
+    if (pop && document.body.contains(pop)) return pop;
+    pop = document.createElement('div');
+    pop.id = 'metaui-outlier-popover';
+    pop.className = 'metaui-outlier-popover';
+    pop.setAttribute('role', 'dialog');
+    pop.setAttribute('aria-label', 'Outlier effect details');
+    pop.setAttribute('tabindex', '-1');
+    pop.hidden = true;
+    pop.innerHTML = '<div class="metaui-outlier-pop-header"><span class="metaui-outlier-pop-title"></span>' +
+      '<button type="button" class="metaui-outlier-pop-close" aria-label="Close outlier details">&times;</button></div>' +
+      '<div class="metaui-outlier-pop-body"></div>';
+    pop.addEventListener('mouseenter', function () { overPopover = true; clearTimeout(hideTimer); });
+    pop.addEventListener('mouseleave', function () {
+      overPopover = false;
+      if (!pinned) scheduleHide();
+    });
+    document.body.appendChild(pop);
+    return pop;
+  }
+
+  function closePopover(restoreFocus) {
+    clearTimeout(hideTimer);
+    if (pop) pop.hidden = true;
+    overPopover = false;
+    pinned = false;
+    activeIdx = null;
+    var trig = activeTrigger;
+    activeTrigger = null;
+    if (trig) {
+      trig.setAttribute('aria-expanded', 'false');
+      trig.removeAttribute('aria-controls');
+      if (restoreFocus && document.body.contains(trig)) trig.focus();
+    }
+  }
+
+  function scheduleHide() {
+    clearTimeout(hideTimer);
+    hideTimer = setTimeout(function () {
+      if (!pinned && !overPopover) closePopover(false);
+    }, 180);
+  }
+
+  function pointCoords(gd, idx) {
+    try {
+      var trace = gd && gd.data && gd.data[1];
+      var fl = gd && gd._fullLayout;
+      if (!trace || !fl || !fl.xaxis || !fl.yaxis || !trace.x || idx >= trace.x.length) return null;
+      var rect = gd.getBoundingClientRect();
+      if (!rect.width || !rect.height) return null;
+      var x = rect.left + fl.margin.l + fl.xaxis.l2p(trace.x[idx]);
+      var y = rect.top + fl.margin.t + fl.yaxis.l2p(trace.y[idx]);
+      return { x: x, y: y };
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function positionAt(el, x, y) {
+    var vw = window.innerWidth, vh = window.innerHeight, margin = 12;
+    el.style.maxWidth = Math.min(460, vw - margin * 2) + 'px';
+    el.style.left = margin + 'px';
+    el.style.top = '0px';
+    var w = el.offsetWidth, h = el.offsetHeight;
+    var left = Math.min(Math.max(margin, x - w / 2), Math.max(margin, vw - w - margin));
+    var spaceBelow = vh - y - margin;
+    var spaceAbove = y - margin;
+    var top = (spaceBelow >= h + 12 || spaceBelow >= spaceAbove)
+      ? Math.min(vh - h - margin, y + 12)
+      : Math.max(margin, y - h - 12);
+    el.style.left = Math.round(left + window.scrollX) + 'px';
+    el.style.top = Math.round(Math.max(margin, top) + window.scrollY) + 'px';
+  }
+
+  function showPoint(gd, idx, opts) {
+    opts = opts || {};
+    var trace = gd && gd.data && gd.data[1];
+    var payload = trace && trace.customdata && trace.customdata[idx];
+    if (!payload || !payload.html) return;
+    clearTimeout(hideTimer);
+    if (activeTrigger && activeTrigger !== opts.trigger) {
+      activeTrigger.setAttribute('aria-expanded', 'false');
+      activeTrigger.removeAttribute('aria-controls');
+    }
+    var el = ensurePopover();
+    el.querySelector('.metaui-outlier-pop-title').textContent = payload.title || 'Outlier effect';
+    el.querySelector('.metaui-outlier-pop-body').innerHTML = payload.html;
+    el.hidden = false;
+    el.classList.toggle('metaui-outlier-pinned', !!opts.pin);
+    pinned = !!opts.pin;
+    activeIdx = idx;
+    activeTrigger = opts.trigger || null;
+    if (activeTrigger) {
+      activeTrigger.setAttribute('aria-expanded', 'true');
+      activeTrigger.setAttribute('aria-controls', el.id);
+    }
+    var coords = opts.coords;
+    if (!coords && (!opts.trigger || !opts.trigger.classList.contains('metaui-outlier-detail-btn'))) coords = pointCoords(gd, idx);
+    if (!coords && opts.trigger) {
+      var r = opts.trigger.getBoundingClientRect();
+      coords = { x: r.left + r.width / 2, y: r.bottom };
+    }
+    if (coords) positionAt(el, coords.x, coords.y);
+    if (opts.focusClose) el.querySelector('.metaui-outlier-pop-close').focus();
+  }
+
+  function onPlotHover(ev) {
+    if (pinned || !ev || !ev.points || !ev.points.length) return;
+    var gd = document.getElementById('violin');
+    var pt = ev.points.find(function (p) { return p.curveNumber === 1 && p.customdata && p.customdata.html; });
+    if (!pt) return;
+    showPoint(gd, pt.pointNumber, { pin: false });
+  }
+  function onPlotUnhover() {
+    if (!pinned) scheduleHide();
+  }
+  function onPlotClick(ev) {
+    if (!ev || !ev.points || !ev.points.length) return;
+    var gd = document.getElementById('violin');
+    var pt = ev.points.find(function (p) { return p.curveNumber === 1 && p.customdata && p.customdata.html; });
+    if (!pt) return;
+    justClickedPoint = true;
+    setTimeout(function () { justClickedPoint = false; }, 0);
+    if (pinned && activeIdx === pt.pointNumber && !activeTrigger) { closePopover(false); return; }
+    showPoint(gd, pt.pointNumber, { pin: true, focusClose: false });
+  }
+  // Plotly's Shiny binding calls Plotly.purge() inside renderValue() *after* shiny:value fires,
+  // clearing listeners on the same #violin element. Observe #violin DOM mutations (new .plot-container)
+  // and wait for a fresh gd.data reference so listeners always attach to the new plot instance.
+  function attachViolinHandlers(gd) {
+    if (!gd || typeof gd.on !== 'function' || !gd.data) return false;
+    if (typeof gd.removeListener === 'function') {
+      gd.removeListener('plotly_hover', onPlotHover);
+      gd.removeListener('plotly_unhover', onPlotUnhover);
+      gd.removeListener('plotly_click', onPlotClick);
+    }
+    gd.on('plotly_hover', onPlotHover);
+    gd.on('plotly_unhover', onPlotUnhover);
+    gd.on('plotly_click', onPlotClick);
+    return true;
+  }
+  function observeViolin(gd) {
+    if (!gd || violinObserver) return;
+    violinObserver = new MutationObserver(function () {
+      if (gd.data) attachViolinHandlers(gd);
+    });
+    violinObserver.observe(gd, { childList: true });
+  }
+  function wireViolin(attempts, prevData) {
+    clearTimeout(wireTimer);
+    var gd = document.getElementById('violin');
+    if (gd) observeViolin(gd);
+    var ready = gd && typeof gd.on === 'function' && gd.data && (!prevData || gd.data !== prevData);
+    if (!ready) {
+      if ((attempts || 0) < 25) wireTimer = setTimeout(function () { wireViolin((attempts || 0) + 1, prevData); }, 80);
+      return;
+    }
+    attachViolinHandlers(gd);
+  }
+
+  $(document).on('click', '.metaui-outlier-kbd-btn, .metaui-outlier-detail-btn', function (event) {
+    event.preventDefault();
+    event.stopPropagation();
+    var idx = Number(this.getAttribute('data-outlier-idx'));
+    var gd = document.getElementById('violin');
+    if (pinned && activeTrigger === this && activeIdx === idx) {
+      closePopover(true);
+      return;
+    }
+    var fromTable = this.classList.contains('metaui-outlier-detail-btn');
+    var coords = fromTable ? null : pointCoords(gd, idx);
+    showPoint(gd, idx, { pin: true, trigger: this, coords: coords, focusClose: true });
+  });
+
+  $(document).on('keydown', '.metaui-outlier-kbd-btn', function (event) {
+    if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return;
+    var btns = Array.prototype.slice.call(document.querySelectorAll('.metaui-outlier-kbd-btn'));
+    var pos = btns.indexOf(this);
+    if (pos < 0) return;
+    event.preventDefault();
+    var next = btns[(pos + (event.key === 'ArrowRight' ? 1 : -1) + btns.length) % btns.length];
+    if (next) next.focus();
+  });
+
+  $(document).on('click', '#metaui-outlier-popover .metaui-outlier-pop-close', function () {
+    closePopover(true);
+  });
+
+  document.addEventListener('click', function (event) {
+    if (!pop || pop.hidden || !pinned || justClickedPoint) return;
+    if (pop.contains(event.target)) return;
+    if (event.target.closest && event.target.closest('.metaui-outlier-kbd-btn, .metaui-outlier-detail-btn')) return;
+    closePopover(false);
+  });
+
+  document.addEventListener('keydown', function (event) {
+    if (event.key === 'Escape' && pop && !pop.hidden) {
+      event.preventDefault();
+      closePopover(true);
+    }
+  });
+
+  $(document).on('shiny:value', function (event) {
+    if (event.name === 'violin') {
+      closePopover(false);
+      var gd = document.getElementById('violin');
+      var prevData = gd && gd.data ? gd.data : null;
+      wireViolin(0, prevData);
+    }
+  });
+  $(document).on('shown.bs.tab', function () {
+    closePopover(false);
+    wireViolin(0, null);
+  });
+  window.addEventListener('resize', function () {
+    if (pop && !pop.hidden && activeIdx !== null) {
+      var gd = document.getElementById('violin');
+      var coords = (activeTrigger && activeTrigger.classList.contains('metaui-outlier-detail-btn')) ? null : pointCoords(gd, activeIdx);
+      if (!coords && activeTrigger) {
+        var r = activeTrigger.getBoundingClientRect();
+        coords = { x: r.left + r.width / 2, y: r.bottom };
+      }
+      if (coords) positionAt(pop, coords.x, coords.y);
+    }
+  });
+})(jQuery);

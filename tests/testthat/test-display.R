@@ -450,3 +450,58 @@ test_that("Sample table keeps plain searchable labels and deduplicates by-source
   expect_match(src_cells$details[2], "https://doi.org/10.1000/doe-b", fixed = TRUE)
   expect_identical(src_cells$details[3], "")
 })
+
+test_that("metaUI_outlier_details formats reference, study, effect label, truncated CI, N and moderators safely", {
+  raw <- data.frame(
+    study = c("Alpha <1> (2020)", "Alpha <1> (2020)", "Beta (2021)"),
+    source = c("Alpha Journal", "Alpha Journal", "Beta Journal"),
+    es_lbl = c("Subscale <A>", "Subscale B", NA_character_),
+    r = c(0.92, 0.12, 0.15),
+    vr = c(0.04, 0.02, 0.02),
+    n = c(1450, 80, 90),
+    mod_cat = c("Personality", "Age", NA_character_),
+    mod_num = c(2020, 2020, 2021),
+    stringsAsFactors = FALSE
+  )
+  d <- prepare_data(raw, "study", "r", variance = "vr", es_type = "COR",
+    variance_scale = "r", fitting_scale = "r", sample_size = "n", article_label = "source",
+    es_label = "es_lbl", filters = c(Domain = "mod_cat", Year = "mod_num"))
+  info <- data.frame(
+    study = "Alpha <1> (2020)",
+    authors = "Alpha, A.",
+    year = "2020",
+    title = "An <b>Outlier</b> Study",
+    journal = "Journal of Meta",
+    doi = "10.1000/alpha",
+    stringsAsFactors = FALSE
+  )
+  out <- metaUI:::metaUI_outlier_details(d[1, , drop = FALSE], d, scale_label = "Correlation (r)",
+    value_bounds = c(-1, 1), study_info = info)
+  expect_identical(out$title, "Alpha <1> (2020) \u2014 Subscale <A>")
+  expect_match(out$summary, "N = 1,450", fixed = TRUE)
+  # HTML escapes special characters, includes formatted reference + DOI link, truncated CI at 1.00, N, and moderators.
+  expect_no_match(out$html, "<b>Outlier</b>", fixed = TRUE)
+  expect_match(out$html, "An &lt;b&gt;Outlier&lt;/b&gt; Study", fixed = TRUE)
+  expect_match(out$html, "https://doi.org/10.1000/alpha", fixed = TRUE)
+  expect_match(out$html, "Subscale &lt;A&gt;", fixed = TRUE)
+  expect_match(out$html, "0.92 [0.53, 1.00]", fixed = TRUE)
+  expect_match(out$html, "1,450", fixed = TRUE)
+  expect_match(out$html, "<dt>Domain</dt><dd>Personality</dd>", fixed = TRUE)
+  expect_match(out$html, "<dt>Year</dt><dd>2020</dd>", fixed = TRUE)
+  # Fallback without study_info shows source label with copy button and (Missing) for NA moderator.
+  out2 <- metaUI:::metaUI_outlier_details(d[3, , drop = FALSE], d, scale_label = "Correlation (r)", value_bounds = c(-1, 1))
+  expect_match(out2$html, "Beta Journal", fixed = TRUE)
+  expect_match(out2$html, "metaui-copy-ref", fixed = TRUE)
+  expect_match(out2$html, "<dt>Domain</dt><dd>(Missing)</dd>", fixed = TRUE)
+  # Unsafe javascript: URLs and quoted reference URLs cannot inject attributes or executable links.
+  bad_info <- data.frame(study = "Alpha <1> (2020)", title = "Unsafe", url = "javascript:alert(1)",
+    reference = 'See https://example.org/?a=1"onclick="x', stringsAsFactors = FALSE)
+  out_bad <- metaUI:::metaUI_outlier_details(d[1, , drop = FALSE], d, scale_label = "Correlation (r)", study_info = bad_info)
+  expect_no_match(out_bad$html, "javascript:", fixed = TRUE)
+  expect_no_match(out_bad$html, 'onclick="x"', fixed = TRUE)
+  # A study_info row with no citation fields returns cleanly without error and falls back to source label.
+  empty_info <- data.frame(study = "Beta (2021)", authors = NA_character_, title = NA_character_, stringsAsFactors = FALSE)
+  out_empty <- metaUI:::metaUI_outlier_details(d[3, , drop = FALSE], d, scale_label = "Correlation (r)", value_bounds = c(-1, 1), study_info = empty_info)
+  expect_match(out_empty$html, "Beta Journal", fixed = TRUE)
+  expect_match(out_empty$html, "metaui-copy-ref", fixed = TRUE)
+})
