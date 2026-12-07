@@ -1413,6 +1413,11 @@ metaUI_fit_cache <- function(max_entries = 3L, limit = 3L, seed = NULL) {
     result
   }
   attr(cached, "clear") <- function() entries <<- list()
+  attr(cached, "peek") <- function(df, models, correlation = .6, aggregation = "unweighted") {
+    key <- list(data = df, models = models, correlation = correlation, aggregation = aggregation)
+    match <- which(vapply(entries, function(x) identical(x$key, key), logical(1)))
+    if (length(match) > 0L) entries[[match[1]]]$value else NULL
+  }
   cached
 }
 

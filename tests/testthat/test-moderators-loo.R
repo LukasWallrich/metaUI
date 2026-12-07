@@ -80,3 +80,68 @@ test_that("the fast leave-one-out route equals metafor with fixed variance compo
   expect_equal(list(out$change, out$significance_changes, out$crosses_bound, ratios$significance_changes, ratios$crosses_bound),
     list(c(.1, -.08), c(FALSE, TRUE), c(FALSE, TRUE), c(FALSE, TRUE), c(TRUE, FALSE)))
 })
+
+test_that("updating filters on non-Summary tabs defers full Summary model refits until Summary opens", {
+  skip_on_cran()
+  x <- fixture(); x$group <- factor(rep(c("A", "B"), each = 8)); x$year <- rep(2015:2022, each = 2)
+  d <- prepared(x, filters = c(Group = "group", Year = "year"))
+  path <- tempfile("metaui-lazy-mod-"); on.exit(unlink(path, recursive = TRUE), add = TRUE)
+  suppressMessages(generate_shiny(d, "LazyMod", primary_model = "Random-Effects Multilevel Model",
+    options = list(primary_note = "as in paper"), save_to_folder = path, launch_app = FALSE))
+  env <- local_app(path)
+  shiny::testServer(env$server, {
+    init <- default_inputs(env)
+    init$moderator <- "metaUI__filter_Group"
+    do.call(session$setInputs, c(init, list(metaui_tabs = "Summary", go = 1)))
+    # Switch to Moderation and change a filter: full Summary models must NOT be fitted eagerly.
+    session$setInputs(metaui_tabs = "Moderation", metaUI__filter_Year = c(2016, 2022), go = 2)
+    expect_null(attr(fit_cached, "peek")(df_filtered(), env$models_to_run, env$correlation_dependent, env$aggregation_method[1]))
+    expect_match(output$calculation_status, "Summary models fit when you open Summary", fixed = TRUE)
+    tbl <- output$moderation_table
+    expect_match(tbl, "Random-Effects Multilevel Model (as in paper)", fixed = TRUE)
+    ref_val <- moderation_reference()$es
+    # Forest plot, Publication bias, and Outlier LOO reactives also work without fitting all Summary models.
+    expect_true(nrow(forest_rows()) > 0)
+    expect_true(nrow(bias_agg()) > 0)
+    expect_true(is.null(loo_source()$error))
+    expect_null(attr(fit_cached, "peek")(df_filtered(), env$models_to_run, env$correlation_dependent, env$aggregation_method[1]))
+    expect_true(isTRUE(state_values$ever_analyzed))
+    # Tab-only switch back to Summary (without changing filters or clicking Update) fits Summary on demand.
+    session$setInputs(metaui_tabs = "Summary")
+    expect_match(output$calculation_status, "Fitted in|Reused", perl = TRUE)
+    expect_false(is.null(attr(fit_cached, "peek")(df_filtered(), env$models_to_run, env$correlation_dependent, env$aggregation_method[1])))
+    sum_val <- estimatesfiltered()$es[estimatesfiltered()$Model == "Random-Effects Multilevel Model"]
+    expect_equal(ref_val, sum_val, tolerance = 1e-12)
+  })
+})
+
+test_that("heterogeneity and LOO fall back cleanly when custom models omit primary and unaggregated multilevel/RE", {
+  skip_on_cran()
+  x <- fixture(); x$year <- rep(2015:2022, each = 2)
+  d <- prepared(x, filters = c(Year = "year"))
+  agg_only <- metaui_model(
+    "Aggregated FE",
+    fit = metafor::rma.uni(yi = df$metaUI__effect_size, vi = df$metaUI__variance, method = "FE"),
+    extract = "rma",
+    aggregated = TRUE
+  )
+  path <- tempfile("metaui-lazy-aggonly-"); on.exit(unlink(path, recursive = TRUE), add = TRUE)
+  suppressMessages(generate_shiny(d, "AggOnly", models = agg_only, save_to_folder = path, launch_app = FALSE))
+  env <- local_app(path)
+  shiny::testServer(env$server, {
+    init <- default_inputs(env)
+    init$metaUI__filter_Year <- c(2016, 2022)
+    do.call(session$setInputs, c(init, list(metaui_tabs = "Outlier diagnostics", go = 1)))
+    expect_null(attr(fit_cached, "peek")(df_filtered(), env$models_to_run, env$correlation_dependent, env$aggregation_method[1]))
+    het <- heterogeneity_source()
+    expect_equal(het$model, "Random-Effects Multilevel Model")
+    expect_false(inherits(het$fit, "error"))
+    loo <- loo_source()
+    expect_null(loo$error)
+    expect_equal(loo$model, "Random-Effects Multilevel Model")
+    session$setInputs(metaui_tabs = "Summary")
+    tbl <- estimatesfiltered()
+    expect_equal(tbl$Model, "Aggregated FE")
+    expect_equal(tbl$status, "ok")
+  })
+})

@@ -366,6 +366,7 @@ generate_ui <- function(data, dataset_name, about, filter_popups, opts = list())
         # A link that cannot be restored says so above the results, which then show every effect.
         uiOutput("link_banner"),
         tabsetPanel(
+          id = "metaui_tabs",
           type = "tabs",
           tabPanel(
             "Summary",
@@ -512,7 +513,9 @@ glue_string <- ('
 
   # Apply reactive filtering of dataset when clicking on the button
   df_filtered <- eventReactive(input$go, {
-    df_reactive()
+    df <- df_reactive()
+    if (nrow(df)) state_values$ever_analyzed <- TRUE
+    df
   })
 
   # Reset filters
@@ -715,6 +718,7 @@ glue_string <- ('
   # Data for forest plot and table ------------------------------------------
   # Starts with the default analysis precomputed at build (metaUI_opening), if still valid.
   fit_cached <- metaUI_fit_cache(<<opts$fit_cache_entries>>, seed = metaUI_opening$fit)
+  fit_status_state <- reactiveVal(NULL)
 
   estimatesreactive <- reactive({
     df <- df_filtered()
@@ -726,7 +730,7 @@ glue_string <- ('
 
     prog_state <- new.env(parent = emptyenv())
     on.exit(if (!is.null(prog_state$prog)) prog_state$prog$close(), add = TRUE)
-    fit_cached(df, models_to_run, correlation_dependent, aggregation_method[1], prediction_level,
+    res <- fit_cached(df, models_to_run, correlation_dependent, aggregation_method[1], prediction_level,
       progress = function(i, total, name) {
         if (is.null(prog_state$prog)) {
           prog_state$prog <- shiny::Progress$new(session, min = 0, max = total)
@@ -734,27 +738,49 @@ glue_string <- ('
         }
         prog_state$prog$set(value = i - 1, detail = sprintf("Fitting %s (%d of %d)", name, i, total))
       })
+    fit_status_state(list(df = df, precomputed = isTRUE(res$precomputed), cache_hit = isTRUE(res$cache_hit), seconds = res$calculation_seconds))
+    go_now <- as.integer(if (is.null(isolate(input$go))) 0L else isolate(input$go))
+    session$onFlushed(function() session$sendCustomMessage("metaui_fit_done", list(go = go_now)), once = TRUE)
+    res
   })
 
-  # Tell the browser when a requested update has finished (even for cached or empty selections)
-  # so the inline progress banner clears at the right idle boundary, not on an earlier filter flush.
+  # Tell the browser when the visible tab finishes flushing for this update without forcing
+  # full Summary model refits when the visitor is on another tab (such as Moderation or Sample).
   observeEvent(input$go, {
-    try(estimatesreactive(), silent = TRUE)
-    session$sendCustomMessage("metaui_fit_done", list(go = as.integer(input$go)))
+    go_val <- as.integer(input$go)
+    session$onFlushed(function() session$sendCustomMessage("metaui_fit_done", list(go = go_val)), once = TRUE)
   }, priority = -10)
 
   # Results replace the opening view only when they exist, so visitors never see empty sections.
   output$metaui_ready <- reactive({
     req(isTruthy(input$go))
-    if (nrow(df_filtered())) try(estimatesreactive(), silent = TRUE)
+    if (!isTRUE(state_values$ever_analyzed) && nrow(df_filtered()) &&
+        (is.null(input$metaui_tabs) || identical(input$metaui_tabs, "Summary"))) {
+      try(estimatesreactive(), silent = TRUE)
+    }
     TRUE
   })
   outputOptions(output, "metaui_ready", suspendWhenHidden = FALSE)
 
   output$calculation_status <- renderText({
-    result <- estimatesreactive()
-    req(result)
-    if (isTRUE(result$precomputed)) "Precomputed when this app was built." else if (result$cache_hit) "Reused identical earlier fits." else sprintf("Fitted in %.2f s.", result$calculation_seconds)
+    df <- df_filtered()
+    if (!nrow(df)) return("")
+    st <- fit_status_state()
+    if (!is.null(st) && identical(st$df, df)) {
+      if (isTRUE(st$precomputed)) return("Precomputed when this app was built.")
+      if (isTRUE(st$cache_hit)) return("Reused identical earlier fits.")
+      return(sprintf("Fitted in %.2f s.", st$seconds))
+    }
+    peeked <- attr(fit_cached, "peek")(df, models_to_run, correlation_dependent, aggregation_method[1])
+    if (!is.null(peeked)) {
+      return(if (isTRUE(peeked$precomputed)) "Precomputed when this app was built." else "Reused identical earlier fits.")
+    }
+    if (is.null(input$metaui_tabs) || identical(input$metaui_tabs, "Summary")) {
+      result <- estimatesreactive()
+      req(result)
+      return(if (isTRUE(result$precomputed)) "Precomputed when this app was built." else if (result$cache_hit) "Reused identical earlier fits." else sprintf("Fitted in %.2f s.", result$calculation_seconds))
+    }
+    "Summary models fit when you open Summary."
   })
   outputOptions(output, "calculation_status", suspendWhenHidden = FALSE)
 
@@ -833,11 +859,12 @@ glue_string <- ('
 
   bayesian_options <- <<paste(deparse(opts$bayesian), collapse = "\n")>>
   bayesian_sensitivity <- eventReactive(input$go, {
-    result <- estimatesreactive()
-    if (is.null(result)) return(data.frame(status = "unsupported", reason = "No eligible rows selected"))
+    df <- df_filtered()
+    if (!nrow(df)) return(data.frame(status = "unsupported", reason = "No eligible rows selected"))
+    cached <- attr(fit_cached, "peek")(df, models_to_run, correlation_dependent, aggregation_method[1])
     idx <- if (is.null(bayesian_options)) integer() else which(models_to_run$code == metaUI_bayesian_spec(bayesian_options)$code)
-    primary <- if (length(idx)) result$fits[[idx[1]]] else NULL
-    metaUI_bayesian_sensitivity(result$df_agg, bayesian_options, primary)
+    primary <- if (!is.null(cached) && length(idx)) cached$fits[[idx[1]]] else NULL
+    metaUI_bayesian_sensitivity(if (!is.null(cached)) cached$df_agg else df_agg(), bayesian_options, primary)
   })
   # Shown like the Summary; the downloads keep the raw columns.
   output$bayesian_sensitivity <- renderText({
@@ -870,7 +897,11 @@ glue_string <- ('
   })
 
   df_agg <- reactive({
-    estimatesreactive()$df_agg
+    df <- df_filtered()
+    if (!nrow(df)) return(df)
+    cached <- attr(fit_cached, "peek")(df, models_to_run, correlation_dependent, aggregation_method[1])
+    if (!is.null(cached)) return(cached$df_agg)
+    metaUI_aggregate(df, correlation_dependent, aggregation_method[1])
   })
 
   sample_overview <- reactive({
@@ -906,6 +937,7 @@ glue_string <- ('
   })
   # Downloads keep every column; the visitor sees what the chosen bound decides.
   output$equivalence <- renderTable({
+    req(is.null(input$metaui_tabs) || identical(input$metaui_tabs, "Summary"))
     table <- interval_assessment()
     # Without a valid bound there is nothing to tabulate; the reason is given below.
     if (!"threshold" %in% names(table)) return(NULL)
@@ -927,6 +959,7 @@ glue_string <- ('
   }, align = "?")
   # The answer leads, directly under the bound it answers.
   output$equivalence_verdict <- renderUI({
+    req(is.null(input$metaui_tabs) || identical(input$metaui_tabs, "Summary"))
     table <- interval_assessment()
     bound <- tryCatch(chosen_bound(), error = function(e) NULL)
     req(!is.null(bound), "assessment" %in% names(table))
@@ -941,6 +974,7 @@ glue_string <- ('
     if (any(models_to_run$code == metaUI_code_rve)) "RVE uses Tipton\\u2019s small-sample correction.",
     if (any(models_to_run$code == metaUI_code_random)) "The random-effects model uses the Hartung-Knapp adjustment."), collapse = " ")
   output$equivalence_note <- renderUI({
+    req(is.null(input$metaui_tabs) || identical(input$metaui_tabs, "Summary"))
     table <- interval_assessment()
     tagList(
       if ("reason" %in% names(table)) p(class = "metaui-reason", table$reason),
@@ -962,6 +996,7 @@ glue_string <- ('
   outputOptions(output, "no_effects", suspendWhenHidden = FALSE)
 
   output$primary_estimate <- renderUI({
+    req(is.null(input$metaui_tabs) || identical(input$metaui_tabs, "Summary"))
     if (!nrow(df_filtered())) {
       counts <- attr(df_filtered(), "metaUI_filter_report")$successive_filter_exclusions
       filter_cols <- grep("^metaUI__filter_", names(metaUI__df), value = TRUE)
@@ -1028,8 +1063,11 @@ glue_string <- ('
   })
 
   observe({
-    table <- estimatesfiltered()
-    shinyjs::toggleClass("effectestimate_box", "metaui-has-primary", condition = !is.null(table) && length(primary_index(table)) > 0)
+    fit_status_state()
+    df <- df_filtered()
+    peeked <- if (nrow(df)) attr(fit_cached, "peek")(df, models_to_run, correlation_dependent, aggregation_method[1]) else NULL
+    has_primary <- if (!is.null(peeked)) length(primary_index(peeked$table)) > 0 else !is.null(primary_model) && primary_model %in% models_to_run$name && nrow(df) > 0
+    shinyjs::toggleClass("effectestimate_box", "metaui-has-primary", condition = isTRUE(has_primary))
   })
 
   output$scale_note <- renderUI({
@@ -1072,6 +1110,7 @@ glue_string <- ('
   # Display formatting only: downloads keep the full estimatesfiltered() table.
   # Summary rows are back-transformed to r for correlations; say so on the axis.
   output$effectestimate <- renderText({
+    req(is.null(input$metaui_tabs) || identical(input$metaui_tabs, "Summary"))
     table <- metaUI_truncate(estimatesfiltered(), value_bounds, c("LCL", "UCL"))
     req(table)
     paste0(metaUI_estimates_html(table, primary_index(table),
@@ -1308,10 +1347,11 @@ glue_string <- ('
   # can be saved at build for the default selection and reused within a session.
   moderator_primary <- if (!is.null(primary_model) && sum(models_to_run$name == primary_model) == 1L &&
     !models_to_run$aggregated[models_to_run$name == primary_model]) list(name = primary_model, code = models_to_run$code[models_to_run$name == primary_model]) else NULL
-  # Variance components of the model that the moderator extends, fitted to the same selection, as starting values.
+  # Variance components of the model that the moderator extends, reused only when already cached
+  # so fitting a moderator never triggers a full Summary refit first.
   moderator_start <- function(df) {
-    results <- tryCatch(estimatesreactive(), error = function(e) NULL)
-    if (is.null(results) || !identical(results$fit_data, df)) return(NULL)
+    results <- attr(fit_cached, "peek")(df, models_to_run, correlation_dependent, aggregation_method[1])
+    if (is.null(results)) return(NULL)
     i <- if (!is.null(moderator_primary)) which(models_to_run$name == moderator_primary$name) else which(models_to_run$code == metaUI_code_multilevel & !models_to_run$aggregated)
     if (length(i)) results$components[[i[1]]]$sigma2 else NULL
   }
@@ -1391,9 +1431,39 @@ glue_string <- ('
     key <- moderator_key(df, input$moderator)
     # The tests saved at build always answer; with the session cache off, other fits are not kept.
     if (exists(key, envir = moderator_store, inherits = FALSE)) return(get(key, envir = moderator_store))
+    prog <- shiny::Progress$new(session, min = 0, max = 1)
+    on.exit(prog$close(), add = TRUE)
+    prog$set(message = "Updating results", value = 0, detail = "Fitting moderation model")
     value <- moderator_summary(df, input$moderator, moderator_start(df))
     if (<<opts$fit_cache_entries>> > 0) assign(key, value, envir = moderator_store)
+    go_now <- as.integer(if (is.null(isolate(input$go))) 0L else isolate(input$go))
+    session$onFlushed(function() session$sendCustomMessage("metaui_fit_done", list(go = go_now)), once = TRUE)
     value
+  })
+
+  # Shared cache for single- or subset-model fits used by non-Summary tabs (Moderation,
+  # Forest plot, Outlier diagnostics) so updating filters there never forces every Summary model to refit.
+  subset_fit_cache <- metaUI_fit_cache(<<opts$fit_cache_entries>>)
+  moderation_reference <- reactive({
+    fit_status_state()
+    df <- df_filtered()
+    if (!nrow(df)) return(NULL)
+    cached_all <- attr(fit_cached, "peek")(df, models_to_run, correlation_dependent, aggregation_method[1])
+    if (!is.null(cached_all)) {
+      summary <- cached_all$table
+      reference <- intersect(c(primary_index(summary), which(models_to_run$code %in% c(metaUI_code_multilevel, metaUI_code_random))), which(summary$status == "ok"))
+      if (length(reference)) return(list(es = summary$es[reference[1]], label = summary$Model[reference[1]]))
+      return(NULL)
+    }
+    candidates <- unique(c(if (!is.null(primary_model)) which(models_to_run$name == primary_model),
+      which(models_to_run$code %in% c(metaUI_code_multilevel, metaUI_code_random))))
+    for (idx in candidates) {
+      one <- tryCatch(subset_fit_cache(df, models_to_run[idx, , drop = FALSE], correlation_dependent, aggregation_method[1], prediction_level)$table, error = function(e) NULL)
+      if (!is.null(one) && nrow(one) == 1L && identical(one$status[1], "ok") && is.finite(one$es[1])) {
+        return(list(es = one$es[1], label = one$Model[1]))
+      }
+    }
+    NULL
   })
 
 
@@ -1432,16 +1502,15 @@ glue_string <- ('
     }
     levels <- model$levels
     counts <- table(x)
-    summary <- estimatesfiltered()
-    # The line is the primary estimate of the Summary, so that the same number appears on both tabs.
-    reference <- intersect(c(primary_index(summary), which(models_to_run$code %in% c(metaUI_code_multilevel, metaUI_code_random))), which(summary$status == "ok"))
-    overall <- summary$es[reference]
+    # The line is the primary (or multilevel/random-effects) estimate of the Summary,
+    # fetched lazily without fitting every other Summary model first.
+    ref_info <- moderation_reference()
     shown <- metaUI_show(df$metaUI__effect_size, df)
     ci <- metaUI_truncate(data.frame(LCL = metaUI_show(model$ci.lb, df), UCL = metaUI_show(model$ci.ub, df)), value_bounds)
     paste0(metaUI_moderator_html(levels, metaUI_show(as.numeric(model$b), df), ci$LCL, ci$UCL,
       as.integer(counts[levels]), x, shown,
       paste0(df$metaUI__study_id, ": ", round(shown, 2)), metaUI_eff_size_type_label,
-      ref = if (length(overall)) overall[1] else NULL, ref_label = if (length(overall)) summary$Model[reference[1]], se = df$metaUI__se, show_effects = isTRUE(input$moderator_effects), keep_order = metaUI_author_order(x), ratio = ratio_scale),
+      ref = if (!is.null(ref_info)) ref_info$es else NULL, ref_label = if (!is.null(ref_info)) metaUI_primary_label(ref_info$label, primary_model, primary_note) else "Random-Effects Multilevel Model", se = df$metaUI__se, show_effects = isTRUE(input$moderator_effects), keep_order = metaUI_author_order(x), ratio = ratio_scale),
       metaUI_truncation_note(ci))
   })
 
@@ -1458,17 +1527,29 @@ glue_string <- ('
   # otherwise from the multilevel model, which is named.
   heterogeneity_source <- reactive({
     df <- df_filtered()
-    results <- estimatesreactive()
+    cached <- attr(fit_cached, "peek")(df, models_to_run, correlation_dependent, aggregation_method[1])
+    if (!is.null(cached)) {
+      results <- cached
+      src_models <- models_to_run
+    } else {
+      idx <- unique(c(
+        if (!is.null(primary_model)) which(models_to_run$name == primary_model),
+        which(models_to_run$code %in% c(metaUI_code_multilevel, metaUI_code_random) & !models_to_run$aggregated)
+      ))
+      src_models <- models_to_run[idx, , drop = FALSE]
+      results <- if (nrow(src_models)) subset_fit_cache(df, src_models, correlation_dependent, aggregation_method[1], prediction_level)
+        else list(table = data.frame(Model = character(), status = character(), stringsAsFactors = FALSE), components = list(), fits = list(), fit_data = df, precomputed = FALSE)
+    }
     req(results)
     primary <- primary_index(results$table)
     # The default summary model: the multilevel model, or the random-effects model that replaces it.
-    summary_row <- which(models_to_run$code %in% c(metaUI_code_multilevel, metaUI_code_random) & !models_to_run$aggregated)[1]
-    code <- if (is.na(summary_row)) metaUI_code_multilevel else models_to_run$code[summary_row]
-    name <- if (is.na(summary_row)) "Random-Effects Multilevel Model" else models_to_run$name[summary_row]
+    summary_row <- which(src_models$code %in% c(metaUI_code_multilevel, metaUI_code_random) & !src_models$aggregated)[1]
+    code <- if (is.na(summary_row)) metaUI_code_multilevel else src_models$code[summary_row]
+    name <- if (is.na(summary_row)) "Random-Effects Multilevel Model" else src_models$name[summary_row]
     if (length(primary) && identical(results$fit_data, df) && results$table$status[primary[1]] == "ok" && !is.null(results$components[[primary[1]]]))
       return(list(model = primary_model, primary = TRUE, fit = results$components[[primary[1]]]))
     list(model = name, primary = !is.na(summary_row) && identical(primary_model, name),
-      fit = tryCatch(metaUI_reuse_fit(results, models_to_run, code, df, function() if (identical(code, metaUI_code_random))
+      fit = tryCatch(metaUI_reuse_fit(results, src_models, code, df, function() if (identical(code, metaUI_code_random))
         metaUI_univariate(df$metaUI__effect_size, df$metaUI__se, method = "REML") else metaUI_multilevel_fit(df, correlation_dependent)), error = function(e) e))
   })
   # A selection too small for the multilevel model (one effect, say) gets a message, not an error.
@@ -1534,7 +1615,14 @@ glue_string <- ('
   forest_rows <- reactive({
     df <- df_filtered()
     validate(need(nrow(df) > 0, "No effects selected."))
-    metaUI_forest_rows(df, estimatesfiltered(), models_to_run, primary_model)
+    cached <- attr(fit_cached, "peek")(df, models_to_run, correlation_dependent, aggregation_method[1])
+    if (!is.null(cached)) return(metaUI_forest_rows(df, cached$table, models_to_run, primary_model))
+    idx <- which((models_to_run$code %in% metaUI_summary_codes & !models_to_run$aggregated) |
+      (!is.null(primary_model) & models_to_run$name %in% primary_model))
+    if (!length(idx)) return(metaUI_forest_rows(df, data.frame(Model = character(), status = character(), stringsAsFactors = FALSE), models_to_run[0, , drop = FALSE], primary_model))
+    sub_models <- models_to_run[idx, , drop = FALSE]
+    sub_fit <- subset_fit_cache(df, sub_models, correlation_dependent, aggregation_method[1], prediction_level)
+    metaUI_forest_rows(df, sub_fit$table, sub_models, primary_model)
   })
   # What the forest plot shows; its download keeps the computed limits.
   forest_shown <- reactive(metaUI_truncate(forest_rows(), value_bounds, width = TRUE))
@@ -1556,9 +1644,12 @@ glue_string <- ('
     forest_view$page <- 1L
   })
   observeEvent(df_filtered(), { forest_view$page <- 1L; forest_view$found <- NULL })
-  # Study names are sent on demand, so long lists cost nothing until searched.
-  observeEvent(forest_rows(), updateSelectizeInput(session, "forest_find", server = TRUE, selected = character(),
-    choices = unique(as.character(forest_rows()$study[forest_rows()$kind == "Selected effect"]))))
+  # Study names are sent on demand from df_filtered(), without triggering Summary model fits.
+  observeEvent(df_filtered(), {
+    df <- df_filtered()
+    choices <- if (nrow(df)) sort(unique(as.character(df$metaUI__study_id))) else character()
+    updateSelectizeInput(session, "forest_find", server = TRUE, selected = character(), choices = choices)
+  })
   observeEvent(input$forest_find, {
     req(nzchar(input$forest_find))
     position <- match(input$forest_find, metaUI_forest_order(forest_rows(), forest_studies(), forest_view$sort))
@@ -1620,7 +1711,15 @@ glue_string <- ('
   # FUNNEL PLOT -------------------------------------------------------------
 
   # Study-level effects for the bias analyses: Fisher z where correlations are fitted on r, converted before averaging.
-  bias_agg <- reactive(estimatesreactive()$bias_agg)
+  bias_agg <- reactive({
+    df <- df_filtered()
+    if (!nrow(df)) return(df)
+    cached <- attr(fit_cached, "peek")(df, models_to_run, correlation_dependent, aggregation_method[1])
+    if (!is.null(cached)) return(cached$bias_agg)
+    if (!identical(as.character(df$metaUI__es_type[1]), "COR")) return(df_agg())
+    bias_df <- metaUI_bias_data(df)
+    if (nrow(bias_df)) metaUI_aggregate(bias_df, correlation_dependent, aggregation_method[1]) else bias_df
+  })
   meta_agg <- reactive({
     df_agg <- bias_agg()
 
@@ -1846,10 +1945,22 @@ glue_string <- ('
   # Visitors can leave out one study or, where sources (articles) are given, one source at a time.
   loo_source <- reactive({
     df <- df_filtered()
-    results <- estimatesreactive()
+    if (length(unique(df$metaUI__study_id)) < 3L) return(list(error = "Leaving out one study at a time needs at least three studies."))
+    cached <- attr(fit_cached, "peek")(df, models_to_run, correlation_dependent, aggregation_method[1])
+    if (!is.null(cached)) {
+      results <- cached
+      src_models <- models_to_run
+    } else {
+      idx <- unique(c(
+        if (!is.null(primary_model)) which(models_to_run$name == primary_model),
+        which(models_to_run$code %in% c(metaUI_code_multilevel, metaUI_code_random) & !models_to_run$aggregated)
+      ))
+      src_models <- models_to_run[idx, , drop = FALSE]
+      results <- if (nrow(src_models)) subset_fit_cache(df, src_models, correlation_dependent, aggregation_method[1], prediction_level)
+        else list(table = data.frame(Model = character(), status = character(), stringsAsFactors = FALSE), loo = list(), fits = list(), fit_data = df, precomputed = FALSE)
+    }
     req(results)
     table <- results$table
-    if (length(unique(df$metaUI__study_id)) < 3L) return(list(error = "Leaving out one study at a time needs at least three studies."))
     usable <- function(i) length(i) == 1L && table$status[i] == "ok" && !is.null(results$loo[[i]]) && is.null(results$loo[[i]]$reason)
     # Saved opening fits were timed when the app was built; in the browser (webR), fits run about 1.5 to 3 times slower
     # than in R with one BLAS thread (benchmarks of the multilevel and CHE models, 8 to 120 studies).
@@ -1857,12 +1968,12 @@ glue_string <- ('
     column <- function(name, i) if (is.null(table[[name]])) NA_real_ else table[[name]][i]
     from_row <- function(i) list(loo = results$loo[[i]], full = c(es = table$fit_es[i], LCL = table$fit_LCL[i], UCL = table$fit_UCL[i],
         se = column("fit_se", i), PI_LCL = column("fit_PI_LCL", i), PI_UCL = column("fit_PI_UCL", i), tau = column("tau", i)),
-      spec = models_to_run[i, , drop = FALSE], seconds = table$fit_seconds[i] * slower, model = table$Model[i],
+      spec = src_models[i, , drop = FALSE], seconds = table$fit_seconds[i] * slower, model = table$Model[i],
       interval = metaUI_loo_interval_label(if (is.null(table$interval_type)) NA_character_ else table$interval_type[i]))
     primary <- primary_index(table)
     # The model whose refits the visitor can ask for: the primary model, or without one the multilevel model
     # (the standard random-effects model when every study has one effect).
-    multilevel <- which(models_to_run$code %in% c(metaUI_code_multilevel, metaUI_code_random) & !models_to_run$aggregated & table$status == "ok")
+    multilevel <- which(src_models$code %in% c(metaUI_code_multilevel, metaUI_code_random) & !src_models$aggregated & table$status == "ok")
     target <- if (length(primary)) primary[1] else if (length(multilevel)) multilevel[1] else integer()
     refit <- if (length(target) && table$status[target] == "ok") from_row(target)
     if (length(primary) && usable(primary[1])) return(c(from_row(primary[1]), list(primary = TRUE, why = NULL, refit = refit)))

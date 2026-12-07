@@ -754,15 +754,37 @@
     job.cancel = whenSettled(function () { finishBackground(job, true); }, pane);
     job.watchdog = setTimeout(function () { finishBackground(job, false); }, TOO_SLOW);
   }
+  var filtersDirty = false;
+  $(document).on('input change changed.bs.select', '#filters, #z_score_filter, #computation', function () {
+    filtersDirty = true;
+  });
+  function stopBackground() {
+    if (running) finishBackground(running, false);
+    else { queue = []; document.documentElement.classList.remove('metaui-background'); }
+  }
+  // Visitor-initiated actions inside the results area (e.g., leave-one-out refits or moderator switches)
+  // cancel pending background preloading so their progress feedback is never suppressed.
+  $(document).on('click', '#loo_refit, #loo_all', stopBackground);
+  $(document).on('change', '#moderator', stopBackground);
   function newAnalysis() {
     analysis += 1;
+    filtersDirty = false;
     ready = new WeakSet();
     queue = [];
     // The visitor's own analysis shows as busy, even while a background tab finishes.
     document.documentElement.classList.remove('metaui-background');
   }
-  // Clicking Update puts every tab out of date at once; the answer restarts the sequence.
-  $(document).on('click', '#go', newAnalysis);
+  // Clicking Update with changed filters puts every tab out of date at once; a no-op click
+  // when filters have not changed must not discard already-preloaded tabs (since Shiny skips
+  // re-sending an unchanged selection_overview value).
+  $(document).on('click', '#go', function () {
+    var banner = document.getElementById('metaui_stale_banner');
+    var overview = document.getElementById('selection_overview');
+    var hasOverview = !!(overview && overview.textContent.trim());
+    var hasChange = filtersDirty || this.classList.contains('metaui-needs-run') ||
+      !!(banner && banner.classList.contains('metaui-visible'));
+    if (!hasOverview || hasChange) newAnalysis();
+  });
   // Saved opening results stay until the server has real values: before the first analysis
   // starts, each output reports a silent error that would blank the page for a moment.
   $(document).on('shiny:error', function (event) {
@@ -775,7 +797,12 @@
     var forAnalysis = analysis;
     var active = document.querySelector('#metaui_results .tab-pane.active');
     if (active) ready.add(active);
-    whenSettled(function () { if (forAnalysis === analysis) { queue = backgroundOrder(); next(); } });
+    // Only preload hidden tabs after Summary has already fitted; when the visitor updates from
+    // another tab (e.g. Moderation or Sample), leave full Summary model fits on demand so they
+    // never block further exploration on the current tab.
+    if (active && active.querySelector('#primary_estimate')) {
+      whenSettled(function () { if (forAnalysis === analysis) { queue = backgroundOrder(); next(); } });
+    }
   });
   // The message goes up before the tab appears, and the wait starts once Shiny has seen it shown.
   $(document).on('show.bs.tab', '#metaui_results .nav-tabs a', function () {
@@ -1020,8 +1047,12 @@
     dirty = false;
   }
   function syncProgress() {
+    if (!active && document.documentElement.classList.contains('metaui-background')) return;
     var note = findFitNotification();
-    if (!note) return;
+    if (!note) {
+      if (active && !currentDone && !document.documentElement.classList.contains('shiny-busy')) restore();
+      return;
+    }
     var detailEl = note.querySelector('.progress-detail');
     var txt = detailEl ? detailEl.textContent.trim() : '';
     // Uncached opening fits (such as opening_results = FALSE or static exports) emit a server
@@ -1049,6 +1080,7 @@
     dirty = true;
   });
   $(document).on('shiny:idle', function () {
+    if (active && !currentDone && !findFitNotification()) { restore(); return; }
     if (active || !dirty) return;
     var p = parts();
     var needsRun = !!(p.go && p.go.classList.contains('metaui-needs-run'));
