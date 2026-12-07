@@ -114,3 +114,30 @@ test_that("updating filters on non-Summary tabs defers full Summary model refits
     expect_equal(ref_val, sum_val, tolerance = 1e-12)
   })
 })
+
+test_that("heterogeneity and LOO fall back cleanly when custom models omit primary and unaggregated multilevel/RE", {
+  skip_on_cran()
+  x <- fixture(); x$year <- rep(2015:2022, each = 2)
+  d <- prepared(x, filters = c(Year = "year"))
+  agg_only <- metaui_model(
+    "Aggregated FE",
+    fit = function(df) metafor::rma.uni(yi = df$metaUI__effect_size, vi = df$metaUI__variance, method = "FE"),
+    extract = "rma",
+    aggregated = TRUE
+  )
+  path <- tempfile("metaui-lazy-aggonly-"); on.exit(unlink(path, recursive = TRUE), add = TRUE)
+  suppressMessages(generate_shiny(d, "AggOnly", models = agg_only, save_to_folder = path, launch_app = FALSE))
+  env <- local_app(path)
+  shiny::testServer(env$server, {
+    init <- default_inputs(env)
+    init$metaUI__filter_Year <- c(2016, 2022)
+    do.call(session$setInputs, c(init, list(metaui_tabs = "Outlier diagnostics", go = 1)))
+    expect_null(attr(fit_cached, "peek")(df_filtered(), env$models_to_run, env$correlation_dependent, env$aggregation_method[1]))
+    het <- heterogeneity_source()
+    expect_equal(het$model, "Random-Effects Multilevel Model")
+    expect_false(inherits(het$fit, "error"))
+    loo <- loo_source()
+    expect_null(loo$error)
+    expect_equal(loo$model, "Random-Effects Multilevel Model")
+  })
+})

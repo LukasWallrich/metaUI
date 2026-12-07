@@ -1536,7 +1536,8 @@ glue_string <- ('
         which(models_to_run$code %in% c(metaUI_code_multilevel, metaUI_code_random) & !models_to_run$aggregated)
       ))
       src_models <- models_to_run[idx, , drop = FALSE]
-      results <- if (nrow(src_models)) subset_fit_cache(df, src_models, correlation_dependent, aggregation_method[1], prediction_level) else NULL
+      results <- if (nrow(src_models)) subset_fit_cache(df, src_models, correlation_dependent, aggregation_method[1], prediction_level)
+        else list(table = data.frame(Model = character(), status = character(), stringsAsFactors = FALSE), components = list(), fits = list(), fit_data = df, precomputed = FALSE)
     }
     req(results)
     primary <- primary_index(results$table)
@@ -1954,7 +1955,8 @@ glue_string <- ('
         which(models_to_run$code %in% c(metaUI_code_multilevel, metaUI_code_random) & !models_to_run$aggregated)
       ))
       src_models <- models_to_run[idx, , drop = FALSE]
-      results <- if (nrow(src_models)) subset_fit_cache(df, src_models, correlation_dependent, aggregation_method[1], prediction_level) else NULL
+      results <- if (nrow(src_models)) subset_fit_cache(df, src_models, correlation_dependent, aggregation_method[1], prediction_level)
+        else list(table = data.frame(Model = character(), status = character(), stringsAsFactors = FALSE), loo = list(), fits = list(), fit_data = df, precomputed = FALSE)
     }
     req(results)
     table <- results$table
