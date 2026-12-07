@@ -81,37 +81,79 @@ test_that("the fast leave-one-out route equals metafor with fixed variance compo
     list(c(.1, -.08), c(FALSE, TRUE), c(FALSE, TRUE), c(FALSE, TRUE), c(TRUE, FALSE)))
 })
 
-test_that("updating filters on non-Summary tabs defers full Summary model refits until Summary opens", {
+test_that("updating filters on non-Summary tabs flushes first, then fits Summary in the background cleanly", {
   skip_on_cran()
   x <- fixture(); x$group <- factor(rep(c("A", "B"), each = 8)); x$year <- rep(2015:2022, each = 2)
   d <- prepared(x, filters = c(Group = "group", Year = "year"))
-  path <- tempfile("metaui-lazy-mod-"); on.exit(unlink(path, recursive = TRUE), add = TRUE)
-  suppressMessages(generate_shiny(d, "LazyMod", primary_model = "Random-Effects Multilevel Model",
+  path <- tempfile("metaui-bg-mod-"); on.exit(unlink(path, recursive = TRUE), add = TRUE)
+  suppressMessages(generate_shiny(d, "BgMod", primary_model = "Random-Effects Multilevel Model",
     options = list(primary_note = "as in paper"), save_to_folder = path, launch_app = FALSE))
   env <- local_app(path)
   shiny::testServer(env$server, {
     init <- default_inputs(env)
     init$moderator <- "metaUI__filter_Group"
     do.call(session$setInputs, c(init, list(metaui_tabs = "Summary", go = 1)))
-    # Switch to Moderation and change a filter: full Summary models must NOT be fitted eagerly.
+    # Switch to Moderation and change a filter: visible tab flushes first without blocking on Summary.
     session$setInputs(metaui_tabs = "Moderation", metaUI__filter_Year = c(2016, 2022), go = 2)
-    expect_null(attr(fit_cached, "peek")(df_filtered(), env$models_to_run, env$correlation_dependent, env$aggregation_method[1]))
-    expect_match(output$calculation_status, "Summary models fit when you open Summary", fixed = TRUE)
+    df2 <- df_filtered()
+    expect_null(attr(fit_cached, "peek")(df2, env$models_to_run, env$correlation_dependent, env$aggregation_method[1]))
+    expect_true(isTRUE(bg_state$active))
+    expect_match(output$calculation_status, "Summary models are fitting in the background", fixed = TRUE)
     tbl <- output$moderation_table
     expect_match(tbl, "Random-Effects Multilevel Model (as in paper)", fixed = TRUE)
     ref_val <- moderation_reference()$es
-    # Forest plot, Publication bias, and Outlier LOO reactives also work without fitting all Summary models.
+    # Forest plot, Publication bias, and Outlier LOO reactives also work while Summary fits in the background.
     expect_true(nrow(forest_rows()) > 0)
     expect_true(nrow(bias_agg()) > 0)
     expect_true(is.null(loo_source()$error))
-    expect_null(attr(fit_cached, "peek")(df_filtered(), env$models_to_run, env$correlation_dependent, env$aggregation_method[1]))
     expect_true(isTRUE(state_values$ever_analyzed))
-    # Tab-only switch back to Summary (without changing filters or clicking Update) fits Summary on demand.
+
+    # Advance later callbacks until background Summary fitting completes.
+    deadline <- proc.time()[["elapsed"]] + 30
+    while (isTRUE(bg_state$active) && proc.time()[["elapsed"]] < deadline) {
+      later::run_now(0.05)
+    }
+    session$flushReact()
+    expect_false(isTRUE(bg_state$active))
+    expect_false(is.null(attr(fit_cached, "peek")(df2, env$models_to_run, env$correlation_dependent, env$aggregation_method[1])))
+    expect_match(output$calculation_status, "^Fitted in ", perl = TRUE)
+
+    # Opening Summary afterwards reuses the completed background fit immediately and preserves the status line.
     session$setInputs(metaui_tabs = "Summary")
-    expect_match(output$calculation_status, "Fitted in|Reused", perl = TRUE)
-    expect_false(is.null(attr(fit_cached, "peek")(df_filtered(), env$models_to_run, env$correlation_dependent, env$aggregation_method[1])))
     sum_val <- estimatesfiltered()$es[estimatesfiltered()$Model == "Random-Effects Multilevel Model"]
     expect_equal(ref_val, sum_val, tolerance = 1e-12)
+    expect_match(output$calculation_status, "^Fitted in ", perl = TRUE)
+
+    # Changing filters mid-background-fit cancels the stale generation so old selections never populate fit_cached.
+    session$setInputs(metaui_tabs = "Moderation", metaUI__filter_Year = c(2017, 2022), go = 3)
+    df3 <- df_filtered()
+    gen3 <- bg_state$gen
+    later::run_now(0.1) # run first step of df3
+    session$setInputs(metaUI__filter_Year = c(2018, 2022), go = 4)
+    df4 <- df_filtered()
+    expect_gt(bg_state$gen, gen3)
+    deadline <- proc.time()[["elapsed"]] + 30
+    while (isTRUE(bg_state$active) && proc.time()[["elapsed"]] < deadline) {
+      later::run_now(0.05)
+    }
+    session$flushReact()
+    expect_null(attr(fit_cached, "peek")(df3, env$models_to_run, env$correlation_dependent, env$aggregation_method[1]))
+    expect_false(is.null(attr(fit_cached, "peek")(df4, env$models_to_run, env$correlation_dependent, env$aggregation_method[1])))
+
+    # Opening Summary midway reuses already-finished background parts and finishes only the remaining models.
+    session$setInputs(metaui_tabs = "Moderation", metaUI__filter_Year = c(2015, 2021), go = 5)
+    df5 <- df_filtered()
+    deadline <- proc.time()[["elapsed"]] + 10
+    while (isTRUE(bg_state$active) && !any(!vapply(bg_state$parts, is.null, logical(1))) && proc.time()[["elapsed"]] < deadline) {
+      later::run_now(0.05)
+    }
+    done_before <- sum(!vapply(bg_state$parts, is.null, logical(1)))
+    expect_gte(done_before, 1L)
+    session$setInputs(metaui_tabs = "Summary")
+    res5 <- estimatesfiltered()
+    expect_false(isTRUE(bg_state$active))
+    expect_equal(nrow(res5), nrow(env$models_to_run))
+    expect_false(is.null(attr(fit_cached, "peek")(df5, env$models_to_run, env$correlation_dependent, env$aggregation_method[1])))
   })
 })
 

@@ -1428,6 +1428,14 @@ metaUI_fit_cache <- function(max_entries = 3L, limit = 3L, seed = NULL) {
     match <- which(vapply(entries, function(x) identical(x$key, key), logical(1)))
     if (length(match) > 0L) entries[[match[1]]]$value else NULL
   }
+  attr(cached, "put") <- function(df, models, correlation = .6, aggregation = "unweighted", value) {
+    if (max_entries <= 0L) return(invisible(FALSE))
+    key <- list(data = df, models = models, correlation = correlation, aggregation = aggregation)
+    match <- which(vapply(entries, function(x) identical(x$key, key), logical(1)))
+    if (length(match) > 0L) entries <<- entries[-match]
+    entries <<- utils::head(c(list(list(key = key, value = value)), entries), max_entries)
+    invisible(TRUE)
+  }
   cached
 }
 
@@ -1610,7 +1618,8 @@ metaUI_model_reason <- function(spec, df) {
   NULL
 }
 
-metaUI_fit_models <- function(df, models, correlation = .6, aggregation = "unweighted", prediction_level = 95, progress = NULL) {
+# Shared data preparation for fitting a set of models (either all at once or incrementally).
+metaUI_fit_prepare <- function(df, correlation = .6, aggregation = "unweighted") {
   metaUI_validate_prepared(df)
   if (!nrow(df)) stop("No eligible rows remain after filtering.")
   df_agg <- metaUI_aggregate(df, correlation, aggregation)
@@ -1621,129 +1630,159 @@ metaUI_fit_models <- function(df, models, correlation = .6, aggregation = "unwei
   validation <- attr(df, "metaUI_validation")
   if (is.null(available_rows)) available_rows <- if (is.null(validation)) nrow(df) else validation$retained_rows
   preparation_excluded <- if (is.null(validation)) NA_integer_ else nrow(validation$exclusions)
-  fits <- vector("list", nrow(models))
-  # Variance components of any model with the default random structure (a CHE model, say), so that
-  # heterogeneity can come from the primary model without keeping its whole fit.
-  components <- vector("list", nrow(models))
-  # What leaving out each study needs (metaUI_loo_blocks), kept for metafor models; a few milliseconds.
-  loo <- vector("list", nrow(models))
-  rows <- lapply(seq_len(nrow(models)), function(i) {
-    spec <- models[i, , drop = FALSE]
-    if (is.function(progress)) progress(i, nrow(models), spec$name)
-    bias <- metaUI_model_role(spec, NA_character_) %in% metaUI_bias_roles
-    x <- if (bias) { if (isTRUE(spec$aggregated)) bias_agg else bias_df } else if (isTRUE(spec$aggregated)) df_agg else df
-    reason <- if (nrow(x)) metaUI_model_reason(spec, x) else "No eligible rows: correlations of -1 or 1 have no Fisher z"
-    bayesian <- grepl("^metaUI_bayesian_fit\\(", spec$code)
-    if (bayesian && nrow(x) < 2L) reason <- "Bayesian analysis requires at least two studies"
-    warnings <- character()
-    elapsed <- 0
-    result <- c(es = NA_real_, LCL = NA_real_, UCL = NA_real_, k = NA_real_)
-    status <- "unsupported"
-    reflected <- FALSE
-    prediction <- c(NA_real_, NA_real_)
-    interval90 <- c(NA_real_, NA_real_)
-    se <- NA_real_ # of the estimate, on the fitting scale, where the fit reports one
-    tau <- NA_real_ # SD of true effects (all random-effect variances), intercept-only models
-    role <- metaUI_model_role(spec, NA_character_)
-    pet_p <- NA_real_
-    trimfill_away <- NA
-    trimfill_imputed <- NA_integer_
-    if (is.null(reason)) {
-      started <- proc.time()[["elapsed"]]
-      reason <- tryCatch({
-        env <- new.env(parent = environment(metaUI_fit_models))
-        env$df <- x
-        attr(env$df, "metaUI_correlation") <- correlation
-        # Reflect the inputs only for explicitly directional, right-sided models.
-        reflected <- metaUI_model_role(spec) %in% c("P-uniform star", "Hedges-Vevea Selection Model") && x$metaUI__direction[1] == "negative"
-        if (reflected) env$df$metaUI__effect_size <- -env$df$metaUI__effect_size
-        env$mod <- withCallingHandlers(eval(parse(text = spec$code), env), warning = function(w) {
-          warnings <<- c(warnings, conditionMessage(w)); invokeRestart("muffleWarning")
-        })
-        candidate <- vapply(c("es", "LCL", "UCL", "k"), function(field) {
-          value <- if (is.na(spec[[field]])) NA_real_ else as.numeric(eval(parse(text = spec[[field]]), env))
-          if (length(value) != 1L) stop("Model extraction must return one value per field")
-          value
-        }, numeric(1))
-        if (any(!is.finite(candidate[c("es", "k")])) || any(is.infinite(candidate[c("LCL", "UCL")])) ) stop("Nonfinite estimate, interval, or count")
-        for (field in c("LCL", "UCL")) if (is.na(candidate[field]) && !is.na(spec[[field]]) && spec[[field]] != "NA") stop("Missing model interval")
-        result <- candidate
-        if (reflected) result[c("es", "LCL", "UCL")] <- c(-result["es"], -result["UCL"], -result["LCL"])
-        # The 90% interval serves only the equivalence assessment; without one, that model is not assessed there.
-        fields90 <- intersect(c("LCL90", "UCL90"), names(spec))
-        if (length(fields90) == 2L && !anyNA(unlist(spec[fields90]))) interval90 <- tryCatch({
-          value <- suppressWarnings(vapply(fields90, function(field) as.numeric(eval(parse(text = spec[[field]]), env))[1], numeric(1)))
-          if (any(!is.finite(value)) || value[1] > value[2]) c(NA_real_, NA_real_) else if (reflected) -rev(unname(value)) else unname(value)
-        }, error = function(e) c(NA_real_, NA_real_))
-        status <- "ok"
-        # PET's test of its intercept decides the conditional PET-PEESE estimate (Stanley, 2017):
-        # one-sided in the expected direction, two-sided without one.
-        if (identical(role, "Precision Effect Test") && inherits(env$mod, "lm")) {
-          t_value <- summary(env$mod)$coefficients[1, "t value"]
-          pet_p <- switch(x$metaUI__direction[1], positive = stats::pt(t_value, env$mod$df.residual, lower.tail = FALSE),
-            negative = stats::pt(t_value, env$mod$df.residual), 2 * stats::pt(-abs(t_value), env$mod$df.residual))
-        }
-        # Filling can move the estimate away from zero, when smaller studies show weaker effects.
-        if (identical(role, "Trim-and-fill") && !is.null(env$mod$unfilled))
-          trimfill_away <- env$mod$k0 > 0L && abs(as.numeric(env$mod$b)) > abs(env$mod$unfilled)
-        if (identical(role, "Trim-and-fill") && is.numeric(env$mod$k0)) trimfill_imputed <- env$mod$k0
-        # NaN standard errors mean the fit sits where its curvature is invalid (a variance at its
-        # boundary, say): its estimate and interval are not trustworthy. Downloads keep them, marked.
-        if (any(grepl("NaNs produced", warnings, fixed = TRUE))) {
-          status <- "failed"
-          stop("Unreliable fit: some standard errors could not be computed (NaNs produced). Do not interpret its estimate or interval.")
-        }
-        # Where true effects are expected to lie: the prediction interval of intercept-only metafor models.
-        if (inherits(env$mod, "rma") && is.null(env$mod$formula.mods) && NCOL(env$mod$X) == 1L) {
-          pred <- tryCatch(suppressWarnings(stats::predict(env$mod, level = prediction_level)), error = function(e) NULL)
-          if (!is.null(pred$pi.lb) && all(is.finite(c(pred$pi.lb, pred$pi.ub)))) prediction <- if (reflected) -c(pred$pi.ub, pred$pi.lb) else c(pred$pi.lb, pred$pi.ub)
-          tau <- sqrt(sum(if (inherits(env$mod, "rma.mv")) env$mod$sigma2 else env$mod$tau2))
-        }
-        se <- tryCatch(as.numeric(if (inherits(env$mod, "rma")) env$mod$se else if (inherits(env$mod, "robu")) env$mod$reg_table$SE else NA)[1], error = function(e) NA_real_)
-        if (inherits(env$mod, "robu") && NROW(env$mod$reg_table) == 1L) tau <- tryCatch(sqrt(as.numeric(env$mod$mod_info$tau.sq)[1]), error = function(e) NA_real_)
-        if (bayesian || (!spec$aggregated && !reflected && spec$code %in% metaUI_summary_codes)) fits[[i]] <<- env$mod
-        if (!spec$aggregated && !reflected && inherits(env$mod, "rma.mv") && identical(unname(env$mod$s.names), c("metaUI__study_id", "metaUI__study_id/metaUI__effect_id")))
-          components[[i]] <<- list(sigma2 = env$mod$sigma2, QE = env$mod$QE, QEp = env$mod$QEp,
-            typical = if (NROW(env$mod$V) == nrow(x)) metaUI_typical_variance(env$mod$V, x$metaUI__study_id))
-        if (!spec$aggregated && identical(spec$code, metaUI_code_random) && inherits(env$mod, "rma.uni"))
-          components[[i]] <<- list(sigma2 = env$mod$tau2, QE = env$mod$QE, QEp = env$mod$QEp)
-        if (!reflected && inherits(env$mod, c("rma.uni", "rma.mv"))) loo[[i]] <<- tryCatch(metaUI_loo_blocks(env$mod, x, result[c("es", "LCL", "UCL")]),
-          error = function(e) list(reason = conditionMessage(e)))
-        ""
-      }, error = function(e) { status <<- "failed"; conditionMessage(e) })
-      elapsed <- proc.time()[["elapsed"]] - started
-    }
-    row <- data.frame(Model = spec$name, es = result["es"], LCL = result["LCL"], UCL = result["UCL"],
-                      k = result["k"], status = status, reason = reason,
-                      warnings = paste(unique(warnings), collapse = "; "),
-                      filtered_rows = max(0L, available_rows - nrow(df)), preparation_excluded_rows = preparation_excluded,
-                      input_rows = nrow(df), analysis_rows = nrow(x),
-                      collapsed_rows = nrow(if (bias) bias_df else df) - nrow(x), bias_excluded_rows = if (bias) nrow(df) - nrow(bias_df) else 0L,
-                      aggregated = spec$aggregated,
-                      fit_seconds = elapsed, reflected = reflected, row.names = NULL)
-    row$interval_type <- if (bayesian) "95% central credible interval (prior-dependent)" else
-      if (!is.null(spec[["interval_type"]]) && !is.na(spec[["interval_type"]])) as.character(spec[["interval_type"]]) else
-      if (is.na(metaUI_model_role(spec, NA_character_))) "Author-defined interval (type and coverage unknown)" else
-      "Confidence interval (coverage model-dependent)"
-    row$pet_intercept_p <- pet_p
-    row$trimfill_away_from_zero <- trimfill_away
-    row$trimfill_imputed <- trimfill_imputed
-    row$k_unit <- metaUI_count_unit(row)
-    row$role <- role
-    row$PI_LCL <- prediction[1]; row$PI_UCL <- prediction[2]
-    row$LCL90 <- interval90[1]; row$UCL90 <- interval90[2]
-    row$fit_es <- row$es; row$fit_LCL <- row$LCL; row$fit_UCL <- row$UCL
-    row$fit_se <- if (status == "ok") se else NA_real_
-    row$fit_PI_LCL <- row$PI_LCL; row$fit_PI_UCL <- row$PI_UCL
-    row$tau <- if (status == "ok") tau else NA_real_
-    shown <- c("es", "LCL", "UCL", "PI_LCL", "PI_UCL", "LCL90", "UCL90")
-    row[shown] <- lapply(row[shown], metaUI_show, x)
-    row
-  })
-  table <- dplyr::bind_rows(rows)
+  list(df = df, df_agg = df_agg, bias_df = bias_df, bias_agg = bias_agg,
+    available_rows = available_rows, preparation_excluded = preparation_excluded)
+}
+
+# Fit a single model specification row against prepared context `ctx`.
+metaUI_fit_one_model <- function(spec, ctx, correlation = .6, prediction_level = 95) {
+  df <- ctx$df
+  df_agg <- ctx$df_agg
+  bias_df <- ctx$bias_df
+  bias_agg <- ctx$bias_agg
+  available_rows <- ctx$available_rows
+  preparation_excluded <- ctx$preparation_excluded
+  bias <- metaUI_model_role(spec, NA_character_) %in% metaUI_bias_roles
+  x <- if (bias) { if (isTRUE(spec$aggregated)) bias_agg else bias_df } else if (isTRUE(spec$aggregated)) df_agg else df
+  reason <- if (nrow(x)) metaUI_model_reason(spec, x) else "No eligible rows: correlations of -1 or 1 have no Fisher z"
+  bayesian <- grepl("^metaUI_bayesian_fit\\(", spec$code)
+  if (bayesian && nrow(x) < 2L) reason <- "Bayesian analysis requires at least two studies"
+  warnings <- character()
+  elapsed <- 0
+  result <- c(es = NA_real_, LCL = NA_real_, UCL = NA_real_, k = NA_real_)
+  status <- "unsupported"
+  reflected <- FALSE
+  prediction <- c(NA_real_, NA_real_)
+  interval90 <- c(NA_real_, NA_real_)
+  se <- NA_real_ # of the estimate, on the fitting scale, where the fit reports one
+  tau <- NA_real_ # SD of true effects (all random-effect variances), intercept-only models
+  role <- metaUI_model_role(spec, NA_character_)
+  pet_p <- NA_real_
+  trimfill_away <- NA
+  trimfill_imputed <- NA_integer_
+  fit_obj <- NULL
+  comp_obj <- NULL
+  loo_obj <- NULL
+  if (is.null(reason)) {
+    started <- proc.time()[["elapsed"]]
+    reason <- tryCatch({
+      env <- new.env(parent = environment(metaUI_fit_models))
+      env$df <- x
+      attr(env$df, "metaUI_correlation") <- correlation
+      # Reflect the inputs only for explicitly directional, right-sided models.
+      reflected <- metaUI_model_role(spec) %in% c("P-uniform star", "Hedges-Vevea Selection Model") && x$metaUI__direction[1] == "negative"
+      if (reflected) env$df$metaUI__effect_size <- -env$df$metaUI__effect_size
+      env$mod <- withCallingHandlers(eval(parse(text = spec$code), env), warning = function(w) {
+        warnings <<- c(warnings, conditionMessage(w)); invokeRestart("muffleWarning")
+      })
+      candidate <- vapply(c("es", "LCL", "UCL", "k"), function(field) {
+        value <- if (is.na(spec[[field]])) NA_real_ else as.numeric(eval(parse(text = spec[[field]]), env))
+        if (length(value) != 1L) stop("Model extraction must return one value per field")
+        value
+      }, numeric(1))
+      if (any(!is.finite(candidate[c("es", "k")])) || any(is.infinite(candidate[c("LCL", "UCL")]))) stop("Nonfinite estimate, interval, or count")
+      for (field in c("LCL", "UCL")) if (is.na(candidate[field]) && !is.na(spec[[field]]) && spec[[field]] != "NA") stop("Missing model interval")
+      result <- candidate
+      if (reflected) result[c("es", "LCL", "UCL")] <- c(-result["es"], -result["UCL"], -result["LCL"])
+      # The 90% interval serves only the equivalence assessment; without one, that model is not assessed there.
+      fields90 <- intersect(c("LCL90", "UCL90"), names(spec))
+      if (length(fields90) == 2L && !anyNA(unlist(spec[fields90]))) interval90 <- tryCatch({
+        value <- suppressWarnings(vapply(fields90, function(field) as.numeric(eval(parse(text = spec[[field]]), env))[1], numeric(1)))
+        if (any(!is.finite(value)) || value[1] > value[2]) c(NA_real_, NA_real_) else if (reflected) -rev(unname(value)) else unname(value)
+      }, error = function(e) c(NA_real_, NA_real_))
+      status <- "ok"
+      # PET's test of its intercept decides the conditional PET-PEESE estimate (Stanley, 2017):
+      # one-sided in the expected direction, two-sided without one.
+      if (identical(role, "Precision Effect Test") && inherits(env$mod, "lm")) {
+        t_value <- summary(env$mod)$coefficients[1, "t value"]
+        pet_p <- switch(x$metaUI__direction[1], positive = stats::pt(t_value, env$mod$df.residual, lower.tail = FALSE),
+          negative = stats::pt(t_value, env$mod$df.residual), 2 * stats::pt(-abs(t_value), env$mod$df.residual))
+      }
+      # Filling can move the estimate away from zero, when smaller studies show weaker effects.
+      if (identical(role, "Trim-and-fill") && !is.null(env$mod$unfilled))
+        trimfill_away <- env$mod$k0 > 0L && abs(as.numeric(env$mod$b)) > abs(env$mod$unfilled)
+      if (identical(role, "Trim-and-fill") && is.numeric(env$mod$k0)) trimfill_imputed <- env$mod$k0
+      # NaN standard errors mean the fit sits where its curvature is invalid (a variance at its
+      # boundary, say): its estimate and interval are not trustworthy. Downloads keep them, marked.
+      if (any(grepl("NaNs produced", warnings, fixed = TRUE))) {
+        status <- "failed"
+        stop("Unreliable fit: some standard errors could not be computed (NaNs produced). Do not interpret its estimate or interval.")
+      }
+      # Where true effects are expected to lie: the prediction interval of intercept-only metafor models.
+      if (inherits(env$mod, "rma") && is.null(env$mod$formula.mods) && NCOL(env$mod$X) == 1L) {
+        pred <- tryCatch(suppressWarnings(stats::predict(env$mod, level = prediction_level)), error = function(e) NULL)
+        if (!is.null(pred$pi.lb) && all(is.finite(c(pred$pi.lb, pred$pi.ub)))) prediction <- if (reflected) -c(pred$pi.ub, pred$pi.lb) else c(pred$pi.lb, pred$pi.ub)
+        tau <- sqrt(sum(if (inherits(env$mod, "rma.mv")) env$mod$sigma2 else env$mod$tau2))
+      }
+      se <- tryCatch(as.numeric(if (inherits(env$mod, "rma")) env$mod$se else if (inherits(env$mod, "robu")) env$mod$reg_table$SE else NA)[1], error = function(e) NA_real_)
+      if (inherits(env$mod, "robu") && NROW(env$mod$reg_table) == 1L) tau <- tryCatch(sqrt(as.numeric(env$mod$mod_info$tau.sq)[1]), error = function(e) NA_real_)
+      if (bayesian || (!spec$aggregated && !reflected && spec$code %in% metaUI_summary_codes)) fit_obj <- env$mod
+      if (!spec$aggregated && !reflected && inherits(env$mod, "rma.mv") && identical(unname(env$mod$s.names), c("metaUI__study_id", "metaUI__study_id/metaUI__effect_id")))
+        comp_obj <- list(sigma2 = env$mod$sigma2, QE = env$mod$QE, QEp = env$mod$QEp,
+          typical = if (NROW(env$mod$V) == nrow(x)) metaUI_typical_variance(env$mod$V, x$metaUI__study_id))
+      if (!spec$aggregated && identical(spec$code, metaUI_code_random) && inherits(env$mod, "rma.uni"))
+        comp_obj <- list(sigma2 = env$mod$tau2, QE = env$mod$QE, QEp = env$mod$QEp)
+      if (!reflected && inherits(env$mod, c("rma.uni", "rma.mv"))) loo_obj <- tryCatch(metaUI_loo_blocks(env$mod, x, result[c("es", "LCL", "UCL")]),
+        error = function(e) list(reason = conditionMessage(e)))
+      ""
+    }, error = function(e) { status <<- "failed"; conditionMessage(e) })
+    elapsed <- proc.time()[["elapsed"]] - started
+  }
+  row <- data.frame(Model = spec$name, es = result["es"], LCL = result["LCL"], UCL = result["UCL"],
+                    k = result["k"], status = status, reason = reason,
+                    warnings = paste(unique(warnings), collapse = "; "),
+                    filtered_rows = max(0L, available_rows - nrow(df)), preparation_excluded_rows = preparation_excluded,
+                    input_rows = nrow(df), analysis_rows = nrow(x),
+                    collapsed_rows = nrow(if (bias) bias_df else df) - nrow(x), bias_excluded_rows = if (bias) nrow(df) - nrow(bias_df) else 0L,
+                    aggregated = spec$aggregated,
+                    fit_seconds = elapsed, reflected = reflected, row.names = NULL)
+  row$interval_type <- if (bayesian) "95% central credible interval (prior-dependent)" else
+    if (!is.null(spec[["interval_type"]]) && !is.na(spec[["interval_type"]])) as.character(spec[["interval_type"]]) else
+    if (is.na(metaUI_model_role(spec, NA_character_))) "Author-defined interval (type and coverage unknown)" else
+    "Confidence interval (coverage model-dependent)"
+  row$pet_intercept_p <- pet_p
+  row$trimfill_away_from_zero <- trimfill_away
+  row$trimfill_imputed <- trimfill_imputed
+  row$k_unit <- metaUI_count_unit(row)
+  row$role <- role
+  row$PI_LCL <- prediction[1]; row$PI_UCL <- prediction[2]
+  row$LCL90 <- interval90[1]; row$UCL90 <- interval90[2]
+  row$fit_es <- row$es; row$fit_LCL <- row$LCL; row$fit_UCL <- row$UCL
+  row$fit_se <- if (status == "ok") se else NA_real_
+  row$fit_PI_LCL <- row$PI_LCL; row$fit_PI_UCL <- row$PI_UCL
+  row$tau <- if (status == "ok") tau else NA_real_
+  shown <- c("es", "LCL", "UCL", "PI_LCL", "PI_UCL", "LCL90", "UCL90")
+  row[shown] <- lapply(row[shown], metaUI_show, x)
+  list(row = row, fit = fit_obj, component = comp_obj, loo = loo_obj)
+}
+
+# Assemble per-model parts produced by metaUI_fit_one_model() into the metaUI_fit_models() structure.
+metaUI_fit_assemble <- function(ctx, parts, models = NULL) {
+  table <- dplyr::bind_rows(lapply(parts, `[[`, "row"))
+  if (!"role" %in% names(table) && !is.null(models) && nrow(models) == nrow(table)) {
+    table$role <- vapply(seq_len(nrow(models)), function(i) metaUI_model_role(models[i, , drop = FALSE], NA_character_), character(1))
+  }
   table$pet_peese_selected <- metaUI_pet_peese(table)
   table$role <- NULL
-  list(df_agg = df_agg, bias_agg = bias_agg, table = table, fits = fits, components = components, loo = loo, fit_data = df)
+  list(
+    df_agg = ctx$df_agg,
+    bias_agg = ctx$bias_agg,
+    table = table,
+    fits = lapply(parts, `[[`, "fit"),
+    components = lapply(parts, `[[`, "component"),
+    loo = lapply(parts, `[[`, "loo"),
+    fit_data = ctx$df
+  )
+}
+
+metaUI_fit_models <- function(df, models, correlation = .6, aggregation = "unweighted", prediction_level = 95, progress = NULL) {
+  ctx <- metaUI_fit_prepare(df, correlation, aggregation)
+  parts <- lapply(seq_len(nrow(models)), function(i) {
+    spec <- models[i, , drop = FALSE]
+    if (is.function(progress)) progress(i, nrow(models), spec$name)
+    metaUI_fit_one_model(spec, ctx, correlation, prediction_level)
+  })
+  metaUI_fit_assemble(ctx, parts, models)
 }
 
 # The conditional PET-PEESE estimate (Stanley & Doucouliagos, 2014): PEESE when PET's intercept

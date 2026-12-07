@@ -1,3 +1,10 @@
+# metaUI 0.2.0.9025
+
+- After updating filters on a non-Summary tab (**Moderation**, **Sample**, **Forest plot**, **Publication bias**, **Outlier diagnostics**, or **Bayesian sensitivity**), **Summary** models now fit incrementally in the background right after the visible tab flushes:
+  - Preserves fast visible-tab updates while fitting one Summary model per `later::later()` tick so the single R worker stays responsive to moderator switches, tab navigation, and further filter edits, reusing single-model fits already computed for the active tab.
+  - Supersedes and cancels any stale background fit cleanly if filters change again, and reuses already-finished models without duplicate fitting if the visitor opens **Summary** midway.
+  - Updates `#calculation_status` truthfully from *"Summary models are fitting in the background…"* to *"Fitted in X.XX s."* once complete, making a subsequent switch to **Summary** near-instant.
+
 # metaUI 0.2.0.9024
 
 - Reworked **Outlier diagnostics** point inspection so dense stacked clusters remain fully reachable:
