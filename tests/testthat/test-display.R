@@ -449,6 +449,11 @@ test_that("Sample table keeps plain searchable labels and deduplicates by-source
   expect_match(src_cells$details[2], "https://doi.org/10.1000/doe-a", fixed = TRUE)
   expect_match(src_cells$details[2], "https://doi.org/10.1000/doe-b", fixed = TRUE)
   expect_identical(src_cells$details[3], "")
+  # Generated helper text uses the quote-mark icon prompt instead of the old boxed "ref" wording.
+  opts_code <- paste(metaUI:::labels_and_options("Test"), collapse = "\n")
+  expect_match(opts_code, "Point at a row and select", fixed = TRUE)
+  expect_match(opts_code, "metaui-ref-hint-icon", fixed = TRUE)
+  expect_no_match(opts_code, "Select <b>ref</b>", fixed = TRUE)
 })
 
 test_that("metaUI_outlier_details formats reference, study, effect label, truncated CI, N and moderators safely", {

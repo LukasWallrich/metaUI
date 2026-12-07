@@ -174,15 +174,28 @@
       .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
       .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
   }
+  var quoteIcon = '<svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true" focusable="false"><path d="M1.6 9.6C1.6 6.3 3.2 4.2 6.2 3.4l.5 1.2C5.1 5.2 4.4 6.1 4.3 7a2.6 2.6 0 1 1-2.7 2.6z"/><path d="M8.6 9.6c0-3.3 1.6-5.4 4.6-6.2l.5 1.2c-1.6.6-2.3 1.5-2.4 2.4a2.6 2.6 0 1 1-2.7 2.6z"/></svg>';
+  // Keep the last word (or a trailing bracketed suffix such as "[source 1]") with the trigger
+  // in one non-breaking span so the icon can never drop onto a line of its own.
+  function splitRefName(raw) {
+    var clean = String(raw == null ? '' : raw).replace(/\s+$/, '');
+    var m = clean.match(/[\s\u00a0]\[[^\]]*\]$/);
+    var idx = m ? m.index : clean.lastIndexOf(' ');
+    if (idx < 0) return ['', clean];
+    return [clean.slice(0, idx + 1), clean.slice(idx + 1)];
+  }
   window.metaUI_render_ref = function (data, type, row) {
     if (type !== 'display') return data;
-    var label = escHtml(data);
+    var raw = String(data == null ? '' : data);
     var details = row && row[row.length - 1];
-    if (!details) return label;
+    if (!details) return escHtml(raw);
+    var parts = splitRefName(raw);
+    var plainName = raw.replace(/\u00a0/g, ' ').trim();
     var title = escHtml(row[row.length - 2] || '');
-    var aria = escHtml('Show reference for ' + (data == null ? '' : data));
-    return label + ' <button type="button" class="metaui-ref-toggle" aria-haspopup="dialog" aria-expanded="false" aria-label="' +
-      aria + '" title="' + title + '"><span class="metaui-ref-label" aria-hidden="true"></span></button>';
+    var aria = escHtml('Reference for ' + plainName);
+    return escHtml(parts[0]) + '<span class="metaui-ref-nw">' + escHtml(parts[1]) +
+      '<button type="button" class="metaui-ref-toggle" aria-haspopup="dialog" aria-expanded="false" aria-label="' +
+      aria + '"' + (title ? ' title="' + title + '"' : '') + '>' + quoteIcon + '</button></span>';
   };
   function ensurePopover() {
     if (popover && document.body.contains(popover)) return popover;
@@ -246,8 +259,9 @@
     closePopover(false);
     var el = ensurePopover();
     var titleEl = el.querySelector('.metaui-popover-title');
-    var label = (button.getAttribute('aria-label') || '').replace(/^Show reference for /, '');
+    var label = (button.getAttribute('aria-label') || '').replace(/^(?:Show )?[Rr]eference for /, '');
     titleEl.textContent = label || 'Reference';
+    el.setAttribute('aria-label', button.getAttribute('aria-label') || 'Reference details');
     el.querySelector('.metaui-popover-body').innerHTML = data[data.length - 1];
     el.hidden = false;
     activeButton = button;
