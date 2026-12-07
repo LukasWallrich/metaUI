@@ -181,7 +181,10 @@
   function splitRefName(raw) {
     var clean = String(raw == null ? '' : raw).replace(/\s+$/, '');
     var m = clean.match(/[\s\u00a0](\[source\s+\d+\])$/i);
-    if (m) return [clean.slice(0, m.index + 1), m[1], false];
+    if (m) {
+      var prefix = clean.slice(0, m.index + 1);
+      return [prefix, m[1], /\S{25,}/.test(prefix)];
+    }
     var ws = clean.match(/[ \t\r\n]+(?=[^ \t\r\n]+$)/);
     var head = ws ? clean.slice(0, ws.index + ws[0].length) : '';
     var tail = ws ? clean.slice(ws.index + ws[0].length) : clean;
@@ -194,8 +197,11 @@
     }
     // Keep long unbroken tokens breakable in narrow tables while still anchoring the final
     // characters to the icon so the trigger never orphans onto a line of its own.
-    if (tail.length > 24) return [head + tail.slice(0, -8), tail.slice(-8), true];
-    return [head, tail, false];
+    if (tail.length > 24) {
+      head += tail.slice(0, -8);
+      return [head, tail.slice(-8), true];
+    }
+    return [head, tail, /\S{25,}/.test(head)];
   }
   window.metaUI_render_ref = function (data, type, row) {
     if (type !== 'display') return data;

@@ -634,7 +634,7 @@ body table.dataTable thead th:last-child { padding-right: 14px !important; }
 /* Study and source reference popover in the Sample table (author-supplied; see fetch_study_metadata()) */
 .metaui-ref-hint-icon { display: inline-block; width: 14px; height: 14px; color: var(--metaui-slate); vertical-align: -2px; }
 .metaui-ref-hint-icon svg { display: block; width: 100%; height: 100%; }
-.metaui-ref-break { overflow-wrap: anywhere; }
+.metaui-ref-break { white-space: normal; overflow-wrap: anywhere; }
 .metaui-ref-nw { white-space: nowrap; overflow-wrap: normal; }
 .metaui-ref-toggle { appearance: none; position: relative; display: inline-flex; align-items: center; justify-content: center; height: 1.3em; margin: 0 0 0 4px; padding: 0 3px; border: 0; border-radius: var(--metaui-radius, 3px); background: none; font: inherit; font-weight: 400; color: var(--metaui-bars); vertical-align: top; cursor: pointer; transition: color .1s, background-color .1s; }
 .metaui-ref-toggle::after { content: ""; position: absolute; left: 50%; top: 50%; width: 100%; height: 100%; min-width: 24px; min-height: 24px; transform: translate(-50%, -50%); }
