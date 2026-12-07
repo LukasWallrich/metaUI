@@ -168,7 +168,7 @@ design_hsl_to_hex <- function(h, s, l) {
 
 design_contrasts <- function(colours) {
   bases <- c(surface = colours$surface, background = colours$background,
-    `panel tint` = design_mix(colours$accent, colours$surface, .06),
+    `panel tint` = design_mix(colours$accent, colours$surface, .10),
     `table shading` = design_mix(colours$text, colours$surface, .08))
   values <- unlist(lapply(c("text", "accent"), function(key) {
     stats::setNames(vapply(bases, function(base) design_contrast(colours[[key]], base), numeric(1)), paste(key, "against", names(bases)))

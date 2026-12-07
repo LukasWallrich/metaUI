@@ -136,7 +136,8 @@ input[type=checkbox] { accent-color: var(--metaui-accent); width: 15px; height: 
 .nav-tabs > li:not(.active) > a[aria-disabled="true"] { opacity: .55; cursor: progress; pointer-events: none; }
 .well:has(#go[aria-busy="true"]) .shiny-input-container { opacity: .6; }
 /* Greyed native ticks would read as unselected: the preview's checked boxes keep their fill. */
-input[type=checkbox][disabled]:checked { appearance: none; margin-top: 3px; border-radius: 2px; background: var(--metaui-accent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.5l3 3 6-7' fill='none' stroke='white' stroke-width='2'/%3E%3C/svg%3E") center / 100% no-repeat; }
+input[type=checkbox][disabled]:checked { appearance: none; position: relative; margin-top: 3px; border-radius: 2px; background: var(--metaui-accent); }
+input[type=checkbox][disabled]:checked::after { content: ''; position: absolute; inset: 0; background: var(--metaui-button); -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.5l3 3 6-7' fill='none' stroke='black' stroke-width='2'/%3E%3C/svg%3E") center / 100% no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.5l3 3 6-7' fill='none' stroke='black' stroke-width='2'/%3E%3C/svg%3E") center / 100% no-repeat; }
 .metaui-no-missing { display: none; }
 /* Sliders: a track, two handles and the chosen values */
 .well .irs { margin: 0 8px; }

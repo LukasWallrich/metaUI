@@ -210,3 +210,14 @@ test_that("generate_shiny() and build_app() accept main-colour shorthand, custom
   expect_identical(built_obj$font, "georgia")
   expect_equal(built_obj$radius, 5)
 })
+
+test_that("panel tint contrast check matches the 10% tint emitted in CSS", {
+  # #D60C3C passes against a 6% tint (4.505:1) but drops to 4.42:1 on the actual 10% CSS tint.
+  err <- tryCatch(app_design("#D60C3C"), error = conditionMessage)
+  expect_match(err, "panel tint.*4\\.5:1", perl = TRUE)
+  suggested <- regmatches(err, regexpr("#[0-9A-F]{6}", err))
+  expect_length(suggested, 1L)
+  ok <- app_design(suggested)
+  css_tint <- metaUI:::design_mix(ok$accent, ok$surface, 0.10)
+  expect_gte(metaUI:::design_contrast(ok$accent, css_tint), 4.5)
+})
