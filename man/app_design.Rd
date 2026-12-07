@@ -27,7 +27,9 @@ colour name.}
 
 \item{text}{Main text colour (hex or R colour name).}
 
-\item{font}{One of \code{source}, \code{system}, \code{arial}, \code{verdana} or \code{georgia}.}
+\item{font}{One of the curated bundled pairings (\code{"source"}, \code{"sans"},
+\code{"editorial"}) or device fonts (\code{"system"}, \code{"arial"}, \code{"verdana"},
+\code{"georgia"}).}
 
 \item{text_size}{Base interface text size in pixels, from 14 to 20.}
 
@@ -57,9 +59,11 @@ default light canvas (\code{background = "#FFFFFF"}, \code{surface = "#FFFFFF"},
 WCAG-accessible dark-mode colour ramp so automatic dark mode continues to
 work in both the interface and plots.
 
-The default font is the open-licensed Source Sans and Source Serif pair,
-which ships inside each app. The other fonts come from each visitor's
-device, use fallbacks and may be substituted on other platforms.
+The three curated typography choices (\code{"source"}, \code{"sans"}, and \code{"editorial"})
+use the open-licensed Source Sans 3 and Source Serif 4 fonts that ship inside
+each app, keeping controls and numeric tables compact on phones. The device
+fonts (\code{"system"}, \code{"arial"}, \code{"verdana"}, \code{"georgia"}) come from each
+visitor's device, use fallbacks and may be substituted on other platforms.
 }
 \examples{
 design <- app_design(accent = "burgundy", font = "georgia", radius = 4)
