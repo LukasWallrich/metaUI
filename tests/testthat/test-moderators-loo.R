@@ -365,13 +365,14 @@ test_that("background subprocess worker orders models, harvests parts cleanly, a
   expect_true(all(vapply(mix_parts[3:5], is.null, logical(1))))
   old_opt <- options(metaui.test.offset = 0.25)
   on.exit(options(old_opt), add = TRUE)
-  parent_env <- new.env(parent = globalenv())
+  parent_env <- new.env(parent = asNamespace("metaUI"))
   parent_env$metaUI__df <- d
   parent_env[["mod$b"]] <- 0.16
   mix_ctx <- metaUI:::metaUI_fit_prepare(d, 0.6, "unweighted")
   for (i in setdiff(seq_len(nrow(mixed)), builtin_idx)) {
     mix_parts[[i]] <- metaUI:::metaUI_fit_one_model(mixed[i, , drop = FALSE], mix_ctx, 0.6, 95, parent_env = parent_env)
   }
+  expect_identical(vapply(mix_parts[3:5], function(p) p$row$status, character(1)), c("ok", "ok", "ok"))
   expect_equal(mix_parts[[3]]$row$fit_es, 0.25 + nrow(d) / 100, tolerance = 1e-6)
   expect_equal(mix_parts[[4]]$row$fit_es, mix_parts[[1]]$row$fit_es + 0.25, tolerance = 1e-6)
   expect_equal(mix_parts[[4]]$row$k, nrow(d))
