@@ -168,26 +168,101 @@
    rows on mousedown, so that event is stopped (in the capture phase) for the toggle. */
 (function ($) {
   'use strict';
-  var counter = 0;
-  // DataTables selects rows on mousedown; study toggles and the details below them must not.
+  var activeButton = null, popover = null;
+  function ensurePopover() {
+    if (popover && document.body.contains(popover)) return popover;
+    popover = document.createElement('div');
+    popover.id = 'metaui-ref-popover';
+    popover.className = 'metaui-popover';
+    popover.setAttribute('role', 'dialog');
+    popover.setAttribute('aria-label', 'Reference details');
+    popover.setAttribute('tabindex', '-1');
+    popover.hidden = true;
+    popover.innerHTML = '<div class="metaui-popover-header"><span class="metaui-popover-title">Reference</span>' +
+      '<button type="button" class="metaui-popover-close" aria-label="Close reference">&times;</button></div>' +
+      '<div class="metaui-popover-body"></div>';
+    document.body.appendChild(popover);
+    return popover;
+  }
+  function positionPopover(btn, el) {
+    if (!btn || !el || el.hidden) return;
+    var rect = btn.getBoundingClientRect();
+    var vw = window.innerWidth, vh = window.innerHeight, margin = 12;
+    el.style.maxWidth = Math.min(540, vw - margin * 2) + 'px';
+    el.style.left = margin + 'px';
+    el.style.top = '0px';
+    var w = el.offsetWidth, h = el.offsetHeight;
+    var left = Math.min(Math.max(margin, rect.left), Math.max(margin, vw - w - margin));
+    var spaceBelow = vh - rect.bottom - margin;
+    var spaceAbove = rect.top - margin;
+    var top = (spaceBelow >= h || spaceBelow >= spaceAbove)
+      ? Math.min(vh - h - margin, rect.bottom + 6)
+      : Math.max(margin, rect.top - h - 6);
+    el.style.left = Math.round(left + window.scrollX) + 'px';
+    el.style.top = Math.round(Math.max(margin, top) + window.scrollY) + 'px';
+  }
+  function closePopover(restoreFocus) {
+    if (!popover || popover.hidden) return;
+    popover.hidden = true;
+    var btn = activeButton;
+    activeButton = null;
+    if (btn) {
+      btn.setAttribute('aria-expanded', 'false');
+      btn.removeAttribute('aria-controls');
+      if (restoreFocus && document.body.contains(btn)) btn.focus();
+    }
+  }
+  // DataTables selects rows on mousedown; reference triggers must not.
   document.addEventListener('mousedown', function (event) {
-    if (event.target.closest && event.target.closest('.metaui-study-toggle, .metaui-study-child')) event.stopPropagation();
+    if (event.target.closest && event.target.closest('.metaui-ref-toggle')) event.stopPropagation();
   }, true);
-  $(document).on('click', '.metaui-study-toggle', function () {
+  $(document).on('click', '.metaui-ref-toggle', function (event) {
+    event.preventDefault();
+    event.stopPropagation();
     var button = this;
-    var tr = $(button).closest('tr');
-    var row = tr.closest('table').DataTable().row(tr);
-    if (row.child.isShown()) {
-      row.child.hide();
-      button.setAttribute('aria-expanded', 'false');
+    if (activeButton === button && popover && !popover.hidden) {
+      closePopover(true);
       return;
     }
-    var data = row.data();
-    var id = button.getAttribute('aria-controls') || 'metaui-study-' + (++counter);
-    row.child('<div id="' + id + '" role="region" aria-label="Study details">' + data[data.length - 1] + '</div>',
-      'metaui-study-child').show();
-    button.setAttribute('aria-controls', id);
+    var tr = $(button).closest('tr');
+    var dt = tr.closest('table').DataTable();
+    var data = dt.row(tr).data();
+    if (!data || !data[data.length - 1]) return;
+    closePopover(false);
+    var el = ensurePopover();
+    var titleEl = el.querySelector('.metaui-popover-title');
+    var label = (button.getAttribute('aria-label') || '').replace(/^Show reference for /, '');
+    titleEl.textContent = label || 'Reference';
+    el.querySelector('.metaui-popover-body').innerHTML = data[data.length - 1];
+    el.hidden = false;
+    activeButton = button;
     button.setAttribute('aria-expanded', 'true');
+    button.setAttribute('aria-controls', el.id);
+    positionPopover(button, el);
+    el.querySelector('.metaui-popover-close').focus();
+  });
+  $(document).on('click', '#metaui-ref-popover .metaui-popover-close', function () {
+    closePopover(true);
+  });
+  document.addEventListener('click', function (event) {
+    if (!popover || popover.hidden) return;
+    if (popover.contains(event.target) || (activeButton && activeButton.contains(event.target))) return;
+    closePopover(false);
+  });
+  document.addEventListener('keydown', function (event) {
+    if (event.key === 'Escape' && popover && !popover.hidden) {
+      event.preventDefault();
+      closePopover(true);
+    }
+  });
+  $(document).on('draw.dt', '#sample_table table', function () {
+    if (activeButton && !document.body.contains(activeButton)) closePopover(false);
+  });
+  $(document).on('shiny:value', function (event) {
+    if (event.name === 'sample_table') closePopover(false);
+  });
+  window.addEventListener('resize', function () {
+    if (activeButton && popover && !popover.hidden) positionPopover(activeButton, popover);
   });
 
   // Copies the reference as rich text (italics, link) with a plain-text alternative. The copy

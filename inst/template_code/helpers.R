@@ -806,15 +806,38 @@ metaUI_selected_references <- function(info, studies) {
   out[order(tolower(key[keep])), , drop = FALSE]
 }
 
-# Effect-list cells: escaped study labels, as disclosure buttons where study details exist,
-# and the details HTML for the hidden column that metaui.js shows as a child row.
+# Effect-list cells: escaped study/source labels with an explicit "ref" popover trigger button
+# where study details exist, and the details HTML for the hidden column that metaui.js opens
+# in a popover. `ids` may be a character vector (one study ID per row) or a list of character
+# vectors (for source rows spanning multiple studies, deduplicating shared references).
 metaUI_study_cells <- function(labels, ids, info, details_html, reference_text) {
-  index <- match(as.character(ids), info$study)
-  # Built as strings: thousands of rows, and tag objects take a second or more.
   escaped <- htmltools::htmlEscape(as.character(labels))
-  label <- ifelse(is.na(index), escaped, sprintf('<button type="button" class="metaui-study-toggle" aria-expanded="false" title="%s">%s</button>',
-    htmltools::htmlEscape(as.character(reference_text[index]), attribute = TRUE), escaped))
-  list(label = label, details = ifelse(is.na(index), "", details_html[index]))
+  n <- length(escaped)
+  if (is.null(info) || !nrow(info) || !n) {
+    return(list(label = escaped, details = rep("", n)))
+  }
+  make_btn <- function(lbl_esc, lbl_plain, ref_txt) {
+    aria <- paste("Show reference for", lbl_plain)
+    sprintf('%s <button type="button" class="metaui-ref-toggle" aria-haspopup="dialog" aria-expanded="false" aria-label="%s" title="%s"><span class="metaui-ref-label" aria-hidden="true"></span></button>',
+      lbl_esc, htmltools::htmlEscape(aria, attribute = TRUE), htmltools::htmlEscape(ref_txt, attribute = TRUE))
+  }
+  if (!is.list(ids)) {
+    index <- match(as.character(ids), info$study)
+    label <- ifelse(is.na(index), escaped, make_btn(escaped, as.character(labels), as.character(reference_text[index])))
+    return(list(label = label, details = ifelse(is.na(index), "", details_html[index])))
+  }
+  label <- escaped
+  details <- rep("", n)
+  for (i in seq_len(n)) {
+    hits <- unique(stats::na.omit(match(as.character(ids[[i]]), info$study)))
+    if (!length(hits)) next
+    dedup_key <- ifelse(nzchar(reference_text[hits]), reference_text[hits], details_html[hits])
+    hits <- hits[!duplicated(dedup_key)]
+    ref_txt <- paste(unique(reference_text[hits][nzchar(reference_text[hits])]), collapse = " | ")
+    label[i] <- make_btn(escaped[i], as.character(labels[i]), ref_txt)
+    details[i] <- paste(details_html[hits], collapse = '<hr class="metaui-study-sep">')
+  }
+  list(label = label, details = details)
 }
 
 # Notes for authors. metaUI::preview_app() sets this option while it runs the app; published

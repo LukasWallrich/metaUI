@@ -417,3 +417,36 @@ test_that("moderator forest uses distinct marks and legend entries for hollow CI
   expect_match(html_full, "metaui-glyph-slate-dot", fixed = TRUE)
   expect_match(html_full, "metaui-glyph-bar", fixed = TRUE)
 })
+
+test_that("Sample table exposes explicit ref popover triggers in study and by-source views", {
+  info <- data.frame(
+    study = c("Smith (2020) S1", "Smith (2020) S2", "Lee (2021)"),
+    title = c("Shared paper", "Shared paper", "Other paper"),
+    authors = c("Smith, A.", "Smith, A.", "Lee, B."),
+    year = c("2020", "2020", "2021"),
+    doi = c("10.1000/smith", "10.1000/smith", "10.1000/lee"),
+    stringsAsFactors = FALSE
+  )
+  details <- metaUI:::metaUI_study_details(info)
+  refs <- metaUI:::metaUI_study_reference(info)
+  # Study view: single study IDs produce ref popover buttons (no ">" study-toggle expander).
+  study_cells <- metaUI:::metaUI_study_cells(c("Smith (2020) S1", "Unknown"), c("Smith (2020) S1", "Unknown"), info, details, refs)
+  expect_match(study_cells$label[1], 'class="metaui-ref-toggle"', fixed = TRUE)
+  expect_match(study_cells$label[1], 'aria-haspopup="dialog"', fixed = TRUE)
+  expect_no_match(study_cells$label[1], "metaui-study-toggle", fixed = TRUE)
+  expect_identical(study_cells$label[2], "Unknown")
+  expect_identical(study_cells$details[2], "")
+  # By-source view: list of study IDs resolves and deduplicates shared references across studies in one source.
+  src_cells <- metaUI:::metaUI_study_cells(
+    c("Smith (2020)", "Lee (2021)", "NoRef"),
+    list(c("Smith (2020)", "Smith (2020) S1", "Smith (2020) S2"), c("Lee (2021)"), c("NoRef")),
+    info, details, refs
+  )
+  expect_match(src_cells$label[1], 'class="metaui-ref-toggle"', fixed = TRUE)
+  expect_identical(length(gregexpr("Shared paper", src_cells$details[1], fixed = TRUE)[[1]]), 1L)
+  expect_match(src_cells$details[1], "https://doi.org/10.1000/smith", fixed = TRUE)
+  expect_match(src_cells$label[2], 'class="metaui-ref-toggle"', fixed = TRUE)
+  expect_match(src_cells$details[2], "Other paper", fixed = TRUE)
+  expect_identical(src_cells$label[3], "NoRef")
+  expect_identical(src_cells$details[3], "")
+})
