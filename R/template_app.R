@@ -50,7 +50,7 @@ labels_and_options <- function(dataset_name, correlation = .6, primary_model = N
 
       zcurve_main <- HTML("<h4>Z-curve of effects</h4>")
 
-      diagnostics_main <- HTML("<h3>Distribution of effect sizes</h3><p class=\'metaui-note\'>Dots mark effects more than 1.5 interquartile ranges (IQR) beyond the middle 50%. Hover over or tap a dot for full details; the list below the plot gives them all.</p>")
+      diagnostics_main <- HTML("<h3>Distribution of effect sizes</h3><p class=\'metaui-note\'>Dots mark effects more than 1.5 interquartile ranges (IQR) beyond the middle 50%. Hover over a dot for a summary, or click or tap it to open full details below the plot; the list below gives them all.</p>")
       diagnostics_loo <- HTML("<h3>How much does the average change without one study?</h3><p class=\'metaui-note\'>The average effect with each study left out in turn, largest change first.</p>")
       diagnostics_het <- HTML("<h3>Heterogeneity (REML {if (random_default) "random-effects" else "multilevel"} model)</h3>")
 
@@ -433,6 +433,11 @@ generate_ui <- function(data, dataset_name, about, filter_popups, opts = list())
             results_panel(
             diagnostics_main,
             div(class = "metaui-plot", plotly::plotlyOutput("violin", height = 400)) %>% shinycssloaders::withSpinner(),
+            div(id = "metaui-outlier-details", class = "metaui-outlier-panel", role = "region", `aria-label` = "Selected outlier details", hidden = NA,
+              div(class = "metaui-outlier-panel-header",
+                tags$span(class = "metaui-outlier-panel-title"),
+                tags$button(type = "button", class = "metaui-outlier-panel-close", `aria-label` = "Close outlier details", HTML("&times;"))),
+              div(class = "metaui-outlier-panel-body")),
             uiOutput("outlier_list"),
             uiOutput("distribution_note"),
             diagnostics_loo,
@@ -1936,21 +1941,22 @@ glue_string <- ('
     n <- flagged$metaUI__N
     has_n <- any(is.finite(n))
     two <- function(x) metaUI_minus(formatC(x, format = "f", digits = 2))
+    has_effect_lbl <- any(nzchar(details$effect_label))
     tagList(
       div(class = "metaui-outlier-kbd", role = "region", `aria-label` = "Inspect outlier points with keyboard",
         tags$span(class = "metaui-outlier-kbd-label", "Inspect outlier points:"),
         lapply(seq_len(nrow(flagged)), function(i) tags$button(type = "button", class = "metaui-outlier-kbd-btn",
-          `data-outlier-idx` = i - 1L, `aria-haspopup` = "dialog", `aria-expanded` = "false",
-          `aria-label` = details$summary[i], paste0(i, ". ", as.character(flagged$metaUI__study_id[i]))))),
+          `data-outlier-idx` = i - 1L, `aria-controls` = "metaui-outlier-details", `aria-expanded` = "false",
+          `aria-label` = details$summary[i], paste0(i, ". ", details$title[i])))),
       tags$details(class = "metaui-help", tags$summary(paste0("List the ", nrow(flagged), if (nrow(flagged) == 1L) " effect" else " effects", " beyond 1.5 IQR")),
         div(class = "metaui-scroll", tags$table(class = "table metaui-custom metaui-stats metaui-outliers",
-          tags$thead(tags$tr(tags$th("Study"), if (has_n) tags$th(class = "num", HTML("<i>N</i>")), tags$th(class = "num", "Effect"), tags$th(class = "num", "95% CI"), tags$th(class = "num", HTML("<i>z</i>")), tags$th("Details"))),
-          tags$tbody(lapply(seq_len(nrow(flagged)), function(i) tags$tr(tags$td(as.character(flagged$metaUI__study_id[i])),
+          tags$thead(tags$tr(tags$th(if (has_effect_lbl) "Study & effect" else "Study"), if (has_n) tags$th(class = "num", HTML("<i>N</i>")), tags$th(class = "num", "Effect"), tags$th(class = "num", "95% CI"), tags$th(class = "num", HTML("<i>z</i>")), tags$th("Details"))),
+          tags$tbody(lapply(seq_len(nrow(flagged)), function(i) tags$tr(tags$td(details$title[i]),
             if (has_n) tags$td(class = "num", if (is.finite(n[i])) format(round(n[i], 1), big.mark = ",") else ""),
             tags$td(class = "num", two(shown[i])), tags$td(class = "num", paste0("[", two(lower[i]), ", ", two(upper[i]), "]")),
             tags$td(class = "num", two(z[i])),
             tags$td(tags$button(type = "button", class = "metaui-outlier-detail-btn", `data-outlier-idx` = i - 1L,
-              `aria-haspopup` = "dialog", `aria-expanded` = "false", `aria-label` = paste("Show full details for", details$title[i]), "Details"))))))),
+              `aria-controls` = "metaui-outlier-details", `aria-expanded` = "false", `aria-label` = paste("Show full details for", details$title[i]), "Details"))))))),
         p(class = "metaui-note", "95% CI: the effect\\u2019s normal sampling interval, without shrinkage. A wide interval marks an imprecise estimate; a narrow one far from the rest is more likely to matter.")))
   })
 
@@ -2193,7 +2199,7 @@ glue_string <- ('
     outliers <- df[effects < bounds[1] | effects > bounds[2], , drop = FALSE]
     if (nrow(outliers)) outliers <- outliers[order(outliers$metaUI__effect_size), , drop = FALSE]
     outlier_details <- metaUI_outlier_details(outliers, df, metaUI_eff_size_type_label, value_bounds = value_bounds, study_info = metaUI_study_info)
-    outlier_payload <- lapply(seq_len(nrow(outliers)), function(i) list(title = outlier_details$title[i], html = outlier_details$html[i]))
+    outlier_payload <- lapply(seq_len(nrow(outliers)), function(i) list(title = outlier_details$title[i], tooltip = outlier_details$tooltip_html[i], html = outlier_details$html[i]))
     # Which effects stand out is settled on the fitting scale; the plot shows them as visitors read them.
     z <- outliers$metaUI__es_z # the z the filter uses
     # Ratios are binned and drawn on the log scale, with the axis and values given as ratios.
@@ -2236,9 +2242,9 @@ glue_string <- ('
         customdata = as_read((breaks[-1] + breaks[-length(breaks)]) / 2), hovertemplate = "%{y} effects around %{customdata:.2f}<extra></extra>", showlegend = FALSE) %>%
       plotly::add_trace(x = outliers$metaUI__effect_size, y = outlier_y, type = "scatter", mode = "markers", inherit = FALSE, showlegend = FALSE,
         marker = list(color = plot_colours$slate, size = 8, line = list(color = plot_colours$background, width = 1)),
-        customdata = outlier_payload, hoverinfo = "none") %>%
+        customdata = outlier_payload, text = rep("", nrow(outliers)), hoverinfo = "text") %>%
       plotly::config(displayModeBar = FALSE) %>%
-      plotly::layout(bargap = 0, font = list(family = metaui_plotly_font, color = ink),
+      plotly::layout(bargap = 0, hovermode = "closest", font = list(family = metaui_plotly_font, color = ink),
         paper_bgcolor = plot_colours$background, plot_bgcolor = plot_colours$background,
         margin = list(l = 44, r = 12, t = 8, b = 48),
         shapes = list(list(type = "line", x0 = 0, x1 = 0, y0 = 0, y1 = top * 1.05, line = list(color = plot_colours$slate, width = 1), layer = "above"),

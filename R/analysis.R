@@ -996,7 +996,9 @@ metaUI_forest_html <- function(rows, axis_title, studies = NULL, details = NULL,
         metaUI_track_row(scale, studies$es[combined], studies$LCL[combined], studies$UCL[combined], size = study_size[combined], ref = ref, combined = TRUE), "</td></tr>"),
       paste(vapply(seq_along(index), function(j) {
         detail <- if (is.null(details)) "" else details[paste(effects$study[index[j]], effects$effect_id[index[j]])]
-        one(index[j], paste0("Effect ", esc(labels[j]), if (!is.na(detail) && nzchar(detail)) paste0(' <span class="metaui-forest-count">', esc(detail), "</span>")), "metaui-forest-effect metaui-forest-closed")
+        lbl_j <- trimws(labels[j])
+        eff_txt <- if (grepl("^[0-9]+$", lbl_j)) paste0("Effect ", esc(lbl_j)) else paste0("Effect: ", esc(lbl_j))
+        one(index[j], paste0(eff_txt, if (!is.na(detail) && nzchar(detail)) paste0(' <span class="metaui-forest-count">', esc(detail), "</span>")), "metaui-forest-effect metaui-forest-closed")
       }, character(1)), collapse = ""))
   }, character(1))
   # A menu of pages goes straight to any page; the count says which studies it holds.
@@ -2124,17 +2126,31 @@ metaUI_forest_studies <- function(aggregated) {
 # Forest plot CSV rows: matches the interactive forest table by inserting a "Combined study" row
 # ahead of each multi-effect study's individual effects, followed by model summaries.
 metaUI_forest_csv_rows <- function(rows, studies = NULL) {
-  if (is.null(studies) || !nrow(studies)) return(rows)
   effects <- rows[rows$kind == "Selected effect", , drop = FALSE]
   summaries <- rows[rows$kind == "Model summary", , drop = FALSE]
   if (!nrow(effects)) return(rows)
   study_order <- unique(effects$study)
   group_id <- match(effects$study, study_order)
   counts <- tabulate(group_id, nbins = length(study_order))
+  sub_lbl <- trimws(substring(effects$label, nchar(effects$study) + 3L))
+  eff_part <- ifelse(grepl("^[0-9]+$", sub_lbl), paste0("effect ", sub_lbl), paste0("Effect: ", sub_lbl))
+  effects$label <- ifelse(counts[group_id] > 1L | !grepl("^[0-9]+$", sub_lbl) | sub_lbl != "1",
+    paste0(effects$study, " \u2014 ", eff_part), effects$study)
+  if (is.null(studies) || !nrow(studies)) {
+    out <- rbind(effects, summaries)
+    rownames(out) <- NULL
+    out$row <- rev(seq_len(nrow(out)))
+    return(out)
+  }
   multi <- which(counts > 1L)
   m <- match(study_order[multi], studies$study)
   keep <- !is.na(m)
-  if (!any(keep)) return(rows)
+  if (!any(keep)) {
+    out <- rbind(effects, summaries)
+    rownames(out) <- NULL
+    out$row <- rev(seq_len(nrow(out)))
+    return(out)
+  }
   multi <- multi[keep]; m <- m[keep]
   combined <- data.frame(label = study_order[multi], kind = "Combined study", study = study_order[multi],
     effect_id = NA_character_, fit_es = studies$fit_es[m], fit_LCL = studies$fit_LCL[m], fit_UCL = studies$fit_UCL[m],
@@ -2215,8 +2231,10 @@ metaUI_forest_plot <- function(rows, scale, colours = metaUI_plot_colours(), lab
   if (!is.null(rows$study)) {
     effect <- rows$kind == "Selected effect" & !is.na(rows$study)
     several <- rows$study %in% rows$study[effect][duplicated(rows$study[effect])]
+    sub_lbl <- trimws(substring(rows$label[effect], nchar(rows$study[effect]) + 3L))
+    eff_part <- ifelse(grepl("^[0-9]+$", sub_lbl), paste0("effect ", sub_lbl), paste0("Effect: ", sub_lbl))
     rows$label[effect] <- ifelse(several[effect],
-      paste0(rows$study[effect], ", effect ", substring(rows$label[effect], nchar(rows$study[effect]) + 3L)), rows$study[effect])
+      paste0(rows$study[effect], ", ", eff_part), rows$study[effect])
   }
   # The estimate and its interval, as in the screen's columns.
   digits <- metaUI_digits(rows$LCL, rows$UCL)

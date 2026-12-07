@@ -1,3 +1,11 @@
+# metaUI 0.2.0.9024
+
+- Reworked **Outlier diagnostics** point inspection so dense stacked clusters remain fully reachable:
+  - Hovering an outlier dot now shows a compact `pointer-events: none` tooltip (study, effect label, effect size [95% CI], and *N*) offset away from neighbouring dots, tracking whichever dot is hovered even while a details panel is open.
+  - Full outlier details (formatted reference with DOI/URL link and copy button, study, effect, effect size with truncated 95% CI, *z*-score, *N*, and all moderators) now open only on click, tap, or keyboard activation in a docked panel below the distribution plot so it never covers the plot; clicking another dot switches details immediately, and `Esc` or the close button dismisses it.
+  - Disambiguated effect labels across outlier tooltips, details panels, outlier lists, and forest plots/CSV downloads: auto-numbered effects without an author `es_label` now display as `effect <n>` rather than a bare number after a dash, and author-supplied `es_label` values display as `Effect: <label>`.
+  - Responsive Plotly resizing now adapts cleanly to viewport changes on narrow screens.
+
 # metaUI 0.2.0.9023
 
 - Expanded appearance customisation in `app_design()`, `generate_shiny()`, `build_app()`, and `design_app()`:

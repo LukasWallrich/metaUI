@@ -52,6 +52,7 @@ jobs:
           R CMD INSTALL .
           Rscript --vanilla tools/browser-fixture.R "$RUNNER_TEMP/metaui-smoke"
           Rscript --vanilla tools/design-fixture.R "$RUNNER_TEMP/metaui-design"
+          Rscript --vanilla tools/outlier-fixture.R "$RUNNER_TEMP/metaui-outlier"
       - name: Install browser in runner scratch directory
         run: |
           npm install --prefix "$RUNNER_TEMP/metaui-browser" --no-save playwright@1.63.0
@@ -66,6 +67,11 @@ jobs:
           NODE_PATH: ${{ runner.temp }}/metaui-browser/node_modules
           METAUI_DESIGN_ROOT: ${{ runner.temp }}/metaui-design
         run: node tools/design-browser.cjs
+      - name: Exercise dense-cluster outlier tooltip and docked details panel
+        env:
+          NODE_PATH: ${{ runner.temp }}/metaui-browser/node_modules
+          METAUI_OUTLIER_DIR: ${{ runner.temp }}/metaui-outlier
+        run: node tools/browser-outlier.cjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -73,3 +79,4 @@ jobs:
           path: |
             ${{ runner.temp }}/metaui-smoke/evidence
             ${{ runner.temp }}/metaui-design/evidence
+            ${{ runner.temp }}/metaui-outlier/evidence

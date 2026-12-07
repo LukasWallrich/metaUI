@@ -477,19 +477,28 @@ test_that("metaUI_outlier_details formats reference, study, effect label, trunca
   )
   out <- metaUI:::metaUI_outlier_details(d[1, , drop = FALSE], d, scale_label = "Correlation (r)",
     value_bounds = c(-1, 1), study_info = info)
-  expect_identical(out$title, "Alpha <1> (2020) \u2014 Subscale <A>")
+  expect_identical(out$title, "Alpha <1> (2020) \u2014 Effect: Subscale <A>")
+  expect_identical(out$effect_label, "Effect: Subscale <A>")
   expect_match(out$summary, "N = 1,450", fixed = TRUE)
+  # Compact hover tooltip holds study, effect label, estimate [CI] and N, without reference or moderators.
+  expect_match(out$tooltip_html, "Alpha &lt;1&gt; (2020)", fixed = TRUE)
+  expect_match(out$tooltip_html, "Effect: Subscale &lt;A&gt;", fixed = TRUE)
+  expect_match(out$tooltip_html, "r = 0.92 [0.53, 1.00]", fixed = TRUE)
+  expect_match(out$tooltip_html, "1,450", fixed = TRUE)
+  expect_no_match(out$tooltip_html, "Personality", fixed = TRUE)
+  expect_no_match(out$tooltip_html, "https://doi.org/10.1000/alpha", fixed = TRUE)
   # HTML escapes special characters, includes formatted reference + DOI link, truncated CI at 1.00, N, and moderators.
   expect_no_match(out$html, "<b>Outlier</b>", fixed = TRUE)
   expect_match(out$html, "An &lt;b&gt;Outlier&lt;/b&gt; Study", fixed = TRUE)
   expect_match(out$html, "https://doi.org/10.1000/alpha", fixed = TRUE)
-  expect_match(out$html, "Subscale &lt;A&gt;", fixed = TRUE)
+  expect_match(out$html, "<dt>Effect</dt><dd>Subscale &lt;A&gt;</dd>", fixed = TRUE)
   expect_match(out$html, "0.92 [0.53, 1.00]", fixed = TRUE)
   expect_match(out$html, "1,450", fixed = TRUE)
   expect_match(out$html, "<dt>Domain</dt><dd>Personality</dd>", fixed = TRUE)
   expect_match(out$html, "<dt>Year</dt><dd>2020</dd>", fixed = TRUE)
   # Fallback without study_info shows source label with copy button and (Missing) for NA moderator.
   out2 <- metaUI:::metaUI_outlier_details(d[3, , drop = FALSE], d, scale_label = "Correlation (r)", value_bounds = c(-1, 1))
+  expect_identical(out2$title, "Beta (2021)")
   expect_match(out2$html, "Beta Journal", fixed = TRUE)
   expect_match(out2$html, "metaui-copy-ref", fixed = TRUE)
   expect_match(out2$html, "<dt>Domain</dt><dd>(Missing)</dd>", fixed = TRUE)
@@ -504,4 +513,32 @@ test_that("metaUI_outlier_details formats reference, study, effect label, trunca
   out_empty <- metaUI:::metaUI_outlier_details(d[3, , drop = FALSE], d, scale_label = "Correlation (r)", value_bounds = c(-1, 1), study_info = empty_info)
   expect_match(out_empty$html, "Beta Journal", fixed = TRUE)
   expect_match(out_empty$html, "metaui-copy-ref", fixed = TRUE)
+  # Auto-numbered effects (no author es_label) are labelled "effect <n>", never a bare number after a dash.
+  raw_num <- data.frame(
+    study = c(rep("Gamma (2022), sample 1", 5), "Delta (2023)"),
+    r = c(0.10, 0.12, 0.14, -0.78, 0.11, 0.15),
+    vr = rep(0.02, 6),
+    n = c(80, 90, 85, 110, 95, 100),
+    stringsAsFactors = FALSE
+  )
+  d_num <- prepare_data(raw_num, "study", "r", variance = "vr", es_type = "COR",
+    variance_scale = "r", fitting_scale = "r", sample_size = "n")
+  out_num <- metaUI:::metaUI_outlier_details(d_num[c(4, 6), , drop = FALSE], d_num, scale_label = "Correlation (r)", value_bounds = c(-1, 1))
+  expect_identical(out_num$title[1], "Gamma (2022), sample 1 \u2014 effect 4")
+  expect_match(out_num$html[1], "<dt>Effect</dt><dd>effect 4</dd>", fixed = TRUE)
+  expect_match(out_num$tooltip_html[1], ">effect 4</div>", fixed = TRUE)
+  expect_identical(out_num$title[2], "Delta (2023)")
+  # Forest plot HTML and CSV also distinguish numbered effects from author effect labels.
+  m_one <- metaui_default_models()[1, ]
+  f_lbl <- metaUI:::metaUI_fit_models(d, m_one)
+  r_lbl <- metaUI:::metaUI_forest_rows(d, f_lbl$table, m_one)
+  h_lbl <- metaUI:::metaUI_forest_html(r_lbl, "r", studies = metaUI:::metaUI_forest_studies(f_lbl$df_agg))
+  expect_match(h_lbl, "Effect: Subscale &lt;A&gt;", fixed = TRUE)
+  c_lbl <- metaUI:::metaUI_forest_csv_rows(r_lbl, metaUI:::metaUI_forest_studies(f_lbl$df_agg))
+  expect_true(any(c_lbl$label == "Alpha <1> (2020) \u2014 Effect: Subscale <A>"))
+  f_num <- metaUI:::metaUI_fit_models(d_num, m_one)
+  r_num <- metaUI:::metaUI_forest_rows(d_num, f_num$table, m_one)
+  c_num <- metaUI:::metaUI_forest_csv_rows(r_num, metaUI:::metaUI_forest_studies(f_num$df_agg))
+  expect_true(any(c_num$label == "Gamma (2022), sample 1 \u2014 effect 4"))
+  expect_true(any(c_num$label == "Delta (2023)"))
 })
