@@ -1197,7 +1197,7 @@ glue_string <- ('
     # Study rows give their range of effect sizes as text, already formatted.
     three_decimals <- DT::JS("function(data, type) { return type === \'display\' && typeof data === \'number\' ? data.toFixed(3).replace(\'-\', \'\\u2212\') : data; }")
     two_decimals <- DT::JS("function(data, type) { if (type !== \'display\' || data === null || data === \'\') return data; var x = Number(data); return String(Number(x.toFixed(2))).replace(\'-\', \'\\u2212\'); }")
-    ref_render <- DT::JS("function(data, type, row) { return window.metaUI_render_ref ? window.metaUI_render_ref(data, type, row) : data; }")
+    ref_render <- DT::JS("function(data, type, row) { if (window.metaUI_render_ref) return window.metaUI_render_ref(data, type, row); return type === \'display\' ? $(\'<div>\').text(data == null ? \'\' : data).html() : data; }")
     targets <- function(columns) match(intersect(columns, names(out)), names(out)) - 1
 
     # Named only now, so that a filter labelled "p" keeps its own column.

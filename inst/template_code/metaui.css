@@ -812,9 +812,6 @@ a:focus-visible, .btn:focus-visible, summary:focus-visible, .nav-tabs > li > a:f
   table.metaui-stack > caption { display: block; width: 100%; }
   table.metaui-stack-named > tbody > tr > td[data-label]:first-child { display: block; font-weight: 600; color: var(--metaui-ink); padding: 2px 0 4px !important; }
   table.metaui-stack-named > tbody > tr > td[data-label]:first-child::before { content: none; }
-  table.metaui-stack > tbody > tr > td.metaui-study-child { padding: 10px 12px !important; }
-  table.metaui-stack > tbody > tr:has(> td.metaui-study-child) { padding: 0; background: var(--metaui-surface) !important; }
-  .metaui-study-info { position: static; max-width: none; }
   /* DataTables: sortable headings become a row of sort buttons above the rows. */
   table.metaui-stack-sortable.dataTable > thead { position: static; width: auto; height: auto; overflow: visible; clip: auto; white-space: normal; display: block; margin-bottom: 8px; }
   table.metaui-stack-sortable.dataTable > thead > tr { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; }
