@@ -775,7 +775,12 @@
     var forAnalysis = analysis;
     var active = document.querySelector('#metaui_results .tab-pane.active');
     if (active) ready.add(active);
-    whenSettled(function () { if (forAnalysis === analysis) { queue = backgroundOrder(); next(); } });
+    // Only preload hidden tabs after Summary has already fitted; when the visitor updates from
+    // another tab (e.g. Moderation or Sample), leave full Summary model fits on demand so they
+    // never block further exploration on the current tab.
+    if (active && active.querySelector('#primary_estimate')) {
+      whenSettled(function () { if (forAnalysis === analysis) { queue = backgroundOrder(); next(); } });
+    }
   });
   // The message goes up before the tab appears, and the wait starts once Shiny has seen it shown.
   $(document).on('show.bs.tab', '#metaui_results .nav-tabs a', function () {
@@ -1020,6 +1025,7 @@
     dirty = false;
   }
   function syncProgress() {
+    if (!active && document.documentElement.classList.contains('metaui-background')) return;
     var note = findFitNotification();
     if (!note) return;
     var detailEl = note.querySelector('.progress-detail');
