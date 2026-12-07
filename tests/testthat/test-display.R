@@ -454,6 +454,15 @@ test_that("Sample table keeps plain searchable labels and deduplicates by-source
   expect_match(opts_code, "Point at a row and select", fixed = TRUE)
   expect_match(opts_code, "metaui-ref-hint-icon", fixed = TRUE)
   expect_no_match(opts_code, "Select <b>ref</b>", fixed = TRUE)
+  # Sample-table desktop first-column width and desktop-only numeric-to-text gap (prevents 390px card indentation).
+  css_lines <- readLines(system.file("template_code", "metaui.css", package = "metaUI"), warn = FALSE)
+  css_text <- paste(css_lines, collapse = "\n")
+  dt_gap_idx <- grep("td\\.dt-right \\+ td:not\\(\\.dt-right\\)", css_lines)
+  expect_length(dt_gap_idx, 1L)
+  expect_match(css_lines[dt_gap_idx], "^  #sample_table tbody td\\.dt-right", perl = TRUE)
+  expect_true(any(grepl("^@media \\(min-width: 768px\\) \\{$", css_lines[seq_len(dt_gap_idx - 1L)])))
+  expect_match(css_text, "@media \\(min-width: 768px\\) \\{\\n  #sample_table td:first-child, #sample_table th:first-child \\{ min-width: 14rem; \\}\\n  #sample_table tbody td\\.dt-right \\+ td:not\\(\\.dt-right\\).*padding-left: 24px !important;", perl = TRUE)
+  expect_match(css_text, "@media \\(min-width: 1024px\\) \\{ #sample_table td:first-child, #sample_table th:first-child \\{ min-width: 16rem; \\} \\}", perl = TRUE)
 })
 
 test_that("metaUI_outlier_details formats reference, study, effect label, truncated CI, N and moderators safely", {
