@@ -766,7 +766,7 @@
     setTimeout(function () { if (!cancelled) Shiny.setInputValue('metaui_drawn', id, { priority: 'event' }); }, 10);
     return stop;
   }
-  function finishBackground(job, completed) {
+  function finishBackground(job, completed, enteringPane) {
     if (running !== job) return;
     running = null;
     clearTimeout(job.watchdog);
@@ -774,7 +774,7 @@
     job.pane.classList.remove('metaui-preloading');
     job.pane.style.width = '';
     if (completed && job.analysis === analysis) ready.add(job.pane);
-    if (!job.pane.classList.contains('active')) $(job.pane).trigger('hidden');
+    if (!job.pane.classList.contains('active') && job.pane !== enteringPane) $(job.pane).trigger('hidden');
     if (completed) setTimeout(next, 50);
     else { queue = []; document.documentElement.classList.remove('metaui-background'); }
   }
@@ -797,15 +797,17 @@
   $(document).on('input change changed.bs.select', '#filters, #z_score_filter, #computation', function () {
     filtersDirty = true;
   });
-  function stopBackground() {
-    if (running) finishBackground(running, false);
+  function stopBackground(enteringPane) {
+    if (running) finishBackground(running, false, enteringPane);
     else { queue = []; document.documentElement.classList.remove('metaui-background'); }
   }
   // Visitor-initiated actions inside the results area (e.g., leave-one-out refits or moderator switches)
   // cancel pending background preloading so their progress feedback is never suppressed.
-  $(document).on('click', '#loo_refit, #loo_all', stopBackground);
-  $(document).on('change', '#moderator', stopBackground);
+  $(document).on('click', '#loo_refit, #loo_all', function () { stopBackground(); });
+  $(document).on('change', '#moderator', function () { stopBackground(); });
   function newAnalysis() {
+    // Re-suspend any hidden tab that was mid-preload so Shiny never runs hidden tabs on input$go.
+    stopBackground();
     analysis += 1;
     filtersDirty = false;
     ready = new WeakSet();
@@ -846,6 +848,7 @@
   // The message goes up before the tab appears, and the wait starts once Shiny has seen it shown.
   $(document).on('show.bs.tab', '#metaui_results .nav-tabs a', function () {
     var pane = document.querySelector(this.getAttribute('href'));
+    stopBackground(pane);
     if (!pane || ready.has(pane) || !pane.querySelector('.shiny-bound-output') || pane.classList.contains('metaui-pane-loading')) return;
     var status = pane.querySelector(':scope > .metaui-pane-status');
     pane.classList.add('metaui-pane-loading');

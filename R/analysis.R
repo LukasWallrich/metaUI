@@ -14,16 +14,16 @@ metaUI_format_code <- function(expr, width = 72L) {
   indent <- function(x) gsub("(^|\n)", "\\1  ", x)
   infix <- c("+", "-", "*", "/", "^", "|", "||", "&", "&&", "==", "!=", "<", ">", "<=", ">=")
   fmt <- function(e, width) {
-    text <- deparse(e, width.cutoff = 500L)
+    text <- deparse(e, width.cutoff = 500L, backtick = TRUE)
     if (length(text) == 1L && nchar(text) <= width) return(text)
     f <- if (is.call(e)) e[[1]]
     head <- if (is.name(f)) as.character(f) else ""
     args <- if (is.call(e)) as.list(e)[-1]
     empty <- vapply(seq_along(args), function(i) is.name(args[[i]]) && !nzchar(as.character(args[[i]])), logical(1))
-    if (!is.call(e) || any(empty)) return(paste(deparse(e, width.cutoff = max(40L, width)), collapse = "\n"))
+    if (!is.call(e) || any(empty)) return(paste(deparse(e, width.cutoff = max(40L, width), backtick = TRUE), collapse = "\n"))
     if (head == "{") return(paste(c("{", vapply(args, function(x) indent(fmt(x, width - 2L)), ""), "}"), collapse = "\n"))
     if (length(args) == 2L && head %in% c("<-", "=") && is.name(args[[1]]))
-      return(paste(deparse(args[[1]]), head, fmt(args[[2]], width)))
+      return(paste(deparse(args[[1]], backtick = TRUE), head, fmt(args[[2]], width)))
     if (length(args) == 2L && (head %in% infix || grepl("^%.*%$", head)))
       return(paste0(fmt(args[[1]], width), " ", head, "\n", indent(fmt(args[[2]], width - 2L))))
     if (length(args) && ((grepl("^[A-Za-z.][A-Za-z0-9._]*$", head) && !head %in% c("if", "for", "while", "repeat", "function")) ||
@@ -31,16 +31,16 @@ metaUI_format_code <- function(expr, width = 72L) {
       tags <- if (is.null(names(args))) rep("", length(args)) else names(args)
       tags <- ifelse(!nzchar(tags), "", paste0(ifelse(make.names(tags) == tags, tags, paste0("`", tags, "`")), " = "))
       values <- vapply(args, function(x) fmt(x, width - 2L), "")
-      return(paste0(deparse(f), "(\n", indent(paste0(tags, values, collapse = ",\n")), "\n)"))
+      return(paste0(deparse(f, backtick = TRUE), "(\n", indent(paste0(tags, values, collapse = ",\n")), "\n)"))
     }
-    paste(deparse(e, width.cutoff = max(40L, width)), collapse = "\n")
+    paste(deparse(e, width.cutoff = max(40L, width), backtick = TRUE), collapse = "\n")
   }
   same <- function(text) {
     parsed <- tryCatch(parse(text = text, keep.source = FALSE), error = function(e) NULL)
-    length(parsed) == 1L && identical(deparse(parsed[[1]]), deparse(expr))
+    length(parsed) == 1L && identical(deparse(parsed[[1]], backtick = TRUE), deparse(expr, backtick = TRUE))
   }
   out <- fmt(expr, width)
-  if (!same(out)) out <- paste(deparse(expr, width.cutoff = 60L), collapse = "\n")
+  if (!same(out)) out <- paste(deparse(expr, width.cutoff = 60L, backtick = TRUE), collapse = "\n")
   if (!same(out)) stop("This code cannot be written back as R code: ", out,
     ". Insert only numbers, strings or vectors into it with !!.", call. = FALSE)
   out
@@ -1351,16 +1351,23 @@ metaUI_trimfill <- function(df, control = list(), n.iter.max = 50L) {
 
 # P-uniform* reports only a 95% profile-likelihood interval. This repeats its profile
 # (the same likelihood and significance threshold, alpha = .05 two-sided) at another level.
+# Cached on its last call so paired LCL90 = ...[1] / UCL90 = ...[2] extractions avoid repeating
+# the profile-likelihood optimization twice for the same fit.
 metaUI_puni_star_interval <- function(mod, df, level = .90, alpha = .05) {
+  yi <- df$metaUI__effect_size; vi <- df$metaUI__variance
+  key <- list(est = mod$est, tau2 = mod$tau2, yi = yi, vi = vi, level = level, alpha = alpha)
+  cached <- getOption("metaUI.puni_star_cache")
+  if (is.list(cached) && identical(cached$key, key)) return(cached$value)
   ml_star <- utils::getFromNamespace("ml_star", "puniform")
   ml_star_tau <- utils::getFromNamespace("ml_star_tau", "puniform")
-  yi <- df$metaUI__effect_size; vi <- df$metaUI__variance
   ycv <- stats::qnorm(alpha / 2, lower.tail = FALSE) * sqrt(vi)
   ll <- stats::optim(c(mean(yi), stats::sd(yi)), ml_star, yi = yi, vi = vi, ycv = ycv, lower = c(-Inf, 0),
     method = "L-BFGS-B", control = list(fnscale = -1, maxit = 300))$value
   profile <- function(d) -2 * (stats::optimize(ml_star_tau, c(0, 2), d = d, yi = yi, vi = vi, ycv = ycv, maximum = TRUE)$objective - ll) -
     stats::qchisq(level, 1)
-  c(stats::uniroot(profile, c(mod$est - 3, mod$est))$root, stats::uniroot(profile, c(mod$est, mod$est + 3))$root)
+  val <- c(stats::uniroot(profile, c(mod$est - 3, mod$est))$root, stats::uniroot(profile, c(mod$est, mod$est + 3))$root)
+  options(metaUI.puni_star_cache = list(key = key, value = val))
+  val
 }
 
 # Containment degrees of freedom: t tests count studies rather than effects, so that many effects
@@ -1543,60 +1550,85 @@ metaUI_aggregate <- function(df, correlation = .6, method = "unweighted") {
   if (!is.character(method) || length(method) != 1L || is.na(method) ||
       !method %in% c("unweighted", "gls", "first"))
     stop("Unknown aggregation method. Use \"unweighted\", \"gls\", or \"first\".")
+  if (!nrow(df)) return(df)
   groups <- split(seq_len(nrow(df)), as.character(df$metaUI__study_id))
-  items <- lapply(names(groups), function(study) {
-    idx <- groups[[study]]
-    x <- df[idx, , drop = FALSE]
-    row <- x[1, , drop = FALSE]
-    info <- NULL
-    if (method == "unweighted") {
-      vi <- x$metaUI__variance
-      covariance <- tcrossprod(sqrt(vi)) * (correlation + diag(1 - correlation, length(vi)))
-      row$metaUI__effect_size <- mean(x$metaUI__effect_size)
-      row$metaUI__variance <- sum(covariance) / (length(vi)^2)
-      row$metaUI__se <- sqrt(row$metaUI__variance)
-      # Neither a p-value nor a total sample size can be inferred from effect aggregation.
-      row$metaUI__pvalue <- NA_real_
-      row$metaUI__N <- NA_real_
-    } else if (method == "gls") {
-      vi <- x$metaUI__variance
-      yi <- x$metaUI__effect_size
-      covariance <- tcrossprod(sqrt(vi)) * (correlation + diag(1 - correlation, length(vi)))
-      inverse <- chol2inv(chol(covariance))
-      denom <- sum(inverse)
-      row$metaUI__variance <- 1 / denom
-      row$metaUI__effect_size <- sum(inverse %*% yi) / denom
-      row$metaUI__se <- sqrt(row$metaUI__variance)
-      row$metaUI__pvalue <- NA_real_
-      row$metaUI__N <- NA_real_
-      if (length(vi) > 1L) {
-        weights <- rowSums(inverse) / denom
-        info <- list(
-          study = study,
-          neg = any(weights < -1e-12),
-          min_weight = min(weights),
-          oor = row$metaUI__effect_size < min(yi) - 1e-12 || row$metaUI__effect_size > max(yi) + 1e-12
-        )
+  first_idx <- vapply(groups, `[[`, integer(1), 1L)
+  out <- df[first_idx, , drop = FALSE]
+  rownames(out) <- NULL
+  if (method == "first") return(out)
+  yi_all <- df$metaUI__effect_size
+  vi_all <- df$metaUI__variance
+  n_grp <- length(groups)
+  es <- numeric(n_grp)
+  vr <- numeric(n_grp)
+  if (method == "unweighted") {
+    si_all <- sqrt(vi_all)
+    for (g in seq_len(n_grp)) {
+      idx <- groups[[g]]
+      k <- length(idx)
+      if (k == 1L) {
+        es[g] <- yi_all[idx]
+        vr[g] <- vi_all[idx]
+      } else {
+        # Exact identity for sum(tcrossprod(sqrt(vi)) * (rho + diag(1 - rho, k))) / k^2
+        # Use double precision for k so large clusters (> 46,340 effects) never overflow integer.
+        kd <- as.numeric(k)
+        es[g] <- sum(yi_all[idx]) / kd
+        vr[g] <- (correlation * (sum(si_all[idx])^2) + (1 - correlation) * sum(vi_all[idx])) / (kd * kd)
       }
     }
-    list(row = row, info = info)
-  })
-  out <- dplyr::bind_rows(lapply(items, `[[`, "row"))
-  if (method == "gls") {
-    infos <- Filter(Negate(is.null), lapply(items, `[[`, "info"))
-    neg_infos <- Filter(function(z) isTRUE(z$neg), infos)
-    oor_infos <- Filter(function(z) isTRUE(z$oor), infos)
-    attr(out, "metaUI_aggregation_diagnostics") <- list(
-      method = "gls",
-      correlation = correlation,
-      multi_effect_studies = length(infos),
-      n_negative_weights = length(neg_infos),
-      negative_weight_studies = vapply(neg_infos, `[[`, character(1), "study"),
-      n_out_of_range = length(oor_infos),
-      out_of_range_studies = vapply(oor_infos, `[[`, character(1), "study"),
-      min_weight = if (length(neg_infos)) min(vapply(neg_infos, `[[`, numeric(1), "min_weight")) else NA_real_
-    )
+    out$metaUI__effect_size <- es
+    out$metaUI__variance <- vr
+    out$metaUI__se <- sqrt(vr)
+    # Neither a p-value nor a total sample size can be inferred from effect aggregation.
+    out$metaUI__pvalue <- NA_real_
+    out$metaUI__N <- NA_real_
+    return(out)
   }
+  # method == "gls"
+  study_names <- names(groups)
+  infos <- vector("list", n_grp)
+  for (g in seq_len(n_grp)) {
+    idx <- groups[[g]]
+    k <- length(idx)
+    if (k == 1L) {
+      es[g] <- yi_all[idx]
+      vr[g] <- vi_all[idx]
+    } else {
+      vi <- vi_all[idx]
+      yi <- yi_all[idx]
+      covariance <- tcrossprod(sqrt(vi)) * (correlation + diag(1 - correlation, k))
+      inverse <- chol2inv(chol(covariance))
+      denom <- sum(inverse)
+      vr[g] <- 1 / denom
+      es[g] <- sum(inverse %*% yi) / denom
+      weights <- rowSums(inverse) / denom
+      infos[[g]] <- list(
+        study = study_names[g],
+        neg = any(weights < -1e-12),
+        min_weight = min(weights),
+        oor = es[g] < min(yi) - 1e-12 || es[g] > max(yi) + 1e-12
+      )
+    }
+  }
+  out$metaUI__effect_size <- es
+  out$metaUI__variance <- vr
+  out$metaUI__se <- sqrt(vr)
+  out$metaUI__pvalue <- NA_real_
+  out$metaUI__N <- NA_real_
+  infos <- Filter(Negate(is.null), infos)
+  neg_infos <- Filter(function(z) isTRUE(z$neg), infos)
+  oor_infos <- Filter(function(z) isTRUE(z$oor), infos)
+  attr(out, "metaUI_aggregation_diagnostics") <- list(
+    method = "gls",
+    correlation = correlation,
+    multi_effect_studies = length(infos),
+    n_negative_weights = length(neg_infos),
+    negative_weight_studies = vapply(neg_infos, `[[`, character(1), "study"),
+    n_out_of_range = length(oor_infos),
+    out_of_range_studies = vapply(oor_infos, `[[`, character(1), "study"),
+    min_weight = if (length(neg_infos)) min(vapply(neg_infos, `[[`, numeric(1), "min_weight")) else NA_real_
+  )
   out
 }
 
@@ -1645,18 +1677,41 @@ metaUI_model_reason <- function(spec, df) {
 }
 
 # Shared data preparation for fitting a set of models (either all at once or incrementally).
+# Study-level aggregations are computed lazily on first demand so unaggregated fits avoid
+# unnecessary aggregation work.
 metaUI_fit_prepare <- function(df, correlation = .6, aggregation = "unweighted") {
   metaUI_validate_prepared(df)
   if (!nrow(df)) stop("No eligible rows remain after filtering.")
-  df_agg <- metaUI_aggregate(df, correlation, aggregation)
-  # Bias analyses of correlations fitted on r use Fisher's z (metaUI_bias_data), averaged within studies after conversion.
-  bias_df <- metaUI_bias_data(df)
-  bias_agg <- if (!identical(as.character(df$metaUI__es_type[1]), "COR")) df_agg else if (nrow(bias_df)) metaUI_aggregate(bias_df, correlation, aggregation) else bias_df
+  cache <- new.env(parent = emptyenv())
+  get_df_agg <- function() {
+    if (!exists("df_agg", envir = cache, inherits = FALSE)) {
+      cache$df_agg <- metaUI_aggregate(df, correlation, aggregation)
+    }
+    cache$df_agg
+  }
+  get_bias_df <- function() {
+    if (!exists("bias_df", envir = cache, inherits = FALSE)) {
+      cache$bias_df <- metaUI_bias_data(df)
+    }
+    cache$bias_df
+  }
+  get_bias_agg <- function() {
+    if (!exists("bias_agg", envir = cache, inherits = FALSE)) {
+      # Bias analyses of correlations fitted on r use Fisher's z (metaUI_bias_data), averaged within studies after conversion.
+      if (!identical(as.character(df$metaUI__es_type[1]), "COR")) {
+        cache$bias_agg <- get_df_agg()
+      } else {
+        bdf <- get_bias_df()
+        cache$bias_agg <- if (nrow(bdf)) metaUI_aggregate(bdf, correlation, aggregation) else bdf
+      }
+    }
+    cache$bias_agg
+  }
   available_rows <- attr(df, "metaUI_runtime_rows")
   validation <- attr(df, "metaUI_validation")
   if (is.null(available_rows)) available_rows <- if (is.null(validation)) nrow(df) else validation$retained_rows
   preparation_excluded <- if (is.null(validation)) NA_integer_ else nrow(validation$exclusions)
-  list(df = df, df_agg = df_agg, bias_df = bias_df, bias_agg = bias_agg,
+  list(df = df, get_df_agg = get_df_agg, get_bias_df = get_bias_df, get_bias_agg = get_bias_agg,
     available_rows = available_rows, preparation_excluded = preparation_excluded)
 }
 
@@ -1664,13 +1719,17 @@ metaUI_fit_prepare <- function(df, correlation = .6, aggregation = "unweighted")
 metaUI_fit_one_model <- function(spec, ctx, correlation = .6, prediction_level = 95,
                                  parent_env = environment(metaUI_fit_models)) {
   df <- ctx$df
-  df_agg <- ctx$df_agg
-  bias_df <- ctx$bias_df
-  bias_agg <- ctx$bias_agg
   available_rows <- ctx$available_rows
   preparation_excluded <- ctx$preparation_excluded
   bias <- metaUI_model_role(spec, NA_character_) %in% metaUI_bias_roles
-  x <- if (bias) { if (isTRUE(spec$aggregated)) bias_agg else bias_df } else if (isTRUE(spec$aggregated)) df_agg else df
+  bias_df <- if (bias) (if (is.function(ctx$get_bias_df)) ctx$get_bias_df() else ctx$bias_df) else NULL
+  x <- if (bias) {
+    if (isTRUE(spec$aggregated)) {
+      if (is.function(ctx$get_bias_agg)) ctx$get_bias_agg() else ctx$bias_agg
+    } else bias_df
+  } else if (isTRUE(spec$aggregated)) {
+    if (is.function(ctx$get_df_agg)) ctx$get_df_agg() else ctx$df_agg
+  } else df
   reason <- if (nrow(x)) metaUI_model_reason(spec, x) else "No eligible rows: correlations of -1 or 1 have no Fisher z"
   bayesian <- grepl("^metaUI_bayesian_fit\\(", spec$code)
   if (bayesian && nrow(x) < 2L) reason <- "Bayesian analysis requires at least two studies"
@@ -1784,16 +1843,18 @@ metaUI_fit_one_model <- function(spec, ctx, correlation = .6, prediction_level =
 }
 
 # Assemble per-model parts produced by metaUI_fit_one_model() into the metaUI_fit_models() structure.
-metaUI_fit_assemble <- function(ctx, parts, models = NULL) {
+metaUI_fit_assemble <- function(ctx, parts, models = NULL, agg = NULL) {
   table <- dplyr::bind_rows(lapply(parts, `[[`, "row"))
   if (!"role" %in% names(table) && !is.null(models) && nrow(models) == nrow(table)) {
     table$role <- vapply(seq_len(nrow(models)), function(i) metaUI_model_role(models[i, , drop = FALSE], NA_character_), character(1))
   }
   table$pet_peese_selected <- metaUI_pet_peese(table)
   table$role <- NULL
+  df_agg <- if (!is.null(agg) && !is.null(agg$df_agg)) agg$df_agg else if (is.function(ctx$get_df_agg)) ctx$get_df_agg() else ctx$df_agg
+  bias_agg <- if (!is.null(agg) && !is.null(agg$bias_agg)) agg$bias_agg else if (is.function(ctx$get_bias_agg)) ctx$get_bias_agg() else ctx$bias_agg
   list(
-    df_agg = ctx$df_agg,
-    bias_agg = ctx$bias_agg,
+    df_agg = df_agg,
+    bias_agg = bias_agg,
     table = table,
     fits = lapply(parts, `[[`, "fit"),
     components = lapply(parts, `[[`, "component"),
@@ -1811,6 +1872,273 @@ metaUI_fit_models <- function(df, models, correlation = .6, aggregation = "unwei
     metaUI_fit_one_model(spec, ctx, correlation, prediction_level, parent_env = caller_env)
   })
   metaUI_fit_assemble(ctx, parts, models)
+}
+
+# Background Summary worker helpers (used when fitting Summary in a clean Rscript subprocess on
+# multi-core native R so long estimators like P-uniform* never block the Shiny worker; webR,
+# single-core hosts, and shiny::testServer() fall back to in-process later::later() ticks).
+metaUI_bg_order <- function(models, primary_model = NULL) {
+  n <- nrow(models)
+  if (n <= 1L) return(seq_len(n))
+  roles <- vapply(seq_len(n), function(i) metaUI_model_role(models[i, , drop = FALSE], NA_character_), character(1))
+  first <- unique(c(
+    if (!is.null(primary_model)) which(models$name == primary_model),
+    which(models$code %in% c(metaUI_code_multilevel, metaUI_code_random) & !models$aggregated)
+  ))
+  last <- setdiff(which(roles == "P-uniform star"), first)
+  middle <- setdiff(seq_len(n), c(first, last))
+  c(first, middle, last)
+}
+
+metaUI_bg_rscript <- function() {
+  bin <- file.path(R.home("bin"), if (.Platform$OS.type == "windows") "Rscript.exe" else "Rscript")
+  if (file.exists(bin)) return(bin)
+  found <- Sys.which("Rscript")
+  if (nzchar(found)) unname(found) else ""
+}
+
+metaUI_bg_parse_expr <- function(x) {
+  if (is.null(x) || !length(x) || is.na(x[1])) return(NULL)
+  txt <- as.character(x[1])
+  if (!nzchar(trimws(txt))) return(NULL)
+  parsed <- tryCatch(parse(text = txt), error = function(e) NULL)
+  if (is.null(parsed) || length(parsed) != 1L) return(list(invalid = TRUE))
+  expr <- parsed[[1]]
+  if (is.atomic(expr) && length(expr) == 1L && is.na(expr)) return(NULL)
+  list(expr = expr)
+}
+
+metaUI_bg_builtin_indices <- function(models) {
+  n <- nrow(models)
+  if (!n) return(integer())
+  rma_ex <- c(es = "mod$b", LCL = "mod$ci.lb", UCL = "mod$ci.ub", k = "mod$k",
+    LCL90 = "predict(mod, level = 90)$ci.lb", UCL90 = "predict(mod, level = 90)$ci.ub")
+  robu_ex <- c(es = "as.numeric(mod$reg_table$b.r)", LCL = "mod$reg_table$CI.L",
+    UCL = "mod$reg_table$CI.U", k = "sum(mod$k)",
+    LCL90 = "mod$reg_table$b.r - qt(0.95, mod$reg_table$dfs) * mod$reg_table$SE",
+    UCL90 = "mod$reg_table$b.r + qt(0.95, mod$reg_table$dfs) * mod$reg_table$SE")
+  tf_ex <- rma_ex; tf_ex["k"] <- "mod$k - mod$k0"
+  puni_ex <- c(es = "mod$est", LCL = "mod$ci.lb", UCL = "mod$ci.ub", k = "mod$k",
+    LCL90 = "metaUI_puni_star_interval(mod, df)[1]", UCL90 = "metaUI_puni_star_interval(mod, df)[2]")
+  sel_ex <- c(es = "as.numeric(mod$output_adj$par[2])", LCL = "mod$ci.lb_adj[2]",
+    UCL = "mod$ci.ub_adj[2]", k = "mod$k",
+    LCL90 = "mod$output_adj$par[2] - qnorm(0.95) * (mod$ci.ub_adj[2] - mod$ci.lb_adj[2]) / (2 * qnorm(0.975))",
+    UCL90 = "mod$output_adj$par[2] + qnorm(0.95) * (mod$ci.ub_adj[2] - mod$ci.lb_adj[2]) / (2 * qnorm(0.975))")
+  lm_ex <- c(es = "as.numeric(mod$coefficients[1])", LCL = "confint(mod)[1, 1]",
+    UCL = "confint(mod)[1, 2]", k = "mod$df + 2",
+    LCL90 = "confint(mod, level = 0.9)[1, 1]", UCL90 = "confint(mod, level = 0.9)[1, 2]")
+  pcurve_ex <- c(es = "mod$dEstimate", LCL = NA_character_, UCL = NA_character_, k = "mod$kAnalyzed",
+    LCL90 = NA_character_, UCL90 = NA_character_)
+  expected_by_role <- list(
+    "Random-Effects Multilevel Model" = rma_ex,
+    "Random-Effects Model" = rma_ex,
+    "Robust Variance Estimation" = robu_ex,
+    "Trim-and-fill" = tf_ex,
+    "P-uniform star" = puni_ex,
+    "Hedges-Vevea Selection Model" = sel_ex,
+    "Precision Effect Test" = lm_ex,
+    "Precision Effect Estimate using Standard Error" = lm_ex,
+    "P-Curve (first value)" = pcurve_ex,
+    "P-Curve (last value)" = pcurve_ex
+  )
+  fields <- c("es", "LCL", "UCL", "k", "LCL90", "UCL90")
+  keep <- vapply(seq_len(n), function(i) {
+    spec <- models[i, , drop = FALSE]
+    role <- metaUI_model_role(spec, NA_character_)
+    if (is.na(role) || !role %in% names(expected_by_role)) return(FALSE)
+    exp_ex <- expected_by_role[[role]]
+    for (f in fields) {
+      actual <- if (f %in% names(spec)) metaUI_bg_parse_expr(spec[[f]][1]) else NULL
+      expected <- metaUI_bg_parse_expr(exp_ex[[f]])
+      if (f %in% c("LCL90", "UCL90") && is.null(actual)) next
+      if (!identical(actual, expected)) return(FALSE)
+    }
+    TRUE
+  }, logical(1))
+  which(keep)
+}
+
+metaUI_bg_worker_supported <- function(session = NULL, app_dir = ".") {
+  if (grepl("emscripten", R.version$os)) return(FALSE)
+  if (!is.null(session) && inherits(session, "MockShinySession")) return(FALSE)
+  cores <- tryCatch(parallel::detectCores(logical = TRUE), error = function(e) 1L)
+  if (!is.numeric(cores) || length(cores) != 1L || is.na(cores) || cores < 2L) return(FALSE)
+  if (!nzchar(metaUI_bg_rscript())) return(FALSE)
+  required <- c("helpers.R", "analysis.R")
+  all(file.exists(file.path(app_dir, required)))
+}
+
+metaUI_bg_spawn <- function(df, models, correlation = .6, aggregation = "unweighted",
+                            prediction_level = 95, order_idx = seq_len(nrow(models)),
+                            done_idx = integer(), app_dir = ".") {
+  rscript <- metaUI_bg_rscript()
+  if (!nzchar(rscript)) stop("Rscript executable not found.")
+  job_dir <- tempfile("metaui-bg-")
+  dir.create(job_dir, recursive = TRUE, showWarnings = FALSE)
+  saveRDS(list(
+    app_dir = normalizePath(app_dir, mustWork = TRUE),
+    lib_paths = .libPaths(),
+    df = df,
+    models = models,
+    correlation = correlation,
+    aggregation = aggregation,
+    prediction_level = prediction_level,
+    order_idx = as.integer(order_idx),
+    done_idx = as.integer(done_idx)
+  ), file.path(job_dir, "job.rds"))
+  worker_code <- c(
+    'run_worker <- function() {',
+    '  args <- commandArgs(trailingOnly = TRUE)',
+    '  job_dir <- args[1]',
+    '  cancel_path <- file.path(job_dir, "cancel")',
+    '  atomic_write_lines <- function(txt, path) {',
+    '    tmp <- paste0(path, ".tmp")',
+    '    writeLines(txt, tmp)',
+    '    file.rename(tmp, path)',
+    '  }',
+    '  atomic_save_rds <- function(obj, path) {',
+    '    tmp <- paste0(path, ".tmp")',
+    '    saveRDS(obj, tmp)',
+    '    file.rename(tmp, path)',
+    '  }',
+    '  on.exit(try(atomic_write_lines("1", file.path(job_dir, "exited.txt")), silent = TRUE), add = TRUE)',
+    '  atomic_write_lines(as.character(Sys.getpid()), file.path(job_dir, "pid.txt"))',
+    '  if (file.exists(cancel_path)) return(invisible(NULL))',
+    '  tryCatch({',
+    '    job <- readRDS(file.path(job_dir, "job.rds"))',
+    '    if (length(job$lib_paths)) .libPaths(job$lib_paths)',
+    '    setwd(job$app_dir)',
+    '    blas_control <- "RhpcBLASctl"',
+    '    if (!grepl("emscripten", R.version$os) && requireNamespace(blas_control, quietly = TRUE)) {',
+    '      try(getExportedValue(blas_control, "blas_set_num_threads")(1L), silent = TRUE)',
+    '    }',
+    '    suppressPackageStartupMessages({ library(dplyr); library(shiny) })',
+    '    work_env <- new.env(parent = globalenv())',
+    '    for (fn in c("helpers.R", "analysis.R", "dmetar_contributions.R")) {',
+    '      if (file.exists(fn)) source(fn, local = work_env)',
+    '    }',
+    '    if (file.exists(cancel_path)) return(invisible(NULL))',
+    '    ctx <- work_env$metaUI_fit_prepare(job$df, job$correlation, job$aggregation)',
+    '    todo <- setdiff(job$order_idx, job$done_idx)',
+    '    for (i in todo) {',
+    '      if (file.exists(cancel_path)) return(invisible(NULL))',
+    '      t0 <- proc.time()[["elapsed"]]',
+    '      part <- work_env$metaUI_fit_one_model(job$models[i, , drop = FALSE], ctx, job$correlation, job$prediction_level, parent_env = work_env)',
+    '      dt <- proc.time()[["elapsed"]] - t0',
+    '      if (file.exists(cancel_path)) return(invisible(NULL))',
+    '      atomic_save_rds(list(part = part, seconds = dt), file.path(job_dir, sprintf("part_%d.rds", i)))',
+    '    }',
+    '    if (file.exists(cancel_path)) return(invisible(NULL))',
+    '    atomic_save_rds(list(df_agg = ctx$get_df_agg(), bias_agg = ctx$get_bias_agg()), file.path(job_dir, "agg.rds"))',
+    '    atomic_write_lines("1", file.path(job_dir, "done.txt"))',
+    '  }, error = function(e) {',
+    '    try(atomic_save_rds(conditionMessage(e), file.path(job_dir, "error.rds")), silent = TRUE)',
+    '  })',
+    '  invisible(NULL)',
+    '}',
+    'run_worker()'
+  )
+  worker_script <- file.path(job_dir, "worker.R")
+  writeLines(worker_code, worker_script)
+  system2(rscript, c("--vanilla", worker_script, job_dir), wait = FALSE, stdout = FALSE, stderr = FALSE)
+  list(dir = job_dir, started = proc.time()[["elapsed"]], pid = NULL)
+}
+
+metaUI_bg_read_pid <- function(proc) {
+  if (!is.null(proc$pid)) return(proc$pid)
+  pf <- file.path(proc$dir, "pid.txt")
+  if (!file.exists(pf)) return(NULL)
+  val <- suppressWarnings(as.integer(readLines(pf, n = 1L, warn = FALSE)))
+  if (length(val) == 1L && is.finite(val) && val > 0L) val else NULL
+}
+
+metaUI_bg_pid_matches <- function(pid, job_dir) {
+  if (is.null(pid) || !is.finite(pid) || pid <= 0L) return(FALSE)
+  tag <- basename(job_dir)
+  if (.Platform$OS.type == "unix") {
+    if (dir.exists("/proc")) {
+      cmd_file <- file.path("/proc", pid, "cmdline")
+      if (!file.exists(cmd_file)) return(FALSE)
+      raw_bytes <- tryCatch(readBin(cmd_file, what = "raw", n = 4096L), error = function(e) raw())
+      if (!length(raw_bytes)) return(FALSE)
+      raw_bytes[raw_bytes == as.raw(0L)] <- charToRaw(" ")
+      cmd <- tryCatch(rawToChar(raw_bytes), error = function(e) "")
+      return(grepl(tag, cmd, fixed = TRUE))
+    }
+    cmd <- tryCatch(suppressWarnings(system2("ps", c("-p", as.character(pid), "-o", "command="), stdout = TRUE, stderr = FALSE)),
+      error = function(e) character())
+    return(length(cmd) > 0L && any(grepl(tag, cmd, fixed = TRUE)))
+  }
+  !file.exists(file.path(job_dir, "exited.txt"))
+}
+
+metaUI_bg_alive <- function(proc) {
+  if (is.null(proc) || is.null(proc$dir) || !dir.exists(proc$dir)) return(FALSE)
+  if (file.exists(file.path(proc$dir, "exited.txt"))) return(FALSE)
+  pid <- metaUI_bg_read_pid(proc)
+  if (is.null(pid)) return((proc.time()[["elapsed"]] - proc$started) < 20)
+  if (.Platform$OS.type == "unix") {
+    if (dir.exists("/proc")) {
+      st_file <- file.path("/proc", pid, "status")
+      if (!file.exists(st_file)) return(FALSE)
+      st <- tryCatch(readLines(st_file, warn = FALSE), error = function(e) character())
+      if (any(grepl("^State:\\s*Z", st))) return(FALSE)
+      return(metaUI_bg_pid_matches(pid, proc$dir))
+    }
+    if (!identical(suppressWarnings(system2("kill", c("-0", as.character(pid)), stdout = FALSE, stderr = FALSE)), 0L)) return(FALSE)
+    return(metaUI_bg_pid_matches(pid, proc$dir))
+  }
+  TRUE
+}
+
+metaUI_bg_harvest <- function(proc, n_models, parts) {
+  out_parts <- parts
+  new_idx <- integer()
+  added_seconds <- 0
+  pid <- metaUI_bg_read_pid(proc)
+  for (i in seq_len(n_models)) {
+    if (!is.null(out_parts[[i]])) next
+    pf <- file.path(proc$dir, sprintf("part_%d.rds", i))
+    if (file.exists(pf)) {
+      item <- tryCatch(readRDS(pf), error = function(e) NULL)
+      if (!is.null(item) && !is.null(item$part)) {
+        out_parts[[i]] <- item$part
+        new_idx <- c(new_idx, i)
+        if (is.numeric(item$seconds) && length(item$seconds) == 1L && is.finite(item$seconds)) {
+          added_seconds <- added_seconds + item$seconds
+        }
+      }
+    }
+  }
+  agg_path <- file.path(proc$dir, "agg.rds")
+  agg <- if (file.exists(agg_path)) tryCatch(readRDS(agg_path), error = function(e) NULL) else NULL
+  err_path <- file.path(proc$dir, "error.rds")
+  err <- if (file.exists(err_path)) tryCatch(readRDS(err_path), error = function(e) "Background worker failed") else NULL
+  list(
+    parts = out_parts,
+    new_idx = new_idx,
+    added_seconds = added_seconds,
+    agg = agg,
+    done = file.exists(file.path(proc$dir, "done.txt")),
+    error = err,
+    exited = file.exists(file.path(proc$dir, "exited.txt")),
+    pid = pid
+  )
+}
+
+metaUI_bg_stop <- function(proc, remove_dir = FALSE) {
+  if (is.null(proc) || is.null(proc$dir)) return(invisible(NULL))
+  if (dir.exists(proc$dir)) {
+    try(writeLines("1", file.path(proc$dir, "cancel")), silent = TRUE)
+    if (!file.exists(file.path(proc$dir, "exited.txt"))) {
+      pid <- metaUI_bg_read_pid(proc)
+      if (!is.null(pid) && metaUI_bg_pid_matches(pid, proc$dir)) {
+        try(tools::pskill(pid), silent = TRUE)
+      }
+    }
+    if (isTRUE(remove_dir)) try(unlink(proc$dir, recursive = TRUE, force = TRUE), silent = TRUE)
+  }
+  invisible(NULL)
 }
 
 # The conditional PET-PEESE estimate (Stanley & Doucouliagos, 2014): PEESE when PET's intercept

@@ -98,7 +98,17 @@ test_that("updating filters on non-Summary tabs flushes first, then fits Summary
     df2 <- df_filtered()
     expect_null(attr(fit_cached, "peek")(df2, env$models_to_run, env$correlation_dependent, env$aggregation_method[1]))
     expect_true(isTRUE(bg_state$active))
+    # moderation_reference() is non-blocking before model 1 finishes in the background.
+    expect_null(moderation_reference())
     expect_match(output$calculation_status, "Summary models are fitting in the background", fixed = TRUE)
+    tbl_initial <- output$moderation_table
+    expect_true(nzchar(tbl_initial))
+    # Advance until model 1 finishes in the background; moderation_reference() then updates without refitting.
+    deadline <- proc.time()[["elapsed"]] + 15
+    while (is.null(bg_state$parts[[1]]) && proc.time()[["elapsed"]] < deadline) {
+      later::run_now(0.05)
+    }
+    session$flushReact()
     tbl <- output$moderation_table
     expect_match(tbl, "Random-Effects Multilevel Model (as in paper)", fixed = TRUE)
     ref_val <- moderation_reference()$es
@@ -208,6 +218,10 @@ test_that("background Summary refitting respects fit_cache_entries = 0 and clear
     session$setInputs(metaui_tabs = "Summary")
     expect_equal(nrow(estimatesfiltered()), 2L)
     expect_match(output$calculation_status, "^Fitted in ", perl = TRUE)
+    # With fit_cache_entries = 0, downloading after Summary completes reuses the active result without refitting.
+    env$metaUI_fit_prepare <- function(...) stop("estimates_table_sync must not refit completed Summary")
+    expect_identical(estimates_table_sync(), estimatesfiltered())
+    env$metaUI_fit_prepare <- orig_prepare
   })
 })
 
@@ -261,5 +275,165 @@ test_that("apps generated without filters initialize subset_fit_cache for upload
     seeded2 <- bg_seed_from_subset(df_filtered(), 2L)
     expect_false(is.null(seeded2))
     expect_equal(seeded2$row$Model, env$models_to_run$name[2])
+  })
+})
+
+test_that("background subprocess worker orders models, harvests parts cleanly, and matches synchronous fits", {
+  skip_on_cran()
+  models <- metaui_default_models()
+  ord <- metaUI:::metaUI_bg_order(models, primary_model = "Random-Effects Multilevel Model")
+  expect_identical(models$name[ord[1]], "Random-Effects Multilevel Model")
+  expect_identical(models$name[ord[length(ord)]], "P-uniform star")
+
+  x <- fixture(); x$year <- rep(2015:2022, each = 2)
+  d <- prepared(x, filters = c(Year = "year"))
+  path <- tempfile("metaui-bg-proc-"); on.exit(unlink(path, recursive = TRUE), add = TRUE)
+  m2 <- metaui_default_models()[1:2, ]
+  suppressMessages(generate_shiny(d, "BgProc", primary_model = "Random-Effects Multilevel Model",
+    models = m2, save_to_folder = path, launch_app = FALSE))
+  proc <- metaUI:::metaUI_bg_spawn(d, m2, correlation = 0.6, aggregation = "unweighted",
+    prediction_level = 95, order_idx = c(1L, 2L), done_idx = integer(), app_dir = path)
+  on.exit(metaUI:::metaUI_bg_stop(proc, remove_dir = TRUE), add = TRUE)
+  parts <- vector("list", 2L)
+  agg <- NULL
+  deadline <- proc.time()[["elapsed"]] + 30
+  repeat {
+    h <- metaUI:::metaUI_bg_harvest(proc, 2L, parts)
+    parts <- h$parts
+    if (!is.null(h$agg)) agg <- h$agg
+    if (!is.null(h$error) || isTRUE(h$done) || (!any(vapply(parts, is.null, logical(1))) && !is.null(agg))) break
+    if (proc.time()[["elapsed"]] >= deadline) break
+    Sys.sleep(0.05)
+  }
+  expect_null(h$error)
+  expect_false(any(vapply(parts, is.null, logical(1))))
+  expect_false(is.null(agg$df_agg))
+  ctx <- metaUI:::metaUI_fit_prepare(d, 0.6, "unweighted")
+  assembled <- metaUI:::metaUI_fit_assemble(ctx, parts, m2, agg = agg)
+  direct <- metaUI:::metaUI_fit_models(d, m2, 0.6, "unweighted", 95)
+  expect_equal(assembled$table$es, direct$table$es, tolerance = 1e-10)
+  expect_equal(assembled$table$LCL, direct$table$LCL, tolerance = 1e-10)
+  expect_equal(assembled$df_agg$metaUI__effect_size, direct$df_agg$metaUI__effect_size, tolerance = 1e-12)
+  expect_equal(assembled$df_agg$metaUI__variance, direct$df_agg$metaUI__variance, tolerance = 1e-12)
+  # Worker function wrapper guarantees exited.txt is written on normal exit and PID verification rejects unrelated PIDs.
+  exited_deadline <- proc.time()[["elapsed"]] + 5
+  while (!file.exists(file.path(proc$dir, "exited.txt")) && proc.time()[["elapsed"]] < exited_deadline) Sys.sleep(0.05)
+  expect_true(file.exists(file.path(proc$dir, "exited.txt")))
+  expect_false(metaUI:::metaUI_bg_alive(proc))
+  expect_false(metaUI:::metaUI_bg_pid_matches(Sys.getpid(), proc$dir))
+  # Custom author models AND built-in fits with custom extractors are excluded from subprocess execution
+  # so parent options and metaUI__df stay exact.
+  custom_m <- metaui_model(
+    "Custom Offset",
+    fit = list(est = getOption("metaui.test.offset", 0) + nrow(metaUI__df) / 100, se = 0.1, k = nrow(df)),
+    es = mod$est, LCL = mod$est - 0.2, UCL = mod$est + 0.2, k = mod$k
+  )
+  custom_extractor_m <- metaui_model(
+    "Multilevel Custom Extract",
+    fit = metaUI_multilevel_fit(df),
+    es = mod$b + getOption("metaui.test.offset", 0),
+    LCL = mod$ci.lb, UCL = mod$ci.ub, k = nrow(metaUI__df)
+  )
+  backtick_extractor_m <- metaui_model(
+    "Multilevel Backtick Symbol",
+    fit = metaUI_multilevel_fit(df),
+    extract = "rma",
+    es = `mod$b`
+  )
+  expect_identical(backtick_extractor_m$es, "`mod$b`")
+  mixed <- dplyr::bind_rows(m2, custom_m, custom_extractor_m, backtick_extractor_m)
+  builtin_idx <- metaUI:::metaUI_bg_builtin_indices(mixed)
+  expect_identical(builtin_idx, c(1L, 2L))
+  # Verify mixed execution: worker runs only built-in rows without sourcing author models.R,
+  # while excluded custom rows run in-process with parent options and metaUI__df intact.
+  writeLines('stop("author models.R must not run in background worker")', file.path(path, "models.R"))
+  mix_proc <- metaUI:::metaUI_bg_spawn(d, mixed, correlation = 0.6, aggregation = "unweighted",
+    prediction_level = 95, order_idx = builtin_idx, done_idx = integer(), app_dir = path)
+  on.exit(metaUI:::metaUI_bg_stop(mix_proc, remove_dir = TRUE), add = TRUE)
+  mix_deadline <- proc.time()[["elapsed"]] + 30
+  mix_parts <- vector("list", nrow(mixed))
+  repeat {
+    mh <- metaUI:::metaUI_bg_harvest(mix_proc, nrow(mixed), mix_parts)
+    mix_parts <- mh$parts
+    if (isTRUE(mh$done) || !is.null(mh$error) || proc.time()[["elapsed"]] > mix_deadline) break
+    Sys.sleep(0.05)
+  }
+  expect_null(mh$error)
+  expect_true(isTRUE(mh$done))
+  expect_false(is.null(mix_parts[[1]]))
+  expect_false(is.null(mix_parts[[2]]))
+  expect_true(all(vapply(mix_parts[3:5], is.null, logical(1))))
+  old_opt <- options(metaui.test.offset = 0.25)
+  on.exit(options(old_opt), add = TRUE)
+  parent_env <- new.env(parent = asNamespace("metaUI"))
+  parent_env$metaUI__df <- d
+  parent_env[["mod$b"]] <- 0.16
+  mix_ctx <- metaUI:::metaUI_fit_prepare(d, 0.6, "unweighted")
+  for (i in setdiff(seq_len(nrow(mixed)), builtin_idx)) {
+    mix_parts[[i]] <- metaUI:::metaUI_fit_one_model(mixed[i, , drop = FALSE], mix_ctx, 0.6, 95, parent_env = parent_env)
+  }
+  expect_identical(vapply(mix_parts[3:5], function(p) p$row$status, character(1)), c("ok", "ok", "ok"))
+  expect_equal(mix_parts[[3]]$row$fit_es, 0.25 + nrow(d) / 100, tolerance = 1e-6)
+  expect_equal(mix_parts[[4]]$row$fit_es, mix_parts[[1]]$row$fit_es + 0.25, tolerance = 1e-6)
+  expect_equal(mix_parts[[4]]$row$k, nrow(d))
+  expect_equal(mix_parts[[5]]$row$fit_es, 0.16, tolerance = 1e-6)
+  # All default models (both multi-effect and one-effect-per-study) qualify as built-in.
+  all_def <- metaui_default_models(FALSE)
+  expect_identical(metaUI:::metaUI_bg_builtin_indices(all_def), seq_len(nrow(all_def)))
+  one_def <- metaui_default_models(TRUE)
+  expect_identical(metaUI:::metaUI_bg_builtin_indices(one_def), seq_len(nrow(one_def)))
+  # Vectorized unweighted aggregation does not overflow integer k * k at >46,340 effects in one study.
+  big_k <- 46341L
+  big_df <- data.frame(
+    metaUI__study_id = rep("S_big", big_k),
+    metaUI__effect_size = rep(0.2, big_k),
+    metaUI__variance = rep(0.04, big_k),
+    metaUI__se = rep(0.2, big_k),
+    metaUI__pvalue = rep(0.05, big_k),
+    metaUI__N = rep(50, big_k),
+    stringsAsFactors = FALSE
+  )
+  big_agg <- metaUI:::metaUI_aggregate(big_df, correlation = 0.6, method = "unweighted")
+  expect_true(is.finite(big_agg$metaUI__variance))
+  expected_v <- (0.6 * (big_k * 0.2)^2 + 0.4 * big_k * 0.04) / (as.numeric(big_k)^2)
+  expect_equal(big_agg$metaUI__variance, expected_v, tolerance = 1e-12)
+})
+
+test_that("estimates_table_sync recovers cleanly after mid-fit Summary validation yield", {
+  skip_on_cran()
+  x <- fixture(); x$year <- rep(2015:2022, each = 2)
+  d <- prepared(x, filters = c(Year = "year"))
+  path <- tempfile("metaui-sync-dl-"); on.exit(unlink(path, recursive = TRUE), add = TRUE)
+  m2 <- metaui_default_models()[1:2, ]
+  suppressMessages(generate_shiny(d, "SyncDl", primary_model = "Random-Effects Multilevel Model",
+    models = m2, save_to_folder = path, launch_app = FALSE))
+  env <- local_app(path)
+  shiny::testServer(env$server, {
+    init <- default_inputs(env)
+    init$metaUI__filter_Year <- c(2016, 2022)
+    init$sesoi <- 0.2
+    do.call(session$setInputs, c(init, list(metaui_tabs = "Moderation", go = 1)))
+    df1 <- df_filtered()
+    # Clear any pre-completed fit and simulate an active background subprocess before done.txt lands.
+    attr(fit_cached, "clear")()
+    bg_state$latest <- NULL
+    fake_dir <- tempfile("metaui-bg-fake-")
+    dir.create(fake_dir, recursive = TRUE)
+    on.exit(unlink(fake_dir, recursive = TRUE), add = TRUE)
+    bg_state$df <- df1
+    bg_state$parts <- vector("list", 2L)
+    bg_state$active <- TRUE
+    bg_state$proc <- list(dir = fake_dir, started = proc.time()[["elapsed"]], pid = NULL)
+    session$setInputs(metaui_tabs = "Summary")
+    # Mid-fit Summary yields a non-blocking validation message rather than blocking.
+    err <- tryCatch({ estimatesfiltered(); NULL }, error = function(e) e)
+    expect_true(inherits(err, "shiny.silent.error"))
+    expect_match(conditionMessage(err), "Finishing ", fixed = TRUE)
+    # Explicit download helper completes synchronously AND invalidates estimatesreactive() for Summary & equivalence.
+    tbl <- estimates_table_sync()
+    expect_equal(nrow(tbl), 2L)
+    session$flushReact()
+    expect_equal(nrow(estimatesfiltered()), 2L)
+    expect_true(is.data.frame(interval_assessment()))
   })
 })
