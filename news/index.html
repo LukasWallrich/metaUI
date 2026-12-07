@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">metaUI</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.2.0.9024</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.2.0.9025</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -36,6 +36,14 @@
       <small>Source: <a href="https://github.com/LukasWallrich/metaUI/blob/main/NEWS.md" class="external-link"><code>NEWS.md</code></a></small>
     </div>
 
+    <div class="section level2">
+<h2 class="pkg-version" data-toc-text="0.2.0.9025" id="metaui-0209025">metaUI 0.2.0.9025<a class="anchor" aria-label="anchor" href="#metaui-0209025"></a></h2>
+<ul><li>After updating filters on any non-Summary tab, <strong>Summary</strong> models now fit incrementally in the background right after the visible tab flushes:
+<ul><li>Preserves fast visible-tab updates while fitting one Summary model per <code><a href="https://later.r-lib.org/reference/later.html" class="external-link">later::later()</a></code> tick so the single R worker stays responsive to moderator switches, tab navigation, and further filter edits, reusing single-model fits already computed for the active tab.</li>
+<li>Supersedes and cancels any stale background fit cleanly if filters change again, and reuses already-finished models without duplicate fitting if the visitor opens <strong>Summary</strong> midway.</li>
+<li>Updates <code>#calculation_status</code> truthfully from <em>“Summary models are fitting in the background…”</em> to <em>“Fitted in X.XX s.”</em> once complete, making a subsequent switch to <strong>Summary</strong> near-instant.</li>
+</ul></li>
+</ul></div>
     <div class="section level2">
 <h2 class="pkg-version" data-toc-text="0.2.0.9024" id="metaui-0209024">metaUI 0.2.0.9024<a class="anchor" aria-label="anchor" href="#metaui-0209024"></a></h2>
 <ul><li>Reworked <strong>Outlier diagnostics</strong> point inspection so dense stacked clusters remain fully reachable:
