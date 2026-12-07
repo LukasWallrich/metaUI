@@ -181,7 +181,7 @@
   function splitRefName(raw) {
     var clean = String(raw == null ? '' : raw).replace(/\s+$/, '');
     var m = clean.match(/[\s\u00a0](\[source\s+\d+\])$/i);
-    if (m) return [clean.slice(0, m.index + 1), m[1]];
+    if (m) return [clean.slice(0, m.index + 1), m[1], false];
     var ws = clean.match(/[ \t\r\n]+(?=[^ \t\r\n]+$)/);
     var head = ws ? clean.slice(0, ws.index + ws[0].length) : '';
     var tail = ws ? clean.slice(ws.index + ws[0].length) : clean;
@@ -192,8 +192,10 @@
         tail = tail.slice(nb + 1);
       }
     }
-    if (tail.length > 24) return [clean, ''];
-    return [head, tail];
+    // Keep long unbroken tokens breakable in narrow tables while still anchoring the final
+    // characters to the icon so the trigger never orphans onto a line of its own.
+    if (tail.length > 24) return [head + tail.slice(0, -8), tail.slice(-8), true];
+    return [head, tail, false];
   }
   window.metaUI_render_ref = function (data, type, row) {
     if (type !== 'display') return data;
@@ -206,8 +208,9 @@
     var aria = escHtml('Reference for ' + plainName);
     var btn = '<button type="button" class="metaui-ref-toggle" aria-haspopup="dialog" aria-expanded="false" aria-label="' +
       aria + '"' + (title ? ' title="' + title + '"' : '') + '>' + quoteIcon + '</button>';
-    if (!parts[1]) return escHtml(parts[0]) + btn;
-    return escHtml(parts[0]) + '<span class="metaui-ref-nw">' + escHtml(parts[1]) + btn + '</span>';
+    var headHtml = parts[2] ? '<span class="metaui-ref-break">' + escHtml(parts[0]) + '</span>' : escHtml(parts[0]);
+    if (!parts[1]) return headHtml + btn;
+    return headHtml + '<span class="metaui-ref-nw">' + escHtml(parts[1]) + btn + '</span>';
   };
   function ensurePopover() {
     if (popover && document.body.contains(popover)) return popover;
