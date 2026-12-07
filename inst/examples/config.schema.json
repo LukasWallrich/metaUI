@@ -672,16 +672,48 @@
       "description": "Optional appearance settings: either a single main colour string (preset name: forest, teal, blue, navy, plum, burgundy, terracotta, slate; hex colour #RRGGBB or #RGB; or R colour name) or an app_design() settings object for interface styling and plot colours.",
       "oneOf": [
         {
-          "type": "string",
-          "pattern": "^(#[0-9a-fA-F]{3}|#[0-9a-fA-F]{6}|[a-zA-Z][a-zA-Z0-9]*)$"
+          "anyOf": [
+            {
+              "enum": [
+                "forest",
+                "teal",
+                "blue",
+                "navy",
+                "plum",
+                "burgundy",
+                "terracotta",
+                "slate"
+              ]
+            },
+            {
+              "type": "string",
+              "pattern": "^(#[0-9a-fA-F]{3}|#[0-9a-fA-F]{6}|[a-zA-Z][a-zA-Z0-9]*)$"
+            }
+          ]
         },
         {
           "type": "object",
           "additionalProperties": false,
           "properties": {
             "accent": {
-              "type": "string",
-              "pattern": "^(#[0-9a-fA-F]{3}|#[0-9a-fA-F]{6}|[a-zA-Z][a-zA-Z0-9]*)$"
+              "anyOf": [
+                {
+                  "enum": [
+                    "forest",
+                    "teal",
+                    "blue",
+                    "navy",
+                    "plum",
+                    "burgundy",
+                    "terracotta",
+                    "slate"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "pattern": "^(#[0-9a-fA-F]{3}|#[0-9a-fA-F]{6}|[a-zA-Z][a-zA-Z0-9]*)$"
+                }
+              ]
             },
             "background": {
               "type": "string",

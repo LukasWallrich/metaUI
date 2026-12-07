@@ -122,8 +122,14 @@ test_that("design_css() derives both light and dark ramps for default canvas, an
 })
 
 test_that("design_app() exposes all curated presets and light/dark preview", {
+  for (preset in names(metaUI:::design_palettes())) {
+    expect_s3_class(design_app(preset), "shiny.appobj")
+  }
   app <- design_app("burgundy")
-  expect_s3_class(app, "shiny.appobj")
+  ui_html <- as.character(app$httpHandler(list(REQUEST_METHOD = "GET", PATH_INFO = "/", QUERY_STRING = ""))$content)
+  for (preset in names(metaUI:::design_palettes())) {
+    expect_match(ui_html, paste0('value="', preset, '"'), fixed = TRUE)
+  }
   preview_light <- metaUI:::design_preview(app_design("burgundy"), theme = "light")
   preview_dark <- metaUI:::design_preview(app_design("burgundy"), theme = "dark")
   expect_match(preview_light, 'data-theme="light"', fixed = TRUE)
