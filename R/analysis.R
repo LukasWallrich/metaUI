@@ -2269,6 +2269,7 @@ metaUI_forest_chunks <- function(rows, order, per_page) {
 metaUI_forest_plot <- function(rows, scale, colours = metaUI_plot_colours(), label_width = NULL, top_axis = FALSE, family = colours$family, axis_title = NULL, capacity = NULL, limits = NULL, primary_model = NULL, primary_note = NULL) {
   # As on screen: model summaries first, and an effect is named by its study, with its number
   # only where the study has several.
+  author_lbl_attr <- attr(rows, "author_es_label")
   rows <- rbind(rows[rows$kind == "Model summary", , drop = FALSE], rows[rows$kind != "Model summary", , drop = FALSE])
   if (!is.null(primary_model) && !is.null(primary_note) && length(primary_note) == 1L && !is.na(primary_note) && nzchar(primary_note)) {
     hit <- rows$kind == "Model summary" & as.character(rows$label) == primary_model
@@ -2279,7 +2280,6 @@ metaUI_forest_plot <- function(rows, scale, colours = metaUI_plot_colours(), lab
   capacity <- max(nrow(rows), capacity)
   rows$row <- rev(seq_len(nrow(rows))) + capacity - nrow(rows)
   if (!is.null(rows$study)) {
-    author_lbl_attr <- attr(rows, "author_es_label")
     effect <- rows$kind == "Selected effect" & !is.na(rows$study)
     several <- rows$study %in% rows$study[effect][duplicated(rows$study[effect])]
     idx_eff <- which(effect)
