@@ -980,14 +980,20 @@ metaUI_forest_html <- function(rows, axis_title, studies = NULL, details = NULL,
   page <- suppressWarnings(as.integer(page))
   page <- if (length(page) == 1L && !is.na(page)) max(1L, min(page, pages)) else 1L
   from <- (page - 1L) * page_size + 1L; to <- min(page * page_size, length(shown))
+  author_lbl_attr <- attr(rows, "author_es_label")
   study_rows <- vapply(shown[seq(from, length.out = max(0L, to - from + 1L))], function(s) {
     index <- starts[s]:ends[s]
     one <- function(i, label, class) paste0('<tr class="', class, '" data-es="', effects$es[i], '"><td>', label, "</td>", values(effects[i, ]),
       '<td class="metaui-track-cell">', metaUI_track_row(scale, effects$es[i], effects$LCL[i], effects$UCL[i], size = size[i], ref = ref), "</td></tr>")
     name <- groups$values[s]
     mark <- if (identical(name, found)) " metaui-found" else ""
-    if (length(index) == 1L) return(one(index, esc(name), paste0("metaui-forest-single", mark)))
     labels <- substring(effects$label[index], nchar(name) + 3L)
+    if (length(index) == 1L) {
+      is_author <- if (is.logical(author_lbl_attr) && length(author_lbl_attr) == 1L && !is.na(author_lbl_attr)) author_lbl_attr else (nzchar(trimws(labels[1])) && !grepl("^[0-9]+$", trimws(labels[1])))
+      tag <- metaUI_forest_effect_tag(labels[1], effects$effect_id[index], is_author, multi_study = FALSE, capital = TRUE)
+      single_lbl <- if (nzchar(tag)) paste0(esc(name), ' <span class="metaui-forest-count">\u2014 ', esc(tag), "</span>") else esc(name)
+      return(one(index, single_lbl, paste0("metaui-forest-single", mark)))
+    }
     # Several effects: one combined row, which opens to show them (metaui.js).
     combined <- match(name, studies$study)
     head <- paste0('<button type="button" class="metaui-forest-toggle" aria-expanded="false">', esc(name), ' <span class="metaui-forest-count">\u00b7 ', length(index), "\u00a0effects</span></button>")
@@ -997,8 +1003,10 @@ metaUI_forest_html <- function(rows, axis_title, studies = NULL, details = NULL,
       paste(vapply(seq_along(index), function(j) {
         detail <- if (is.null(details)) "" else details[paste(effects$study[index[j]], effects$effect_id[index[j]])]
         lbl_j <- trimws(labels[j])
-        eff_txt <- if (grepl("^[0-9]+$", lbl_j)) paste0("Effect ", esc(lbl_j)) else paste0("Effect: ", esc(lbl_j))
-        one(index[j], paste0(eff_txt, if (!is.na(detail) && nzchar(detail)) paste0(' <span class="metaui-forest-count">', esc(detail), "</span>")), "metaui-forest-effect metaui-forest-closed")
+        is_author <- if (is.logical(author_lbl_attr) && length(author_lbl_attr) == 1L && !is.na(author_lbl_attr)) author_lbl_attr else (nzchar(lbl_j) && !grepl("^[0-9]+$", lbl_j))
+        eff_txt <- metaUI_forest_effect_tag(lbl_j, effects$effect_id[index[j]], is_author, multi_study = TRUE, capital = TRUE)
+        if (!nzchar(eff_txt)) eff_txt <- paste("Effect", j)
+        one(index[j], paste0(esc(eff_txt), if (!is.na(detail) && nzchar(detail)) paste0(' <span class="metaui-forest-count">', esc(detail), "</span>")), "metaui-forest-effect metaui-forest-closed")
       }, character(1)), collapse = ""))
   }, character(1))
   # A menu of pages goes straight to any page; the count says which studies it holds.
@@ -2053,6 +2061,7 @@ metaUI_validate_upload <- function(df, built) {
   if ("metaUI__N" %in% names(df)) { n <- suppressWarnings(as.numeric(df$metaUI__N)); n[!is.finite(n) | n <= 0] <- NA_real_; df$metaUI__N <- n }
   metaUI_validate_prepared(df)
   metaUI_validate_alternatives(df, specs)
+  attr(df, "metaUI_author_es_label") <- metaUI_has_author_es_label(built)
   if (length(specs)) {
     attr(df, "metaUI_alternatives") <- specs
     attr(df, "metaUI_input_scale") <- input_scale
@@ -2123,6 +2132,37 @@ metaUI_forest_studies <- function(aggregated) {
   out
 }
 
+# Whether `df` carries an author-mapped es_label (vs auto-numbered per-study row indices).
+metaUI_has_author_es_label <- function(df) {
+  if (is.null(df)) return(FALSE)
+  flag <- attr(df, "metaUI_author_es_label")
+  if (is.logical(flag) && length(flag) == 1L && !is.na(flag)) return(flag)
+  val_meta <- attr(df, "metaUI_validation")
+  if (!is.null(val_meta) && !is.null(val_meta$mapping) && "label" %in% names(val_meta$mapping)) {
+    return(!is.na(val_meta$mapping$label))
+  }
+  src <- attr(df, "metaUI_source_data")
+  if (!is.null(src) && !identical(src, df)) return(metaUI_has_author_es_label(src))
+  "metaUI__es_label" %in% names(df) && !is.numeric(df$metaUI__es_label)
+}
+
+# Shared unambiguous effect tag for forest HTML, CSV, and PDF/PNG renderers.
+metaUI_forest_effect_tag <- function(raw_lbl, effect_id, author_label = FALSE, multi_study = FALSE, capital = FALSE) {
+  raw_lbl <- if (is.null(raw_lbl) || is.na(raw_lbl)) "" else trimws(as.character(raw_lbl))
+  if (isTRUE(author_label) && nzchar(raw_lbl)) {
+    return(paste0("Effect: ", raw_lbl))
+  }
+  num_id <- if (!isTRUE(author_label) && nzchar(raw_lbl)) {
+    raw_lbl
+  } else if (!is.null(effect_id) && !is.na(effect_id) && nzchar(trimws(as.character(effect_id)))) {
+    trimws(as.character(effect_id))
+  } else ""
+  if (nzchar(num_id) && (isTRUE(multi_study) || (!isTRUE(author_label) && !identical(num_id, "1")))) {
+    return(paste0(if (isTRUE(capital)) "Effect " else "effect ", num_id))
+  }
+  ""
+}
+
 # Forest plot CSV rows: matches the interactive forest table by inserting a "Combined study" row
 # ahead of each multi-effect study's individual effects, followed by model summaries.
 metaUI_forest_csv_rows <- function(rows, studies = NULL) {
@@ -2132,10 +2172,13 @@ metaUI_forest_csv_rows <- function(rows, studies = NULL) {
   study_order <- unique(effects$study)
   group_id <- match(effects$study, study_order)
   counts <- tabulate(group_id, nbins = length(study_order))
+  author_lbl_attr <- attr(rows, "author_es_label")
   sub_lbl <- trimws(substring(effects$label, nchar(effects$study) + 3L))
-  eff_part <- ifelse(grepl("^[0-9]+$", sub_lbl), paste0("effect ", sub_lbl), paste0("Effect: ", sub_lbl))
-  effects$label <- ifelse(counts[group_id] > 1L | !grepl("^[0-9]+$", sub_lbl) | sub_lbl != "1",
-    paste0(effects$study, " \u2014 ", eff_part), effects$study)
+  effects$label <- vapply(seq_len(nrow(effects)), function(i) {
+    is_author <- if (is.logical(author_lbl_attr) && length(author_lbl_attr) == 1L && !is.na(author_lbl_attr)) author_lbl_attr else (nzchar(sub_lbl[i]) && !grepl("^[0-9]+$", sub_lbl[i]))
+    tag <- metaUI_forest_effect_tag(sub_lbl[i], effects$effect_id[i], is_author, multi_study = counts[group_id[i]] > 1L, capital = FALSE)
+    if (nzchar(tag)) paste0(effects$study[i], " \u2014 ", tag) else effects$study[i]
+  }, character(1))
   if (is.null(studies) || !nrow(studies)) {
     out <- rbind(effects, summaries)
     rownames(out) <- NULL
@@ -2168,8 +2211,9 @@ metaUI_forest_rows <- function(df, estimates, models = NULL, primary = NULL) {
   study_num <- suppressWarnings(as.numeric(study_chr))
   study_num[!is.finite(study_num)] <- NA_real_
   df <- df[order(study_num, study_chr, suppressWarnings(as.numeric(as.character(df$metaUI__effect_id))), as.character(df$metaUI__effect_id)), , drop = FALSE]
-  label <- if ("metaUI__es_label" %in% names(df)) df$metaUI__es_label else df$metaUI__effect_id
-  rows <- data.frame(label = paste(df$metaUI__study_id, label, sep = ": "),
+  raw_es <- if ("metaUI__es_label" %in% names(df)) trimws(as.character(df$metaUI__es_label)) else rep("", nrow(df))
+  raw_es[is.na(raw_es)] <- ""
+  rows <- data.frame(label = paste(df$metaUI__study_id, raw_es, sep = ": "),
     kind = "Selected effect", study = as.character(df$metaUI__study_id),
     effect_id = as.character(df$metaUI__effect_id), fit_es = df$metaUI__effect_size,
     fit_LCL = df$metaUI__effect_size - stats::qnorm(.975) * df$metaUI__se,
@@ -2189,6 +2233,7 @@ metaUI_forest_rows <- function(df, estimates, models = NULL, primary = NULL) {
   rows$row <- rev(seq_len(nrow(rows)))
   # Kept apart from the columns, which are also the plot data download.
   if ("interval_type" %in% names(summaries)) attr(rows, "interval_types") <- stats::setNames(summaries$interval_type, summaries$Model)
+  attr(rows, "author_es_label") <- metaUI_has_author_es_label(df)
   rows
 }
 
@@ -2196,7 +2241,10 @@ metaUI_forest_rows <- function(df, estimates, models = NULL, primary = NULL) {
 metaUI_forest_subset <- function(rows, order) {
   effects <- rows[rows$kind == "Selected effect" & rows$study %in% order, , drop = FALSE]
   effects <- effects[order(match(effects$study, order), seq_len(nrow(effects))), , drop = FALSE]
-  rbind(effects, rows[rows$kind == "Model summary", , drop = FALSE])
+  out <- rbind(effects, rows[rows$kind == "Model summary", , drop = FALSE])
+  attr(out, "interval_types") <- attr(rows, "interval_types")
+  attr(out, "author_es_label") <- attr(rows, "author_es_label")
+  out
 }
 # Pages for the PDF download: whole studies, in the order on screen, up to per_page effects on a page
 # (a study with more effects has a page to itself).
@@ -2229,12 +2277,18 @@ metaUI_forest_plot <- function(rows, scale, colours = metaUI_plot_colours(), lab
   capacity <- max(nrow(rows), capacity)
   rows$row <- rev(seq_len(nrow(rows))) + capacity - nrow(rows)
   if (!is.null(rows$study)) {
+    author_lbl_attr <- attr(rows, "author_es_label")
     effect <- rows$kind == "Selected effect" & !is.na(rows$study)
     several <- rows$study %in% rows$study[effect][duplicated(rows$study[effect])]
-    sub_lbl <- trimws(substring(rows$label[effect], nchar(rows$study[effect]) + 3L))
-    eff_part <- ifelse(grepl("^[0-9]+$", sub_lbl), paste0("effect ", sub_lbl), paste0("Effect: ", sub_lbl))
-    rows$label[effect] <- ifelse(several[effect],
-      paste0(rows$study[effect], ", ", eff_part), rows$study[effect])
+    idx_eff <- which(effect)
+    sub_lbl <- trimws(substring(rows$label[idx_eff], nchar(rows$study[idx_eff]) + 3L))
+    rows$label[idx_eff] <- vapply(seq_along(idx_eff), function(k) {
+      i <- idx_eff[k]
+      is_author <- if (is.logical(author_lbl_attr) && length(author_lbl_attr) == 1L && !is.na(author_lbl_attr)) author_lbl_attr else (nzchar(sub_lbl[k]) && !grepl("^[0-9]+$", sub_lbl[k]))
+      eff_id <- if ("effect_id" %in% names(rows)) rows$effect_id[i] else NA_character_
+      tag <- metaUI_forest_effect_tag(sub_lbl[k], eff_id, is_author, multi_study = several[i], capital = FALSE)
+      if (nzchar(tag)) paste0(rows$study[i], ", ", tag) else rows$study[i]
+    }, character(1))
   }
   # The estimate and its interval, as in the screen's columns.
   digits <- metaUI_digits(rows$LCL, rows$UCL)

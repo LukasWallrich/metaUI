@@ -910,12 +910,7 @@ metaUI_outlier_details <- function(outliers, df, scale_label = "Effect size", va
   has_url <- "metaUI__url" %in% names(outliers)
   filter_cols <- grep("^metaUI__filter_", names(outliers), value = TRUE)
   study_counts <- table(as.character(df$metaUI__study_id))
-  val_meta <- attr(df, "metaUI_validation")
-  author_es_label <- if (!is.null(val_meta) && !is.null(val_meta$mapping)) {
-    !is.na(val_meta$mapping$label)
-  } else {
-    has_es_label && !is.numeric(outliers$metaUI__es_label)
-  }
+  author_es_label <- metaUI_has_author_es_label(df)
   es_type <- if ("metaUI__es_type" %in% names(df) && nrow(df)) as.character(df$metaUI__es_type[1]) else ""
   tip_scale <- if (es_type %in% c("ZCOR", "COR")) "r" else scale_label
   info_idx <- if (!is.null(study_info) && nrow(study_info)) match(as.character(outliers$metaUI__study_id), study_info$study) else rep(NA_integer_, n_rows)

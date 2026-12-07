@@ -541,4 +541,30 @@ test_that("metaUI_outlier_details formats reference, study, effect label, trunca
   c_num <- metaUI:::metaUI_forest_csv_rows(r_num, metaUI:::metaUI_forest_studies(f_num$df_agg))
   expect_true(any(c_num$label == "Gamma (2022), sample 1 \u2014 effect 4"))
   expect_true(any(c_num$label == "Delta (2023)"))
+  # Numeric author es_label stays "Effect: 45" across upload round-trip and all forest renderers;
+  # blank author labels fall back to effect_id without a dangling "Effect:", and singleton custom labels agree across HTML/CSV/PDF.
+  raw_auth_num <- data.frame(
+    study = c("NumStudy (2020)", "NumStudy (2020)", "SingleCustom (2021)"),
+    es_code = c(45, NA, 99),
+    r = c(0.40, 0.15, 0.25),
+    vr = c(0.02, 0.02, 0.02),
+    stringsAsFactors = FALSE
+  )
+  d_auth_num <- prepare_data(raw_auth_num, "study", "r", variance = "vr", es_type = "COR",
+    variance_scale = "r", fitting_scale = "r", es_label = "es_code")
+  uploaded <- metaUI:::metaUI_validate_upload(as.data.frame(d_auth_num), d_auth_num)
+  out_up <- metaUI:::metaUI_outlier_details(uploaded[1, , drop = FALSE], uploaded, scale_label = "Correlation (r)")
+  expect_identical(out_up$title, "NumStudy (2020) \u2014 Effect: 45")
+  f_an <- metaUI:::metaUI_fit_models(d_auth_num, m_one)
+  r_an <- metaUI:::metaUI_forest_rows(d_auth_num, f_an$table, m_one)
+  h_an <- metaUI:::metaUI_forest_html(r_an, "r", studies = metaUI:::metaUI_forest_studies(f_an$df_agg))
+  c_an <- metaUI:::metaUI_forest_csv_rows(r_an, metaUI:::metaUI_forest_studies(f_an$df_agg))
+  p_an <- metaUI:::metaUI_forest_plot(r_an, "r")
+  expect_match(h_an, "Effect: 45", fixed = TRUE)
+  expect_match(h_an, "Effect 2", fixed = TRUE)
+  expect_no_match(h_an, "Effect: <", fixed = TRUE)
+  expect_match(h_an, "SingleCustom (2021)", fixed = TRUE)
+  expect_match(h_an, "Effect: 99", fixed = TRUE)
+  expect_true(all(c("NumStudy (2020) \u2014 Effect: 45", "NumStudy (2020) \u2014 effect 2", "SingleCustom (2021) \u2014 Effect: 99") %in% c_an$label))
+  expect_true(all(c("NumStudy (2020), Effect: 45", "NumStudy (2020), effect 2", "SingleCustom (2021), Effect: 99") %in% p_an$data$label))
 })

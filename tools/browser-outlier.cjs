@@ -227,25 +227,40 @@ async function getOutlierPoints() {
     return p && !p.hidden && p.getAttribute('data-outlier-idx') === '0';
   }, null, { timeout: 5000 });
 
-  // 6. Mobile viewport (390x844): panel opens below plot without horizontal overflow.
-  await page.keyboard.press('Escape');
-  await page.waitForFunction(() => document.getElementById('metaui-outlier-details')?.hidden === true, null, { timeout: 5000 });
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.locator('#violin').scrollIntoViewIfNeeded();
-  await page.waitForTimeout(400);
-  const mobilePts = await getOutlierPoints();
-  await page.mouse.click(mobilePts[0].x, mobilePts[0].y);
-  await page.waitForFunction(() => {
+  // 6. Touch-enabled mobile viewport (390x844): tap dots to open & switch panel below plot without overflow.
+  const mctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  const mpage = await mctx.newPage();
+  mpage.on('pageerror', e => errors.push(e.message));
+  await mpage.goto(url);
+  await mpage.waitForFunction(() => window.Shiny?.shinyapp?.$socket?.readyState === 1);
+  await mpage.waitForFunction(() => !document.querySelector('.shiny-busy') && (document.querySelector('#selection_overview')?.textContent || '').includes('100'), null, { timeout: 30000 });
+  await mpage.getByRole('tab', { name: 'Outlier diagnostics', exact: true }).click();
+  await mpage.waitForFunction(() => {
+    const gd = document.getElementById('violin');
+    return !document.querySelector('.metaui-pane-loading') &&
+      gd && gd.data && gd.data[1] && gd.data[1].x && gd.data[1].x.length >= 10 && gd._fullLayout;
+  }, null, { timeout: 60000 });
+  await mpage.locator('#violin').scrollIntoViewIfNeeded();
+  await mpage.waitForTimeout(350);
+  const mobilePts = await mpage.evaluate(() => {
+    const gd = document.getElementById('violin');
+    const trace = gd.data[1]; const fl = gd._fullLayout; const rect = gd.getBoundingClientRect();
+    return trace.x.map((xv, i) => ({
+      idx: i, x: rect.left + fl.margin.l + fl.xaxis.l2p(xv), y: rect.top + fl.margin.t + fl.yaxis.l2p(trace.y[i])
+    }));
+  });
+  await mpage.touchscreen.tap(mobilePts[0].x, mobilePts[0].y);
+  await mpage.waitForFunction(() => {
     const p = document.getElementById('metaui-outlier-details');
     return p && !p.hidden && p.getAttribute('data-outlier-idx') === '0';
   }, null, { timeout: 5000 });
-  await page.mouse.click(mobilePts[1].x, mobilePts[1].y);
-  await page.waitForFunction(() => {
+  await mpage.touchscreen.tap(mobilePts[1].x, mobilePts[1].y);
+  await mpage.waitForFunction(() => {
     const p = document.getElementById('metaui-outlier-details');
     return p && !p.hidden && p.getAttribute('data-outlier-idx') === '1';
   }, null, { timeout: 5000 });
-  await page.locator('#metaui-outlier-details').scrollIntoViewIfNeeded();
-  const mobileCheck = await page.evaluate(() => {
+  await mpage.locator('#metaui-outlier-details').scrollIntoViewIfNeeded();
+  const mobileCheck = await mpage.evaluate(() => {
     const v = document.getElementById('violin').getBoundingClientRect();
     const p = document.getElementById('metaui-outlier-details').getBoundingClientRect();
     return {
@@ -256,7 +271,8 @@ async function getOutlierPoints() {
   });
   assert(mobileCheck.overflow <= 1, `Mobile horizontal overflow: ${mobileCheck.overflow}px`);
   assert(mobileCheck.panelTop >= mobileCheck.violinBottom - 1, 'Mobile panel overlapped #violin');
-  await page.screenshot({ path: path.join(evidence, 'mobile-390-outlier.png') });
+  await mpage.screenshot({ path: path.join(evidence, 'mobile-390-outlier.png') });
+  await mctx.close();
 
   assert.deepEqual(errors, [], `JS page errors: ${errors.join('; ')}`);
   fs.writeFileSync(path.join(evidence, 'result.json'), JSON.stringify({

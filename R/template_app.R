@@ -635,6 +635,7 @@ glue_string <- ('
     if (length(metaUI_computation_specs(metaUI__df))) df <- metaUI_select_computation(df,
       if (is.null(input$computation)) "primary" else input$computation, contract = source_df)
     attr(df, "metaUI_source_data") <- source_df
+    attr(df, "metaUI_author_es_label") <- metaUI_has_author_es_label(source_df)
     attr(df, "metaUI_applied_filters") <- applied_filters
     attr(df, "metaUI_upload_info") <- state_values$upload_info # label results with the data they used
     attr(df, "metaUI_filter_report") <- list(available_rows = available_rows,
