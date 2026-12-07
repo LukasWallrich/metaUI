@@ -461,7 +461,7 @@ test_that("Sample table keeps plain searchable labels and deduplicates by-source
   expect_length(dt_gap_idx, 1L)
   expect_match(css_lines[dt_gap_idx], "^  #sample_table tbody td\\.dt-right", perl = TRUE)
   expect_true(any(grepl("^@media \\(min-width: 768px\\) \\{$", css_lines[seq_len(dt_gap_idx - 1L)])))
-  expect_match(css_text, "@media \\(min-width: 768px\\) \\{\\n  #sample_table td:first-child, #sample_table th:first-child \\{ min-width: 14rem; \\}\\n  #sample_table tbody td\\.dt-right \\+ td:not\\(\\.dt-right\\)", perl = TRUE)
+  expect_match(css_text, "@media \\(min-width: 768px\\) \\{\\n  #sample_table td:first-child, #sample_table th:first-child \\{ min-width: 14rem; \\}\\n  #sample_table tbody td\\.dt-right \\+ td:not\\(\\.dt-right\\).*padding-left: 24px !important;", perl = TRUE)
   expect_match(css_text, "@media \\(min-width: 1024px\\) \\{ #sample_table td:first-child, #sample_table th:first-child \\{ min-width: 16rem; \\} \\}", perl = TRUE)
 })
 
