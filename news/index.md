@@ -1,5 +1,13 @@
 # Changelog
 
+## metaUI 0.2.0.9018
+
+- In the **Sample** breakdown, zero-count `(Missing)` entries are no
+  longer counted as empty substantive categories in the *“N
+  category/categories have no selected effects”* note, while still
+  appearing as a dedicated `(Missing)` row whenever selected effects
+  have missing values.
+
 ## metaUI 0.2.0.9017
 
 - Added `options = list(primary_note = ...)` (and matching JSON
