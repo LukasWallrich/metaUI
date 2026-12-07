@@ -1,3 +1,11 @@
+# metaUI 0.2.0.9028
+
+- Made non-Summary tab filter updates fast and non-blocking on large datasets:
+  - Fixed hidden-tab preloading in `metaui.js` so switching tabs or clicking **Update results** immediately cancels and re-suspends any preloading hidden pane (preventing hidden **Forest plot** or other tabs from running synchronously during a **Moderation** update).
+  - Made the **Moderation** overall-effect reference line (`moderation_reference()`) non-blocking so **Moderation** renders immediately at its inherent fit cost and adds the overall reference line as soon as the primary model finishes once in the background, sharing that fit with **Summary**.
+  - On multi-core native R hosts, background **Summary** fitting now runs in a clean `Rscript` subprocess (with single-threaded BLAS, primary model first and P-uniform* last, clean cancellation, and automatic fallback to in-process `later::later()` ticks on webR, single-core hosts, and `testServer`) so long estimators never block interactive moderator or tab switches.
+  - Vectorized `metaUI_aggregate()`, made `metaUI_fit_prepare()` study aggregations lazy, and cached paired `metaUI_puni_star_interval()` `LCL90`/`UCL90` calls to eliminate redundant profile-likelihood optimizations.
+
 # metaUI 0.2.0.9027
 
 - Improved **Sample** table column sizing and mobile stacked-card alignment:

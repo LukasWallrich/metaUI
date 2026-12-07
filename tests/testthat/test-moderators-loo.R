@@ -98,7 +98,17 @@ test_that("updating filters on non-Summary tabs flushes first, then fits Summary
     df2 <- df_filtered()
     expect_null(attr(fit_cached, "peek")(df2, env$models_to_run, env$correlation_dependent, env$aggregation_method[1]))
     expect_true(isTRUE(bg_state$active))
+    # moderation_reference() is non-blocking before model 1 finishes in the background.
+    expect_null(moderation_reference())
     expect_match(output$calculation_status, "Summary models are fitting in the background", fixed = TRUE)
+    tbl_initial <- output$moderation_table
+    expect_true(nzchar(tbl_initial))
+    # Advance until model 1 finishes in the background; moderation_reference() then updates without refitting.
+    deadline <- proc.time()[["elapsed"]] + 15
+    while (is.null(bg_state$parts[[1]]) && proc.time()[["elapsed"]] < deadline) {
+      later::run_now(0.05)
+    }
+    session$flushReact()
     tbl <- output$moderation_table
     expect_match(tbl, "Random-Effects Multilevel Model (as in paper)", fixed = TRUE)
     ref_val <- moderation_reference()$es
@@ -262,4 +272,43 @@ test_that("apps generated without filters initialize subset_fit_cache for upload
     expect_false(is.null(seeded2))
     expect_equal(seeded2$row$Model, env$models_to_run$name[2])
   })
+})
+
+test_that("background subprocess worker orders models, harvests parts cleanly, and matches synchronous fits", {
+  skip_on_cran()
+  models <- metaui_default_models()
+  ord <- metaUI:::metaUI_bg_order(models, primary_model = "Random-Effects Multilevel Model")
+  expect_identical(models$name[ord[1]], "Random-Effects Multilevel Model")
+  expect_identical(models$name[ord[length(ord)]], "P-uniform star")
+
+  x <- fixture(); x$year <- rep(2015:2022, each = 2)
+  d <- prepared(x, filters = c(Year = "year"))
+  path <- tempfile("metaui-bg-proc-"); on.exit(unlink(path, recursive = TRUE), add = TRUE)
+  m2 <- metaui_default_models()[1:2, ]
+  suppressMessages(generate_shiny(d, "BgProc", primary_model = "Random-Effects Multilevel Model",
+    models = m2, save_to_folder = path, launch_app = FALSE))
+  proc <- metaUI:::metaUI_bg_spawn(d, m2, correlation = 0.6, aggregation = "unweighted",
+    prediction_level = 95, order_idx = c(1L, 2L), done_idx = integer(), app_dir = path)
+  on.exit(metaUI:::metaUI_bg_stop(proc, remove_dir = TRUE), add = TRUE)
+  parts <- vector("list", 2L)
+  agg <- NULL
+  deadline <- proc.time()[["elapsed"]] + 30
+  repeat {
+    h <- metaUI:::metaUI_bg_harvest(proc, 2L, parts)
+    parts <- h$parts
+    if (!is.null(h$agg)) agg <- h$agg
+    if (!is.null(h$error) || isTRUE(h$done) || (!any(vapply(parts, is.null, logical(1))) && !is.null(agg))) break
+    if (proc.time()[["elapsed"]] >= deadline) break
+    Sys.sleep(0.05)
+  }
+  expect_null(h$error)
+  expect_false(any(vapply(parts, is.null, logical(1))))
+  expect_false(is.null(agg$df_agg))
+  ctx <- metaUI:::metaUI_fit_prepare(d, 0.6, "unweighted")
+  assembled <- metaUI:::metaUI_fit_assemble(ctx, parts, m2, agg = agg)
+  direct <- metaUI:::metaUI_fit_models(d, m2, 0.6, "unweighted", 95)
+  expect_equal(assembled$table$es, direct$table$es, tolerance = 1e-10)
+  expect_equal(assembled$table$LCL, direct$table$LCL, tolerance = 1e-10)
+  expect_equal(assembled$df_agg$metaUI__effect_size, direct$df_agg$metaUI__effect_size, tolerance = 1e-12)
+  expect_equal(assembled$df_agg$metaUI__variance, direct$df_agg$metaUI__variance, tolerance = 1e-12)
 })
