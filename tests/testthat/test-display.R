@@ -352,3 +352,25 @@ test_that("options$primary_note labels a package primary model without duplicati
   expect_identical(length(gregexpr("Bayesian normal-normal model", mix_help, fixed = TRUE)[[1]]), 1L)
   expect_match(mix_help, "Bayesian normal-normal model <span class='metaui-primary-note'>\\(as in paper\\)</span></dt>", perl = TRUE)
 })
+
+test_that("metaUI_bars_html does not count (Missing) as an empty category", {
+  x <- factor(c("A", "A", "B"), levels = c("A", "B", "(Missing)"))
+  counts <- metaUI:::summarise_categorical(x, "Group")
+  html <- metaUI:::metaUI_bars_html(counts, "Group")
+  expect_no_match(html, "no selected effects", fixed = TRUE)
+  expect_match(html, "<td>A</td>", fixed = TRUE)
+  expect_match(html, "<td>B</td>", fixed = TRUE)
+  # When a substantive category is empty alongside (Missing), only the substantive category is counted.
+  x2 <- factor(c("A", "A"), levels = c("A", "B", "C", "(Missing)"))
+  counts2 <- metaUI:::summarise_categorical(x2, "Group")
+  html2 <- metaUI:::metaUI_bars_html(counts2, "Group")
+  expect_match(html2, "2 categories have no selected effects.", fixed = TRUE)
+  x3 <- factor(c("A", "A"), levels = c("A", "B", "(Missing)"))
+  html3 <- metaUI:::metaUI_bars_html(metaUI:::summarise_categorical(x3, "Group"), "Group")
+  expect_match(html3, "1 category has no selected effects.", fixed = TRUE)
+  # When (Missing) has selected effects, it is still shown as its own row.
+  x4 <- factor(c("A", "(Missing)"), levels = c("A", "(Missing)"))
+  html4 <- metaUI:::metaUI_bars_html(metaUI:::summarise_categorical(x4, "Group"), "Group")
+  expect_match(html4, "<td>(Missing)</td>", fixed = TRUE)
+  expect_no_match(html4, "no selected effects", fixed = TRUE)
+})
