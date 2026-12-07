@@ -1,3 +1,7 @@
+# metaUI 0.2.0.9019
+
+- In the **Moderation** forest table, levels with too few studies for a reliable 95% CI now use a distinct vertical tick mark with a subtle halo (`.metaui-track-bare`) instead of a small outlined diamond, keeping them unmistakable from hollow diamonds (95% CI includes zero) and individual-effect dots; the legend displays matching glyphs for every mark.
+
 # metaUI 0.2.0.9018
 
 - In the **Sample** breakdown, zero-count `(Missing)` entries are no longer counted as empty substantive categories in the *"N category/categories have no selected effects"* note, while still appearing as a dedicated `(Missing)` row whenever selected effects have missing values.
