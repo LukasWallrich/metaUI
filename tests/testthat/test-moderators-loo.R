@@ -121,7 +121,7 @@ test_that("heterogeneity and LOO fall back cleanly when custom models omit prima
   d <- prepared(x, filters = c(Year = "year"))
   agg_only <- metaui_model(
     "Aggregated FE",
-    fit = function(df) metafor::rma.uni(yi = df$metaUI__effect_size, vi = df$metaUI__variance, method = "FE"),
+    fit = metafor::rma.uni(yi = df$metaUI__effect_size, vi = df$metaUI__variance, method = "FE"),
     extract = "rma",
     aggregated = TRUE
   )
@@ -139,5 +139,9 @@ test_that("heterogeneity and LOO fall back cleanly when custom models omit prima
     loo <- loo_source()
     expect_null(loo$error)
     expect_equal(loo$model, "Random-Effects Multilevel Model")
+    session$setInputs(metaui_tabs = "Summary")
+    tbl <- estimatesfiltered()
+    expect_equal(tbl$Model, "Aggregated FE")
+    expect_equal(tbl$status, "ok")
   })
 })

@@ -513,7 +513,9 @@ glue_string <- ('
 
   # Apply reactive filtering of dataset when clicking on the button
   df_filtered <- eventReactive(input$go, {
-    df_reactive()
+    df <- df_reactive()
+    if (nrow(df)) state_values$ever_analyzed <- TRUE
+    df
   })
 
   # Reset filters
@@ -632,7 +634,6 @@ glue_string <- ('
     attr(df, "metaUI_upload_info") <- state_values$upload_info # label results with the data they used
     attr(df, "metaUI_filter_report") <- list(available_rows = available_rows,
       retained_rows = nrow(df), total_excluded = available_rows - nrow(df), successive_filter_exclusions = counts)
-    if (nrow(df)) state_values$ever_analyzed <- TRUE
     df
   })
 

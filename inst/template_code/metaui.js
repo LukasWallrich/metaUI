@@ -754,8 +754,21 @@
     job.cancel = whenSettled(function () { finishBackground(job, true); }, pane);
     job.watchdog = setTimeout(function () { finishBackground(job, false); }, TOO_SLOW);
   }
+  var filtersDirty = false;
+  $(document).on('input change changed.bs.select', '#filters, #z_score_filter, #computation', function () {
+    filtersDirty = true;
+  });
+  function stopBackground() {
+    if (running) finishBackground(running, false);
+    else { queue = []; document.documentElement.classList.remove('metaui-background'); }
+  }
+  // Visitor-initiated actions inside the results area (e.g., leave-one-out refits or moderator switches)
+  // cancel pending background preloading so their progress feedback is never suppressed.
+  $(document).on('click', '#loo_refit, #loo_all', stopBackground);
+  $(document).on('change', '#moderator', stopBackground);
   function newAnalysis() {
     analysis += 1;
+    filtersDirty = false;
     ready = new WeakSet();
     queue = [];
     // The visitor's own analysis shows as busy, even while a background tab finishes.
@@ -768,7 +781,7 @@
     var banner = document.getElementById('metaui_stale_banner');
     var overview = document.getElementById('selection_overview');
     var hasOverview = !!(overview && overview.textContent.trim());
-    var hasChange = this.classList.contains('metaui-needs-run') ||
+    var hasChange = filtersDirty || this.classList.contains('metaui-needs-run') ||
       !!(banner && banner.classList.contains('metaui-visible'));
     if (!hasOverview || hasChange) newAnalysis();
   });
