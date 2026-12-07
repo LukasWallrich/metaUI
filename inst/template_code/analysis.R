@@ -2011,9 +2011,11 @@ metaUI_validate_upload <- function(df, built) {
   if (any(repeated)) stop("Effect IDs must be unique within each study (repeated in ", metaUI_upload_rows(repeated), ").", call. = FALSE)
   if ("metaUI__es_label" %in% names(built)) {
     if (!"metaUI__es_label" %in% names(df)) df$metaUI__es_label <- NA
-    unlabelled <- is.na(df$metaUI__es_label) | trimws(as.character(df$metaUI__es_label)) == ""
-    if (any(unlabelled)) df$metaUI__es_label[unlabelled] <- if (is.numeric(df$metaUI__es_label))
-      stats::ave(seq_len(nrow(df)), as.character(df$metaUI__study_id), FUN = seq_along)[unlabelled] else as.character(df$metaUI__effect_id[unlabelled])
+    if (!metaUI_has_author_es_label(built)) {
+      unlabelled <- is.na(df$metaUI__es_label) | trimws(as.character(df$metaUI__es_label)) == ""
+      if (any(unlabelled)) df$metaUI__es_label[unlabelled] <- if (is.numeric(df$metaUI__es_label))
+        stats::ave(seq_len(nrow(df)), as.character(df$metaUI__study_id), FUN = seq_along)[unlabelled] else as.character(df$metaUI__effect_id[unlabelled])
+    }
   }
   number <- function(field, label, positive = FALSE) {
     x <- suppressWarnings(as.numeric(df[[field]]))
