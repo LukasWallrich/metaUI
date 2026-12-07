@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">metaUI</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.2.0.9026</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.2.0.9027</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -36,6 +36,13 @@
       <small>Source: <a href="https://github.com/LukasWallrich/metaUI/blob/main/NEWS.md" class="external-link"><code>NEWS.md</code></a></small>
     </div>
 
+    <div class="section level2">
+<h2 class="pkg-version" data-toc-text="0.2.0.9027" id="metaui-0209027">metaUI 0.2.0.9027<a class="anchor" aria-label="anchor" href="#metaui-0209027"></a></h2>
+<ul><li>Improved <strong>Sample</strong> table column sizing and mobile stacked-card alignment:
+<ul><li>Widened the desktop first column (<code>Source</code> / <code>Study</code>) minimum width (<code>14rem</code> from 768 px, <code>16rem</code> from 1024 px) so typical author–year names stay on a single line alongside the quote-mark reference trigger while genuinely long labels still wrap with the icon attached.</li>
+<li>Scoped the extra spacing between right-aligned numeric columns and following text columns (<code>td.dt-right + td:not(.dt-right)</code>) to desktop widths (<code>min-width: 768px</code>) so stacked mobile cards at 390 px no longer indent rows that follow numeric columns (such as <code>Domain</code>, <code>p</code>, or <code>Country</code>) across source, study, and effect views.</li>
+</ul></li>
+</ul></div>
     <div class="section level2">
 <h2 class="pkg-version" data-toc-text="0.2.0.9026" id="metaui-0209026">metaUI 0.2.0.9026<a class="anchor" aria-label="anchor" href="#metaui-0209026"></a></h2>
 <ul><li>Redesigned the <strong>Sample</strong> table reference trigger across effect, study, and source views:
