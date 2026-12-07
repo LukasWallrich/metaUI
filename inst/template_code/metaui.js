@@ -1449,7 +1449,7 @@ document.addEventListener('DOMContentLoaded', function () {
 /* Outlier diagnostics: rich hover, tap, and keyboard-accessible popover for outlier points. */
 (function ($) {
   'use strict';
-  var pop = null, pinned = false, activeTrigger = null, activeIdx = null, hideTimer = null, overPopover = false, justClickedPoint = false, wireTimer = null;
+  var pop = null, pinned = false, activeTrigger = null, activeIdx = null, hideTimer = null, overPopover = false, justClickedPoint = false, wireTimer = null, violinObserver = null;
 
   function ensurePopover() {
     if (pop && document.body.contains(pop)) return pop;
@@ -1575,15 +1575,11 @@ document.addEventListener('DOMContentLoaded', function () {
     if (pinned && activeIdx === pt.pointNumber && !activeTrigger) { closePopover(false); return; }
     showPoint(gd, pt.pointNumber, { pin: true, focusClose: false });
   }
-  // Plotly's Shiny binding calls Plotly.purge() on re-render, clearing listeners on the same #violin element.
-  // Always re-attach named listeners cleanly after each completed render.
-  function wireViolin(attempts) {
-    clearTimeout(wireTimer);
-    var gd = document.getElementById('violin');
-    if (!gd || typeof gd.on !== 'function' || !gd.data) {
-      if ((attempts || 0) < 12) wireTimer = setTimeout(function () { wireViolin((attempts || 0) + 1); }, 80);
-      return;
-    }
+  // Plotly's Shiny binding calls Plotly.purge() inside renderValue() *after* shiny:value fires,
+  // clearing listeners on the same #violin element. Observe #violin DOM mutations (new .plot-container)
+  // and wait for a fresh gd.data reference so listeners always attach to the new plot instance.
+  function attachViolinHandlers(gd) {
+    if (!gd || typeof gd.on !== 'function' || !gd.data) return false;
     if (typeof gd.removeListener === 'function') {
       gd.removeListener('plotly_hover', onPlotHover);
       gd.removeListener('plotly_unhover', onPlotUnhover);
@@ -1592,6 +1588,25 @@ document.addEventListener('DOMContentLoaded', function () {
     gd.on('plotly_hover', onPlotHover);
     gd.on('plotly_unhover', onPlotUnhover);
     gd.on('plotly_click', onPlotClick);
+    return true;
+  }
+  function observeViolin(gd) {
+    if (!gd || violinObserver) return;
+    violinObserver = new MutationObserver(function () {
+      if (gd.data) attachViolinHandlers(gd);
+    });
+    violinObserver.observe(gd, { childList: true });
+  }
+  function wireViolin(attempts, prevData) {
+    clearTimeout(wireTimer);
+    var gd = document.getElementById('violin');
+    if (gd) observeViolin(gd);
+    var ready = gd && typeof gd.on === 'function' && gd.data && (!prevData || gd.data !== prevData);
+    if (!ready) {
+      if ((attempts || 0) < 25) wireTimer = setTimeout(function () { wireViolin((attempts || 0) + 1, prevData); }, 80);
+      return;
+    }
+    attachViolinHandlers(gd);
   }
 
   $(document).on('click', '.metaui-outlier-kbd-btn, .metaui-outlier-detail-btn', function (event) {
@@ -1639,12 +1654,14 @@ document.addEventListener('DOMContentLoaded', function () {
   $(document).on('shiny:value', function (event) {
     if (event.name === 'violin') {
       closePopover(false);
-      wireViolin(0);
+      var gd = document.getElementById('violin');
+      var prevData = gd && gd.data ? gd.data : null;
+      wireViolin(0, prevData);
     }
   });
   $(document).on('shown.bs.tab', function () {
     closePopover(false);
-    wireViolin(0);
+    wireViolin(0, null);
   });
   window.addEventListener('resize', function () {
     if (pop && !pop.hidden && activeIdx !== null) {
