@@ -374,34 +374,49 @@ metaUI_copy_icon <- '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden
 
 # Visitor-facing study details from the authors' study information (see fetch_study_metadata()).
 # Returns HTML strings, one per row of `info`; every value is escaped.
+# Shared APA 7 citation + copy-button HTML paragraph for a single row of `study_info`.
+metaUI_study_ref_html <- function(info, i, extra_class = NULL, allow_empty = FALSE) {
+  get <- function(name) {
+    value <- if (name %in% names(info)) info[[name]][i] else NA
+    if (is.na(value) || !nzchar(value)) NULL else as.character(value)
+  }
+  raw_url <- get("url")
+  link <- if (!is.null(get("doi"))) paste0("https://doi.org/", get("doi"))
+    else if (!is.null(raw_url) && grepl("^https?://", raw_url, ignore.case = TRUE)) raw_url else NULL
+  # APA 7: Authors (year). Title. Journal, volume(issue), pages. DOI link -- punctuation controlled here.
+  esc <- function(x) htmltools::htmlEscape(x)
+  stop_ <- function(x) if (grepl("[.?!]$", x)) x else paste0(x, ".")
+  pages <- if (!is.null(get("pages"))) gsub("([0-9])-([0-9])", "\\1\u2013\\2", get("pages"))
+  venue <- paste0(if (!is.null(get("volume"))) paste0("<i>", esc(get("volume")), "</i>"),
+    if (!is.null(get("issue"))) paste0("(", esc(get("issue")), ")"))
+  # The authors' own wording of a reference comes first, as in metaUI_study_reference().
+  reference <- if (!is.null(get("reference"))) paste0(metaUI_reference_html(get("reference"), get("bibtex")),
+    if (!is.null(link) && !grepl(link, get("reference"), fixed = TRUE)) paste0(" ", as.character(htmltools::tags$a(href = link, target = "_blank", rel = "noopener", link))))
+  else paste0(
+    if (!is.null(get("authors"))) paste0(esc(metaUI_apa_authors(get("authors"))), " "),
+    if (!is.null(get("year"))) paste0("(", esc(get("year")), "). "),
+    if (!is.null(get("title"))) paste0("<span class=\"metaui-study-title\">", esc(stop_(get("title"))), "</span> "),
+    if (!is.null(get("journal"))) paste0("<i>", esc(get("journal")), "</i>",
+      if (length(venue) && nzchar(venue)) paste0(", ", venue), if (!is.null(pages)) paste0(", ", esc(pages)), ". "),
+    if (!is.null(link)) as.character(htmltools::tags$a(href = link, target = "_blank", rel = "noopener", link)))
+  if (!length(reference) || !nzchar(trimws(reference))) {
+    if (!allow_empty) return("")
+    reference <- ""
+  }
+  cls <- paste(c("metaui-study-ref", extra_class), collapse = " ")
+  paste0("<p class=\"", cls, "\"><span class=\"metaui-study-cite\">", reference, "</span> ",
+    "<button type=\"button\" class=\"metaui-copy-ref\" aria-label=\"Copy reference\" title=\"Copy reference\">",
+    metaUI_copy_icon, "</button><span class=\"metaui-copy-status\" role=\"status\"></span></p>")
+}
+
 metaUI_study_details <- function(info) {
   vapply(seq_len(nrow(info)), function(i) {
     get <- function(name) {
       value <- if (name %in% names(info)) info[[name]][i] else NA
       if (is.na(value) || !nzchar(value)) NULL else as.character(value)
     }
-    raw_url <- get("url")
-    link <- if (!is.null(get("doi"))) paste0("https://doi.org/", get("doi"))
-      else if (!is.null(raw_url) && grepl("^https?://", raw_url, ignore.case = TRUE)) raw_url else NULL
-    # APA 7: Authors (year). Title. Journal, volume(issue), pages. DOI link -- punctuation controlled here.
     esc <- function(x) htmltools::htmlEscape(x)
-    stop_ <- function(x) if (grepl("[.?!]$", x)) x else paste0(x, ".")
-    pages <- if (!is.null(get("pages"))) gsub("([0-9])-([0-9])", "\\1\u2013\\2", get("pages"))
-    venue <- paste0(if (!is.null(get("volume"))) paste0("<i>", esc(get("volume")), "</i>"),
-      if (!is.null(get("issue"))) paste0("(", esc(get("issue")), ")"))
-    # The authors' own wording of a reference comes first, as in metaUI_study_reference().
-    reference <- if (!is.null(get("reference"))) paste0(metaUI_reference_html(get("reference"), get("bibtex")),
-      if (!is.null(link) && !grepl(link, get("reference"), fixed = TRUE)) paste0(" ", as.character(htmltools::tags$a(href = link, target = "_blank", rel = "noopener", link))))
-    else paste0(
-      if (!is.null(get("authors"))) paste0(esc(metaUI_apa_authors(get("authors"))), " "),
-      if (!is.null(get("year"))) paste0("(", esc(get("year")), "). "),
-      if (!is.null(get("title"))) paste0("<span class=\"metaui-study-title\">", esc(stop_(get("title"))), "</span> "),
-      if (!is.null(get("journal"))) paste0("<i>", esc(get("journal")), "</i>",
-        if (length(venue) && nzchar(venue)) paste0(", ", venue), if (!is.null(pages)) paste0(", ", esc(pages)), ". "),
-      if (!is.null(link)) as.character(htmltools::tags$a(href = link, target = "_blank", rel = "noopener", link)))
-    reference <- paste0("<p class=\"metaui-study-ref\"><span class=\"metaui-study-cite\">", reference, "</span> ",
-      "<button type=\"button\" class=\"metaui-copy-ref\" aria-label=\"Copy reference\" title=\"Copy reference\">",
-      metaUI_copy_icon, "</button><span class=\"metaui-copy-status\" role=\"status\"></span></p>")
+    reference <- metaUI_study_ref_html(info, i, allow_empty = TRUE)
     abstract <- get("abstract")
     licence <- get("abstract_licence")
     # Crossref gives a licence URL; OpenAlex a code such as "cc-by".
@@ -896,31 +911,7 @@ metaUI_outlier_details <- function(outliers, df, scale_label = "Effect size", va
 
   ref_html_for <- function(idx) {
     if (is.na(idx)) return("")
-    row <- study_info[idx, , drop = FALSE]
-    get <- function(nm) {
-      val <- if (nm %in% names(row)) row[[nm]][1] else NA
-      if (is.na(val) || !nzchar(val)) NULL else as.character(val)
-    }
-    raw_url <- get("url")
-    link <- if (!is.null(get("doi"))) paste0("https://doi.org/", get("doi"))
-      else if (!is.null(raw_url) && grepl("^https?://", raw_url, ignore.case = TRUE)) raw_url else NULL
-    stop_ <- function(x) if (grepl("[.?!]$", x)) x else paste0(x, ".")
-    pages <- if (!is.null(get("pages"))) gsub("([0-9])-([0-9])", "\\1\u2013\\2", get("pages"))
-    venue <- paste0(if (!is.null(get("volume"))) paste0("<i>", esc(get("volume")), "</i>"),
-      if (!is.null(get("issue"))) paste0("(", esc(get("issue")), ")"))
-    ref <- if (!is.null(get("reference"))) paste0(metaUI_reference_html(get("reference"), get("bibtex")),
-      if (!is.null(link) && !grepl(link, get("reference"), fixed = TRUE)) paste0(" ", as.character(htmltools::tags$a(href = link, target = "_blank", rel = "noopener", link))))
-    else paste0(
-      if (!is.null(get("authors"))) paste0(esc(metaUI_apa_authors(get("authors"))), " "),
-      if (!is.null(get("year"))) paste0("(", esc(get("year")), "). "),
-      if (!is.null(get("title"))) paste0('<span class="metaui-study-title">', esc(stop_(get("title"))), "</span> "),
-      if (!is.null(get("journal"))) paste0("<i>", esc(get("journal")), "</i>",
-        if (length(venue) && nzchar(venue)) paste0(", ", venue), if (!is.null(pages)) paste0(", ", esc(pages)), ". "),
-      if (!is.null(link)) as.character(htmltools::tags$a(href = link, target = "_blank", rel = "noopener", link)))
-    if (!nzchar(trimws(ref))) return("")
-    paste0('<p class="metaui-study-ref metaui-outlier-ref"><span class="metaui-study-cite">', ref,
-      '</span> <button type="button" class="metaui-copy-ref" aria-label="Copy reference" title="Copy reference">',
-      metaUI_copy_icon, '</button><span class="metaui-copy-status" role="status"></span></p>')
+    metaUI_study_ref_html(study_info, idx, extra_class = "metaui-outlier-ref", allow_empty = FALSE)
   }
 
   titles <- character(n_rows)

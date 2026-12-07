@@ -499,4 +499,9 @@ test_that("metaUI_outlier_details formats reference, study, effect label, trunca
   out_bad <- metaUI:::metaUI_outlier_details(d[1, , drop = FALSE], d, scale_label = "Correlation (r)", study_info = bad_info)
   expect_no_match(out_bad$html, "javascript:", fixed = TRUE)
   expect_no_match(out_bad$html, 'onclick="x"', fixed = TRUE)
+  # A study_info row with no citation fields returns cleanly without error and falls back to source label.
+  empty_info <- data.frame(study = "Beta (2021)", authors = NA_character_, title = NA_character_, stringsAsFactors = FALSE)
+  out_empty <- metaUI:::metaUI_outlier_details(d[3, , drop = FALSE], d, scale_label = "Correlation (r)", value_bounds = c(-1, 1), study_info = empty_info)
+  expect_match(out_empty$html, "Beta Journal", fixed = TRUE)
+  expect_match(out_empty$html, "metaui-copy-ref", fixed = TRUE)
 })

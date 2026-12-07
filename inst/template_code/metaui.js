@@ -1475,6 +1475,7 @@ document.addEventListener('DOMContentLoaded', function () {
   function closePopover(restoreFocus) {
     clearTimeout(hideTimer);
     if (pop) pop.hidden = true;
+    overPopover = false;
     pinned = false;
     activeIdx = null;
     var trig = activeTrigger;
@@ -1546,7 +1547,8 @@ document.addEventListener('DOMContentLoaded', function () {
       activeTrigger.setAttribute('aria-expanded', 'true');
       activeTrigger.setAttribute('aria-controls', el.id);
     }
-    var coords = opts.coords || pointCoords(gd, idx);
+    var coords = opts.coords;
+    if (!coords && (!opts.trigger || !opts.trigger.classList.contains('metaui-outlier-detail-btn'))) coords = pointCoords(gd, idx);
     if (!coords && opts.trigger) {
       var r = opts.trigger.getBoundingClientRect();
       coords = { x: r.left + r.width / 2, y: r.bottom };
