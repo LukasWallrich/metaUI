@@ -255,5 +255,11 @@ test_that("apps generated without filters initialize subset_fit_cache for upload
     init <- default_inputs(env)
     do.call(session$setInputs, c(init, list(metaui_tabs = "Outlier diagnostics", go = 1)))
     expect_null(bg_seed_from_subset(df_filtered(), 1L))
+    # Multi-model subset cache entries (such as Forest, Heterogeneity, or Publication bias)
+    # are decomposed per model by bg_seed_from_subset().
+    subset_fit_cache(df_filtered(), env$models_to_run, env$correlation_dependent, env$aggregation_method[1], env$prediction_level)
+    seeded2 <- bg_seed_from_subset(df_filtered(), 2L)
+    expect_false(is.null(seeded2))
+    expect_equal(seeded2$row$Model, env$models_to_run$name[2])
   })
 })

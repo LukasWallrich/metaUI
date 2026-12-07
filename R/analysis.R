@@ -1428,6 +1428,32 @@ metaUI_fit_cache <- function(max_entries = 3L, limit = 3L, seed = NULL) {
     match <- which(vapply(entries, function(x) identical(x$key, key), logical(1)))
     if (length(match) > 0L) entries[[match[1]]]$value else NULL
   }
+  attr(cached, "peek_model") <- function(df, model_spec, correlation = .6, aggregation = "unweighted") {
+    target <- as.list(model_spec)
+    for (entry in entries) {
+      if (!identical(entry$key$data, df) ||
+          !identical(entry$key$correlation, correlation) ||
+          !identical(entry$key$aggregation, aggregation)) next
+      em <- entry$key$models
+      if (!is.data.frame(em) || !nrow(em)) next
+      idx <- which(vapply(seq_len(nrow(em)), function(k) {
+        identical(as.list(em[k, , drop = FALSE]), target)
+      }, logical(1)))
+      if (length(idx) > 0L) {
+        k <- idx[1]
+        val <- entry$value
+        if (!is.null(val$table) && nrow(val$table) >= k) {
+          return(list(
+            row = val$table[k, , drop = FALSE],
+            fit = val$fits[[k]],
+            component = val$components[[k]],
+            loo = val$loo[[k]]
+          ))
+        }
+      }
+    }
+    NULL
+  }
   attr(cached, "put") <- function(df, models, correlation = .6, aggregation = "unweighted", value) {
     if (max_entries <= 0L) return(invisible(FALSE))
     key <- list(data = df, models = models, correlation = correlation, aggregation = aggregation)

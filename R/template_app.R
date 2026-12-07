@@ -770,13 +770,13 @@ glue_string <- ('
 
   bg_seed_from_subset <- function(df, i) {
     sub_spec <- models_to_run[i, , drop = FALSE]
-    sub_hit <- attr(subset_fit_cache, "peek")(df, sub_spec, correlation_dependent, aggregation_method[1])
-    if (is.null(sub_hit) || is.null(sub_hit$table) || nrow(sub_hit$table) != 1L) return(NULL)
-    row <- sub_hit$table[1, , drop = FALSE]
+    sub_hit <- attr(subset_fit_cache, "peek_model")(df, sub_spec, correlation_dependent, aggregation_method[1])
+    if (is.null(sub_hit) || is.null(sub_hit$row) || nrow(sub_hit$row) != 1L) return(NULL)
+    row <- sub_hit$row
     row$cache_hit <- NULL
     row$pet_peese_selected <- NULL
     row$role <- metaUI_model_role(sub_spec, NA_character_)
-    list(row = row, fit = sub_hit$fits[[1]], component = sub_hit$components[[1]], loo = sub_hit$loo[[1]])
+    list(row = row, fit = sub_hit$fit, component = sub_hit$component, loo = sub_hit$loo)
   }
 
   bg_step <- function(gen) {
