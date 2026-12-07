@@ -1020,7 +1020,8 @@ metaUI_forest_html <- function(rows, axis_title, studies = NULL, details = NULL,
 metaUI_bars_html <- function(counts, name) {
   other <- attr(counts, "other_levels")
   # Levels without selected effects are counted in one line instead of listed.
-  empty <- sum(counts$Count == 0)
+  # "(Missing)" marks missing values, not a substantive category.
+  empty <- sum(counts$Count == 0 & as.character(counts[[name]]) != "(Missing)")
   counts <- counts[counts$Count > 0, , drop = FALSE]
   counts <- counts[order(as.character(counts[[name]]) == "(Missing)"), , drop = FALSE]
   levels <- as.character(counts[[name]])
