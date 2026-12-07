@@ -904,3 +904,27 @@ body.metaui-show-edit .metaui-author-tag { display: block; margin: .2rem 0 .4rem
 .metaui-author-panel h4 { margin: .6rem 0 .2rem; font-size: .9375rem; }
 .metaui-header > .metaui-author-note, .metaui-header > .metaui-author-tag { grid-column: 1 / -1; }
 .metaui-sidebar .metaui-author-note, .well .metaui-author-note { font-size: .8125rem; }
+
+/* Outlier diagnostics: rich hover/tap/keyboard details popover */
+.metaui-outlier-popover { position: absolute; z-index: 1060; width: max-content; max-width: min(460px, calc(100vw - 24px)); max-height: 70vh; overflow-y: auto; background: var(--metaui-panel); color: var(--metaui-ink); border: 1px solid var(--metaui-rule); border-radius: var(--metaui-radius); box-shadow: 0 8px 24px rgba(26, 37, 48, .2); font-size: .875rem; line-height: 1.45; }
+.metaui-outlier-popover[hidden] { display: none; }
+.metaui-outlier-pop-header { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 7px 11px; border-bottom: 1px solid var(--metaui-rule); background: var(--metaui-surface); }
+.metaui-outlier-pop-title { font-weight: 600; color: var(--metaui-ink); overflow-wrap: anywhere; }
+.metaui-outlier-pop-close { border: 0; padding: 0 5px; background: none; color: var(--metaui-slate); font-size: 1.2rem; line-height: 1; cursor: pointer; border-radius: var(--metaui-radius); }
+.metaui-outlier-pop-close:hover { color: var(--metaui-ink); background: var(--metaui-rule); }
+.metaui-outlier-pop-close:focus-visible { outline: 2px solid var(--metaui-accent); outline-offset: 1px; }
+.metaui-outlier-pop-body { padding: 9px 11px 8px; }
+.metaui-outlier-ref { margin: 0 0 8px; padding-bottom: 7px; border-bottom: 1px solid var(--metaui-rule); overflow-wrap: anywhere; }
+.metaui-outlier-dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 3px 12px; margin: 0; }
+.metaui-outlier-dl dt { font-weight: 600; color: var(--metaui-slate); white-space: nowrap; }
+.metaui-outlier-dl dd { margin: 0; color: var(--metaui-ink); overflow-wrap: anywhere; }
+.metaui-outlier-sub { margin: 8px 0 4px; padding-top: 6px; border-top: 1px solid var(--metaui-rule); font-size: .75rem; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--metaui-slate); }
+.metaui-outlier-detail-btn { padding: 1px 7px; border: 1px solid var(--metaui-rule); border-radius: 3px; background: var(--metaui-surface); color: var(--metaui-accent); font-size: .8125rem; cursor: pointer; }
+.metaui-outlier-detail-btn:hover, .metaui-outlier-detail-btn[aria-expanded="true"] { background: var(--metaui-tint); border-color: var(--metaui-accent); }
+.metaui-outlier-detail-btn:focus-visible { outline: 2px solid var(--metaui-accent); outline-offset: 2px; }
+/* Visually hidden until a keyboard user tabs into the outlier points region. */
+.metaui-outlier-kbd { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+.metaui-outlier-kbd:focus-within { position: static; width: auto; height: auto; margin: 4px 0 8px; padding: 6px 8px; overflow: visible; clip-path: none; white-space: normal; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; background: var(--metaui-surface); border: 1px solid var(--metaui-rule); border-radius: var(--metaui-radius); }
+.metaui-outlier-kbd-label { font-size: .8125rem; color: var(--metaui-slate); font-weight: 600; }
+.metaui-outlier-kbd-btn { padding: 2px 8px; border: 1px solid var(--metaui-rule); border-radius: 3px; background: var(--metaui-background); color: var(--metaui-ink); font-size: .8125rem; cursor: pointer; }
+.metaui-outlier-kbd-btn:focus-visible { outline: 2px solid var(--metaui-accent); outline-offset: 1px; background: var(--metaui-tint); }

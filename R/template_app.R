@@ -1912,7 +1912,7 @@ glue_string <- ('
       round_(sd(metaUI__df$metaUI__effect_size), 2), if (nzchar(metaUI_scale(metaUI__df$metaUI__es_type[1])$fit)) paste0(", on the ", metaUI_scale(metaUI__df$metaUI__es_type[1])$fit, " scale") else "", ".")))
   })
 
-  # The dots on the plot, as a list that needs no pointer.
+  # The dots on the plot, as a keyboard-accessible strip + expandable list with full details popovers.
   output$outlier_list <- renderUI({
     df <- df_filtered()
     effects <- df$metaUI__effect_size
@@ -1920,23 +1920,36 @@ glue_string <- ('
     flagged <- df[effects < qs[[1]] - 1.5 * diff(qs) | effects > qs[[2]] + 1.5 * diff(qs), , drop = FALSE]
     if (!nrow(flagged)) return(p(class = "metaui-note", "No effects lie beyond 1.5 IQR."))
     flagged <- flagged[order(flagged$metaUI__effect_size), , drop = FALSE]
+    details <- metaUI_outlier_details(flagged, df, metaUI_eff_size_type_label, value_bounds = value_bounds, study_info = metaUI_study_info)
     # The stored z, which the z-score filter uses, so that the list explains that filter.
     z <- flagged$metaUI__es_z
     shown <- metaUI_show(flagged$metaUI__effect_size, df)
     # Sample size and sampling interval tell a small, noisy study from a precise one far from the rest.
     lower <- metaUI_show(flagged$metaUI__effect_size - stats::qnorm(.975) * flagged$metaUI__se, df)
     upper <- metaUI_show(flagged$metaUI__effect_size + stats::qnorm(.975) * flagged$metaUI__se, df)
+    if (!is.null(value_bounds)) {
+      lower <- pmin(pmax(lower, value_bounds[1]), value_bounds[2])
+      upper <- pmin(pmax(upper, value_bounds[1]), value_bounds[2])
+    }
     n <- flagged$metaUI__N
     has_n <- any(is.finite(n))
     two <- function(x) metaUI_minus(formatC(x, format = "f", digits = 2))
-    tags$details(class = "metaui-help", tags$summary(paste0("List the ", nrow(flagged), if (nrow(flagged) == 1L) " effect" else " effects", " beyond 1.5 IQR")),
-      div(class = "metaui-scroll", tags$table(class = "table metaui-custom metaui-stats metaui-outliers",
-        tags$thead(tags$tr(tags$th("Study"), if (has_n) tags$th(class = "num", HTML("<i>N</i>")), tags$th(class = "num", "Effect"), tags$th(class = "num", "95% CI"), tags$th(class = "num", HTML("<i>z</i>")))),
-        tags$tbody(lapply(seq_len(nrow(flagged)), function(i) tags$tr(tags$td(as.character(flagged$metaUI__study_id[i])),
-          if (has_n) tags$td(class = "num", if (is.finite(n[i])) format(round(n[i], 1), big.mark = ",") else ""),
-          tags$td(class = "num", two(shown[i])), tags$td(class = "num", paste0("[", two(lower[i]), ", ", two(upper[i]), "]")),
-          tags$td(class = "num", two(z[i]))))))),
-      p(class = "metaui-note", "95% CI: the effect\\u2019s normal sampling interval, without shrinkage. A wide interval marks an imprecise estimate; a narrow one far from the rest is more likely to matter."))
+    tagList(
+      div(class = "metaui-outlier-kbd", role = "region", `aria-label` = "Inspect outlier points with keyboard",
+        tags$span(class = "metaui-outlier-kbd-label", "Inspect outlier points:"),
+        lapply(seq_len(nrow(flagged)), function(i) tags$button(type = "button", class = "metaui-outlier-kbd-btn",
+          `data-outlier-idx` = i - 1L, `aria-haspopup` = "dialog", `aria-expanded` = "false",
+          `aria-label` = details$summary[i], paste0(i, ". ", as.character(flagged$metaUI__study_id[i]))))),
+      tags$details(class = "metaui-help", tags$summary(paste0("List the ", nrow(flagged), if (nrow(flagged) == 1L) " effect" else " effects", " beyond 1.5 IQR")),
+        div(class = "metaui-scroll", tags$table(class = "table metaui-custom metaui-stats metaui-outliers",
+          tags$thead(tags$tr(tags$th("Study"), if (has_n) tags$th(class = "num", HTML("<i>N</i>")), tags$th(class = "num", "Effect"), tags$th(class = "num", "95% CI"), tags$th(class = "num", HTML("<i>z</i>")), tags$th("Details"))),
+          tags$tbody(lapply(seq_len(nrow(flagged)), function(i) tags$tr(tags$td(as.character(flagged$metaUI__study_id[i])),
+            if (has_n) tags$td(class = "num", if (is.finite(n[i])) format(round(n[i], 1), big.mark = ",") else ""),
+            tags$td(class = "num", two(shown[i])), tags$td(class = "num", paste0("[", two(lower[i]), ", ", two(upper[i]), "]")),
+            tags$td(class = "num", two(z[i])),
+            tags$td(tags$button(type = "button", class = "metaui-outlier-detail-btn", `data-outlier-idx` = i - 1L,
+              `aria-haspopup` = "dialog", `aria-expanded` = "false", `aria-label` = paste("Show full details for", details$title[i]), "Details"))))))),
+        p(class = "metaui-note", "95% CI: the effect\\u2019s normal sampling interval, without shrinkage. A wide interval marks an imprecise estimate; a narrow one far from the rest is more likely to matter.")))
   })
 
   # LEAVE ONE STUDY OUT -----------------------------------------------------
@@ -2176,6 +2189,9 @@ glue_string <- ('
     qs <- quantile(effects, c(.25, .5, .75))
     bounds <- c(qs[[1]] - 1.5 * diff(qs[c(1, 3)]), qs[[3]] + 1.5 * diff(qs[c(1, 3)]))
     outliers <- df[effects < bounds[1] | effects > bounds[2], , drop = FALSE]
+    if (nrow(outliers)) outliers <- outliers[order(outliers$metaUI__effect_size), , drop = FALSE]
+    outlier_details <- metaUI_outlier_details(outliers, df, metaUI_eff_size_type_label, value_bounds = value_bounds, study_info = metaUI_study_info)
+    outlier_payload <- lapply(seq_len(nrow(outliers)), function(i) list(title = outlier_details$title[i], html = outlier_details$html[i]))
     # Which effects stand out is settled on the fitting scale; the plot shows them as visitors read them.
     z <- outliers$metaUI__es_z # the z the filter uses
     # Ratios are binned and drawn on the log scale, with the axis and values given as ratios.
@@ -2202,8 +2218,8 @@ glue_string <- ('
         marker = list(color = plot_colours$bars, line = list(color = plot_colours$background, width = 1)),
         customdata = as_read((breaks[-1] + breaks[-length(breaks)]) / 2), hovertemplate = "%{y} effects around %{customdata:.2f}<extra></extra>", showlegend = FALSE) %>%
       plotly::add_trace(x = outliers$metaUI__effect_size, y = rep(strip, nrow(outliers)), type = "scatter", mode = "markers", inherit = FALSE, showlegend = FALSE,
-        marker = list(color = plot_colours$slate, size = 6), text = paste0(outliers$metaUI__study_id, ": ", round(as_read(outliers$metaUI__effect_size), 2), " (z = ", round(z, 2), ")"),
-        hovertemplate = "%{text}<extra></extra>") %>%
+        marker = list(color = plot_colours$slate, size = 8, line = list(color = plot_colours$background, width = 1)),
+        customdata = outlier_payload, hoverinfo = "none") %>%
       plotly::config(displayModeBar = FALSE) %>%
       plotly::layout(bargap = 0, font = list(family = metaui_plotly_font, color = ink),
         paper_bgcolor = plot_colours$background, plot_bgcolor = plot_colours$background,
