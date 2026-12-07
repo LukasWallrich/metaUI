@@ -386,10 +386,23 @@ test_that("moderator forest uses distinct marks and legend entries for hollow CI
     values = c(0.25, -0.022, -0.002),
     labels = c("A", "B", "C"),
     axis_title = "Correlation (r)",
+    ref = 0,
     show_effects = FALSE
   )
-  expect_match(html, "metaui-track-hollow", fixed = TRUE)
-  expect_match(html, "metaui-track-bare", fixed = TRUE)
+  rows <- regmatches(html, gregexpr("<tr>.*?</tr>", html, perl = TRUE))[[1]]
+  row_for <- function(lvl) {
+    m <- rows[grepl(paste0(">", lvl, "<"), rows, fixed = TRUE)]
+    expect_length(m, 1L)
+    m
+  }
+  expect_match(row_for("sig"), "metaui-track-diamond", fixed = TRUE)
+  expect_no_match(row_for("sig"), "metaui-track-hollow|metaui-track-bare", perl = TRUE)
+  expect_match(row_for("null"), "metaui-track-hollow", fixed = TRUE)
+  expect_no_match(row_for("null"), "metaui-track-bare", fixed = TRUE)
+  expect_match(row_for("few"), "metaui-track-bare", fixed = TRUE)
+  expect_no_match(row_for("few"), "metaui-track-hollow", fixed = TRUE)
+  expect_match(row_for("few"), "metaui-track-zero", fixed = TRUE)
+  expect_match(row_for("few"), "metaui-track-ref", fixed = TRUE)
   expect_match(html, "metaui-glyph-diamond-hollow", fixed = TRUE)
   expect_match(html, "metaui-glyph-tick", fixed = TRUE)
   expect_match(html, "Point estimate only \\(too few studies for a reliable 95% CI\\)", perl = TRUE)
