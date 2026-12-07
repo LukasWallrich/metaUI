@@ -221,3 +221,21 @@ test_that("panel tint contrast check matches the 10% tint emitted in CSS", {
   css_tint <- metaUI:::design_mix(ok$accent, ok$surface, 0.10)
   expect_gte(metaUI:::design_contrast(ok$accent, css_tint), 4.5)
 })
+
+test_that("curated dark accents and bundled font pairings emit expected tokens and pass contrast", {
+  expect_identical(metaUI:::design_dark_accent("#235A97"), "#7BB8EA")
+  expect_identical(metaUI:::design_dark_accent("#8E2944"), "#E79CB0")
+  for (nm in c("blue", "burgundy")) {
+    dk <- metaUI:::design_dark_tokens(app_design(nm)$accent)
+    expect_gte(metaUI:::design_contrast(dk[["accent"]], dk[["panel"]]), 6.8)
+    expect_gte(metaUI:::design_contrast(dk[["accent"]], dk[["tint"]]), 6.0)
+    expect_gte(metaUI:::design_contrast(dk[["accent"]], dk[["button"]]), 7.5)
+  }
+  css_sans <- metaUI:::design_css(app_design(font = "sans"))
+  expect_match(css_sans, "h1,h2,h3.*font-family:var\\(--metaui-sans\\);", perl = TRUE)
+  expect_no_match(css_sans, "\\.metaui-primary-reading\\{", perl = TRUE)
+  css_ed <- metaUI:::design_css(app_design(font = "editorial"))
+  expect_match(css_ed, "h1,h2,h3.*font-family:var\\(--metaui-serif\\);", perl = TRUE)
+  expect_match(css_ed, "\\.metaui-primary-reading.*font-family:var\\(--metaui-serif\\);", perl = TRUE)
+  expect_error(app_design(font = "comic"), "source, sans, editorial")
+})

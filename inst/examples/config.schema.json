@@ -698,6 +698,8 @@
             "font": {
               "enum": [
                 "source",
+                "sans",
+                "editorial",
                 "system",
                 "arial",
                 "verdana",

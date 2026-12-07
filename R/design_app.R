@@ -29,8 +29,15 @@ design_app <- function(design = app_design()) {
         shiny::selectInput("palette", "Palette", palette_choices, selected = design_palette_name(initial), selectize = FALSE),
         shiny::div(class = "designer-colours", picker("accent", "Accent"), picker("text", "Text"),
           picker("background", "Page"), picker("surface", "Panels")),
-        shiny::selectInput("font", "Interface font", c("Bundled sans (based on Source Sans 3)" = "source", "System sans" = "system", "Arial" = "arial", "Verdana" = "verdana", "Georgia" = "georgia"), initial$font, selectize = FALSE),
-        shiny::p(class = "designer-note", "Source Sans ships with the app. Other fonts come from each visitor's device and may be substituted."),
+        shiny::selectInput("font", "Typography", list(
+          "Curated (bundled)" = c(
+            "Scholarly \u2014 serif headings" = "source",
+            "Sans throughout" = "sans",
+            "Editorial \u2014 serif headings and prose" = "editorial"
+          ),
+          "Device fonts" = c("System sans" = "system", "Arial" = "arial", "Verdana" = "verdana", "Georgia" = "georgia")
+        ), initial$font, selectize = FALSE),
+        shiny::p(class = "designer-note", "Curated choices use bundled Source Sans and Source Serif fonts and stay compact on phones. Device fonts come from each visitor's system and may wrap differently."),
         shiny::sliderInput("text_size", "Text size (px)", 14, 20, value = initial$text_size, step = 1),
         shiny::radioButtons("spacing", "Spacing", c("Comfortable" = "comfortable", "Compact" = "compact"), initial$spacing, inline = TRUE),
         shiny::sliderInput("radius", "Corners (px)", 0, 16, value = initial$radius, step = 1),
@@ -157,7 +164,7 @@ design_preview <- function(d, theme = "light") {
       shiny::div(class = "col-sm-9",
         shiny::tags$ul(class = "nav nav-tabs", shiny::tags$li(class = "active", shiny::tags$a(href = "#", "Summary")), shiny::tags$li(shiny::tags$a(href = "#", "Sample")), shiny::tags$li(shiny::tags$a(href = "#", "Forest plot"))),
         shiny::div(class = "tab-content", shiny::h3("Effect size estimates"),
-          shiny::div(class = "metaui-primary", shiny::p(class = "metaui-primary-value", shiny::HTML("Estimated effect: SMD = <b>0.24</b>, 95%&nbsp;CI&nbsp;[0.11, 0.38]")),
+          shiny::div(class = "metaui-primary", shiny::p(class = "metaui-primary-value", shiny::HTML('Estimated effect: SMD = <b>0.24</b>, <span class="metaui-ci-nowrap">95%&nbsp;CI&nbsp;[0.11, 0.38]</span>')),
             shiny::p(class = "metaui-primary-reading", "Positive values are in the direction the authors expected."),
             shiny::p(class = "metaui-primary-label", "Effects are standardized mean differences, in standard deviations.")),
           shiny::HTML(metaUI_estimates_html(data.frame(Model = c("Random-effects multilevel model", "Robust variance estimation"),

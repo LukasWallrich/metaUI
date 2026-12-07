@@ -16,9 +16,11 @@
 #' WCAG-accessible dark-mode colour ramp so automatic dark mode continues to
 #' work in both the interface and plots.
 #'
-#' The default font is the open-licensed Source Sans and Source Serif pair,
-#' which ships inside each app. The other fonts come from each visitor's
-#' device, use fallbacks and may be substituted on other platforms.
+#' The three curated typography choices (`"source"`, `"sans"`, and `"editorial"`)
+#' use the open-licensed Source Sans 3 and Source Serif 4 fonts that ship inside
+#' each app, keeping controls and numeric tables compact on phones. The device
+#' fonts (`"system"`, `"arial"`, `"verdana"`, `"georgia"`) come from each
+#' visitor's device, use fallbacks and may be substituted on other platforms.
 #' @param accent Main colour for actions, links and primary estimates: a preset
 #'   name (`"forest"`, `"teal"`, `"blue"`, `"navy"`, `"plum"`, `"burgundy"`,
 #'   `"terracotta"`, `"slate"`), hex colour (`"#RRGGBB"` or `"#RGB"`), or R
@@ -26,7 +28,9 @@
 #' @param background Page background colour (hex or R colour name).
 #' @param surface Panel background colour (hex or R colour name).
 #' @param text Main text colour (hex or R colour name).
-#' @param font One of `source`, `system`, `arial`, `verdana` or `georgia`.
+#' @param font One of the curated bundled pairings (`"source"`, `"sans"`,
+#'   `"editorial"`) or device fonts (`"system"`, `"arial"`, `"verdana"`,
+#'   `"georgia"`).
 #' @param text_size Base interface text size in pixels, from 14 to 20.
 #' @param spacing `comfortable` or `compact`.
 #' @param radius Corner radius of buttons and fields in pixels, from 0 to 16.
@@ -57,7 +61,7 @@ app_design <- function(accent = "#1D5C48", background = "#FFFFFF",
     stop(label, " needs at least 4.5:1 contrast (currently ", round(ratios[failing], 2), ":1).", suffix)
   }
   if (!is.character(font) || length(font) != 1L || is.na(font) || !font %in% names(design_fonts()))
-    stop("font must be source, system, arial, verdana or georgia.")
+    stop("font must be source, sans, editorial, system, arial, verdana or georgia.")
   if (!is.character(spacing) || length(spacing) != 1L || is.na(spacing) || !spacing %in% c("comfortable", "compact"))
     stop("spacing must be comfortable or compact.")
   for (key in c("text_size", "radius")) {
@@ -69,10 +73,15 @@ app_design <- function(accent = "#1D5C48", background = "#FFFFFF",
   c(colours, list(font = font, text_size = as.numeric(text_size), spacing = spacing, radius = as.numeric(radius)))
 }
 
-design_fonts <- function() c(source = '"metaUI Sans", "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif',
+design_fonts <- function() c(
+  source = '"metaUI Sans", "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif',
+  sans = '"metaUI Sans", "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif',
+  editorial = '"metaUI Sans", "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif',
   system = 'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif',
-  arial = 'Arial, Helvetica, "Liberation Sans", sans-serif', verdana = 'Verdana, Geneva, "DejaVu Sans", sans-serif',
-  georgia = 'Georgia, "Times New Roman", "Liberation Serif", serif')
+  arial = 'Arial, Helvetica, "Liberation Sans", sans-serif',
+  verdana = 'Verdana, Geneva, "DejaVu Sans", sans-serif',
+  georgia = 'Georgia, "Times New Roman", "Liberation Serif", serif'
+)
 
 design_palettes <- function() lapply(c(
   forest = "#1D5C48",
@@ -224,7 +233,13 @@ design_supports_dark <- function(design) {
 # all dark surfaces, dark tints, and dark-ink buttons.
 design_dark_accent <- function(hex, panel = "#23292F", target = 6.8) {
   hex <- toupper(hex)
-  if (identical(hex, "#1D5C48")) return("#6CC4A1")
+  # Hand-tuned dark-mode accents for presets where a small hue/chroma nudge improves separation.
+  preset_dark <- c(
+    "#1D5C48" = "#6CC4A1", # forest
+    "#235A97" = "#7BB8EA", # blue (clearer sky-blue separation from navy and slate)
+    "#8E2944" = "#E79CB0"  # burgundy (clearer berry hue separated from terracotta)
+  )
+  if (hex %in% names(preset_dark)) return(unname(preset_dark[[hex]]))
   hsl <- design_rgb_to_hsl(hex)
   s_dark <- min(0.55, hsl[["s"]] * 0.82)
   lo <- 0.45; hi <- 0.92
@@ -280,7 +295,8 @@ validate_design <- function(design) {
 # metaui.css draws everything from these tokens, so overriding them restyles the app.
 design_css <- function(design) {
   d <- validate_design(design)
-  serif <- if (d$font == "source") 'var(--metaui-serif)' else 'inherit'
+  serif <- if (d$font %in% c("source", "editorial")) 'var(--metaui-serif)' else if (d$font == "sans") 'var(--metaui-sans)' else 'inherit'
+  prose_css <- if (d$font == "editorial") '.metaui-intro,.metaui-primary-reading,.metaui-reading,.metaui-about,.metaui-about p,.metaui-study-info{font-family:var(--metaui-serif);}\n' else ""
   tokens <- c(ink = d$text, slate = design_mix(d$text, d$surface, .78), accent = d$accent,
     background = d$background, panel = d$surface,
     attention = d$accent, `attention-bg` = design_mix(d$accent, d$surface, .08),
@@ -298,7 +314,8 @@ design_css <- function(design) {
   } else ""
   paste0(":root{", variables, "}\n",
     dark_block,
-    'h2,h3,.modal-title,.metaui-primary-value,.metaui-breakdown-item h4,.metaui-empty .metaui-empty-title{font-family:', serif, ';}\n',
+    'h1,h2,h3,.modal-title,.metaui-primary-value,.metaui-breakdown-item h4,.metaui-empty .metaui-empty-title{font-family:', serif, ';}\n',
+    prose_css,
     if (d$spacing == "compact") '.well{padding:16px;}.well .shiny-input-container{margin-bottom:12px;}\n')
 }
 
