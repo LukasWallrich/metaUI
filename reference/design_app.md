@@ -19,8 +19,9 @@ design_app(design = app_design())
 - design:
 
   Initial settings from
-  [`app_design()`](https://lukaswallrich.github.io/metaUI/reference/app_design.md)
-  or a named list.
+  [`app_design()`](https://lukaswallrich.github.io/metaUI/reference/app_design.md),
+  a main colour string (preset name, hex colour or R colour name), or a
+  named list.
 
 ## Value
 

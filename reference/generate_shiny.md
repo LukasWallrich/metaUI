@@ -227,11 +227,16 @@ generate_shiny(
 
 - design:
 
-  Optional settings from
+  Optional appearance settings: either a single main colour string — one
+  of the curated presets (`"forest"`, `"teal"`, `"blue"`, `"navy"`,
+  `"plum"`, `"burgundy"`, `"terracotta"`, `"slate"`), a hex colour
+  (`"#69429A"` or `"#257"`), or an R colour name (`"steelblue4"`) — or a
+  full settings list from
   [`app_design()`](https://lukaswallrich.github.io/metaUI/reference/app_design.md).
-  Use
+  Keeping the default light canvas automatically adapts the chosen
+  colour for system dark mode. Use
   [`design_app()`](https://lukaswallrich.github.io/metaUI/reference/design_app.md)
-  to preview and export them.
+  to preview and export designs interactively.
 
 - study_info:
 
@@ -288,7 +293,7 @@ generate_shiny(app_data, dataset_name = "Example",
                options = list(primary_note = "as in paper"),
                save_to_folder = folder, launch_app = FALSE)
 #> Every study has one effect, so the default models use one random-effects model (metafor::rma.uni, REML, Hartung-Knapp interval) instead of the multilevel model and robust variance estimation. To keep those, pass models = metaui_default_models().
-#> Built the app in /tmp/Rtmp8LGTqs/metaui-example-1d30364a6697 (6 effects from 6 studies).
+#> Built the app in /tmp/RtmpJlMWJc/metaui-example-1d273b49d0ac (6 effects from 6 studies).
 #> 
 #> Before publishing, check:
 #> - No expected direction is set, so P-uniform star, Hedges-Vevea Selection Model and
@@ -309,6 +314,6 @@ generate_shiny(app_data, dataset_name = "Example",
 #> - Studies have no references for visitors to open. Map DOIs with url in prepare_data(),
 #>   then add study_info = fetch_study_metadata(data) to generate_shiny().
 #> 
-#> See these notes in the app with metaUI::preview_app("/tmp/Rtmp8LGTqs/metaui-example-1d30364a6697").
+#> See these notes in the app with metaUI::preview_app("/tmp/RtmpJlMWJc/metaui-example-1d273b49d0ac").
 unlink(folder, recursive = TRUE)
 ```
