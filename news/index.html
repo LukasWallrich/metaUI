@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">metaUI</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.2.0.9025</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.2.0.9026</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -36,6 +36,15 @@
       <small>Source: <a href="https://github.com/LukasWallrich/metaUI/blob/main/NEWS.md" class="external-link"><code>NEWS.md</code></a></small>
     </div>
 
+    <div class="section level2">
+<h2 class="pkg-version" data-toc-text="0.2.0.9026" id="metaui-0209026">metaUI 0.2.0.9026<a class="anchor" aria-label="anchor" href="#metaui-0209026"></a></h2>
+<ul><li>Redesigned the <strong>Sample</strong> table reference trigger across effect, study, and source views:
+<ul><li>Replaced the boxed <code>ref</code> pill with a borderless quote-mark icon button (<code>.metaui-ref-toggle</code>) that sits faint at rest (<code>--metaui-bars</code>), turns accent-coloured on row hover and keyboard focus, shows a subtle tint when hovered directly or open, and remains slate on devices without hover (<code>@media (hover: none)</code>).</li>
+<li>Wrapped the final word of each name (including any trailing <code>[source 1]</code> suffix) together with the button in a <code>white-space: nowrap</code> span (<code>.metaui-ref-nw</code>) so the icon never wraps onto a line of its own while keeping a 24 px minimum hit area, accessible <code>"Reference for &lt;name&gt;"</code> label, <code>Esc</code> focus return, resize-repositioning popover, and clean DataTables search (searching <code>"ref"</code> does not match every row).</li>
+<li>Updated the Sample table helper line to <em>“Point at a row and select [quote icon] to view and copy the full reference.”</em>
+</li>
+</ul></li>
+</ul></div>
     <div class="section level2">
 <h2 class="pkg-version" data-toc-text="0.2.0.9025" id="metaui-0209025">metaUI 0.2.0.9025<a class="anchor" aria-label="anchor" href="#metaui-0209025"></a></h2>
 <ul><li>After updating filters on any non-Summary tab, <strong>Summary</strong> models now fit incrementally in the background right after the visible tab flushes:

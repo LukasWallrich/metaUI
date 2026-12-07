@@ -293,7 +293,7 @@ generate_shiny(app_data, dataset_name = "Example",
                options = list(primary_note = "as in paper"),
                save_to_folder = folder, launch_app = FALSE)
 #> Every study has one effect, so the default models use one random-effects model (metafor::rma.uni, REML, Hartung-Knapp interval) instead of the multilevel model and robust variance estimation. To keep those, pass models = metaui_default_models().
-#> Built the app in /tmp/RtmpuZ8MkN/metaui-example-1c107081f2c7 (6 effects from 6 studies).
+#> Built the app in /tmp/RtmpOyTiEN/metaui-example-1cd64b4bec5f (6 effects from 6 studies).
 #> 
 #> Before publishing, check:
 #> - No expected direction is set, so P-uniform star, Hedges-Vevea Selection Model and
@@ -314,6 +314,6 @@ generate_shiny(app_data, dataset_name = "Example",
 #> - Studies have no references for visitors to open. Map DOIs with url in prepare_data(),
 #>   then add study_info = fetch_study_metadata(data) to generate_shiny().
 #> 
-#> See these notes in the app with metaUI::preview_app("/tmp/RtmpuZ8MkN/metaui-example-1c107081f2c7").
+#> See these notes in the app with metaUI::preview_app("/tmp/RtmpOyTiEN/metaui-example-1cd64b4bec5f").
 unlink(folder, recursive = TRUE)
 ```
