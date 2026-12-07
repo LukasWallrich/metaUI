@@ -407,6 +407,8 @@ tfoot.metaui-phone-axis { display: none; }
 .metaui-glyph-diamond { width: 9px; height: 9px; transform: rotate(45deg); background: var(--metaui-accent); }
 .metaui-glyph-diamond-hollow { width: 9px; height: 9px; transform: rotate(45deg); background: var(--metaui-background); border: 1.5px solid var(--metaui-accent); }
 .metaui-glyph-tick { width: 3px; height: 12px; vertical-align: -2px; border-radius: 1px; background: var(--metaui-slate); }
+.metaui-glyph-slate-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--metaui-slate); opacity: .8; }
+.metaui-glyph-bar { width: 5px; height: 11px; vertical-align: -1px; background: var(--metaui-slate); opacity: .8; }
 .metaui-glyph-dash { width: 0; height: 13px; vertical-align: -2px; border-left: 2px dashed var(--metaui-accent); }
 .metaui-forest-controls { display: flex; gap: 6px 8px; flex-wrap: wrap; }
 .metaui-forest .metaui-forest-effect td { border-bottom-color: transparent; }

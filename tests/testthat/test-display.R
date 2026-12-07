@@ -398,7 +398,9 @@ test_that("moderator forest uses distinct marks and legend entries for hollow CI
   html_full <- metaUI:::metaUI_moderator_html(
     levels = c("sig", "null"), estimate = c(0.25, -0.02), lcl = c(0.1, -0.05), ucl = c(0.4, 0.01),
     k = c(30L, 50L), effects = c("sig", "null"), values = c(0.25, -0.02), labels = c("A", "B"),
-    axis_title = "Correlation (r)", show_effects = FALSE
+    axis_title = "Correlation (r)", show_effects = TRUE
   )
   expect_no_match(html_full, "metaui-glyph-tick", fixed = TRUE)
+  expect_match(html_full, "metaui-glyph-slate-dot", fixed = TRUE)
+  expect_match(html_full, "metaui-glyph-bar", fixed = TRUE)
 })

@@ -1295,8 +1295,8 @@ metaUI_moderator_html <- function(levels, estimate, lcl, ucl, k, effects, values
     '<span><i class="metaui-glyph metaui-glyph-diamond-hollow"></i>Level estimate (95% CI includes ', if (ratio) "1" else "zero", ')</span>',
     if (any(no_ci)) '<span><i class="metaui-glyph metaui-glyph-tick"></i>Point estimate only (too few studies for a reliable 95% CI)</span>',
     if (!is.null(ref)) paste0('<span><i class="metaui-glyph metaui-glyph-dash"></i>', htmltools::htmlEscape(ref_label), " (", fmt(ref), ")</span>"),
-    if (show_effects) '<span class="metaui-dots-note">Grey dots beneath: selected effects, larger when more precise, stacked only so that none hides another.</span>',
-    if (show_effects) '<span class="metaui-hist-note" hidden>Levels with many effects show bars instead of dots: the number of effects in each range (tallest bar: <span class="metaui-hist-max"></span> effects).</span>',
+    if (show_effects) '<span class="metaui-dots-note"><i class="metaui-glyph metaui-glyph-slate-dot"></i>Selected effects beneath, larger when more precise, stacked so none hides another</span>',
+    if (show_effects) '<span class="metaui-hist-note" hidden><i class="metaui-glyph metaui-glyph-bar"></i>Distribution bars for levels with many effects (tallest bar: <span class="metaui-hist-max"></span> effects)</span>',
     "</p>")
 }
 
