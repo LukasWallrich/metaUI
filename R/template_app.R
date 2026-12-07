@@ -766,9 +766,15 @@ glue_string <- ('
     invisible(NULL)
   }
 
-  bg_schedule_cleanup <- function() {
-    if (length(bg_state$old_dirs) && !isTRUE(session$isClosed()) && !inherits(session, "MockShinySession")) {
-      later::later(function() bg_cleanup_dirs(force = FALSE), delay = 0.5)
+  bg_schedule_cleanup <- function(attempt = 1L) {
+    if (length(bg_state$old_dirs) && attempt <= 20L &&
+        !isTRUE(session$isClosed()) && !inherits(session, "MockShinySession")) {
+      later::later(function() {
+        bg_cleanup_dirs(force = FALSE)
+        if (length(bg_state$old_dirs) && attempt < 20L && !isTRUE(session$isClosed())) {
+          bg_schedule_cleanup(attempt + 1L)
+        }
+      }, delay = 0.5)
     }
     invisible(NULL)
   }
@@ -1271,25 +1277,94 @@ glue_string <- ('
     estimatesreactive()$table
   })
 
+  # Complete any missing Summary models synchronously for `df` (used both when estimatesreactive()
+  # finishes an in-process partial run and when an explicit download is requested mid-fit).
+  estimates_complete_sync <- function(df, with_progress = TRUE) {
+    peeked <- attr(fit_cached, "peek")(df, models_to_run, correlation_dependent, aggregation_method[1])
+    if (!is.null(peeked)) {
+      bg_cancel(clear_parts = FALSE)
+      res <- fit_cached(df, models_to_run, correlation_dependent, aggregation_method[1], prediction_level)
+      prev_st <- isolate(fit_status_state())
+      if (is.null(prev_st) || !identical(prev_st$df, df) || !identical(prev_st$status, "done")) {
+        fit_status_state(list(df = df, status = "done", precomputed = isTRUE(res$precomputed), cache_hit = isTRUE(res$cache_hit), seconds = res$calculation_seconds))
+      }
+      bg_part_tick(isolate(bg_part_tick()) + 1L)
+      return(res)
+    }
+    if (!is.null(bg_state$latest) && identical(bg_state$latest$df, df)) {
+      bg_cancel(clear_parts = FALSE)
+      res <- bg_state$latest$result
+      res$cache_hit <- FALSE
+      prev_st <- isolate(fit_status_state())
+      if (is.null(prev_st) || !identical(prev_st$df, df) || !identical(prev_st$status, "done")) {
+        fit_status_state(list(df = df, status = "done", precomputed = FALSE, cache_hit = FALSE, seconds = res$calculation_seconds))
+      }
+      bg_part_tick(isolate(bg_part_tick()) + 1L)
+      return(res)
+    }
+    ctx <- NULL
+    parts <- vector("list", nrow(models_to_run))
+    agg <- NULL
+    prior_seconds <- 0
+    if (identical(bg_state$df, df) && !is.null(bg_state$parts) && length(bg_state$parts) == nrow(models_to_run)) {
+      ctx <- bg_state$ctx
+      parts <- bg_state$parts
+      agg <- bg_state$agg
+      prior_seconds <- bg_state$compute_seconds
+      if (!is.null(bg_state$proc)) {
+        h <- metaUI_bg_harvest(bg_state$proc, nrow(models_to_run), parts)
+        parts <- h$parts
+        prior_seconds <- prior_seconds + h$added_seconds
+        if (!is.null(h$agg)) agg <- h$agg
+      }
+    }
+    bg_cancel(clear_parts = TRUE)
+    prog_state <- new.env(parent = emptyenv())
+    on.exit(if (!is.null(prog_state$prog)) prog_state$prog$close(), add = TRUE)
+    if (isTRUE(session$isClosed())) return(NULL)
+    started <- proc.time()[["elapsed"]]
+    if (is.null(ctx)) ctx <- metaUI_fit_prepare(df, correlation_dependent, aggregation_method[1])
+    for (j in seq_len(nrow(models_to_run))) {
+      if (is.null(parts[[j]])) {
+        seeded <- bg_seed_from_subset(df, j)
+        if (!is.null(seeded)) parts[[j]] <- seeded
+      }
+    }
+    pending <- bg_state$order[vapply(bg_state$order, function(idx) is.null(parts[[idx]]), logical(1))]
+    if (length(pending)) {
+      for (k_idx in seq_along(pending)) {
+        i <- pending[k_idx]
+        if (isTRUE(with_progress)) {
+          if (is.null(prog_state$prog)) {
+            prog_state$prog <- shiny::Progress$new(session, min = 0, max = length(pending))
+            prog_state$prog$set(message = "Updating results")
+          }
+          prog_state$prog$set(value = k_idx - 1, detail = sprintf("Fitting %s (%d of %d)", models_to_run$name[i], k_idx, length(pending)))
+        }
+        parts[[i]] <- metaUI_fit_one_model(models_to_run[i, , drop = FALSE], ctx, correlation_dependent, prediction_level)
+      }
+    }
+    total_seconds <- prior_seconds + (proc.time()[["elapsed"]] - started)
+    res <- metaUI_fit_assemble(ctx, parts, models_to_run, agg = agg)
+    res$table$cache_hit <- FALSE
+    res$cache_hit <- FALSE
+    res$calculation_seconds <- total_seconds
+    attr(fit_cached, "put")(df, models_to_run, correlation_dependent, aggregation_method[1], res)
+    bg_state$latest <- list(df = df, result = res)
+    bg_part_tick(isolate(bg_part_tick()) + 1L)
+    fit_status_state(list(df = df, status = "done", precomputed = FALSE, cache_hit = FALSE, seconds = total_seconds))
+    res
+  }
+
   # Explicit full-workbook and reproduction-code downloads need a complete table even if triggered
-  # while a background Summary subprocess is still running.
+  # while a background Summary subprocess is still running. Finishing directly via
+  # estimates_complete_sync() avoids reusing a cached validation error from estimatesreactive()
+  # and bumps bg_part_tick() so an open Summary tab also updates to the finished results.
   estimates_table_sync <- function() {
     df <- df_filtered()
     if (!nrow(df)) return(NULL)
-    if (identical(bg_state$df, df) && !is.null(bg_state$proc) && isTRUE(bg_state$active)) {
-      h <- metaUI_bg_harvest(bg_state$proc, nrow(models_to_run), bg_state$parts)
-      bg_state$parts <- h$parts
-      bg_state$compute_seconds <- bg_state$compute_seconds + h$added_seconds
-      if (!is.null(h$agg)) bg_state$agg <- h$agg
-      # Stop the subprocess so estimatesreactive() completes any remaining models synchronously.
-      proc_dir <- bg_state$proc$dir
-      metaUI_bg_stop(bg_state$proc, remove_dir = FALSE)
-      if (!is.null(proc_dir)) bg_state$old_dirs <- unique(c(bg_state$old_dirs, proc_dir))
-      bg_state$proc <- NULL
-      bg_state$active <- FALSE
-      bg_schedule_cleanup()
-    }
-    estimatesreactive()$table
+    res <- estimates_complete_sync(df, with_progress = FALSE)
+    if (is.null(res)) NULL else res$table
   }
 
   # Aggregated values meta-analysis ----------------------------------------------

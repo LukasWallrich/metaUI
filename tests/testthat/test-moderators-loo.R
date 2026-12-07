@@ -317,14 +317,26 @@ test_that("background subprocess worker orders models, harvests parts cleanly, a
   expect_true(file.exists(file.path(proc$dir, "exited.txt")))
   expect_false(metaUI:::metaUI_bg_alive(proc))
   expect_false(metaUI:::metaUI_bg_pid_matches(Sys.getpid(), proc$dir))
-  # Custom author models are excluded from subprocess execution so parent options and metaUI__df stay exact.
+  # Custom author models AND built-in fits with custom extractors are excluded from subprocess execution
+  # so parent options and metaUI__df stay exact.
   custom_m <- metaui_model(
     "Custom Offset",
     fit = list(est = getOption("metaui.test.offset", 0) + nrow(metaUI__df) / 100, se = 0.1, k = nrow(df)),
     es = mod$est, LCL = mod$est - 0.2, UCL = mod$est + 0.2, k = mod$k
   )
-  mixed <- dplyr::bind_rows(m2, custom_m)
+  custom_extractor_m <- metaui_model(
+    "Multilevel Custom Extract",
+    fit = metaUI_multilevel_fit(df),
+    es = mod$b + getOption("metaui.test.offset", 0),
+    LCL = mod$ci.lb, UCL = mod$ci.ub, k = nrow(metaUI__df)
+  )
+  mixed <- dplyr::bind_rows(m2, custom_m, custom_extractor_m)
   expect_identical(metaUI:::metaUI_bg_builtin_indices(mixed), c(1L, 2L))
+  # All default models (both multi-effect and one-effect-per-study) qualify as built-in.
+  all_def <- metaui_default_models(FALSE)
+  expect_identical(metaUI:::metaUI_bg_builtin_indices(all_def), seq_len(nrow(all_def)))
+  one_def <- metaui_default_models(TRUE)
+  expect_identical(metaUI:::metaUI_bg_builtin_indices(one_def), seq_len(nrow(one_def)))
   # Vectorized unweighted aggregation does not overflow integer k * k at >46,340 effects in one study.
   big_k <- 46341L
   big_df <- data.frame(
@@ -340,4 +352,43 @@ test_that("background subprocess worker orders models, harvests parts cleanly, a
   expect_true(is.finite(big_agg$metaUI__variance))
   expected_v <- (0.6 * (big_k * 0.2)^2 + 0.4 * big_k * 0.04) / (as.numeric(big_k)^2)
   expect_equal(big_agg$metaUI__variance, expected_v, tolerance = 1e-12)
+})
+
+test_that("estimates_table_sync recovers cleanly after mid-fit Summary validation yield", {
+  skip_on_cran()
+  x <- fixture(); x$year <- rep(2015:2022, each = 2)
+  d <- prepared(x, filters = c(Year = "year"))
+  path <- tempfile("metaui-sync-dl-"); on.exit(unlink(path, recursive = TRUE), add = TRUE)
+  m2 <- metaui_default_models()[1:2, ]
+  suppressMessages(generate_shiny(d, "SyncDl", primary_model = "Random-Effects Multilevel Model",
+    models = m2, save_to_folder = path, launch_app = FALSE))
+  env <- local_app(path)
+  shiny::testServer(env$server, {
+    init <- default_inputs(env)
+    init$metaUI__filter_Year <- c(2016, 2022)
+    init$sesoi <- 0.2
+    do.call(session$setInputs, c(init, list(metaui_tabs = "Moderation", go = 1)))
+    df1 <- df_filtered()
+    # Clear any pre-completed fit and simulate an active background subprocess before done.txt lands.
+    attr(fit_cached, "clear")()
+    bg_state$latest <- NULL
+    fake_dir <- tempfile("metaui-bg-fake-")
+    dir.create(fake_dir, recursive = TRUE)
+    on.exit(unlink(fake_dir, recursive = TRUE), add = TRUE)
+    bg_state$df <- df1
+    bg_state$parts <- vector("list", 2L)
+    bg_state$active <- TRUE
+    bg_state$proc <- list(dir = fake_dir, started = proc.time()[["elapsed"]], pid = NULL)
+    session$setInputs(metaui_tabs = "Summary")
+    # Mid-fit Summary yields a non-blocking validation message rather than blocking.
+    err <- tryCatch({ estimatesfiltered(); NULL }, error = function(e) e)
+    expect_true(inherits(err, "shiny.silent.error"))
+    expect_match(conditionMessage(err), "Finishing ", fixed = TRUE)
+    # Explicit download helper completes synchronously AND invalidates estimatesreactive() for Summary & equivalence.
+    tbl <- estimates_table_sync()
+    expect_equal(nrow(tbl), 2L)
+    session$flushReact()
+    expect_equal(nrow(estimatesfiltered()), 2L)
+    expect_true(is.data.frame(interval_assessment()))
+  })
 })

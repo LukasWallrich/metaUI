@@ -1897,10 +1897,64 @@ metaUI_bg_rscript <- function() {
   if (nzchar(found)) unname(found) else ""
 }
 
+metaUI_bg_norm_expr <- function(x) {
+  if (is.null(x) || !length(x) || is.na(x[1])) return(NA_character_)
+  txt <- as.character(x[1])
+  if (!nzchar(trimws(txt))) return(NA_character_)
+  parsed <- tryCatch(parse(text = txt), error = function(e) NULL)
+  if (is.null(parsed) || length(parsed) != 1L) return(gsub("\\s+", "", txt))
+  if (is.atomic(parsed[[1]]) && length(parsed[[1]]) == 1L && is.na(parsed[[1]])) return(NA_character_)
+  gsub("\\s+", "", paste(deparse(parsed[[1]], width.cutoff = 500L), collapse = ""))
+}
+
 metaUI_bg_builtin_indices <- function(models) {
   n <- nrow(models)
   if (!n) return(integer())
-  which(!is.na(vapply(seq_len(n), function(i) metaUI_model_role(models[i, , drop = FALSE], NA_character_), character(1))))
+  rma_ex <- c(es = "mod$b", LCL = "mod$ci.lb", UCL = "mod$ci.ub", k = "mod$k",
+    LCL90 = "predict(mod, level = 90)$ci.lb", UCL90 = "predict(mod, level = 90)$ci.ub")
+  robu_ex <- c(es = "as.numeric(mod$reg_table$b.r)", LCL = "mod$reg_table$CI.L",
+    UCL = "mod$reg_table$CI.U", k = "sum(mod$k)",
+    LCL90 = "mod$reg_table$b.r - qt(0.95, mod$reg_table$dfs) * mod$reg_table$SE",
+    UCL90 = "mod$reg_table$b.r + qt(0.95, mod$reg_table$dfs) * mod$reg_table$SE")
+  tf_ex <- rma_ex; tf_ex["k"] <- "mod$k - mod$k0"
+  puni_ex <- c(es = "mod$est", LCL = "mod$ci.lb", UCL = "mod$ci.ub", k = "mod$k",
+    LCL90 = "metaUI_puni_star_interval(mod, df)[1]", UCL90 = "metaUI_puni_star_interval(mod, df)[2]")
+  sel_ex <- c(es = "as.numeric(mod$output_adj$par[2])", LCL = "mod$ci.lb_adj[2]",
+    UCL = "mod$ci.ub_adj[2]", k = "mod$k",
+    LCL90 = "mod$output_adj$par[2] - qnorm(0.95) * (mod$ci.ub_adj[2] - mod$ci.lb_adj[2]) / (2 * qnorm(0.975))",
+    UCL90 = "mod$output_adj$par[2] + qnorm(0.95) * (mod$ci.ub_adj[2] - mod$ci.lb_adj[2]) / (2 * qnorm(0.975))")
+  lm_ex <- c(es = "as.numeric(mod$coefficients[1])", LCL = "confint(mod)[1, 1]",
+    UCL = "confint(mod)[1, 2]", k = "mod$df + 2",
+    LCL90 = "confint(mod, level = 0.9)[1, 1]", UCL90 = "confint(mod, level = 0.9)[1, 2]")
+  pcurve_ex <- c(es = "mod$dEstimate", LCL = NA_character_, UCL = NA_character_, k = "mod$kAnalyzed",
+    LCL90 = NA_character_, UCL90 = NA_character_)
+  expected_by_role <- list(
+    "Random-Effects Multilevel Model" = rma_ex,
+    "Random-Effects Model" = rma_ex,
+    "Robust Variance Estimation" = robu_ex,
+    "Trim-and-fill" = tf_ex,
+    "P-uniform star" = puni_ex,
+    "Hedges-Vevea Selection Model" = sel_ex,
+    "Precision Effect Test" = lm_ex,
+    "Precision Effect Estimate using Standard Error" = lm_ex,
+    "P-Curve (first value)" = pcurve_ex,
+    "P-Curve (last value)" = pcurve_ex
+  )
+  fields <- c("es", "LCL", "UCL", "k", "LCL90", "UCL90")
+  keep <- vapply(seq_len(n), function(i) {
+    spec <- models[i, , drop = FALSE]
+    role <- metaUI_model_role(spec, NA_character_)
+    if (is.na(role) || !role %in% names(expected_by_role)) return(FALSE)
+    exp_ex <- expected_by_role[[role]]
+    for (f in fields) {
+      actual <- if (f %in% names(spec)) metaUI_bg_norm_expr(spec[[f]][1]) else NA_character_
+      expected <- metaUI_bg_norm_expr(exp_ex[[f]])
+      if (f %in% c("LCL90", "UCL90") && is.na(actual)) next
+      if (!identical(actual, expected)) return(FALSE)
+    }
+    TRUE
+  }, logical(1))
+  which(keep)
 }
 
 metaUI_bg_worker_supported <- function(session = NULL, app_dir = ".") {
