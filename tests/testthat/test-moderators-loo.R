@@ -182,6 +182,11 @@ test_that("background Summary refitting respects fit_cache_entries = 0 and clear
     # Reapplying selection A must start a fresh background fit instead of reusing the prior one.
     session$setInputs(metaUI__filter_Year = c(2016, 2022), go = 4)
     expect_true(isTRUE(bg_state$active))
+    # Switching moderator mid-fit yields the queued generation so the moderator runs first, then resumes.
+    gen_before_mod <- bg_state$gen
+    session$setInputs(moderator = "metaUI__filter_Year")
+    expect_gt(bg_state$gen, gen_before_mod)
+    expect_true(isTRUE(bg_state$active))
     expect_match(output$calculation_status, "Summary models are fitting in the background", fixed = TRUE)
     deadline <- proc.time()[["elapsed"]] + 20
     while (isTRUE(bg_state$active) && proc.time()[["elapsed"]] < deadline) later::run_now(0.05)

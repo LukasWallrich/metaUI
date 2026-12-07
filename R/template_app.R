@@ -754,6 +754,20 @@ glue_string <- ('
   }
   session$onSessionEnded(function() bg_cancel(clear_parts = TRUE, clear_latest = TRUE))
 
+  # Cancel any queued background tick so an interactive non-Summary fit runs and flushes first,
+  # then resume remaining models from bg_state$parts once the visible response has flushed.
+  bg_yield <- function() {
+    if (!isTRUE(bg_state$active)) return(invisible(NULL))
+    bg_state$gen <- bg_state$gen + 1L
+    gen <- bg_state$gen
+    session$onFlushed(function() {
+      if (!isTRUE(session$isClosed()) && isTRUE(bg_state$active) && identical(bg_state$gen, gen)) {
+        later::later(function() bg_step(gen), delay = 0.05)
+      }
+    }, once = TRUE)
+    invisible(NULL)
+  }
+
   bg_seed_from_subset <- function(df, i) {
     sub_spec <- models_to_run[i, , drop = FALSE]
     sub_hit <- attr(subset_fit_cache, "peek")(df, sub_spec, correlation_dependent, aggregation_method[1])
@@ -931,6 +945,16 @@ glue_string <- ('
     bg_cancel(clear_parts = TRUE, clear_latest = TRUE)
     fit_status_state(NULL)
   }, priority = 10)
+
+  # Yield queued background Summary ticks behind interactive moderator, leave-one-out, and tab actions
+  # so the single R worker serves the interactive request first, then resumes without losing completed models.
+  observeEvent(input$loo_refit, bg_yield(), ignoreInit = TRUE, priority = 10)
+  observeEvent(input$metaui_tabs, {
+    if (!identical(input$metaui_tabs, "Summary")) bg_yield()
+  }, ignoreInit = TRUE, priority = 10)
+  <FILTER>
+  observeEvent(input$moderator, bg_yield(), ignoreInit = TRUE, priority = 10)
+  </FILTER>
 
   # Tell the browser when the visible tab finishes flushing for this update, then start fitting
   # Summary models incrementally in the background when the visitor is on another tab.
