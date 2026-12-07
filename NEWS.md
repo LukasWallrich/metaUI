@@ -1,3 +1,10 @@
+# metaUI 0.2.0.9023
+
+- Expanded appearance customisation in `app_design()`, `generate_shiny()`, `build_app()`, and `design_app()`:
+  - `design` now accepts a single main-colour shorthand (e.g. `design = "burgundy"`, `design = "steelblue4"`, `design = "#257"`, or `design = "#69429A"`) alongside full `app_design()` lists and JSON configuration objects.
+  - Added 8 WCAG-verified curated main-colour presets (`forest`, `teal`, `blue`, `navy`, `plum`, `burgundy`, `terracotta`, `slate`) with automatic light- and dark-mode gradation across UI elements and plots, plus nearest-accessible-shade suggestions when custom colours fall below 4.5:1 contrast.
+  - Added curated bundled typography pairings (`source`, `sans`, and `editorial`, using the shipped Source Sans 3 and Source Serif 4 fonts) featured alongside device fonts (`system`, `arial`, `verdana`, `georgia`) in `design_app()`, with a Light/Dark preview toggle, inherited switch-button typography, and non-breaking short CI labels on mobile.
+
 # metaUI 0.2.0.9022
 
 - In **Outlier diagnostics**, hovering, tapping, or inspecting outlier points via keyboard now opens a rich HTML details popover showing the formatted source reference (with clickable DOI/URL link and copy button), study, effect label, effect size with truncated 95% CI, *z*-score, sample size (*N*), and all moderator values; coincident outlier points are stacked vertically so every point is individually accessible, and the collapsible outlier table includes per-row **Details** triggers.
