@@ -2213,11 +2213,26 @@ glue_string <- ('
     ink <- plot_colours$ink
     axis_font <- list(size = 13, color = plot_colours$slate)
     strip <- top * 1.13
+    # Stack coincident or near-coincident outlier markers vertically so every point is individually hoverable and tappable.
+    outlier_y <- rep(strip, nrow(outliers))
+    if (nrow(outliers) > 1L) {
+      x_tol <- diff(span) * 0.015
+      y_step <- top * 0.055
+      for (i in seq_len(nrow(outliers))) {
+        lvl <- 0L
+        while (any(seq_len(i - 1L) > 0L & abs(outliers$metaUI__effect_size[seq_len(i - 1L)] - outliers$metaUI__effect_size[i]) <= x_tol &
+            abs(outlier_y[seq_len(i - 1L)] - (strip + lvl * y_step)) < y_step * 0.5)) {
+          lvl <- lvl + 1L
+        }
+        outlier_y[i] <- strip + lvl * y_step
+      }
+    }
+    y_upper <- max(top * 1.3, if (length(outlier_y)) max(outlier_y) + top * 0.12 else 0)
 
     p <- plotly::plot_ly(x = (breaks[-1] + breaks[-length(breaks)]) / 2, y = counts, width = diff(breaks), type = "bar",
         marker = list(color = plot_colours$bars, line = list(color = plot_colours$background, width = 1)),
         customdata = as_read((breaks[-1] + breaks[-length(breaks)]) / 2), hovertemplate = "%{y} effects around %{customdata:.2f}<extra></extra>", showlegend = FALSE) %>%
-      plotly::add_trace(x = outliers$metaUI__effect_size, y = rep(strip, nrow(outliers)), type = "scatter", mode = "markers", inherit = FALSE, showlegend = FALSE,
+      plotly::add_trace(x = outliers$metaUI__effect_size, y = outlier_y, type = "scatter", mode = "markers", inherit = FALSE, showlegend = FALSE,
         marker = list(color = plot_colours$slate, size = 8, line = list(color = plot_colours$background, width = 1)),
         customdata = outlier_payload, hoverinfo = "none") %>%
       plotly::config(displayModeBar = FALSE) %>%
@@ -2232,7 +2247,7 @@ glue_string <- ('
           if (any(outliers$metaUI__effect_size < qs[[1]])) list(x = min(outliers$metaUI__effect_size), y = strip, yshift = -9, text = "beyond 1.5 IQR", showarrow = FALSE, xanchor = "left", yanchor = "top", font = list(size = 13, color = plot_colours$slate)),
           if (any(outliers$metaUI__effect_size > qs[[3]])) list(x = max(outliers$metaUI__effect_size), y = strip, yshift = -9, text = "beyond 1.5 IQR", showarrow = FALSE, xanchor = "right", yanchor = "top", font = list(size = 13, color = plot_colours$slate))),
         xaxis = list(title = list(text = metaUI_label_html(metaUI_eff_size_type_label), font = list(size = 13.5)), range = span, tickmode = "array", tickvals = ticks, ticktext = tick_text, tickfont = axis_font, zeroline = FALSE, showgrid = FALSE, fixedrange = TRUE, showline = TRUE, linecolor = plot_colours$slate, linewidth = 1, ticks = "outside", ticklen = 3, tickcolor = plot_colours$slate),
-        yaxis = list(title = list(text = "Effects", font = list(size = 13.5)), tickfont = axis_font, gridcolor = plot_colours$grid, zeroline = FALSE, fixedrange = TRUE, range = c(0, top * 1.3), rangemode = "normal", tick0 = 0, tickvals = { ticks <- unique(floor(pretty(c(0, top), 5))); ticks[ticks <= top] }))
+        yaxis = list(title = list(text = "Effects", font = list(size = 13.5)), tickfont = axis_font, gridcolor = plot_colours$grid, zeroline = FALSE, fixedrange = TRUE, range = c(0, y_upper), rangemode = "normal", tick0 = 0, tickvals = { ticks <- unique(floor(pretty(c(0, top), 5))); ticks[ticks <= top] }))
     p
   })
 

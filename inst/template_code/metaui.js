@@ -1449,7 +1449,7 @@ document.addEventListener('DOMContentLoaded', function () {
 /* Outlier diagnostics: rich hover, tap, and keyboard-accessible popover for outlier points. */
 (function ($) {
   'use strict';
-  var pop = null, pinned = false, activeTrigger = null, activeIdx = null, hideTimer = null, overPopover = false;
+  var pop = null, pinned = false, activeTrigger = null, activeIdx = null, hideTimer = null, overPopover = false, justClickedPoint = false, wireTimer = null;
 
   function ensurePopover() {
     if (pop && document.body.contains(pop)) return pop;
@@ -1555,27 +1555,43 @@ document.addEventListener('DOMContentLoaded', function () {
     if (opts.focusClose) el.querySelector('.metaui-outlier-pop-close').focus();
   }
 
-  function wireViolin() {
+  function onPlotHover(ev) {
+    if (pinned || !ev || !ev.points || !ev.points.length) return;
     var gd = document.getElementById('violin');
-    if (!gd || typeof gd.on !== 'function' || gd.metauiOutlierWired) return;
-    gd.metauiOutlierWired = true;
-    gd.on('plotly_hover', function (ev) {
-      if (!ev || !ev.points || !ev.points.length) return;
-      var pt = ev.points.find(function (p) { return p.curveNumber === 1 && p.customdata && p.customdata.html; });
-      if (!pt) return;
-      if (pinned && activeIdx !== pt.pointNumber) return;
-      showPoint(gd, pt.pointNumber, { pin: pinned });
-    });
-    gd.on('plotly_unhover', function () {
-      if (!pinned) scheduleHide();
-    });
-    gd.on('plotly_click', function (ev) {
-      if (!ev || !ev.points || !ev.points.length) return;
-      var pt = ev.points.find(function (p) { return p.curveNumber === 1 && p.customdata && p.customdata.html; });
-      if (!pt) return;
-      if (pinned && activeIdx === pt.pointNumber) { closePopover(false); return; }
-      showPoint(gd, pt.pointNumber, { pin: true, focusClose: false });
-    });
+    var pt = ev.points.find(function (p) { return p.curveNumber === 1 && p.customdata && p.customdata.html; });
+    if (!pt) return;
+    showPoint(gd, pt.pointNumber, { pin: false });
+  }
+  function onPlotUnhover() {
+    if (!pinned) scheduleHide();
+  }
+  function onPlotClick(ev) {
+    if (!ev || !ev.points || !ev.points.length) return;
+    var gd = document.getElementById('violin');
+    var pt = ev.points.find(function (p) { return p.curveNumber === 1 && p.customdata && p.customdata.html; });
+    if (!pt) return;
+    justClickedPoint = true;
+    setTimeout(function () { justClickedPoint = false; }, 0);
+    if (pinned && activeIdx === pt.pointNumber && !activeTrigger) { closePopover(false); return; }
+    showPoint(gd, pt.pointNumber, { pin: true, focusClose: false });
+  }
+  // Plotly's Shiny binding calls Plotly.purge() on re-render, clearing listeners on the same #violin element.
+  // Always re-attach named listeners cleanly after each completed render.
+  function wireViolin(attempts) {
+    clearTimeout(wireTimer);
+    var gd = document.getElementById('violin');
+    if (!gd || typeof gd.on !== 'function' || !gd.data) {
+      if ((attempts || 0) < 12) wireTimer = setTimeout(function () { wireViolin((attempts || 0) + 1); }, 80);
+      return;
+    }
+    if (typeof gd.removeListener === 'function') {
+      gd.removeListener('plotly_hover', onPlotHover);
+      gd.removeListener('plotly_unhover', onPlotUnhover);
+      gd.removeListener('plotly_click', onPlotClick);
+    }
+    gd.on('plotly_hover', onPlotHover);
+    gd.on('plotly_unhover', onPlotUnhover);
+    gd.on('plotly_click', onPlotClick);
   }
 
   $(document).on('click', '.metaui-outlier-kbd-btn, .metaui-outlier-detail-btn', function (event) {
@@ -1607,9 +1623,8 @@ document.addEventListener('DOMContentLoaded', function () {
   });
 
   document.addEventListener('click', function (event) {
-    if (!pop || pop.hidden || !pinned) return;
-    var gd = document.getElementById('violin');
-    if (pop.contains(event.target) || (gd && gd.contains(event.target))) return;
+    if (!pop || pop.hidden || !pinned || justClickedPoint) return;
+    if (pop.contains(event.target)) return;
     if (event.target.closest && event.target.closest('.metaui-outlier-kbd-btn, .metaui-outlier-detail-btn')) return;
     closePopover(false);
   });
@@ -1624,12 +1639,12 @@ document.addEventListener('DOMContentLoaded', function () {
   $(document).on('shiny:value', function (event) {
     if (event.name === 'violin') {
       closePopover(false);
-      setTimeout(wireViolin, 50);
+      wireViolin(0);
     }
   });
   $(document).on('shown.bs.tab', function () {
     closePopover(false);
-    setTimeout(wireViolin, 50);
+    wireViolin(0);
   });
   window.addEventListener('resize', function () {
     if (pop && !pop.hidden && activeIdx !== null) {

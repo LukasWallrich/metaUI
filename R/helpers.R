@@ -350,8 +350,22 @@ metaUI_reference_html <- function(reference, bibtex = NULL) {
       if (start > 0 && end > start + 3L) span <- c(start + 3L, end - 1L)
     }
   }
-  link <- function(x) gsub("(https?://[^[:space:]<]+?)([.,;]?)(?=[[:space:]]|$)", "<a href=\"\\1\" target=\"_blank\" rel=\"noopener\">\\1</a>\\2", x, perl = TRUE)
-  esc <- function(x) link(htmltools::htmlEscape(x))
+  link <- function(x) {
+    matches <- gregexpr("https?://[^[:space:]<>\"']+", x, perl = TRUE)
+    m <- regmatches(x, matches)[[1]]
+    if (!length(m)) return(htmltools::htmlEscape(x))
+    parts <- regmatches(x, matches, invert = TRUE)[[1]]
+    out <- htmltools::htmlEscape(parts[1])
+    for (k in seq_along(m)) {
+      url <- sub("[.,;]+$", "", m[k])
+      trail <- substring(m[k], nchar(url) + 1L)
+      out <- paste0(out, '<a href="', htmltools::htmlEscape(url, attribute = TRUE),
+        '" target="_blank" rel="noopener">', htmltools::htmlEscape(url), "</a>",
+        htmltools::htmlEscape(trail), htmltools::htmlEscape(parts[k + 1L]))
+    }
+    out
+  }
+  esc <- function(x) link(x)
   if (is.null(span)) return(esc(reference))
   paste0(esc(substring(reference, 1L, span[1] - 1L)), "<i>", esc(substring(reference, span[1], span[2])), "</i>", esc(substring(reference, span[2] + 1L)))
 }
@@ -366,7 +380,9 @@ metaUI_study_details <- function(info) {
       value <- if (name %in% names(info)) info[[name]][i] else NA
       if (is.na(value) || !nzchar(value)) NULL else as.character(value)
     }
-    link <- if (!is.null(get("doi"))) paste0("https://doi.org/", get("doi")) else get("url")
+    raw_url <- get("url")
+    link <- if (!is.null(get("doi"))) paste0("https://doi.org/", get("doi"))
+      else if (!is.null(raw_url) && grepl("^https?://", raw_url, ignore.case = TRUE)) raw_url else NULL
     # APA 7: Authors (year). Title. Journal, volume(issue), pages. DOI link -- punctuation controlled here.
     esc <- function(x) htmltools::htmlEscape(x)
     stop_ <- function(x) if (grepl("[.?!]$", x)) x else paste0(x, ".")
@@ -885,7 +901,9 @@ metaUI_outlier_details <- function(outliers, df, scale_label = "Effect size", va
       val <- if (nm %in% names(row)) row[[nm]][1] else NA
       if (is.na(val) || !nzchar(val)) NULL else as.character(val)
     }
-    link <- if (!is.null(get("doi"))) paste0("https://doi.org/", get("doi")) else get("url")
+    raw_url <- get("url")
+    link <- if (!is.null(get("doi"))) paste0("https://doi.org/", get("doi"))
+      else if (!is.null(raw_url) && grepl("^https?://", raw_url, ignore.case = TRUE)) raw_url else NULL
     stop_ <- function(x) if (grepl("[.?!]$", x)) x else paste0(x, ".")
     pages <- if (!is.null(get("pages"))) gsub("([0-9])-([0-9])", "\\1\u2013\\2", get("pages"))
     venue <- paste0(if (!is.null(get("volume"))) paste0("<i>", esc(get("volume")), "</i>"),
@@ -943,13 +961,16 @@ metaUI_outlier_details <- function(outliers, df, scale_label = "Effect size", va
 
     ref_block <- ref_html_for(info_idx[i])
     if (!nzchar(ref_block)) {
-      url_val <- if (has_url && !is.na(outliers$metaUI__url[i]) && grepl("^https?://", as.character(outliers$metaUI__url[i]))) as.character(outliers$metaUI__url[i]) else ""
+      url_val <- if (has_url && !is.na(outliers$metaUI__url[i]) && grepl("^https?://", as.character(outliers$metaUI__url[i]), ignore.case = TRUE)) as.character(outliers$metaUI__url[i]) else ""
       if (nzchar(src_lbl) || nzchar(url_val)) {
-        ref_block <- paste0('<p class="metaui-outlier-ref">',
-          if (nzchar(src_lbl)) paste0("<b>Source:</b> ", esc(src_lbl)),
+        cite_inner <- paste0(
+          if (nzchar(src_lbl)) esc(src_lbl),
           if (nzchar(src_lbl) && nzchar(url_val)) " \u00b7 ",
-          if (nzchar(url_val)) as.character(htmltools::tags$a(href = url_val, target = "_blank", rel = "noopener", url_val)),
-          "</p>")
+          if (nzchar(url_val)) as.character(htmltools::tags$a(href = url_val, target = "_blank", rel = "noopener", url_val))
+        )
+        ref_block <- paste0('<p class="metaui-study-ref metaui-outlier-ref"><span class="metaui-study-cite">',
+          cite_inner, '</span> <button type="button" class="metaui-copy-ref" aria-label="Copy reference" title="Copy reference">',
+          metaUI_copy_icon, '</button><span class="metaui-copy-status" role="status"></span></p>')
       }
     }
 

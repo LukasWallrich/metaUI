@@ -488,8 +488,15 @@ test_that("metaUI_outlier_details formats reference, study, effect label, trunca
   expect_match(out$html, "1,450", fixed = TRUE)
   expect_match(out$html, "<dt>Domain</dt><dd>Personality</dd>", fixed = TRUE)
   expect_match(out$html, "<dt>Year</dt><dd>2020</dd>", fixed = TRUE)
-  # Fallback without study_info shows source label and (Missing) for NA moderator.
+  # Fallback without study_info shows source label with copy button and (Missing) for NA moderator.
   out2 <- metaUI:::metaUI_outlier_details(d[3, , drop = FALSE], d, scale_label = "Correlation (r)", value_bounds = c(-1, 1))
   expect_match(out2$html, "Beta Journal", fixed = TRUE)
+  expect_match(out2$html, "metaui-copy-ref", fixed = TRUE)
   expect_match(out2$html, "<dt>Domain</dt><dd>(Missing)</dd>", fixed = TRUE)
+  # Unsafe javascript: URLs and quoted reference URLs cannot inject attributes or executable links.
+  bad_info <- data.frame(study = "Alpha <1> (2020)", title = "Unsafe", url = "javascript:alert(1)",
+    reference = 'See https://example.org/?a=1"onclick="x', stringsAsFactors = FALSE)
+  out_bad <- metaUI:::metaUI_outlier_details(d[1, , drop = FALSE], d, scale_label = "Correlation (r)", study_info = bad_info)
+  expect_no_match(out_bad$html, "javascript:", fixed = TRUE)
+  expect_no_match(out_bad$html, 'onclick="x"', fixed = TRUE)
 })
