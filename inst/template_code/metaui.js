@@ -174,15 +174,49 @@
       .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
       .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
   }
+  var quoteIcon = '<svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true" focusable="false"><path d="M1.6 9.6C1.6 6.3 3.2 4.2 6.2 3.4l.5 1.2C5.1 5.2 4.4 6.1 4.3 7a2.6 2.6 0 1 1-2.7 2.6z"/><path d="M8.6 9.6c0-3.3 1.6-5.4 4.6-6.2l.5 1.2c-1.6.6-2.3 1.5-2.4 2.4a2.6 2.6 0 1 1-2.7 2.6z"/></svg>';
+  // Keep the last word (or a trailing "[source N]" suffix) with the trigger in one non-breaking
+  // span so the icon never drops onto a line of its own, while letting long bracketed subtitles
+  // or ultra-long tokens wrap normally on narrow viewports.
+  function splitRefName(raw) {
+    var clean = String(raw == null ? '' : raw).replace(/\s+$/, '');
+    var m = clean.match(/[\s\u00a0](\[source\s+\d+\])$/i);
+    if (m) {
+      var prefix = clean.slice(0, m.index + 1);
+      return [prefix, m[1], /\S{25,}/.test(prefix)];
+    }
+    var ws = clean.match(/[ \t\r\n]+(?=[^ \t\r\n]+$)/);
+    var head = ws ? clean.slice(0, ws.index + ws[0].length) : '';
+    var tail = ws ? clean.slice(ws.index + ws[0].length) : clean;
+    if (tail.length > 24) {
+      var nb = tail.lastIndexOf('\u00a0');
+      if (nb >= 0) {
+        head += tail.slice(0, nb) + ' ';
+        tail = tail.slice(nb + 1);
+      }
+    }
+    // Keep long unbroken tokens breakable in narrow tables while still anchoring the final
+    // characters to the icon so the trigger never orphans onto a line of its own.
+    if (tail.length > 24) {
+      head += tail.slice(0, -8);
+      return [head, tail.slice(-8), true];
+    }
+    return [head, tail, /\S{25,}/.test(head)];
+  }
   window.metaUI_render_ref = function (data, type, row) {
     if (type !== 'display') return data;
-    var label = escHtml(data);
+    var raw = String(data == null ? '' : data);
     var details = row && row[row.length - 1];
-    if (!details) return label;
+    if (!details) return escHtml(raw);
+    var parts = splitRefName(raw);
+    var plainName = raw.replace(/\u00a0/g, ' ').trim();
     var title = escHtml(row[row.length - 2] || '');
-    var aria = escHtml('Show reference for ' + (data == null ? '' : data));
-    return label + ' <button type="button" class="metaui-ref-toggle" aria-haspopup="dialog" aria-expanded="false" aria-label="' +
-      aria + '" title="' + title + '"><span class="metaui-ref-label" aria-hidden="true"></span></button>';
+    var aria = escHtml('Reference for ' + plainName);
+    var btn = '<button type="button" class="metaui-ref-toggle" aria-haspopup="dialog" aria-expanded="false" aria-label="' +
+      aria + '"' + (title ? ' title="' + title + '"' : '') + '>' + quoteIcon + '</button>';
+    var headHtml = parts[2] ? '<span class="metaui-ref-break">' + escHtml(parts[0]) + '</span>' : escHtml(parts[0]);
+    if (!parts[1]) return headHtml + btn;
+    return headHtml + '<span class="metaui-ref-nw">' + escHtml(parts[1]) + btn + '</span>';
   };
   function ensurePopover() {
     if (popover && document.body.contains(popover)) return popover;
@@ -213,8 +247,9 @@
     var top = (spaceBelow >= h || spaceBelow >= spaceAbove)
       ? Math.min(vh - h - margin, rect.bottom + 6)
       : Math.max(margin, rect.top - h - 6);
+    top = Math.max(margin, Math.min(vh - h - margin, top));
     el.style.left = Math.round(left + window.scrollX) + 'px';
-    el.style.top = Math.round(Math.max(margin, top) + window.scrollY) + 'px';
+    el.style.top = Math.round(top + window.scrollY) + 'px';
   }
   function closePopover(restoreFocus) {
     if (!popover || popover.hidden) return;
@@ -246,8 +281,9 @@
     closePopover(false);
     var el = ensurePopover();
     var titleEl = el.querySelector('.metaui-popover-title');
-    var label = (button.getAttribute('aria-label') || '').replace(/^Show reference for /, '');
+    var label = (button.getAttribute('aria-label') || '').replace(/^(?:Show )?[Rr]eference for /, '');
     titleEl.textContent = label || 'Reference';
+    el.setAttribute('aria-label', button.getAttribute('aria-label') || 'Reference details');
     el.querySelector('.metaui-popover-body').innerHTML = data[data.length - 1];
     el.hidden = false;
     activeButton = button;

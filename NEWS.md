@@ -1,3 +1,10 @@
+# metaUI 0.2.0.9026
+
+- Redesigned the **Sample** table reference trigger across effect, study, and source views:
+  - Replaced the boxed `ref` pill with a borderless quote-mark icon button (`.metaui-ref-toggle`) that sits faint at rest (`--metaui-bars`), turns accent-coloured on row hover and keyboard focus, shows a subtle tint when hovered directly or open, and remains slate on devices without hover (`@media (hover: none)`).
+  - Wrapped the final word of each name (including any trailing `[source 1]` suffix) together with the button in a `white-space: nowrap` span (`.metaui-ref-nw`) so the icon never wraps onto a line of its own while keeping a 24 px minimum hit area, accessible `"Reference for <name>"` label, `Esc` focus return, resize-repositioning popover, and clean DataTables search (searching `"ref"` does not match every row).
+  - Updated the Sample table helper line to *"Point at a row and select [quote icon] to view and copy the full reference."*
+
 # metaUI 0.2.0.9025
 
 - After updating filters on any non-Summary tab, **Summary** models now fit incrementally in the background right after the visible tab flushes:
