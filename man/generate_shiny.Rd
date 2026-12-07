@@ -80,7 +80,13 @@ a character vector with all packages to display.}
 
 \item{bayesian}{NULL (default), or list(enabled = TRUE, tau_scale = .5). Adds a deterministic study-level normal-normal model with a flat prior on the mean and a half-normal heterogeneity prior, computed by grid quadrature over the heterogeneity (no extra package needed). Correlation default tau_scale is .25, on Fisher z or r. An optional \code{max_studies} (integer, at least 2) caps the number of studies; by default there is no cap. Sensitivity analyses use half and double the scale. Cannot be combined with a \code{models} file path; supply \code{\link[=metaui_model]{metaui_model()}} rows or \link{metaui_default_models} instead.}
 
-\item{design}{Optional settings from \code{\link[=app_design]{app_design()}}. Use \code{\link[=design_app]{design_app()}} to preview and export them.}
+\item{design}{Optional appearance settings: either a single main colour
+string — one of the curated presets (\code{"forest"}, \code{"teal"}, \code{"blue"},
+\code{"navy"}, \code{"plum"}, \code{"burgundy"}, \code{"terracotta"}, \code{"slate"}), a hex colour
+(\code{"#69429A"} or \code{"#257"}), or an R colour name (\code{"steelblue4"}) — or a
+full settings list from \code{\link[=app_design]{app_design()}}. Keeping the default light canvas
+automatically adapts the chosen colour for system dark mode. Use
+\code{\link[=design_app]{design_app()}} to preview and export designs interactively.}
 
 \item{study_info}{Optional study information shown to visitors: a data frame (or CSV path) with one row per
 study and a \code{study} column matching the study IDs, as returned by \code{\link[=fetch_study_metadata]{fetch_study_metadata()}} or written by the

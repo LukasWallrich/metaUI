@@ -28,10 +28,11 @@
   --metaui-mark-y: calc(var(--metaui-row) + .65rem);
 }
 
-/* Dark mode, for the default design only. It follows the visitor's system setting, and
-   data-theme="light" or "dark" on <html> forces either. An app_design() theme (app-design.css)
-   and the designer's preview (metaui-design/) keep their own colours. The server draws
-   plots in matching dark colours (metaui.js tells it the scheme). */
+/* Dark mode, for the default design (when app-design.css is absent). Designs that keep the
+   default light canvas supply their own matching dark tokens in app-design.css and set
+   data-metaui-dark="auto" on its <link>; custom canvas designs and the designer's preview
+   (metaui-design/) keep their own colours. The server draws plots in matching dark colours
+   (metaui.js tells it the scheme). */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]):not(:has(link[href$="app-design.css"], link[href^="metaui-design/"])) {
     color-scheme: dark;
@@ -135,7 +136,8 @@ input[type=checkbox] { accent-color: var(--metaui-accent); width: 15px; height: 
 .nav-tabs > li:not(.active) > a[aria-disabled="true"] { opacity: .55; cursor: progress; pointer-events: none; }
 .well:has(#go[aria-busy="true"]) .shiny-input-container { opacity: .6; }
 /* Greyed native ticks would read as unselected: the preview's checked boxes keep their fill. */
-input[type=checkbox][disabled]:checked { appearance: none; margin-top: 3px; border-radius: 2px; background: var(--metaui-accent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.5l3 3 6-7' fill='none' stroke='white' stroke-width='2'/%3E%3C/svg%3E") center / 100% no-repeat; }
+input[type=checkbox][disabled]:checked { appearance: none; position: relative; margin-top: 3px; border-radius: 2px; background: var(--metaui-accent); }
+input[type=checkbox][disabled]:checked::after { content: ''; position: absolute; inset: 0; background: var(--metaui-button); -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.5l3 3 6-7' fill='none' stroke='black' stroke-width='2'/%3E%3C/svg%3E") center / 100% no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.5l3 3 6-7' fill='none' stroke='black' stroke-width='2'/%3E%3C/svg%3E") center / 100% no-repeat; }
 .metaui-no-missing { display: none; }
 /* Sliders: a track, two handles and the chosen values */
 .well .irs { margin: 0 8px; }
@@ -297,6 +299,7 @@ html.shiny-busy #primary_estimate:empty::before { content: "Fitting the models\2
 .metaui-primary p.metaui-primary-label { max-width: 110ch; }
 .metaui-primary-value { font-family: var(--metaui-serif); font-size: 1.875rem; font-weight: 400; line-height: 1.3; font-variant-numeric: lining-nums tabular-nums; }
 .metaui-primary-value b { font-weight: 700; }
+.metaui-ci-nowrap { white-space: nowrap; }
 /* The sentence leads the tab; its section heading would only compete with it. */
 .tab-pane h3:has(+ .shiny-html-output .metaui-primary-value) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .metaui-primary:has(.metaui-primary-value) { margin-top: 16px; }
@@ -428,7 +431,7 @@ body .dataTables_wrapper .dataTables_paginate .paginate_button + .paginate_butto
 /* A choice of view: a label, then one pressed option (metaUI_switch in helpers.R). */
 .metaui-switch { display: inline-flex; align-items: center; flex-wrap: wrap; margin-right: 14px; }
 .metaui-switch-label { margin-right: 8px; color: var(--metaui-slate); font-size: .875rem; }
-.metaui-switch button { padding: 3px 10px; border: 1px solid var(--metaui-slate); border-radius: 0; background: var(--metaui-background); color: var(--metaui-ink); font-size: .875rem; line-height: 1.35; cursor: pointer; }
+.metaui-switch button { padding: 3px 10px; border: 1px solid var(--metaui-slate); border-radius: 0; background: var(--metaui-background); color: var(--metaui-ink); font-family: inherit; font-size: .875rem; line-height: 1.35; cursor: pointer; }
 .metaui-switch button + button { border-left: 0; }
 .metaui-switch-label + button { border-radius: 4px 0 0 4px; }
 .metaui-switch button:last-child { border-radius: 0 4px 4px 0; }
@@ -883,9 +886,9 @@ table.metaui-forest tr.metaui-found > td:first-child { box-shadow: inset 3px 0 0
 /* Author notes: only metaUI::preview_app() renders them. A colour of their own keeps them apart from the app. */
 :root { --metaui-author: #5b3fa0; --metaui-author-bg: #f4f0fb; --metaui-author-ink: #231b33; }
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]):not(:has(link[href$="app-design.css"], link[href^="metaui-design/"])) { --metaui-author: #c7b6f2; --metaui-author-bg: #241f33; --metaui-author-ink: #ece6fa; }
+  :root:not([data-theme="light"]):not(:has(link[href$="app-design.css"]:not([data-metaui-dark="auto"]), link[href^="metaui-design/"])) { --metaui-author: #c7b6f2; --metaui-author-bg: #241f33; --metaui-author-ink: #ece6fa; }
 }
-:root[data-theme="dark"]:not(:has(link[href$="app-design.css"], link[href^="metaui-design/"])) { --metaui-author: #c7b6f2; --metaui-author-bg: #241f33; --metaui-author-ink: #ece6fa; }
+:root[data-theme="dark"]:not(:has(link[href$="app-design.css"]:not([data-metaui-dark="auto"]), link[href^="metaui-design/"])) { --metaui-author: #c7b6f2; --metaui-author-bg: #241f33; --metaui-author-ink: #ece6fa; }
 .metaui-author-panel, .metaui-author-note { border: 1px dashed var(--metaui-author); border-radius: var(--metaui-radius); background: var(--metaui-author-bg); color: var(--metaui-author-ink); }
 .metaui-author-panel { margin: 0 0 1rem; padding: .5rem .85rem; font-size: .9375rem; }
 .metaui-author-panel > summary { color: var(--metaui-author); font-weight: 600; cursor: pointer; }

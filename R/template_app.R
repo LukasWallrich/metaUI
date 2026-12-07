@@ -293,7 +293,7 @@ generate_ui <- function(data, dataset_name, about, filter_popups, opts = list())
     theme = shinythemes::shinytheme("{opts$shiny_theme}"),
     # The version in each address makes browsers fetch a changed file rather than reuse a cached one.
     tags$head(tags$link(rel = "stylesheet", href = "metaui.css?v={metaUI_asset_version("metaui.css")}"), tags$script(src = "metaui.js?v={metaUI_asset_version("metaui.js")}")),
-    {if (!is.null(opts$design)) \'tags$head(tags$link(rel = "stylesheet", href = "app-design.css")),\' else ""}
+    {if (!is.null(opts$design)) if (design_supports_dark(opts$design)) \'tags$head(tags$link(rel = "stylesheet", href = "app-design.css", `data-metaui-dark` = "auto")),\' else \'tags$head(tags$link(rel = "stylesheet", href = "app-design.css")),\' else ""}
     shinyjs::useShinyjs(),
     tags$a(class = "metaui-skip", href = "#metaui_results", "Skip to results"),
     # Application title
@@ -473,7 +473,7 @@ glue_string <- ('
     bars = "<<if (is.null(opts$design)) "#b4bcc4" else design_mix(opts$design$text, opts$design$surface, .32)>>",
     attention = "<<if (is.null(opts$design)) "#8a4b00" else opts$design$accent>>")
   # Visitors whose browser asks for dark colours (metaui.js sends metaui_dark) see plots drawn dark.
-  plot_colours_dark <- <<if (is.null(opts$design)) \'metaUI_plot_colours(accent = "#6cc4a1", ink = "#e3e7ea", grid = "#2c333a", background = "#191c20", slate = "#a1acb6", shade = "#23292f", bars = "#5f6a75", attention = "#f0a765")\' else "plot_colours">>
+  plot_colours_dark <- <<if (is.null(opts$design)) \'metaUI_plot_colours(accent = "#6cc4a1", ink = "#e3e7ea", grid = "#2c333a", background = "#191c20", slate = "#a1acb6", shade = "#23292f", bars = "#5f6a75", attention = "#f0a765")\' else if (design_supports_dark(opts$design)) { dk <- design_dark_tokens(opts$design$accent); paste0(\'metaUI_plot_colours(accent = "\', dk[["accent"]], \'", ink = "#e3e7ea", grid = "#2c333a", background = "#191c20", slate = "#a1acb6", shade = "#23292f", bars = "#5f6a75", attention = "\', dk[["attention"]], \'")\') } else "plot_colours">>
   plot_palette <- reactive(if (isTRUE(input$metaui_dark)) plot_colours_dark else plot_colours)
   # Odds and risk ratios are fitted as logs and shown as ratios, on log axes around 1.
   ratio_scale <- metaUI_scale(metaUI__df$metaUI__es_type[1])$ratio
@@ -1025,14 +1025,16 @@ glue_string <- ('
     fmt <- function(x) metaUI_minus(formatC(x, format = "f", digits = digits))
     # Default models give 95% intervals; custom models are labelled as their authors declared them.
     type <- if (is.na(row$interval_type)) "" else row$interval_type
-    interval <- gsub(" ", "\\u00a0", if (startsWith(type, "Confidence interval (coverage model-dependent)")) ci_label else
+    interval <- if (startsWith(type, "Confidence interval (coverage model-dependent)")) ci_label else
       if (startsWith(type, "95% central credible")) "95% credible interval" else
-      if (!nzchar(type) || grepl("unknown", type, fixed = TRUE)) "interval (coverage unknown)" else htmltools::htmlEscape(type), fixed = TRUE)
+      if (!nzchar(type) || grepl("unknown", type, fixed = TRUE)) "interval (coverage unknown)" else htmltools::htmlEscape(type)
     unit <- metaUI_count_unit(row, length(unique(df_filtered()$metaUI__study_id)))
     if (isTRUE(as.numeric(row$k) == 1)) unit <- c(studies = "study", effects = "effect", "")[[if (unit %in% c("studies", "effects")) unit else 3L]]
     div(class = "metaui-primary", role = "region", `aria-label` = "Primary analysis",
       if (row$status == "ok") tags$p(class = "metaui-primary-value", HTML(paste0("Estimated effect: ", metaUI_label_html(if (metaUI__df$metaUI__es_type[1] %in% c("ZCOR", "COR")) "r" else metaUI_eff_size_type_label), " = <b>", fmt(row$es), "</b>, ",
-        if (is.na(row$LCL) || is.na(row$UCL)) "no interval reported" else paste0(interval, "\\u00a0[", fmt(row$LCL), ", ", fmt(row$UCL), "]"))))
+        if (is.na(row$LCL) || is.na(row$UCL)) "no interval reported"
+        else if (nchar(interval) <= 10L) paste0(\'<span class="metaui-ci-nowrap">\', interval, " [", fmt(row$LCL), ", ", fmt(row$UCL), "]</span>")
+        else paste0(interval, \' <span class="metaui-ci-nowrap">[\', fmt(row$LCL), ", ", fmt(row$UCL), "]</span>"))))
       else tags$p(class = "metaui-primary-gap", tags$b("Not estimated for this selection: "), metaUI_visitor_reason(row$reason, row$warnings), " The app does not substitute another model.", HTML(metaUI_author_reason(row$reason))),
       # The headline already gives the sign and the interval; this adds what it cannot.
       { reading <- if (row$status == "ok") trimws(paste0(

@@ -669,52 +669,94 @@
       }
     },
     "design": {
-      "type": "object",
-      "additionalProperties": false,
-      "description": "Optional app_design() settings for interface styling and summary plot colours.",
-      "properties": {
-        "accent": {
-          "type": "string",
-          "pattern": "^#[0-9a-fA-F]{6}$"
-        },
-        "background": {
-          "type": "string",
-          "pattern": "^#[0-9a-fA-F]{6}$"
-        },
-        "surface": {
-          "type": "string",
-          "pattern": "^#[0-9a-fA-F]{6}$"
-        },
-        "text": {
-          "type": "string",
-          "pattern": "^#[0-9a-fA-F]{6}$"
-        },
-        "font": {
-          "enum": [
-            "source",
-            "system",
-            "arial",
-            "verdana",
-            "georgia"
+      "description": "Optional appearance settings: either a single main colour string (preset name: forest, teal, blue, navy, plum, burgundy, terracotta, slate; hex colour #RRGGBB or #RGB; or R colour name) or an app_design() settings object for interface styling and plot colours.",
+      "oneOf": [
+        {
+          "anyOf": [
+            {
+              "enum": [
+                "forest",
+                "teal",
+                "blue",
+                "navy",
+                "plum",
+                "burgundy",
+                "terracotta",
+                "slate"
+              ]
+            },
+            {
+              "type": "string",
+              "pattern": "^(#[0-9a-fA-F]{3}|#[0-9a-fA-F]{6}|[a-zA-Z][a-zA-Z0-9]*)$"
+            }
           ]
         },
-        "text_size": {
-          "type": "number",
-          "minimum": 14,
-          "maximum": 20
-        },
-        "spacing": {
-          "enum": [
-            "comfortable",
-            "compact"
-          ]
-        },
-        "radius": {
-          "type": "number",
-          "minimum": 0,
-          "maximum": 16
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "accent": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "forest",
+                    "teal",
+                    "blue",
+                    "navy",
+                    "plum",
+                    "burgundy",
+                    "terracotta",
+                    "slate"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "pattern": "^(#[0-9a-fA-F]{3}|#[0-9a-fA-F]{6}|[a-zA-Z][a-zA-Z0-9]*)$"
+                }
+              ]
+            },
+            "background": {
+              "type": "string",
+              "pattern": "^(#[0-9a-fA-F]{3}|#[0-9a-fA-F]{6}|[a-zA-Z][a-zA-Z0-9]*)$"
+            },
+            "surface": {
+              "type": "string",
+              "pattern": "^(#[0-9a-fA-F]{3}|#[0-9a-fA-F]{6}|[a-zA-Z][a-zA-Z0-9]*)$"
+            },
+            "text": {
+              "type": "string",
+              "pattern": "^(#[0-9a-fA-F]{3}|#[0-9a-fA-F]{6}|[a-zA-Z][a-zA-Z0-9]*)$"
+            },
+            "font": {
+              "enum": [
+                "source",
+                "sans",
+                "editorial",
+                "system",
+                "arial",
+                "verdana",
+                "georgia"
+              ]
+            },
+            "text_size": {
+              "type": "number",
+              "minimum": 14,
+              "maximum": 20
+            },
+            "spacing": {
+              "enum": [
+                "comfortable",
+                "compact"
+              ]
+            },
+            "radius": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 16
+            }
+          }
         }
-      }
+      ]
     },
     "study_info": {
       "description": "Schema version 2. Either the path to a CSV of study details (one row per study; `study` column matching study IDs), or a lookup object that runs fetch_study_metadata() on the mapped `url` column while building and writes the result to `cache`. Shown in the effect-size list; the generated app never fetches metadata.",

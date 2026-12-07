@@ -7,7 +7,8 @@
 design_app(design = app_design())
 }
 \arguments{
-\item{design}{Initial settings from \code{\link[=app_design]{app_design()}} or a named list.}
+\item{design}{Initial settings from \code{\link[=app_design]{app_design()}}, a main colour string
+(preset name, hex colour or R colour name), or a named list.}
 }
 \value{
 A Shiny app object. Printing it launches the helper; assigning it does not.

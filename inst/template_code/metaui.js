@@ -1316,12 +1316,13 @@ document.addEventListener('toggle', function (event) {
 })(jQuery);
 
 /* Plots are drawn on the server, so it is told whether the page is dark: the same rule as the
-   dark colours in metaui.css (system setting or data-theme, never for an author design). */
+   dark colours in metaui.css and app-design.css (system setting or data-theme; never for a
+   custom-canvas author design or the designer preview). */
 (function ($) {
   'use strict';
   var query = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
   function dark() {
-    if (document.querySelector('link[href$="app-design.css"], link[href^="metaui-design/"]')) return false;
+    if (document.querySelector('link[href$="app-design.css"]:not([data-metaui-dark="auto"]), link[href^="metaui-design/"]')) return false;
     var theme = document.documentElement.getAttribute('data-theme');
     if (theme === 'dark' || theme === 'light') return theme === 'dark';
     return !!(query && query.matches);
