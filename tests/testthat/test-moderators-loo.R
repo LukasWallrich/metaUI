@@ -81,34 +81,36 @@ test_that("the fast leave-one-out route equals metafor with fixed variance compo
     list(c(.1, -.08), c(FALSE, TRUE), c(FALSE, TRUE), c(FALSE, TRUE), c(TRUE, FALSE)))
 })
 
-test_that("updating filters on the Moderation tab does not trigger a full Summary model refit", {
+test_that("updating filters on non-Summary tabs defers full Summary model refits until Summary opens", {
   skip_on_cran()
   x <- fixture(); x$group <- factor(rep(c("A", "B"), each = 8)); x$year <- rep(2015:2022, each = 2)
   d <- prepared(x, filters = c(Group = "group", Year = "year"))
   path <- tempfile("metaui-lazy-mod-"); on.exit(unlink(path, recursive = TRUE), add = TRUE)
   suppressMessages(generate_shiny(d, "LazyMod", primary_model = "Random-Effects Multilevel Model",
-    save_to_folder = path, launch_app = FALSE))
+    options = list(primary_note = "as in paper"), save_to_folder = path, launch_app = FALSE))
   env <- local_app(path)
   shiny::testServer(env$server, {
     init <- default_inputs(env)
     init$moderator <- "metaUI__filter_Group"
     do.call(session$setInputs, c(init, list(metaui_tabs = "Summary", go = 1)))
-    # Switch to Moderation and change a filter. In testServer all outputs are unsuspended during setInputs(),
-    # so clear fit_cached after the flush to verify that Moderation outputs and sidebar status do not trigger estimatesreactive().
+    # Switch to Moderation and change a filter: full Summary models must NOT be fitted eagerly.
     session$setInputs(metaui_tabs = "Moderation", metaUI__filter_Year = c(2016, 2022), go = 2)
-    ref_val <- moderation_reference()$es
-    sum_val <- estimatesfiltered()$es[estimatesfiltered()$Model == "Random-Effects Multilevel Model"]
-    expect_equal(ref_val, sum_val, tolerance = 1e-12)
-    attr(fit_cached, "clear")()
-    fit_status_state(NULL)
-    session$flushReact()
+    expect_null(attr(fit_cached, "peek")(df_filtered(), env$models_to_run, env$correlation_dependent, env$aggregation_method[1]))
     expect_match(output$calculation_status, "Summary models fit when you open Summary", fixed = TRUE)
     tbl <- output$moderation_table
-    expect_match(tbl, "Random-Effects Multilevel Model", fixed = TRUE)
+    expect_match(tbl, "Random-Effects Multilevel Model (as in paper)", fixed = TRUE)
+    ref_val <- moderation_reference()$es
+    # Forest plot, Publication bias, and Outlier LOO reactives also work without fitting all Summary models.
+    expect_true(nrow(forest_rows()) > 0)
+    expect_true(nrow(bias_agg()) > 0)
+    expect_true(is.null(loo_source()$error))
     expect_null(attr(fit_cached, "peek")(df_filtered(), env$models_to_run, env$correlation_dependent, env$aggregation_method[1]))
-    # Switching back to Summary and updating fits the full Summary table and updates calculation_status.
-    session$setInputs(metaui_tabs = "Summary", metaUI__filter_Year = c(2017, 2022), go = 3)
-    expect_false(is.null(attr(fit_cached, "peek")(df_filtered(), env$models_to_run, env$correlation_dependent, env$aggregation_method[1])))
+    expect_true(isTRUE(state_values$ever_analyzed))
+    # Tab-only switch back to Summary (without changing filters or clicking Update) fits Summary on demand.
+    session$setInputs(metaui_tabs = "Summary")
     expect_match(output$calculation_status, "Fitted in|Reused", perl = TRUE)
+    expect_false(is.null(attr(fit_cached, "peek")(df_filtered(), env$models_to_run, env$correlation_dependent, env$aggregation_method[1])))
+    sum_val <- estimatesfiltered()$es[estimatesfiltered()$Model == "Random-Effects Multilevel Model"]
+    expect_equal(ref_val, sum_val, tolerance = 1e-12)
   })
 })

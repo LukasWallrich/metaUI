@@ -761,8 +761,17 @@
     // The visitor's own analysis shows as busy, even while a background tab finishes.
     document.documentElement.classList.remove('metaui-background');
   }
-  // Clicking Update puts every tab out of date at once; the answer restarts the sequence.
-  $(document).on('click', '#go', newAnalysis);
+  // Clicking Update with changed filters puts every tab out of date at once; a no-op click
+  // when filters have not changed must not discard already-preloaded tabs (since Shiny skips
+  // re-sending an unchanged selection_overview value).
+  $(document).on('click', '#go', function () {
+    var banner = document.getElementById('metaui_stale_banner');
+    var overview = document.getElementById('selection_overview');
+    var hasOverview = !!(overview && overview.textContent.trim());
+    var hasChange = this.classList.contains('metaui-needs-run') ||
+      !!(banner && banner.classList.contains('metaui-visible'));
+    if (!hasOverview || hasChange) newAnalysis();
+  });
   // Saved opening results stay until the server has real values: before the first analysis
   // starts, each output reports a silent error that would blank the page for a moment.
   $(document).on('shiny:error', function (event) {
@@ -1027,7 +1036,10 @@
   function syncProgress() {
     if (!active && document.documentElement.classList.contains('metaui-background')) return;
     var note = findFitNotification();
-    if (!note) return;
+    if (!note) {
+      if (active && !currentDone && !document.documentElement.classList.contains('shiny-busy')) restore();
+      return;
+    }
     var detailEl = note.querySelector('.progress-detail');
     var txt = detailEl ? detailEl.textContent.trim() : '';
     // Uncached opening fits (such as opening_results = FALSE or static exports) emit a server
@@ -1055,6 +1067,7 @@
     dirty = true;
   });
   $(document).on('shiny:idle', function () {
+    if (active && !currentDone && !findFitNotification()) { restore(); return; }
     if (active || !dirty) return;
     var p = parts();
     var needsRun = !!(p.go && p.go.classList.contains('metaui-needs-run'));
