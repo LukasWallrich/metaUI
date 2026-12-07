@@ -724,6 +724,9 @@ glue_string <- ('
   # Data for forest plot and table ------------------------------------------
   # Starts with the default analysis precomputed at build (metaUI_opening), if still valid.
   fit_cached <- metaUI_fit_cache(<<opts$fit_cache_entries>>, seed = metaUI_opening$fit)
+  # Shared cache for single- or subset-model fits used by non-Summary tabs (Moderation,
+  # Forest plot, Publication bias, Outlier diagnostics) and background Summary seeding.
+  subset_fit_cache <- metaUI_fit_cache(<<opts$fit_cache_entries>>)
   fit_status_state <- reactiveVal(NULL)
 
   # Incremental background fitting of Summary models after a visible non-Summary tab updates.
@@ -1640,9 +1643,6 @@ glue_string <- ('
     value
   })
 
-  # Shared cache for single- or subset-model fits used by non-Summary tabs (Moderation,
-  # Forest plot, Outlier diagnostics) so updating filters there never forces every Summary model to refit.
-  subset_fit_cache <- metaUI_fit_cache(<<opts$fit_cache_entries>>)
   moderation_reference <- reactive({
     df <- df_filtered()
     if (!nrow(df)) return(NULL)

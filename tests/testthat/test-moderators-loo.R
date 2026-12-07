@@ -236,3 +236,19 @@ test_that("heterogeneity and LOO fall back cleanly when custom models omit prima
     expect_equal(tbl$status, "ok")
   })
 })
+
+test_that("apps generated without filters initialize subset_fit_cache for uploads and tabs", {
+  skip_on_cran()
+  x <- fixture()
+  d <- prepared(x)
+  path <- tempfile("metaui-nofilters-"); on.exit(unlink(path, recursive = TRUE), add = TRUE)
+  suppressMessages(generate_shiny(d, "NoFilters", models = metaui_default_models()[1:2, ], save_to_folder = path, launch_app = FALSE))
+  env <- local_app(path)
+  shiny::testServer(env$server, {
+    expect_true(is.function(subset_fit_cache))
+    expect_no_error(attr(subset_fit_cache, "clear")())
+    init <- default_inputs(env)
+    do.call(session$setInputs, c(init, list(metaui_tabs = "Outlier diagnostics", go = 1)))
+    expect_null(bg_seed_from_subset(df_filtered(), 1L))
+  })
+})
