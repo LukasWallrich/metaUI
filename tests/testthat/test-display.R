@@ -477,19 +477,28 @@ test_that("metaUI_outlier_details formats reference, study, effect label, trunca
   )
   out <- metaUI:::metaUI_outlier_details(d[1, , drop = FALSE], d, scale_label = "Correlation (r)",
     value_bounds = c(-1, 1), study_info = info)
-  expect_identical(out$title, "Alpha <1> (2020) \u2014 Subscale <A>")
+  expect_identical(out$title, "Alpha <1> (2020) \u2014 Effect: Subscale <A>")
+  expect_identical(out$effect_label, "Effect: Subscale <A>")
   expect_match(out$summary, "N = 1,450", fixed = TRUE)
+  # Compact hover tooltip holds study, effect label, estimate [CI] and N, without reference or moderators.
+  expect_match(out$tooltip_html, "Alpha &lt;1&gt; (2020)", fixed = TRUE)
+  expect_match(out$tooltip_html, "Effect: Subscale &lt;A&gt;", fixed = TRUE)
+  expect_match(out$tooltip_html, "r = 0.92 [0.53, 1.00]", fixed = TRUE)
+  expect_match(out$tooltip_html, "1,450", fixed = TRUE)
+  expect_no_match(out$tooltip_html, "Personality", fixed = TRUE)
+  expect_no_match(out$tooltip_html, "https://doi.org/10.1000/alpha", fixed = TRUE)
   # HTML escapes special characters, includes formatted reference + DOI link, truncated CI at 1.00, N, and moderators.
   expect_no_match(out$html, "<b>Outlier</b>", fixed = TRUE)
   expect_match(out$html, "An &lt;b&gt;Outlier&lt;/b&gt; Study", fixed = TRUE)
   expect_match(out$html, "https://doi.org/10.1000/alpha", fixed = TRUE)
-  expect_match(out$html, "Subscale &lt;A&gt;", fixed = TRUE)
+  expect_match(out$html, "<dt>Effect</dt><dd>Subscale &lt;A&gt;</dd>", fixed = TRUE)
   expect_match(out$html, "0.92 [0.53, 1.00]", fixed = TRUE)
   expect_match(out$html, "1,450", fixed = TRUE)
   expect_match(out$html, "<dt>Domain</dt><dd>Personality</dd>", fixed = TRUE)
   expect_match(out$html, "<dt>Year</dt><dd>2020</dd>", fixed = TRUE)
   # Fallback without study_info shows source label with copy button and (Missing) for NA moderator.
   out2 <- metaUI:::metaUI_outlier_details(d[3, , drop = FALSE], d, scale_label = "Correlation (r)", value_bounds = c(-1, 1))
+  expect_identical(out2$title, "Beta (2021)")
   expect_match(out2$html, "Beta Journal", fixed = TRUE)
   expect_match(out2$html, "metaui-copy-ref", fixed = TRUE)
   expect_match(out2$html, "<dt>Domain</dt><dd>(Missing)</dd>", fixed = TRUE)
@@ -504,4 +513,60 @@ test_that("metaUI_outlier_details formats reference, study, effect label, trunca
   out_empty <- metaUI:::metaUI_outlier_details(d[3, , drop = FALSE], d, scale_label = "Correlation (r)", value_bounds = c(-1, 1), study_info = empty_info)
   expect_match(out_empty$html, "Beta Journal", fixed = TRUE)
   expect_match(out_empty$html, "metaui-copy-ref", fixed = TRUE)
+  # Auto-numbered effects (no author es_label) are labelled "effect <n>", never a bare number after a dash.
+  raw_num <- data.frame(
+    study = c(rep("Gamma (2022), sample 1", 5), "Delta (2023)"),
+    r = c(0.10, 0.12, 0.14, -0.78, 0.11, 0.15),
+    vr = rep(0.02, 6),
+    n = c(80, 90, 85, 110, 95, 100),
+    stringsAsFactors = FALSE
+  )
+  d_num <- prepare_data(raw_num, "study", "r", variance = "vr", es_type = "COR",
+    variance_scale = "r", fitting_scale = "r", sample_size = "n")
+  out_num <- metaUI:::metaUI_outlier_details(d_num[c(4, 6), , drop = FALSE], d_num, scale_label = "Correlation (r)", value_bounds = c(-1, 1))
+  expect_identical(out_num$title[1], "Gamma (2022), sample 1 \u2014 effect 4")
+  expect_match(out_num$html[1], "<dt>Effect</dt><dd>effect 4</dd>", fixed = TRUE)
+  expect_match(out_num$tooltip_html[1], ">effect 4</div>", fixed = TRUE)
+  expect_identical(out_num$title[2], "Delta (2023)")
+  # Forest plot HTML and CSV also distinguish numbered effects from author effect labels.
+  m_one <- metaui_default_models()[1, ]
+  f_lbl <- metaUI:::metaUI_fit_models(d, m_one)
+  r_lbl <- metaUI:::metaUI_forest_rows(d, f_lbl$table, m_one)
+  h_lbl <- metaUI:::metaUI_forest_html(r_lbl, "r", studies = metaUI:::metaUI_forest_studies(f_lbl$df_agg))
+  expect_match(h_lbl, "Effect: Subscale &lt;A&gt;", fixed = TRUE)
+  c_lbl <- metaUI:::metaUI_forest_csv_rows(r_lbl, metaUI:::metaUI_forest_studies(f_lbl$df_agg))
+  expect_true(any(c_lbl$label == "Alpha <1> (2020) \u2014 Effect: Subscale <A>"))
+  f_num <- metaUI:::metaUI_fit_models(d_num, m_one)
+  r_num <- metaUI:::metaUI_forest_rows(d_num, f_num$table, m_one)
+  c_num <- metaUI:::metaUI_forest_csv_rows(r_num, metaUI:::metaUI_forest_studies(f_num$df_agg))
+  expect_true(any(c_num$label == "Gamma (2022), sample 1 \u2014 effect 4"))
+  expect_true(any(c_num$label == "Delta (2023)"))
+  # Numeric author es_label stays "Effect: 45" across upload round-trip and all forest renderers;
+  # blank author labels fall back to effect_id without a dangling "Effect:", and singleton custom labels agree across HTML/CSV/PDF.
+  raw_auth_num <- data.frame(
+    study = c("NumStudy (2020)", "NumStudy (2020)", "SingleCustom (2021)"),
+    eid = c("first", "second", "only"),
+    es_code = c(45, NA, 99),
+    r = c(0.40, 0.15, 0.25),
+    vr = c(0.02, 0.02, 0.02),
+    stringsAsFactors = FALSE
+  )
+  d_auth_num <- prepare_data(raw_auth_num, "study", "r", variance = "vr", es_type = "COR",
+    variance_scale = "r", fitting_scale = "r", es_id = "eid", es_label = "es_code")
+  uploaded <- metaUI:::metaUI_validate_upload(as.data.frame(d_auth_num), d_auth_num)
+  expect_true(is.na(uploaded$metaUI__es_label[2]))
+  out_up <- metaUI:::metaUI_outlier_details(uploaded[1:2, , drop = FALSE], uploaded, scale_label = "Correlation (r)")
+  expect_identical(out_up$title, c("NumStudy (2020) \u2014 Effect: 45", "NumStudy (2020) \u2014 effect second"))
+  f_an <- metaUI:::metaUI_fit_models(uploaded, m_one)
+  r_an <- metaUI:::metaUI_forest_rows(uploaded, f_an$table, m_one)
+  h_an <- metaUI:::metaUI_forest_html(r_an, "r", studies = metaUI:::metaUI_forest_studies(f_an$df_agg))
+  c_an <- metaUI:::metaUI_forest_csv_rows(r_an, metaUI:::metaUI_forest_studies(f_an$df_agg))
+  p_an <- metaUI:::metaUI_forest_plot(r_an, "r")
+  expect_match(h_an, "Effect: 45", fixed = TRUE)
+  expect_match(h_an, "Effect second", fixed = TRUE)
+  expect_no_match(h_an, "Effect: <", fixed = TRUE)
+  expect_match(h_an, "SingleCustom (2021)", fixed = TRUE)
+  expect_match(h_an, "Effect: 99", fixed = TRUE)
+  expect_true(all(c("NumStudy (2020) \u2014 Effect: 45", "NumStudy (2020) \u2014 effect second", "SingleCustom (2021) \u2014 Effect: 99") %in% c_an$label))
+  expect_true(all(c("NumStudy (2020), Effect: 45", "NumStudy (2020), effect second", "SingleCustom (2021), Effect: 99") %in% p_an$data$label))
 })

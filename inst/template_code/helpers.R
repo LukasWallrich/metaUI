@@ -884,12 +884,15 @@ metaUI_study_cells <- function(labels, ids, info, details_html, reference_text) 
   list(label = plain, ref_title = ref_title, details = details)
 }
 
-# Full details HTML and accessible summary for each outlier effect in Outlier diagnostics.
-# Returns list(title, html, summary) with one entry per row of `outliers`.
+# Full details HTML, compact hover tooltip HTML, and accessible summary for each outlier effect in Outlier diagnostics.
+# Returns list(title, effect_label, tooltip_html, html, summary) with one entry per row of `outliers`.
 metaUI_outlier_details <- function(outliers, df, scale_label = "Effect size", value_bounds = NULL,
                                    study_info = NULL) {
   n_rows <- nrow(outliers)
-  if (!n_rows) return(list(title = character(), html = character(), summary = character()))
+  if (!n_rows) {
+    return(list(title = character(), effect_label = character(), tooltip_html = character(),
+      html = character(), summary = character()))
+  }
   esc <- function(x) htmltools::htmlEscape(as.character(x))
   shown <- metaUI_show(outliers$metaUI__effect_size, df)
   lower <- metaUI_show(outliers$metaUI__effect_size - stats::qnorm(.975) * outliers$metaUI__se, df)
@@ -907,6 +910,9 @@ metaUI_outlier_details <- function(outliers, df, scale_label = "Effect size", va
   has_url <- "metaUI__url" %in% names(outliers)
   filter_cols <- grep("^metaUI__filter_", names(outliers), value = TRUE)
   study_counts <- table(as.character(df$metaUI__study_id))
+  author_es_label <- metaUI_has_author_es_label(df)
+  es_type <- if ("metaUI__es_type" %in% names(df) && nrow(df)) as.character(df$metaUI__es_type[1]) else ""
+  tip_scale <- if (es_type %in% c("ZCOR", "COR")) "r" else scale_label
   info_idx <- if (!is.null(study_info) && nrow(study_info)) match(as.character(outliers$metaUI__study_id), study_info$study) else rep(NA_integer_, n_rows)
 
   ref_html_for <- function(idx) {
@@ -915,16 +921,38 @@ metaUI_outlier_details <- function(outliers, df, scale_label = "Effect size", va
   }
 
   titles <- character(n_rows)
+  effect_labels <- character(n_rows)
+  tooltips <- character(n_rows)
   htmls <- character(n_rows)
   summaries <- character(n_rows)
   for (i in seq_len(n_rows)) {
     study <- as.character(outliers$metaUI__study_id[i])
-    es_lbl <- if (has_es_label && !is.na(outliers$metaUI__es_label[i]) && nzchar(trimws(as.character(outliers$metaUI__es_label[i])))) {
+    raw_lbl <- if (has_es_label && !is.na(outliers$metaUI__es_label[i]) && nzchar(trimws(as.character(outliers$metaUI__es_label[i])))) {
       trimws(as.character(outliers$metaUI__es_label[i]))
-    } else if (has_effect_id && !is.na(outliers$metaUI__effect_id[i]) && nzchar(as.character(outliers$metaUI__effect_id[i])) &&
-        isTRUE(study_counts[[study]] > 1L)) {
-      paste("Effect", as.character(outliers$metaUI__effect_id[i]))
     } else ""
+    multi_study <- isTRUE(study_counts[[study]] > 1L)
+    if (author_es_label && nzchar(raw_lbl)) {
+      # Author-supplied es_label: always prefix with "Effect: " so it never reads as a bare number after a dash.
+      es_title_lbl <- paste0("Effect: ", raw_lbl)
+      es_row_lbl <- raw_lbl
+      es_tip_lbl <- es_title_lbl
+    } else {
+      show_num <- if (nzchar(raw_lbl)) {
+        if (multi_study || !identical(raw_lbl, "1")) raw_lbl else ""
+      } else if (multi_study && has_effect_id && !is.na(outliers$metaUI__effect_id[i]) && nzchar(trimws(as.character(outliers$metaUI__effect_id[i])))) {
+        trimws(as.character(outliers$metaUI__effect_id[i]))
+      } else ""
+      if (nzchar(show_num)) {
+        es_title_lbl <- paste("effect", show_num)
+        es_row_lbl <- es_title_lbl
+        es_tip_lbl <- es_title_lbl
+      } else {
+        es_title_lbl <- ""
+        es_row_lbl <- ""
+        es_tip_lbl <- ""
+      }
+    }
+    effect_labels[i] <- es_tip_lbl
     src_lbl <- if (has_article && !is.na(outliers$metaUI__article_label[i]) && nzchar(trimws(as.character(outliers$metaUI__article_label[i])))) {
       trimws(as.character(outliers$metaUI__article_label[i]))
     } else ""
@@ -932,13 +960,21 @@ metaUI_outlier_details <- function(outliers, df, scale_label = "Effect size", va
     es_txt <- paste0(two(shown[i]), " [", two(lower[i]), ", ", two(upper[i]), "]")
     z_txt <- two(z[i])
 
-    titles[i] <- if (nzchar(es_lbl)) paste0(study, " \u2014 ", es_lbl) else study
+    titles[i] <- if (nzchar(es_title_lbl)) paste0(study, " \u2014 ", es_title_lbl) else study
     summaries[i] <- paste0(titles[i], ": ", es_txt,
       if (nzchar(n_val)) paste0(", N = ", n_val) else "", ", z = ", z_txt)
 
+    tooltips[i] <- paste0(
+      '<div class="metaui-outlier-tip-study">', esc(study), "</div>",
+      if (nzchar(es_tip_lbl)) paste0('<div class="metaui-outlier-tip-effect">', esc(es_tip_lbl), "</div>") else "",
+      '<div class="metaui-outlier-tip-stat">', esc(tip_scale), " = ", esc(es_txt),
+      if (nzchar(n_val)) paste0(" &middot; <i>N</i> = ", esc(n_val)) else "", "</div>",
+      '<div class="metaui-outlier-tip-hint">Click for full details</div>'
+    )
+
     core_items <- c(
       paste0("<dt>Study</dt><dd>", esc(study), "</dd>"),
-      if (nzchar(es_lbl)) paste0("<dt>Effect</dt><dd>", esc(es_lbl), "</dd>"),
+      if (nzchar(es_row_lbl)) paste0("<dt>Effect</dt><dd>", esc(es_row_lbl), "</dd>"),
       paste0("<dt>", esc(scale_label), " [95% CI]</dt><dd>", esc(es_txt), "</dd>"),
       paste0("<dt><i>z</i>-score</dt><dd>", esc(z_txt), "</dd>"),
       if (nzchar(n_val)) paste0("<dt><i>N</i></dt><dd>", esc(n_val), "</dd>")
@@ -973,7 +1009,7 @@ metaUI_outlier_details <- function(outliers, df, scale_label = "Effect size", va
       "</div>"
     )
   }
-  list(title = titles, html = htmls, summary = summaries)
+  list(title = titles, effect_label = effect_labels, tooltip_html = tooltips, html = htmls, summary = summaries)
 }
 
 # Notes for authors. metaUI::preview_app() sets this option while it runs the app; published
