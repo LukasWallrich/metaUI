@@ -1635,7 +1635,8 @@ metaUI_fit_prepare <- function(df, correlation = .6, aggregation = "unweighted")
 }
 
 # Fit a single model specification row against prepared context `ctx`.
-metaUI_fit_one_model <- function(spec, ctx, correlation = .6, prediction_level = 95) {
+metaUI_fit_one_model <- function(spec, ctx, correlation = .6, prediction_level = 95,
+                                 parent_env = environment(metaUI_fit_models)) {
   df <- ctx$df
   df_agg <- ctx$df_agg
   bias_df <- ctx$bias_df
@@ -1666,7 +1667,7 @@ metaUI_fit_one_model <- function(spec, ctx, correlation = .6, prediction_level =
   if (is.null(reason)) {
     started <- proc.time()[["elapsed"]]
     reason <- tryCatch({
-      env <- new.env(parent = environment(metaUI_fit_models))
+      env <- new.env(parent = parent_env)
       env$df <- x
       attr(env$df, "metaUI_correlation") <- correlation
       # Reflect the inputs only for explicitly directional, right-sided models.
@@ -1776,11 +1777,12 @@ metaUI_fit_assemble <- function(ctx, parts, models = NULL) {
 }
 
 metaUI_fit_models <- function(df, models, correlation = .6, aggregation = "unweighted", prediction_level = 95, progress = NULL) {
+  caller_env <- parent.env(environment())
   ctx <- metaUI_fit_prepare(df, correlation, aggregation)
   parts <- lapply(seq_len(nrow(models)), function(i) {
     spec <- models[i, , drop = FALSE]
     if (is.function(progress)) progress(i, nrow(models), spec$name)
-    metaUI_fit_one_model(spec, ctx, correlation, prediction_level)
+    metaUI_fit_one_model(spec, ctx, correlation, prediction_level, parent_env = caller_env)
   })
   metaUI_fit_assemble(ctx, parts, models)
 }

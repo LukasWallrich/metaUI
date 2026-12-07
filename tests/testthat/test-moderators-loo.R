@@ -157,6 +157,55 @@ test_that("updating filters on non-Summary tabs flushes first, then fits Summary
   })
 })
 
+test_that("background Summary refitting respects fit_cache_entries = 0 and clears status on background error", {
+  skip_on_cran()
+  x <- fixture(); x$group <- factor(rep(c("A", "B"), each = 8)); x$year <- rep(2015:2022, each = 2)
+  d <- prepared(x, filters = c(Group = "group", Year = "year"))
+  path <- tempfile("metaui-bg-nocache-"); on.exit(unlink(path, recursive = TRUE), add = TRUE)
+  suppressMessages(generate_shiny(d, "BgNoCache", primary_model = "Random-Effects Multilevel Model",
+    models = metaui_default_models()[1:2, ],
+    options = list(fit_cache_entries = 0L), save_to_folder = path, launch_app = FALSE))
+  env <- local_app(path)
+  shiny::testServer(env$server, {
+    init <- default_inputs(env)
+    init$moderator <- "metaUI__filter_Group"
+    do.call(session$setInputs, c(init, list(metaui_tabs = "Summary", go = 1)))
+    # Fit selection A in background on Moderation.
+    session$setInputs(metaui_tabs = "Moderation", metaUI__filter_Year = c(2016, 2022), go = 2)
+    deadline <- proc.time()[["elapsed"]] + 20
+    while (isTRUE(bg_state$active) && proc.time()[["elapsed"]] < deadline) later::run_now(0.05)
+    session$flushReact()
+    expect_false(is.null(bg_state$latest))
+    # Return to opening selection (intervening update clears bg_state$latest).
+    session$setInputs(metaUI__filter_Year = c(2015, 2022), go = 3)
+    expect_null(bg_state$latest)
+    # Reapplying selection A must start a fresh background fit instead of reusing the prior one.
+    session$setInputs(metaUI__filter_Year = c(2016, 2022), go = 4)
+    expect_true(isTRUE(bg_state$active))
+    expect_match(output$calculation_status, "Summary models are fitting in the background", fixed = TRUE)
+    deadline <- proc.time()[["elapsed"]] + 20
+    while (isTRUE(bg_state$active) && proc.time()[["elapsed"]] < deadline) later::run_now(0.05)
+    session$flushReact()
+    expect_false(isTRUE(bg_state$active))
+    expect_match(output$calculation_status, "^Fitted in ", perl = TRUE)
+    # Inject a preparation error before the next update and verify status exits "fitting" cleanly.
+    orig_prepare <- env$metaUI_fit_prepare
+    on.exit({ env$metaUI_fit_prepare <- orig_prepare }, add = TRUE)
+    env$metaUI_fit_prepare <- function(...) stop("simulated prep failure")
+    session$setInputs(metaUI__filter_Year = c(2017, 2022), go = 5)
+    deadline <- proc.time()[["elapsed"]] + 10
+    while (isTRUE(bg_state$active) && proc.time()[["elapsed"]] < deadline) later::run_now(0.05)
+    session$flushReact()
+    expect_false(isTRUE(bg_state$active))
+    expect_match(output$calculation_status, "Summary models fit when you open Summary", fixed = TRUE)
+    # Restore and confirm foreground Summary retry works.
+    env$metaUI_fit_prepare <- orig_prepare
+    session$setInputs(metaui_tabs = "Summary")
+    expect_equal(nrow(estimatesfiltered()), 2L)
+    expect_match(output$calculation_status, "^Fitted in ", perl = TRUE)
+  })
+})
+
 test_that("heterogeneity and LOO fall back cleanly when custom models omit primary and unaggregated multilevel/RE", {
   skip_on_cran()
   x <- fixture(); x$year <- rep(2015:2022, each = 2)

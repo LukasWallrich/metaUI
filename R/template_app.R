@@ -738,7 +738,7 @@ glue_string <- ('
   bg_state$compute_seconds <- 0
   bg_state$latest <- NULL
 
-  bg_cancel <- function(clear_parts = FALSE) {
+  bg_cancel <- function(clear_parts = FALSE, clear_latest = FALSE) {
     bg_state$gen <- bg_state$gen + 1L
     bg_state$active <- FALSE
     if (isTRUE(clear_parts)) {
@@ -747,8 +747,9 @@ glue_string <- ('
       bg_state$parts <- NULL
       bg_state$compute_seconds <- 0
     }
+    if (isTRUE(clear_latest)) bg_state$latest <- NULL
   }
-  session$onSessionEnded(function() { bg_cancel(clear_parts = TRUE); bg_state$latest <- NULL })
+  session$onSessionEnded(function() bg_cancel(clear_parts = TRUE, clear_latest = TRUE))
 
   bg_seed_from_subset <- function(df, i) {
     sub_spec <- models_to_run[i, , drop = FALSE]
@@ -769,16 +770,15 @@ glue_string <- ('
       bg_state$active <- FALSE
       return(invisible(NULL))
     }
-    ok <- tryCatch({
+    step_outcome <- tryCatch({
       t0 <- proc.time()[["elapsed"]]
       if (is.null(bg_state$ctx)) {
         bg_state$ctx <- metaUI_fit_prepare(df, correlation_dependent, aggregation_method[1])
-        for (j in seq_len(nrow(models_to_run))) {
-          if (is.null(bg_state$parts[[j]])) {
-            seeded <- bg_seed_from_subset(df, j)
-            if (!is.null(seeded)) bg_state$parts[[j]] <- seeded
-          }
-        }
+      }
+      # Check subset_fit_cache before each tick so models fitted by other tabs mid-job are reused.
+      for (j in which(vapply(bg_state$parts, is.null, logical(1)))) {
+        seeded <- bg_seed_from_subset(df, j)
+        if (!is.null(seeded)) bg_state$parts[[j]] <- seeded
       }
       pending <- which(vapply(bg_state$parts, is.null, logical(1)))
       if (length(pending)) {
@@ -786,21 +786,30 @@ glue_string <- ('
         bg_state$parts[[i]] <- metaUI_fit_one_model(models_to_run[i, , drop = FALSE], bg_state$ctx, correlation_dependent, prediction_level)
       }
       bg_state$compute_seconds <- bg_state$compute_seconds + (proc.time()[["elapsed"]] - t0)
-      TRUE
+      remaining <- which(vapply(bg_state$parts, is.null, logical(1)))
+      if (length(remaining)) {
+        list(state = "more")
+      } else {
+        res <- metaUI_fit_assemble(bg_state$ctx, bg_state$parts, models_to_run)
+        res$table$cache_hit <- FALSE
+        res$cache_hit <- FALSE
+        res$calculation_seconds <- bg_state$compute_seconds
+        list(state = "done", result = res)
+      }
     }, error = function(e) {
-      bg_state$active <- FALSE
-      FALSE
+      list(state = "error", message = conditionMessage(e))
     })
-    if (!isTRUE(ok) || !identical(bg_state$gen, gen)) return(invisible(NULL))
-    remaining <- which(vapply(bg_state$parts, is.null, logical(1)))
-    if (length(remaining)) {
+    if (!identical(bg_state$gen, gen)) return(invisible(NULL))
+    if (identical(step_outcome$state, "error")) {
+      bg_cancel(clear_parts = TRUE, clear_latest = TRUE)
+      fit_status_state(list(df = df, status = "deferred", precomputed = FALSE, cache_hit = FALSE, seconds = NA_real_))
+      return(invisible(NULL))
+    }
+    if (identical(step_outcome$state, "more")) {
       later::later(function() bg_step(gen), delay = 0.02)
       return(invisible(NULL))
     }
-    res <- metaUI_fit_assemble(bg_state$ctx, bg_state$parts, models_to_run)
-    res$table$cache_hit <- FALSE
-    res$cache_hit <- FALSE
-    res$calculation_seconds <- bg_state$compute_seconds
+    res <- step_outcome$result
     attr(fit_cached, "put")(df, models_to_run, correlation_dependent, aggregation_method[1], res)
     bg_state$latest <- list(df = df, result = res)
     bg_state$active <- FALSE
@@ -809,10 +818,9 @@ glue_string <- ('
   }
 
   bg_start <- function(df) {
-    bg_cancel(clear_parts = TRUE)
+    bg_cancel(clear_parts = TRUE, clear_latest = TRUE)
     if (is.null(df) || !nrow(df) || !nrow(models_to_run)) return(invisible(NULL))
     if (!is.null(attr(fit_cached, "peek")(df, models_to_run, correlation_dependent, aggregation_method[1]))) return(invisible(NULL))
-    if (!is.null(bg_state$latest) && identical(bg_state$latest$df, df)) return(invisible(NULL))
     gen <- bg_state$gen
     bg_state$df <- df
     bg_state$ctx <- NULL
@@ -915,11 +923,16 @@ glue_string <- ('
     res
   })
 
+  # Clear any prior background job or status before visible-tab reactives run for this update.
+  observeEvent(input$go, {
+    bg_cancel(clear_parts = TRUE, clear_latest = TRUE)
+    fit_status_state(NULL)
+  }, priority = 10)
+
   # Tell the browser when the visible tab finishes flushing for this update, then start fitting
   # Summary models incrementally in the background when the visitor is on another tab.
   observeEvent(input$go, {
     go_val <- as.integer(input$go)
-    bg_cancel(clear_parts = TRUE)
     session$onFlushed(function() {
       session$sendCustomMessage("metaui_fit_done", list(go = go_val))
       tab_now <- isolate(input$metaui_tabs)
@@ -947,6 +960,7 @@ glue_string <- ('
     st <- fit_status_state()
     if (!is.null(st) && identical(st$df, df)) {
       if (identical(st$status, "fitting")) return("Summary models are fitting in the background\\u2026")
+      if (identical(st$status, "deferred")) return("Summary models fit when you open Summary.")
       if (isTRUE(st$precomputed)) return("Precomputed when this app was built.")
       if (isTRUE(st$cache_hit)) return("Reused identical earlier fits.")
       return(sprintf("Fitted in %.2f s.", st$seconds))
