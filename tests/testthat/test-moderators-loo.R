@@ -342,7 +342,40 @@ test_that("background subprocess worker orders models, harvests parts cleanly, a
   )
   expect_identical(backtick_extractor_m$es, "`mod$b`")
   mixed <- dplyr::bind_rows(m2, custom_m, custom_extractor_m, backtick_extractor_m)
-  expect_identical(metaUI:::metaUI_bg_builtin_indices(mixed), c(1L, 2L))
+  builtin_idx <- metaUI:::metaUI_bg_builtin_indices(mixed)
+  expect_identical(builtin_idx, c(1L, 2L))
+  # Verify mixed execution: worker runs only built-in rows without sourcing author models.R,
+  # while excluded custom rows run in-process with parent options and metaUI__df intact.
+  writeLines('stop("author models.R must not run in background worker")', file.path(path, "models.R"))
+  mix_proc <- metaUI:::metaUI_bg_spawn(d, mixed, correlation = 0.6, aggregation = "unweighted",
+    prediction_level = 95, order_idx = builtin_idx, done_idx = integer(), app_dir = path)
+  on.exit(metaUI:::metaUI_bg_stop(mix_proc, remove_dir = TRUE), add = TRUE)
+  mix_deadline <- proc.time()[["elapsed"]] + 30
+  mix_parts <- vector("list", nrow(mixed))
+  repeat {
+    mh <- metaUI:::metaUI_bg_harvest(mix_proc, nrow(mixed), mix_parts)
+    mix_parts <- mh$parts
+    if (isTRUE(mh$done) || !is.null(mh$error) || proc.time()[["elapsed"]] > mix_deadline) break
+    Sys.sleep(0.05)
+  }
+  expect_null(mh$error)
+  expect_true(isTRUE(mh$done))
+  expect_false(is.null(mix_parts[[1]]))
+  expect_false(is.null(mix_parts[[2]]))
+  expect_true(all(vapply(mix_parts[3:5], is.null, logical(1))))
+  old_opt <- options(metaui.test.offset = 0.25)
+  on.exit(options(old_opt), add = TRUE)
+  parent_env <- new.env(parent = globalenv())
+  parent_env$metaUI__df <- d
+  parent_env[["mod$b"]] <- 0.16
+  mix_ctx <- metaUI:::metaUI_fit_prepare(d, 0.6, "unweighted")
+  for (i in setdiff(seq_len(nrow(mixed)), builtin_idx)) {
+    mix_parts[[i]] <- metaUI:::metaUI_fit_one_model(mixed[i, , drop = FALSE], mix_ctx, 0.6, 95, parent_env = parent_env)
+  }
+  expect_equal(mix_parts[[3]]$row$fit_es, 0.25 + nrow(d) / 100, tolerance = 1e-6)
+  expect_equal(mix_parts[[4]]$row$fit_es, mix_parts[[1]]$row$fit_es + 0.25, tolerance = 1e-6)
+  expect_equal(mix_parts[[4]]$row$k, nrow(d))
+  expect_equal(mix_parts[[5]]$row$fit_es, 0.16, tolerance = 1e-6)
   # All default models (both multi-effect and one-effect-per-study) qualify as built-in.
   all_def <- metaui_default_models(FALSE)
   expect_identical(metaUI:::metaUI_bg_builtin_indices(all_def), seq_len(nrow(all_def)))

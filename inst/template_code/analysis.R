@@ -1964,7 +1964,7 @@ metaUI_bg_worker_supported <- function(session = NULL, app_dir = ".") {
   cores <- tryCatch(parallel::detectCores(logical = TRUE), error = function(e) 1L)
   if (!is.numeric(cores) || length(cores) != 1L || is.na(cores) || cores < 2L) return(FALSE)
   if (!nzchar(metaUI_bg_rscript())) return(FALSE)
-  required <- c("helpers.R", "analysis.R", "models.R", "labels_and_options.R")
+  required <- c("helpers.R", "analysis.R")
   all(file.exists(file.path(app_dir, required)))
 }
 
@@ -2014,7 +2014,7 @@ metaUI_bg_spawn <- function(df, models, correlation = .6, aggregation = "unweigh
     '    }',
     '    suppressPackageStartupMessages({ library(dplyr); library(shiny) })',
     '    work_env <- new.env(parent = globalenv())',
-    '    for (fn in c("helpers.R", "analysis.R", "computations.R", "bayesian.R", "models.R", "labels_and_options.R", "dmetar_contributions.R")) {',
+    '    for (fn in c("helpers.R", "analysis.R", "dmetar_contributions.R")) {',
     '      if (file.exists(fn)) source(fn, local = work_env)',
     '    }',
     '    if (file.exists(cancel_path)) return(invisible(NULL))',
