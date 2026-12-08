@@ -1493,9 +1493,9 @@ document.addEventListener('DOMContentLoaded', function () {
 (function ($) {
   'use strict';
   var CUE = '<i class="metaui-cue-dot" aria-hidden="true"></i>';
-  var KEYS_HTML = '<kbd>&#8592;</kbd> <kbd>&#8594;</kbd> step to the neighbouring effect, <kbd>Esc</kbd> closes.';
-  var HELP_A = 'Dots mark effects more than 1.5 interquartile ranges (IQR) beyond the middle 50%. Move over a dot to preview it in the panel on the right, and click the dot to keep it there. ' + KEYS_HTML;
-  var HELP_F = 'Dots mark effects more than 1.5 interquartile ranges (IQR) beyond the middle 50%. Move over or tap a dot to see it named under the dots, and click or tap the dot to open its details in place of the histogram. ' + KEYS_HTML;
+  var KEYS_HTML = '<span class="metaui-keys-hint"><kbd>&#8592;</kbd> <kbd>&#8594;</kbd> step to the neighbouring effect, <kbd>Esc</kbd> closes.</span>';
+  var HELP_A = 'Dots mark effects more than 1.5 interquartile ranges (IQR) beyond the middle 50%. ' + KEYS_HTML;
+  var HELP_F = HELP_A;
 
   var S = {
     data: null,
@@ -1507,6 +1507,7 @@ document.addEventListener('DOMContentLoaded', function () {
     visited: new Set(),
     dwell: null,
     lastPointerType: 'mouse',
+    mouseSeen: false,
     downInsideCard: false,
     downInsideClear: false,
     downOnDot: false,
@@ -1638,7 +1639,6 @@ document.addEventListener('DOMContentLoaded', function () {
           '<span class="metaui-oc-count"><b>' + (i + 1) + '</b> of ' + N + '</span>' +
           '<button type="button" class="metaui-oc-btn' + (opts.big ? ' metaui-oc-big' : '') + '" data-act="next" aria-label="Next effect" title="Next effect (\u2192)"' + (i === N - 1 ? ' disabled' : '') + '>' + nextLbl + '</button>' +
         '</span>' +
-        (opts.keys === false ? '' : '<span class="metaui-oc-keys">\u2190 \u2192 step \u00b7 Esc closes</span>') +
         '<button type="button" class="metaui-oc-btn metaui-oc-close" data-act="close" aria-label="Close details" title="Close (Esc)">\u00d7</button>' +
       '</div>';
     } else {
@@ -1650,18 +1650,36 @@ document.addEventListener('DOMContentLoaded', function () {
     return head + cardBodyHTML(d);
   }
 
-  function readoutHTML(i, sel) {
-    var d = S.data.points[i];
-    var isTouch = S.lastPointerType === 'touch';
-    var cue = i === sel
-      ? 'Details are open below'
-      : CUE + (isTouch ? 'Tap the dot to open the details below' : 'Click the dot to open the details below');
-    var eff = d.effect ? '<div class="metaui-lb-effect">' + d.effect + '</div>' : '';
-    return '<div class="metaui-lb metaui-lb-line">' +
-      '<div class="metaui-lb-study">' + d.study + '</div>' +
-      '<div class="metaui-lb-stat">' + d.stat + '</div>' +
-      '<div class="metaui-lb-cue">' + cue + '</div>' +
-      eff +
+  function touchFirst() {
+    if (S.lastPointerType === 'touch') return true;
+    return !S.mouseSeen && !!(window.matchMedia && window.matchMedia('(hover: none)').matches);
+  }
+
+  // The readout names the effect under the pointer. It never repeats the open card: with no
+  // other dot under the pointer it only says what to do next.
+  function readoutKey(h, s) {
+    return (h != null && h !== s ? 'h' + h : 'i') + '/' + (s != null ? 's' : '-') + '/' + touchFirst();
+  }
+
+  function readoutHTML(h, s) {
+    var touch = touchFirst();
+    if (h == null || h === s) {
+      var idle;
+      if (s == null) idle = touch ? 'Tap a dot to open its details below.' : 'Move over a dot to see which effect it is; click it to open its details below.';
+      else idle = touch ? 'Tap another dot to switch to it.' : 'Move over another dot to see which effect it is; click it to switch.';
+      return '<div class="metaui-lb metaui-lb-idle">' + idle + '</div>';
+    }
+    var d = S.data.points[h];
+    var cue = CUE + (s == null
+      ? (touch ? 'Tap to open its details' : 'Click to open its details')
+      : (touch ? 'Tap to switch to this effect' : 'Click to switch to this effect'));
+    return '<div class="metaui-lb">' +
+      '<div class="metaui-lb-top">' +
+        '<span class="metaui-lb-study">' + d.study + '</span>' +
+        '<span class="metaui-lb-stat">' + d.stat + '</span>' +
+        '<span class="metaui-lb-cue">' + cue + '</span>' +
+      '</div>' +
+      (d.effect ? '<div class="metaui-lb-effect">' + d.effect + '</div>' : '') +
     '</div>';
   }
 
@@ -1722,19 +1740,14 @@ document.addEventListener('DOMContentLoaded', function () {
         var sr = els.svg.getBoundingClientRect();
         if (sr.width > 0) {
           var scale = sr.width / S.data.w;
-          var stripPx = S.data.stripY * scale;
-          var readoutTop = Math.round(stripPx + Math.max(8, (S.data.dotR + 4.5) * scale));
-          var narrow = sr.width < 500;
-          if (els.readout) {
-            els.readout.style.top = readoutTop + 'px';
-            els.readout.style.left = narrow ? '0px' : Math.round(S.data.ml * scale) + 'px';
-            els.readout.style.right = narrow ? '0px' : Math.round(S.data.mr * scale) + 'px';
-          }
-          var cardTop = readoutTop + 48;
+          var stageTop = els.stage ? els.stage.offsetTop : 0;
+          var cardOffset = Math.round((S.data.stripY + 30) * scale);
+          var cardTop = stageTop + cardOffset;
           if (els.scard) {
             els.scard.style.top = cardTop + 'px';
+            els.scard.style.minHeight = Math.max(120, Math.round(sr.height) - cardOffset) + 'px';
             if (!els.scard.hidden) {
-              var needed = Math.ceil(Math.max(sr.height, cardTop + els.scard.offsetHeight + 6));
+              var needed = Math.ceil(Math.max(stageTop + sr.height, cardTop + els.scard.offsetHeight + 6));
               els.plot.style.minHeight = needed + 'px';
             } else {
               els.plot.style.minHeight = '';
@@ -1774,7 +1787,7 @@ document.addEventListener('DOMContentLoaded', function () {
           els.rpanel.className = 'metaui-ocard metaui-ocard-preview';
           setShows(els.rpanel, 'hover', h);
         } else if (s != null) {
-          keyed(els.rpanel, 'pin' + s, function () { return cardHTML(s, 'pinned', { keys: false }); });
+          keyed(els.rpanel, 'pin' + s, function () { return cardHTML(s, 'pinned'); });
           els.rpanel.className = 'metaui-ocard';
           setShows(els.rpanel, 'pinned', s);
         } else {
@@ -1783,7 +1796,7 @@ document.addEventListener('DOMContentLoaded', function () {
               (S.data.n === 1 ? ' effect' : ' effects') + '</b> beyond 1.5 IQR</span></div>' +
               '<div class="metaui-idle-body">' +
                 '<p><b>Move over a dot</b> to preview its reference, effect size and moderators here.</p>' +
-                '<p>' + CUE + '<b>Click the dot</b> to keep it open, then use <kbd>&#8592;</kbd> <kbd>&#8594;</kbd> to step to its neighbours.</p>' +
+                '<p>' + CUE + '<b>Click the dot</b> to keep it open.</p>' +
               '</div>';
           });
           els.rpanel.className = 'metaui-ocard metaui-ocard-idle';
@@ -1795,14 +1808,11 @@ document.addEventListener('DOMContentLoaded', function () {
     } else {
       if (els.rpanel) { els.rpanel.hidden = true; setShows(els.rpanel, null, null); }
       if (els.readout) {
-        if (h != null) {
-          keyed(els.readout, 'h' + h + '/' + (h === s) + '/' + S.lastPointerType, function () { return readoutHTML(h, s); });
-          els.readout.hidden = false;
-          setShows(els.readout, 'hover', h);
-        } else {
-          els.readout.hidden = true;
-          setShows(els.readout, null, null);
-        }
+        var named = h != null && h !== s;
+        keyed(els.readout, readoutKey(h, s), function () { return readoutHTML(h, s); });
+        els.readout.hidden = false;
+        els.readout.classList.toggle('is-effect', named);
+        setShows(els.readout, named ? 'hover' : null, named ? h : null);
       }
       if (els.scard) {
         if (s != null) {
@@ -1837,7 +1847,21 @@ document.addEventListener('DOMContentLoaded', function () {
     }
     render();
     updateLayout();
+    if (via === 'touch') revealCard();
     announce(i);
+  }
+
+  // After a tap on a phone the in-place card can open below the fold: scroll so the readout,
+  // the dots and the top of the card are all on screen. Mouse clicks never scroll, so the
+  // dots stay under the pointer.
+  function revealCard() {
+    var els = getEls();
+    if (S.layout !== 'f' || !els.scard || els.scard.hidden || !els.plot) return;
+    var cr = els.scard.getBoundingClientRect();
+    if (cr.bottom <= window.innerHeight) return;
+    var pr = els.plot.getBoundingClientRect();
+    var by = Math.min(pr.top - 8, cr.top - 8);
+    if (by > 0) window.scrollBy({ top: by, behavior: 'smooth' });
   }
 
   function closeDetails(restoreFocus) {
@@ -1896,6 +1920,7 @@ document.addEventListener('DOMContentLoaded', function () {
     stage.addEventListener('pointermove', function (e) {
       if (e.pointerType === 'touch' || stage.closest('.metaui-pane-loading')) return;
       S.lastPointerType = e.pointerType || 'mouse';
+      if (S.lastPointerType === 'mouse') S.mouseSeen = true;
       S.pt = [e.clientX, e.clientY];
       setHover(hit(e.clientX, e.clientY, false));
     });

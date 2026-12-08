@@ -359,8 +359,7 @@ metaUI_reference_html <- function(reference, bibtex = NULL) {
     for (k in seq_along(m)) {
       url <- sub("[.,;]+$", "", m[k])
       trail <- substring(m[k], nchar(url) + 1L)
-      out <- paste0(out, '<a href="', htmltools::htmlEscape(url, attribute = TRUE),
-        '" target="_blank" rel="noopener">', htmltools::htmlEscape(url), "</a>",
+      out <- paste0(out, metaUI_link_html(url),
         htmltools::htmlEscape(trail), htmltools::htmlEscape(parts[k + 1L]))
     }
     out
@@ -375,6 +374,15 @@ metaUI_copy_icon <- '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden
 # Visitor-facing study details from the authors' study information (see fetch_study_metadata()).
 # Returns HTML strings, one per row of `info`; every value is escaped.
 # Shared APA 7 citation + copy-button HTML paragraph for a single row of `study_info`.
+# A link that shows its own URL. Long URLs may break after a slash rather than mid-identifier.
+metaUI_link_html <- function(url) {
+  text <- htmltools::htmlEscape(url)
+  scheme <- regmatches(text, regexpr("^[A-Za-z]+://", text))
+  rest <- substring(text, nchar(scheme) + 1L)
+  paste0('<a href="', htmltools::htmlEscape(url, attribute = TRUE), '" target="_blank" rel="noopener">',
+    scheme, gsub("/", "/<wbr>", rest, fixed = TRUE), "</a>")
+}
+
 metaUI_study_ref_html <- function(info, i, extra_class = NULL, allow_empty = FALSE) {
   get <- function(name) {
     value <- if (name %in% names(info)) info[[name]][i] else NA
@@ -391,14 +399,14 @@ metaUI_study_ref_html <- function(info, i, extra_class = NULL, allow_empty = FAL
     if (!is.null(get("issue"))) paste0("(", esc(get("issue")), ")"))
   # The authors' own wording of a reference comes first, as in metaUI_study_reference().
   reference <- if (!is.null(get("reference"))) paste0(metaUI_reference_html(get("reference"), get("bibtex")),
-    if (!is.null(link) && !grepl(link, get("reference"), fixed = TRUE)) paste0(" ", as.character(htmltools::tags$a(href = link, target = "_blank", rel = "noopener", link))))
+    if (!is.null(link) && !grepl(link, get("reference"), fixed = TRUE)) paste0(" ", metaUI_link_html(link)))
   else paste0(
     if (!is.null(get("authors"))) paste0(esc(metaUI_apa_authors(get("authors"))), " "),
     if (!is.null(get("year"))) paste0("(", esc(get("year")), "). "),
     if (!is.null(get("title"))) paste0("<span class=\"metaui-study-title\">", esc(stop_(get("title"))), "</span> "),
     if (!is.null(get("journal"))) paste0("<i>", esc(get("journal")), "</i>",
       if (length(venue) && nzchar(venue)) paste0(", ", venue), if (!is.null(pages)) paste0(", ", esc(pages)), ". "),
-    if (!is.null(link)) as.character(htmltools::tags$a(href = link, target = "_blank", rel = "noopener", link)))
+    if (!is.null(link)) metaUI_link_html(link))
   if (!length(reference) || !nzchar(trimws(reference))) {
     if (!allow_empty) return("")
     reference <- ""
@@ -998,7 +1006,7 @@ metaUI_outlier_details <- function(outliers, df, scale_label = "Effect size", va
         cite_inner <- paste0(
           if (nzchar(src_lbl)) esc(src_lbl),
           if (nzchar(src_lbl) && nzchar(url_val)) " \u00b7 ",
-          if (nzchar(url_val)) as.character(htmltools::tags$a(href = url_val, target = "_blank", rel = "noopener", url_val))
+          if (nzchar(url_val)) metaUI_link_html(url_val)
         )
         ref_block <- paste0('<p class="metaui-study-ref metaui-outlier-ref"><span class="metaui-study-cite">',
           cite_inner, '</span> <button type="button" class="metaui-copy-ref" aria-label="Copy reference" title="Copy reference">',
@@ -1239,8 +1247,8 @@ metaUI_outlier_plot_html <- function(df, scale_label = "Effect size", ratio_scal
     '<div class="metaui-dist-plot" id="metaui-dist-plot"',
     if (n_out > 0L) ' tabindex="0"' else "",
     ' role="group" aria-label="', htmltools::htmlEscape(aria_lbl, attribute = TRUE), '">',
+    '<div class="metaui-outlier-readout" aria-hidden="true" hidden></div>',
     '<div class="metaui-dist-stage">', svg_html, "</div>",
-    '<div class="metaui-outlier-readout" data-overlay="1" hidden></div>',
     '<div class="metaui-ocard metaui-outlier-stage-card" data-overlay="1" data-card="1" hidden></div>',
     "</div>",
     '<div class="sr-only metaui-dist-live" aria-live="polite" aria-atomic="true"></div>',

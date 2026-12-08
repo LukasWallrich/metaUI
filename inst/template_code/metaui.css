@@ -957,7 +957,6 @@ body.metaui-show-edit .metaui-author-tag { display: block; margin: .2rem 0 .4rem
 .metaui-dist-hov-ring { stroke: var(--metaui-ink); stroke-width: 1.75; }
 .metaui-dist-sel-ring { stroke: var(--metaui-accent); stroke-width: 2.25; }
 .metaui-dist-sel-halo { fill: var(--metaui-background); stroke: none; pointer-events: none; }
-#metaui-outlier-grid[data-layout="f"] .metaui-dist-root.has-sel .metaui-dist-histo { opacity: .28; }
 
 .metaui-dist-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 16px; margin: 4px 0 8px; max-width: 760px; font-size: .8125rem; color: var(--metaui-slate); }
 .metaui-leg-dot { display: inline-block; width: 9px; height: 9px; margin-right: 5px; border-radius: 50%; background: var(--metaui-slate); vertical-align: -1px; }
@@ -969,20 +968,23 @@ body.metaui-show-edit .metaui-author-tag { display: block; margin: .2rem 0 .4rem
 .metaui-linkbtn:focus-visible { outline: 2px solid var(--metaui-accent); outline-offset: 2px; border-radius: 2px; }
 .metaui-linkbtn:disabled { color: var(--metaui-slate); text-decoration: none; cursor: default; opacity: .6; }
 
-/* Option F fixed two-line readout under the dots + in-place card over the histogram */
-.metaui-outlier-readout { position: absolute; height: 44px; padding: 3px 8px 0; pointer-events: none; background: var(--metaui-background); border-left: 3px solid var(--metaui-ink); overflow: hidden; z-index: 5; }
+/* Option F: a two-line readout above the dots (in normal flow, so it never covers the plot) + in-place card over the histogram */
+.metaui-outlier-readout { height: 44px; margin: 0 0 4px; padding: 4px 10px 0; pointer-events: none; border-left: 3px solid var(--metaui-rule); overflow: hidden; }
+.metaui-outlier-readout.is-effect { border-left-color: var(--metaui-ink); }
 .metaui-outlier-readout[hidden] { display: none; }
 .metaui-lb { font-size: .8125rem; line-height: 1.35; color: var(--metaui-ink); }
-.metaui-lb-line { display: grid; grid-template-columns: auto auto minmax(0, 1fr); column-gap: 14px; align-items: baseline; }
-.metaui-lb-study { grid-column: 1; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.metaui-lb-stat { grid-column: 2; font-variant-numeric: lining-nums tabular-nums; white-space: nowrap; }
-.metaui-lb-cue { grid-column: 3; justify-self: end; color: var(--metaui-slate); font-size: .75rem; white-space: nowrap; }
-.metaui-lb-effect { grid-column: 1 / -1; grid-row: 2; color: var(--metaui-slate); font-size: .78rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.metaui-lb-top { display: flex; align-items: baseline; gap: 14px; min-width: 0; }
+.metaui-lb-study { flex: 0 1 auto; min-width: 0; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.metaui-lb-stat { flex: 0 0 auto; font-variant-numeric: lining-nums tabular-nums; white-space: nowrap; }
+.metaui-lb-cue { flex: 0 0 auto; margin-left: auto; color: var(--metaui-slate); font-size: .75rem; white-space: nowrap; }
+.metaui-lb-effect { color: var(--metaui-slate); font-size: .78rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.metaui-lb-idle { color: var(--metaui-slate); padding-top: 9px; }
 .metaui-cue-dot { display: inline-block; width: 8px; height: 8px; margin: 0 6px 0 3px; border-radius: 50%; background: var(--metaui-slate); box-shadow: 0 0 0 1.5px var(--metaui-panel), 0 0 0 3px var(--metaui-ink); vertical-align: 0; }
 @media (max-width: 560px) {
-  .metaui-lb-line { grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; }
   .metaui-lb-cue { display: none; }
 }
+#metaui-outlier-grid[data-layout="f"] .metaui-dist-root.has-sel .metaui-dist-histo { visibility: hidden; }
+@media (hover: none) { .metaui-keys-hint { display: none; } }
 
 .metaui-outlier-stage-card { position: absolute; left: 0; right: 0; width: 100%; z-index: 4; box-shadow: 0 6px 18px rgba(26, 37, 48, .14); }
 .metaui-outlier-stage-card[hidden] { display: none; }
@@ -1003,7 +1005,6 @@ body.metaui-show-edit .metaui-author-tag { display: block; margin: .2rem 0 .4rem
 .metaui-oc-count { color: var(--metaui-slate); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .metaui-oc-count b { color: var(--metaui-ink); font-weight: 600; }
 .metaui-oc-nav .metaui-oc-count { min-width: 5.4em; text-align: center; }
-.metaui-oc-keys { flex: 1 1 auto; min-width: 0; color: var(--metaui-slate); font-size: .75rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .metaui-oc-cue { flex: 0 1 auto; margin-left: auto; color: var(--metaui-slate); font-size: .75rem; white-space: nowrap; }
 .metaui-oc-btn { display: inline-grid; place-items: center; width: 26px; height: 26px; padding: 0 0 2px; border: 1px solid var(--metaui-rule); border-radius: var(--metaui-radius); background: var(--metaui-button); color: var(--metaui-ink); font: inherit; font-size: 1.125rem; line-height: 1; cursor: pointer; }
 .metaui-oc-btn.metaui-oc-big { width: auto; padding: 0 10px 1px; font-size: .8125rem; font-weight: 600; gap: 5px; display: inline-flex; align-items: center; }
@@ -1014,7 +1015,6 @@ body.metaui-show-edit .metaui-author-tag { display: block; margin: .2rem 0 .4rem
 .metaui-oc-btn.metaui-oc-close { margin-left: auto; border-color: transparent; background: none; color: var(--metaui-slate); font-size: 1.25rem; }
 .metaui-oc-btn.metaui-oc-close:hover { background: var(--metaui-rule); color: var(--metaui-ink); border-color: transparent; }
 @media (max-width: 560px) {
-  .metaui-oc-keys { display: none; }
   .metaui-oc-btn.metaui-oc-big { padding: 0 8px 1px; min-height: 32px; }
 }
 
@@ -1029,6 +1029,9 @@ body.metaui-show-edit .metaui-author-tag { display: block; margin: .2rem 0 .4rem
 .metaui-det-stats dd { margin: 0; font-size: .9375rem; line-height: 1.3; font-variant-numeric: lining-nums tabular-nums; }
 .metaui-det-ref { margin: 0; padding-top: 8px; border-top: 1px solid var(--metaui-rule); overflow-wrap: anywhere; }
 .metaui-det-ref .metaui-study-ref { margin: 0; padding: 0; border: 0; }
+/* The copy button sits in the reference's top-right corner, so it never wraps onto a line of its own. */
+.metaui-det-ref .metaui-study-ref { position: relative; padding-right: 30px; }
+.metaui-det-ref .metaui-copy-ref { position: absolute; top: 0; right: 0; margin: 0; }
 .metaui-det-mods { padding-top: 6px; border-top: 1px solid var(--metaui-rule); }
 .metaui-det-mods h5 { margin: 0 0 3px; font-size: .6875rem; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--metaui-slate); }
 .metaui-mods { margin: 0; font-size: .78rem; line-height: 1.36; }

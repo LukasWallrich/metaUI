@@ -212,6 +212,32 @@ async function countCoveredDots(p) {
   }, null, { timeout: 5000 });
   assert.equal(await countCoveredDots(page), 0, 'Option F readout/card must not cover any dot');
   await page.screenshot({ path: path.join(evidence, 'desktop-1280-outlier-F.png') });
+  // The readout sits above the plot, never repeats the open card, and the histogram is hidden
+  // (not dimmed) behind the card, so no axis labels or bar slivers show around it.
+  const fState = await page.evaluate(() => {
+    const ro = document.querySelector('#violin .metaui-outlier-readout');
+    const svg = document.querySelector('#violin .metaui-dist-svg');
+    const sc = document.querySelector('#violin .metaui-outlier-stage-card');
+    const histo = document.querySelector('#violin .metaui-dist-histo');
+    const study = sc.querySelector('.metaui-det-study').textContent;
+    return {
+      readoutAbovePlot: ro.getBoundingClientRect().bottom <= svg.getBoundingClientRect().top + 0.5,
+      readoutRepeatsCard: ro.textContent.includes(study) || ro.dataset.shows !== undefined,
+      histoVisibility: getComputedStyle(histo).visibility,
+      cardKeysHint: !!sc.querySelector('.metaui-oc-keys')
+    };
+  });
+  assert.equal(fState.readoutAbovePlot, true, 'Option F readout must sit above the plot, not over it');
+  assert.equal(fState.readoutRepeatsCard, false, 'Option F readout must not repeat the open card');
+  assert.equal(fState.histoVisibility, 'hidden', 'Option F must hide the histogram behind the open card');
+  assert.equal(fState.cardKeysHint, false, 'Option F card must not repeat the key hint shown above the plot');
+  // Moving over another dot names it, with a switch cue, while the card keeps the selection.
+  await page.mouse.move(ptsF[1].x, ptsF[1].y);
+  await page.waitForFunction(() => {
+    const ro = document.querySelector('#violin .metaui-outlier-readout');
+    const sc = document.querySelector('#violin .metaui-outlier-stage-card');
+    return ro.dataset.shows === '1' && ro.textContent.includes('switch') && sc.dataset.shows === '0';
+  }, null, { timeout: 5000 });
 
   // 3. In-place filter update while on Outlier diagnostics keeps dots wired.
   await page.evaluate(() => {
