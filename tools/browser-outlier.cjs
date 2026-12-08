@@ -1,4 +1,5 @@
-// Dense-cluster pointer sweep + docked details panel verification for Outlier diagnostics.
+// Responsive Option A (wide right panel) + Option F (narrow/mobile in-plot readout & card)
+// browser verification for Outlier diagnostics.
 const { chromium } = require(process.env.METAUI_PLAYWRIGHT || 'playwright');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -41,21 +42,35 @@ async function waitServer() {
   throw Error('Shiny did not become reachable in 30 seconds');
 }
 
-async function getOutlierPoints() {
-  return page.evaluate(() => {
-    const gd = document.getElementById('violin');
-    const trace = gd && gd.data && gd.data[1];
-    const fl = gd && gd._fullLayout;
-    if (!trace || !fl || !fl.xaxis || !fl.yaxis) return [];
-    const rect = gd.getBoundingClientRect();
-    return trace.x.map((xv, i) => ({
-      idx: i,
-      xVal: xv,
-      yVal: trace.y[i],
-      x: rect.left + fl.margin.l + fl.xaxis.l2p(xv),
-      y: rect.top + fl.margin.t + fl.yaxis.l2p(trace.y[i]),
-      title: trace.customdata[i] && trace.customdata[i].title
-    }));
+async function getOutlierPoints(p) {
+  return p.evaluate(() => {
+    const svg = document.querySelector('#violin .metaui-dist-svg');
+    const dataEl = document.querySelector('#violin .metaui-outlier-data');
+    if (!svg || !dataEl) return [];
+    const data = JSON.parse(dataEl.textContent);
+    return [...svg.querySelectorAll('.metaui-dist-dots .metaui-dist-dot')].map((c, i) => {
+      const r = c.getBoundingClientRect();
+      return {
+        idx: i,
+        x: r.left + r.width / 2,
+        y: r.top + r.height / 2,
+        xPlot: data.points[i].x,
+        title: data.points[i].title
+      };
+    });
+  });
+}
+
+async function countCoveredDots(p) {
+  return p.evaluate(() => {
+    const vis = el => {
+      const cs = getComputedStyle(el);
+      const r = el.getBoundingClientRect();
+      return cs.display !== 'none' && cs.visibility !== 'hidden' && r.width > 0 && r.height > 0 && el.getClientRects().length > 0;
+    };
+    const dots = [...document.querySelectorAll('#violin .metaui-dist-dots .metaui-dist-dot')].map(c => c.getBoundingClientRect());
+    const boxes = [...document.querySelectorAll('[data-overlay], [data-shows], #metaui-outlier-rcol')].filter(vis).map(el => el.getBoundingClientRect());
+    return dots.filter(d => boxes.some(b => d.left < b.right && d.right > b.left && d.top < b.bottom && d.bottom > b.top)).length;
   });
 }
 
@@ -65,7 +80,9 @@ async function getOutlierPoints() {
     headless: true,
     ...(process.env.METAUI_CHROMIUM ? { executablePath: process.env.METAUI_CHROMIUM } : {})
   });
-  page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+
+  // 1. Wide desktop (1400x900) -> Option A right sticky panel.
+  page = await browser.newPage({ viewport: { width: 1400, height: 900 } });
   page.on('pageerror', e => errors.push(e.message));
   await page.goto(url);
   await page.waitForFunction(() => window.Shiny?.shinyapp?.$socket?.readyState === 1);
@@ -77,157 +94,146 @@ async function getOutlierPoints() {
 
   await page.getByRole('tab', { name: 'Outlier diagnostics', exact: true }).click();
   await page.waitForFunction(() => {
-    const gd = document.getElementById('violin');
-    return !document.querySelector('.metaui-pane-loading') &&
-      gd && gd.data && gd.data[1] && gd.data[1].x && gd.data[1].x.length >= 10 && gd._fullLayout;
+    const dots = document.querySelectorAll('#violin .metaui-dist-dots .metaui-dist-dot');
+    return !document.querySelector('.metaui-pane-loading') && dots.length >= 10;
   }, null, { timeout: 60000 });
   await page.locator('#violin').scrollIntoViewIfNeeded();
-  await page.waitForTimeout(200);
+  await page.waitForTimeout(250);
 
-  const pts = await getOutlierPoints();
-  const cluster = pts.filter(p => p.xVal < -0.5);
-  assert(cluster.length >= 8, `Expected at least 8 dense low-tail outlier dots, got ${cluster.length}`);
-  const highPts = pts.filter(p => p.xVal > 0.5);
+  const layoutA = await page.evaluate(() => document.getElementById('metaui-outlier-grid')?.dataset.layout);
+  assert.equal(layoutA, 'a', '1400px desktop must use Option A layout');
+
+  const pts = await getOutlierPoints(page);
+  const cluster = pts.filter(p => p.xPlot < 380);
+  const highPts = pts.filter(p => p.xPlot > 380);
+  assert(cluster.length >= 8, `Expected at least 8 low-tail outlier dots, got ${cluster.length}`);
   assert(highPts.length >= 2, `Expected at least 2 high-tail outlier dots, got ${highPts.length}`);
 
-  // 1. Sweep the pointer across EVERY dot in the dense stacked cluster.
-  const seenTooltips = new Set();
+  // Sweep EVERY dot in the dense cluster: preview updates in right panel, zero dots covered.
+  const seenPreviews = new Set();
   for (const pt of cluster) {
     assert(/ClusterStudy \(2022\), sample 1 \u2014 effect \d+/.test(pt.title), `Ambiguous outlier title: ${pt.title}`);
     await page.mouse.move(pt.x, pt.y);
     await page.waitForFunction((idx) => {
-      const tip = document.getElementById('metaui-outlier-tooltip');
-      return tip && !tip.hidden && tip.getAttribute('data-outlier-idx') === String(idx);
+      const p = document.getElementById('metaui-outlier-rpanel');
+      return p && !p.hidden && p.dataset.kind === 'hover' && p.dataset.shows === String(idx);
     }, pt.idx, { timeout: 5000 });
-
-    const check = await page.evaluate(({ x, y }) => {
-      const tip = document.getElementById('metaui-outlier-tooltip');
-      const panel = document.getElementById('metaui-outlier-details');
-      const hit = document.elementFromPoint(x, y);
-      return {
-        pointerEvents: getComputedStyle(tip).pointerEvents,
-        hitInTooltip: !!(hit && tip.contains(hit)),
-        hitInPanel: !!(hit && panel && panel.contains(hit)),
-        panelHidden: !panel || panel.hidden,
-        tipText: tip.innerText.trim(),
-        tipHtml: tip.innerHTML
-      };
-    }, { x: pt.x, y: pt.y });
-
-    assert.equal(check.pointerEvents, 'none', 'Compact tooltip must have pointer-events: none');
-    assert.equal(check.hitInTooltip, false, `Tooltip blocked dot ${pt.idx} at (${pt.x}, ${pt.y})`);
-    assert.equal(check.hitInPanel, false, `Details panel blocked dot ${pt.idx}`);
-    assert.equal(check.panelHidden, true, 'Hover alone must not open the full details panel');
-    assert(/effect \d+/.test(check.tipText), `Tooltip missing unambiguous effect label: ${check.tipText}`);
-    assert(/r = /.test(check.tipText), `Tooltip missing effect size r: ${check.tipText}`);
-    assert(/N = /.test(check.tipText), `Tooltip missing N: ${check.tipText}`);
-    assert(!/Moderators/.test(check.tipText), 'Compact hover tooltip should not dump full moderators');
-    seenTooltips.add(check.tipText);
+    assert.equal(await countCoveredDots(page), 0, `Overlay covered a dot while hovering ${pt.idx}`);
+    const txt = await page.locator('#metaui-outlier-rpanel').innerText();
+    assert(/effect \d+/.test(txt), `Right panel preview missing unambiguous effect label: ${txt}`);
+    assert(txt.includes('Click the dot'), `Right panel preview missing dot cue: ${txt}`);
+    seenPreviews.add(txt);
   }
-  assert.equal(seenTooltips.size, cluster.length, `Every dot in dense cluster must show its own unique tooltip (${seenTooltips.size} vs ${cluster.length})`);
+  assert.equal(seenPreviews.size, cluster.length, `Every dot in dense cluster must preview uniquely (${seenPreviews.size} vs ${cluster.length})`);
 
-  // 2. Click dot A -> docked panel opens below #violin without overlapping it.
+  // Click dotA -> pinned in right panel, green selection ring visible, double-click & re-click keep open.
   const dotA = cluster[0];
-  const dotB = cluster[cluster.length - 1];
   const dotHigh = highPts[0];
   await page.mouse.click(dotA.x, dotA.y);
   await page.waitForFunction((idx) => {
-    const p = document.getElementById('metaui-outlier-details');
-    return p && !p.hidden && p.getAttribute('data-outlier-idx') === String(idx);
+    const p = document.getElementById('metaui-outlier-rpanel');
+    const ring = document.querySelector('#violin .metaui-dist-sel-ring');
+    return p && p.dataset.kind === 'pinned' && p.dataset.shows === String(idx) && ring && ring.getAttribute('visibility') !== 'hidden';
+  }, dotA.idx, { timeout: 5000 });
+  const rpanelHtml = await page.locator('#metaui-outlier-rpanel').innerHTML();
+  assert(rpanelHtml.includes('https://doi.org/10.1000/cluster-2022'), 'Right panel missing DOI link');
+  assert(rpanelHtml.includes('metaui-copy-ref'), 'Right panel missing copy button');
+  await page.screenshot({ path: path.join(evidence, 'desktop-1400-outlier-A.png') });
+
+  // Double-click & re-click keep it open; moving straight across high stack to right panel returns to pinned dotA.
+  await page.mouse.dblclick(dotA.x, dotA.y);
+  await page.waitForTimeout(150);
+  assert.equal(await page.evaluate(() => document.getElementById('metaui-outlier-rpanel').dataset.kind), 'pinned');
+  await page.mouse.move(dotHigh.x, dotHigh.y, { steps: 3 });
+  await page.waitForFunction((idx) => document.getElementById('metaui-outlier-rpanel').dataset.shows === String(idx), dotHigh.idx, { timeout: 5000 });
+  const copyBox = await page.locator('#metaui-outlier-rpanel .metaui-copy-ref').boundingBox();
+  await page.mouse.move(copyBox.x + copyBox.width / 2, copyBox.y + copyBox.height / 2, { steps: 4 });
+  await page.waitForFunction((idx) => {
+    const p = document.getElementById('metaui-outlier-rpanel');
+    return p.dataset.kind === 'pinned' && p.dataset.shows === String(idx);
   }, dotA.idx, { timeout: 5000 });
 
-  const panelA = await page.evaluate(() => {
-    const v = document.getElementById('violin').getBoundingClientRect();
-    const p = document.getElementById('metaui-outlier-details');
-    const r = p.getBoundingClientRect();
-    return {
-      violinBottom: v.bottom,
-      panelTop: r.top,
-      title: p.querySelector('.metaui-outlier-panel-title').textContent.trim(),
-      bodyHtml: p.querySelector('.metaui-outlier-panel-body').innerHTML,
-      bodyText: p.querySelector('.metaui-outlier-panel-body').innerText
-    };
+  // Click-away on empty plot area closes; click dotHigh switches; click sidebar closes.
+  const emptyPlot = await page.evaluate(() => {
+    const r = document.querySelector('#violin .metaui-dist-svg').getBoundingClientRect();
+    return { x: r.left + r.width / 2, y: r.top + r.height * 0.7 };
   });
-  assert(panelA.panelTop >= panelA.violinBottom - 1, `Docked panel overlapped #violin (${panelA.panelTop} < ${panelA.violinBottom})`);
-  assert.equal(panelA.title, dotA.title);
-  assert(panelA.bodyHtml.includes('https://doi.org/10.1000/cluster-2022'), 'Details panel missing DOI link');
-  assert(panelA.bodyHtml.includes('metaui-copy-ref'), 'Details panel missing copy button');
-  assert(/<dt>Effect<\/dt><dd>effect \d+<\/dd>/.test(panelA.bodyHtml), 'Details panel Effect row must label numbered effect unambiguously');
-  assert(/moderators/i.test(panelA.bodyText), 'Details panel missing Moderators section');
+  await page.mouse.click(emptyPlot.x, emptyPlot.y);
+  await page.waitForFunction(() => !document.getElementById('metaui-outlier-rpanel').dataset.kind, null, { timeout: 5000 });
 
-  // 3. While panel A is open, hovering dot B still shows compact tooltip for B, and one click switches panel to B.
-  await page.mouse.move(dotB.x, dotB.y);
-  await page.waitForFunction((idx) => {
-    const tip = document.getElementById('metaui-outlier-tooltip');
-    return tip && !tip.hidden && tip.getAttribute('data-outlier-idx') === String(idx);
-  }, dotB.idx, { timeout: 5000 });
-  await page.screenshot({ path: path.join(evidence, 'desktop-1280-outlier.png') });
-
-  await page.mouse.click(dotB.x, dotB.y);
-  await page.waitForFunction((idx) => {
-    const p = document.getElementById('metaui-outlier-details');
-    return p && !p.hidden && p.getAttribute('data-outlier-idx') === String(idx);
-  }, dotB.idx, { timeout: 5000 });
-
-  // Switch across to high-tail dot in one click.
   await page.mouse.click(dotHigh.x, dotHigh.y);
-  await page.waitForFunction((idx) => {
-    const p = document.getElementById('metaui-outlier-details');
-    return p && !p.hidden && p.getAttribute('data-outlier-idx') === String(idx);
-  }, dotHigh.idx, { timeout: 5000 });
-  assert((await page.locator('#metaui-outlier-details .metaui-outlier-panel-title').innerText()).includes('PeakStudy (2023)'));
-
-  // Escape closes docked details panel.
+  await page.waitForFunction((idx) => document.getElementById('metaui-outlier-rpanel').dataset.shows === String(idx), dotHigh.idx, { timeout: 5000 });
+  // Pressing Escape without moving the pointer returns the right panel to idle (never stays in hover preview).
   await page.keyboard.press('Escape');
-  await page.waitForFunction(() => document.getElementById('metaui-outlier-details')?.hidden === true, null, { timeout: 5000 });
+  await page.waitForFunction(() => {
+    const p = document.getElementById('metaui-outlier-rpanel');
+    return p && !p.dataset.kind && !p.dataset.shows && p.classList.contains('metaui-ocard-idle');
+  }, null, { timeout: 5000 });
+  await page.mouse.click(dotHigh.x, dotHigh.y);
+  await page.waitForFunction((idx) => document.getElementById('metaui-outlier-rpanel').dataset.shows === String(idx), dotHigh.idx, { timeout: 5000 });
+  await page.mouse.click(50, 500);
+  await page.waitForFunction(() => !document.getElementById('metaui-outlier-rpanel').dataset.kind, null, { timeout: 5000 });
 
-  // 4. Keyboard strip + expandable table Details button.
-  await page.locator('.metaui-outlier-kbd-btn').first().focus();
-  await page.keyboard.press('ArrowRight');
+  // Single-tab-stop keyboard stepping + Enter/Esc (zero .metaui-outlier-kbd buttons).
+  assert.equal(await page.locator('.metaui-outlier-kbd-btn').count(), 0, 'per-dot keyboard overlay must be removed');
+  await page.locator('#metaui-dist-plot').focus();
   await page.keyboard.press('Enter');
-  await page.waitForFunction(() => {
-    const p = document.getElementById('metaui-outlier-details');
-    return p && !p.hidden && p.getAttribute('data-outlier-idx') === '1';
-  }, null, { timeout: 5000 });
-  await page.locator('#metaui-outlier-details .metaui-outlier-panel-close').click();
-  await page.waitForFunction(() => document.getElementById('metaui-outlier-details')?.hidden === true, null, { timeout: 5000 });
-
-  await page.locator('#outlier_list details summary').click();
-  const tableText = await page.locator('#outlier_list table.metaui-outliers tbody').innerText();
-  assert(/ClusterStudy \(2022\), sample 1 \u2014 effect \d+/.test(tableText), 'Outlier table missing unambiguous effect label');
-  await page.locator('#outlier_list .metaui-outlier-detail-btn').first().click();
-  await page.waitForFunction(() => {
-    const p = document.getElementById('metaui-outlier-details');
-    return p && !p.hidden && p.getAttribute('data-outlier-idx') === '0';
-  }, null, { timeout: 5000 });
+  await page.waitForFunction(() => document.getElementById('metaui-outlier-rpanel').dataset.shows === '0', null, { timeout: 5000 });
+  await page.keyboard.press('ArrowRight');
+  await page.waitForFunction(() => document.getElementById('metaui-outlier-rpanel').dataset.shows === '1', null, { timeout: 5000 });
   await page.keyboard.press('Escape');
-  await page.waitForFunction(() => document.getElementById('metaui-outlier-details')?.hidden === true, null, { timeout: 5000 });
+  await page.waitForFunction(() => !document.getElementById('metaui-outlier-rpanel').dataset.kind, null, { timeout: 5000 });
 
-  // 5. In-place filter update while on Outlier diagnostics keeps hover + click wired.
+  // Outlier list Details expands inline with 0 scroll jump.
+  await page.locator('#outlier_list details summary').click();
+  const scrollBefore = await page.evaluate(() => window.scrollY);
+  await page.locator('#outlier_list .metaui-outlier-detail-btn').first().click();
+  await page.waitForSelector('#outlier_list tr.metaui-outlier-inline-row', { timeout: 5000 });
+  const scrollAfter = await page.evaluate(() => window.scrollY);
+  assert(Math.abs(scrollAfter - scrollBefore) <= 2, `Outlier list inline Details jumped scroll by ${scrollAfter - scrollBefore}px`);
+  await page.locator('#outlier_list [data-inline-close]').click();
+  assert.equal(await page.locator('#outlier_list tr.metaui-outlier-inline-row').count(), 0);
+
+  // 2. Narrow desktop (1280x800) -> Option F in-plot readout + card.
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.waitForFunction(() => document.getElementById('metaui-outlier-grid')?.dataset.layout === 'f', null, { timeout: 5000 });
+  await page.locator('#violin').scrollIntoViewIfNeeded();
+  await page.waitForTimeout(150);
+  const ptsF = await getOutlierPoints(page);
+  await page.mouse.move(ptsF[0].x, ptsF[0].y);
+  await page.waitForFunction(() => {
+    const ro = document.querySelector('#violin .metaui-outlier-readout');
+    return ro && !ro.hidden && ro.dataset.shows === '0';
+  }, null, { timeout: 5000 });
+  await page.mouse.click(ptsF[0].x, ptsF[0].y);
+  await page.waitForFunction(() => {
+    const sc = document.querySelector('#violin .metaui-outlier-stage-card');
+    return sc && !sc.hidden && sc.dataset.shows === '0';
+  }, null, { timeout: 5000 });
+  assert.equal(await countCoveredDots(page), 0, 'Option F readout/card must not cover any dot');
+  await page.screenshot({ path: path.join(evidence, 'desktop-1280-outlier-F.png') });
+
+  // 3. In-place filter update while on Outlier diagnostics keeps dots wired.
   await page.evaluate(() => {
     const cb = document.querySelector('#metaUI__filter_Domain input[value="Clinical"]');
     if (cb && cb.checked) cb.click();
   });
   await page.locator('#go').click();
   await page.waitForFunction(() => {
-    const gd = document.getElementById('violin');
-    return !document.querySelector('.shiny-busy') && gd && gd.data && gd.data[1] && gd.data[1].x.length === 9;
+    return !document.querySelector('.shiny-busy') &&
+      document.querySelectorAll('#violin .metaui-dist-dots .metaui-dist-dot').length === 9;
   }, null, { timeout: 60000 });
+  await page.locator('#violin').scrollIntoViewIfNeeded();
   await page.waitForTimeout(250);
-  const ptsAfter = await getOutlierPoints();
-  assert(ptsAfter.length === 9, `Expected 9 outliers after filtering out Clinical, got ${ptsAfter.length}`);
-  await page.mouse.move(ptsAfter[0].x, ptsAfter[0].y);
-  await page.waitForFunction(() => {
-    const tip = document.getElementById('metaui-outlier-tooltip');
-    return tip && !tip.hidden && tip.getAttribute('data-outlier-idx') === '0';
-  }, null, { timeout: 5000 });
+  const ptsAfter = await getOutlierPoints(page);
+  assert.equal(ptsAfter.length, 9, `Expected 9 outliers after filtering out Clinical, got ${ptsAfter.length}`);
   await page.mouse.click(ptsAfter[0].x, ptsAfter[0].y);
   await page.waitForFunction(() => {
-    const p = document.getElementById('metaui-outlier-details');
-    return p && !p.hidden && p.getAttribute('data-outlier-idx') === '0';
+    const sc = document.querySelector('#violin .metaui-outlier-stage-card');
+    return sc && !sc.hidden && sc.dataset.shows === '0';
   }, null, { timeout: 5000 });
 
-  // 6. Touch-enabled mobile viewport (390x844): tap dots to open & switch panel below plot without overflow.
+  // 4. Touch-enabled mobile viewport (390x844): Option F tap opens directly under dots, 0 overflow, list Details not clipped.
   const mctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
   const mpage = await mctx.newPage();
   mpage.on('pageerror', e => errors.push(e.message));
@@ -236,41 +242,37 @@ async function getOutlierPoints() {
   await mpage.waitForFunction(() => !document.querySelector('.shiny-busy') && (document.querySelector('#selection_overview')?.textContent || '').includes('100'), null, { timeout: 30000 });
   await mpage.getByRole('tab', { name: 'Outlier diagnostics', exact: true }).click();
   await mpage.waitForFunction(() => {
-    const gd = document.getElementById('violin');
     return !document.querySelector('.metaui-pane-loading') &&
-      gd && gd.data && gd.data[1] && gd.data[1].x && gd.data[1].x.length >= 10 && gd._fullLayout;
+      document.querySelectorAll('#violin .metaui-dist-dots .metaui-dist-dot').length >= 10;
   }, null, { timeout: 60000 });
   await mpage.locator('#violin').scrollIntoViewIfNeeded();
-  await mpage.waitForTimeout(350);
-  const mobilePts = await mpage.evaluate(() => {
-    const gd = document.getElementById('violin');
-    const trace = gd.data[1]; const fl = gd._fullLayout; const rect = gd.getBoundingClientRect();
-    return trace.x.map((xv, i) => ({
-      idx: i, x: rect.left + fl.margin.l + fl.xaxis.l2p(xv), y: rect.top + fl.margin.t + fl.yaxis.l2p(trace.y[i])
-    }));
-  });
+  await mpage.waitForTimeout(300);
+  const mobilePts = await getOutlierPoints(mpage);
   await mpage.touchscreen.tap(mobilePts[0].x, mobilePts[0].y);
   await mpage.waitForFunction(() => {
-    const p = document.getElementById('metaui-outlier-details');
-    return p && !p.hidden && p.getAttribute('data-outlier-idx') === '0';
+    const sc = document.querySelector('#violin .metaui-outlier-stage-card');
+    return sc && !sc.hidden && sc.dataset.shows === '0';
   }, null, { timeout: 5000 });
-  await mpage.touchscreen.tap(mobilePts[1].x, mobilePts[1].y);
+  await mpage.locator('#violin .metaui-outlier-stage-card [data-act="next"]').tap();
   await mpage.waitForFunction(() => {
-    const p = document.getElementById('metaui-outlier-details');
-    return p && !p.hidden && p.getAttribute('data-outlier-idx') === '1';
+    const sc = document.querySelector('#violin .metaui-outlier-stage-card');
+    return sc && !sc.hidden && sc.dataset.shows === '1';
   }, null, { timeout: 5000 });
-  await mpage.locator('#metaui-outlier-details').scrollIntoViewIfNeeded();
+  await mpage.locator('#outlier_list details summary').click();
+  await mpage.waitForTimeout(150);
   const mobileCheck = await mpage.evaluate(() => {
-    const v = document.getElementById('violin').getBoundingClientRect();
-    const p = document.getElementById('metaui-outlier-details').getBoundingClientRect();
+    const sc = document.querySelector('#violin .metaui-outlier-stage-card').getBoundingClientRect();
+    const wrap = document.querySelector('#outlier_list .metaui-scroll').getBoundingClientRect();
+    const btn = document.querySelector('#outlier_list .metaui-outlier-detail-btn').getBoundingClientRect();
     return {
       overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
-      panelTop: p.top,
-      violinBottom: v.bottom
+      cardOnScreen: sc.top >= 0 && sc.top < window.innerHeight - 60,
+      listBtnClipped: btn.right > wrap.right + 1
     };
   });
   assert(mobileCheck.overflow <= 1, `Mobile horizontal overflow: ${mobileCheck.overflow}px`);
-  assert(mobileCheck.panelTop >= mobileCheck.violinBottom - 1, 'Mobile panel overlapped #violin');
+  assert.equal(mobileCheck.cardOnScreen, true, 'Mobile tapped card must appear on-screen below the dots');
+  assert.equal(mobileCheck.listBtnClipped, false, 'Mobile outlier list Details button must not be clipped');
   await mpage.screenshot({ path: path.join(evidence, 'mobile-390-outlier.png') });
   await mctx.close();
 
@@ -278,11 +280,11 @@ async function getOutlierPoints() {
   fs.writeFileSync(path.join(evidence, 'result.json'), JSON.stringify({
     ok: true,
     cluster_dots_swept: cluster.length,
-    unique_tooltips: seenTooltips.size,
+    unique_previews: seenPreviews.size,
     mobile_overflow: mobileCheck.overflow,
     js_errors: errors
   }, null, 2));
-  console.log(`Outlier dense-cluster browser checks passed (${cluster.length} stacked cluster dots swept, ${seenTooltips.size} unique tooltips).`);
+  console.log(`Outlier A/F browser checks passed (${cluster.length} cluster dots swept, 0 covered, mobile overflow ${mobileCheck.overflow}px).`);
 })().catch(async error => {
   console.error(error);
   if (page) {

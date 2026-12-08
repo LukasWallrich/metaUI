@@ -228,12 +228,12 @@ function reproduce(script, workbook, selected) {
   await page.setViewportSize({width:390,height:844});
   await page.screenshot({path:path.join(evidence,'mobile.png')});
   // Crowded moderator levels: the data here are too few to need it, so a table is added to the page.
-  const moderatorTable = (dots) => page.evaluate((dots) => {
+  const moderatorTable = (dots, hidden = false) => page.evaluate(([dots, hidden]) => {
     document.querySelector('#smoke-moderators')?.remove();
     const row = (n) => '<tr><td>Level</td><td class="metaui-track-cell"><div class="metaui-track">' +
       Array.from({length:n},(_,i)=>`<i class="metaui-track-dot" style="left:${10+(i%40)*2}%;width:6px;height:6px"></i>`).join('') + '</div></td></tr>';
-    document.body.insertAdjacentHTML('beforeend',`<table id="smoke-moderators" class="table metaui-estimates metaui-moderators" style="width:360px"><tbody>${dots.map(row).join('')}</tbody></table>`);
-  }, dots);
+    document.body.insertAdjacentHTML('beforeend',`<table id="smoke-moderators" class="table metaui-estimates metaui-moderators" style="width:360px${hidden ? ';display:none' : ''}"><tbody>${dots.map(row).join('')}</tbody></table>`);
+  }, [dots, hidden]);
   const moderatorState = () => page.evaluate(() => {
     const table = document.querySelector('#smoke-moderators');
     return [...table.tBodies[0].rows].map(row => ({
@@ -258,8 +258,7 @@ function reproduce(script, workbook, selected) {
   assert.equal(levels[0].bars,120,'a very crowded level should make a histogram on any screen');
   // Drawn while hidden, it has no width until shown.
   await page.setViewportSize({width:390,height:844});
-  await moderatorTable([30]);
-  await page.evaluate(()=>{document.querySelector('#smoke-moderators').style.display='none';}); await redraw();
+  await moderatorTable([30], true); await redraw();
   assert.equal((await moderatorState())[0].bars,0,'a hidden table should wait for its width');
   await page.evaluate(()=>{document.querySelector('#smoke-moderators').style.display='';}); await redraw();
   assert.equal((await moderatorState())[0].bars,30,'a table should draw its histogram once shown');

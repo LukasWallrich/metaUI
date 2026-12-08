@@ -535,3 +535,65 @@ test_that("metaUI_bg_worker_supported respects cgroup CPU/memory quotas, MemTota
   writeLines("-1", file.path(cpu1_dir, "cpu.cfs_quota_us"))
   expect_equal(metaUI:::metaUI_bg_cgroup_limits(cg1, proc1, no_mem), list(cpus = Inf, memory_bytes = Inf))
 })
+
+test_that("Outlier diagnostics updates LOO heading for source mode, places Show all/CSV above table, and omits kbd overlay", {
+  skip_on_cran()
+  x <- data.frame(
+    study = paste0("Study ", seq_len(22)),
+    source = paste0("Source ", rep(seq_len(11), each = 2)),
+    r = c(rep(0.10, 10), rep(0.14, 10), -0.88, 0.91),
+    vr = rep(0.02, 22),
+    n = rep(100, 22),
+    stringsAsFactors = FALSE
+  )
+  d <- prepare_data(x, "study", "r", variance = "vr", es_type = "COR",
+    variance_scale = "r", fitting_scale = "r", sample_size = "n", article_label = "source")
+  path <- tempfile("metaui-r7-loo-"); on.exit(unlink(path, recursive = TRUE), add = TRUE)
+  m2 <- metaui_default_models()[1:2, ]
+  suppressMessages(generate_shiny(d, "R7Loo", primary_model = "Random-Effects Multilevel Model",
+    models = m2, save_to_folder = path, launch_app = FALSE))
+  env <- local_app(path)
+  shiny::testServer(env$server, {
+    init <- default_inputs(env)
+    do.call(session$setInputs, c(init, list(metaui_tabs = "Outlier diagnostics", go = 1)))
+    # Violin renders inline SVG + JSON without Plotly.
+    v_html <- as.character(output$violin$html)
+    expect_match(v_html, 'class="metaui-dist-svg"', fixed = TRUE)
+    expect_match(v_html, 'data-n="2"', fixed = TRUE)
+    # Outlier list omits per-dot keyboard button overlay and uses stacked mobile table markup.
+    ol_html <- as.character(output$outlier_list$html)
+    expect_no_match(ol_html, "metaui-outlier-kbd", fixed = TRUE)
+    expect_match(ol_html, "metaui-outliers metaui-stack metaui-stack-named", fixed = TRUE)
+    expect_match(ol_html, 'data-label="Details"', fixed = TRUE)
+    # LOO heading matches study mode initially, then switches to multi-study source mode cleanly.
+    h_study <- as.character(output$loo_heading$html)
+    expect_match(h_study, "without one study?", fixed = TRUE)
+    expect_match(h_study, "each study left out", fixed = TRUE)
+    session$setInputs(loo_unit = "source")
+    h_src <- as.character(output$loo_heading$html)
+    expect_match(h_src, "without one source?", fixed = TRUE)
+    expect_match(h_src, "each source left out", fixed = TRUE)
+    # Show all / CSV controls exist and sit ABOVE the LOO table both collapsed and expanded.
+    p_collapsed <- as.character(output$loo_panel$html)
+    pos_all_c <- regexpr('id="loo_all"', p_collapsed, fixed = TRUE)[1]
+    pos_csv_c <- regexpr('id="loo_csv"', p_collapsed, fixed = TRUE)[1]
+    pos_tbl_c <- regexpr('metaui-loo"', p_collapsed, fixed = TRUE)[1]
+    expect_gt(pos_all_c, 0L)
+    expect_gt(pos_csv_c, 0L)
+    expect_gt(pos_tbl_c, 0L)
+    expect_lt(pos_all_c, pos_tbl_c)
+    expect_lt(pos_csv_c, pos_tbl_c)
+    session$setInputs(loo_all = 1)
+    p_expanded <- as.character(output$loo_panel$html)
+    expect_match(p_expanded, "Show the largest changes", fixed = TRUE)
+    pos_all_e <- regexpr('id="loo_all"', p_expanded, fixed = TRUE)[1]
+    pos_csv_e <- regexpr('id="loo_csv"', p_expanded, fixed = TRUE)[1]
+    pos_tbl_e <- regexpr('metaui-loo"', p_expanded, fixed = TRUE)[1]
+    expect_gt(pos_all_e, 0L)
+    expect_gt(pos_csv_e, 0L)
+    expect_gt(pos_tbl_e, 0L)
+    expect_lt(pos_all_e, pos_tbl_e)
+    expect_lt(pos_csv_e, pos_tbl_e)
+    expect_match(p_expanded, 'id="loo_all_bottom"', fixed = TRUE)
+  })
+})

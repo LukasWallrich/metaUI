@@ -584,3 +584,56 @@ test_that("metaUI_outlier_details formats reference, study, effect label, trunca
   expect_true(all(c("NumStudy (2020) \u2014 Effect: 45", "NumStudy (2020) \u2014 effect second", "SingleCustom (2021) \u2014 Effect: 99") %in% c_an$label))
   expect_true(all(c("NumStudy (2020), Effect: 45", "NumStudy (2020), effect second", "SingleCustom (2021), Effect: 99") %in% p_an$data$label))
 })
+
+test_that("metaUI_outlier_plot_html builds inline SVG + JSON, collapses newlines, escapes HTML comments, and handles 0/1/many outliers", {
+  # Embedded newlines collapse to spaces (never raw <br />), and HTML comment/script sequences stay valid JSON.
+  raw_nl <- data.frame(
+    study = c(paste0("S", 1:10), "Study A (2020)", "Study B (2021)"),
+    es_lbl = c(rep("Regular", 10), "First line\nsecond line", "literal <!-- comment </script>"),
+    r = c(rep(0.05, 5), rep(0.08, 5), -0.92, 0.94),
+    vr = rep(0.02, 12),
+    n = rep(120, 12),
+    mod = c(rep("A", 10), "Cognitive", "Social"),
+    stringsAsFactors = FALSE
+  )
+  d_nl <- prepare_data(raw_nl, "study", "r", variance = "vr", es_type = "COR",
+    variance_scale = "r", fitting_scale = "r", sample_size = "n",
+    es_label = "es_lbl", filters = c(Domain = "mod"))
+  html_many <- metaUI:::metaUI_outlier_plot_html(d_nl, scale_label = "Correlation r", value_bounds = c(-1, 1))
+  expect_match(html_many, 'class="metaui-dist-svg"', fixed = TRUE)
+  expect_match(html_many, 'id="metaui-dist-plot" tabindex="0"', fixed = TRUE)
+  expect_match(html_many, 'Viewed 0 of 2', fixed = TRUE)
+  expect_match(html_many, 'Clear marks', fixed = TRUE)
+  expect_match(html_many, '<tspan font-style="italic">r</tspan>', fixed = TRUE)
+  expect_no_match(html_many, "Click for full details", fixed = TRUE)
+  expect_no_match(html_many, "<br", ignore.case = TRUE)
+  m <- regmatches(html_many, regexec('<script type="application/json" class="metaui-outlier-data">(.*?)</script>', html_many))[[1]]
+  expect_length(m, 2L)
+  expect_no_match(m[2], "<!--|</script", ignore.case = TRUE)
+  payload <- jsonlite::fromJSON(m[2], simplifyVector = FALSE)
+  expect_identical(payload$n, 2L)
+  expect_length(payload$points, 2L)
+  expect_identical(payload$points[[1]]$effect, "First line second line")
+  expect_identical(payload$points[[2]]$effect, "literal &lt;!-- comment &lt;/script&gt;")
+  expect_no_match(payload$points[[1]]$title, "[\r\n]|<br")
+  expect_true(is.numeric(payload$stripY) && payload$stripY > 0)
+
+  # Single-outlier case keeps points as a JSON array of length 1 and singular label.
+  d_one <- d_nl[-12, , drop = FALSE]
+  html_one <- metaUI:::metaUI_outlier_plot_html(d_one, scale_label = "Correlation r", value_bounds = c(-1, 1))
+  m1 <- regmatches(html_one, regexec('<script type="application/json" class="metaui-outlier-data">(.*?)</script>', html_one))[[1]]
+  p1 <- jsonlite::fromJSON(m1[2], simplifyVector = FALSE)
+  expect_identical(p1$n, 1L)
+  expect_length(p1$points, 1L)
+  expect_match(html_one, "1 effect beyond 1.5 IQR", fixed = TRUE)
+
+  # Zero-outlier case omits tabindex and legend cleanly.
+  d_zero <- d_nl[1:10, , drop = FALSE]
+  html_zero <- metaUI:::metaUI_outlier_plot_html(d_zero, scale_label = "Correlation r", value_bounds = c(-1, 1))
+  expect_match(html_zero, 'data-n="0"', fixed = TRUE)
+  expect_no_match(html_zero, 'tabindex="0"', fixed = TRUE)
+  expect_no_match(html_zero, 'metaui-dist-legend', fixed = TRUE)
+
+  # Empty selection returns empty string with zero warnings.
+  expect_identical(metaUI:::metaUI_outlier_plot_html(d_zero[0, , drop = FALSE], scale_label = "Correlation r"), "")
+})

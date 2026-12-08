@@ -1489,279 +1489,673 @@ document.addEventListener('DOMContentLoaded', function () {
   });
 })(jQuery);
 
-/* Outlier diagnostics: compact non-blocking hover tooltip + docked details panel on click/tap/Enter. */
+/* Outlier diagnostics: coordinate-based hit-testing with responsive Option A (right panel) and Option F (in-plot readout + card), plus inline outlier-list details. */
 (function ($) {
   'use strict';
-  var tip = null, activeTrigger = null, activeIdx = null, wireTimer = null, violinObserver = null;
+  var CUE = '<i class="metaui-cue-dot" aria-hidden="true"></i>';
+  var KEYS_HTML = '<kbd>&#8592;</kbd> <kbd>&#8594;</kbd> step to the neighbouring effect, <kbd>Esc</kbd> closes.';
+  var HELP_A = 'Dots mark effects more than 1.5 interquartile ranges (IQR) beyond the middle 50%. Move over a dot to preview it in the panel on the right, and click the dot to keep it there. ' + KEYS_HTML;
+  var HELP_F = 'Dots mark effects more than 1.5 interquartile ranges (IQR) beyond the middle 50%. Move over or tap a dot to see it named under the dots, and click or tap the dot to open its details in place of the histogram. ' + KEYS_HTML;
 
-  function ensureTooltip() {
-    if (tip && document.body.contains(tip)) return tip;
-    tip = document.createElement('div');
-    tip.id = 'metaui-outlier-tooltip';
-    tip.className = 'metaui-outlier-tooltip';
-    tip.setAttribute('role', 'tooltip');
-    tip.hidden = true;
-    document.body.appendChild(tip);
-    return tip;
-  }
+  var S = {
+    data: null,
+    layout: 'a',
+    sel: null,
+    hov: null,
+    suppress: false,
+    pt: null,
+    visited: new Set(),
+    dwell: null,
+    lastPointerType: 'mouse',
+    downInsideCard: false,
+    downInsideClear: false,
+    downOnDot: false,
+    observer: null,
+    boundStage: null
+  };
 
-  function hideTooltip() {
-    if (tip) tip.hidden = true;
-  }
-
-  function ensurePanel() {
-    var panel = document.getElementById('metaui-outlier-details');
-    if (panel) return panel;
-    var gd = document.getElementById('violin');
-    if (!gd) return null;
-    panel = document.createElement('div');
-    panel.id = 'metaui-outlier-details';
-    panel.className = 'metaui-outlier-panel';
-    panel.setAttribute('role', 'region');
-    panel.setAttribute('aria-label', 'Selected outlier details');
-    panel.hidden = true;
-    panel.innerHTML = '<div class="metaui-outlier-panel-header"><span class="metaui-outlier-panel-title"></span>' +
-      '<button type="button" class="metaui-outlier-panel-close" aria-label="Close outlier details">&times;</button></div>' +
-      '<div class="metaui-outlier-panel-body"></div>';
-    var host = gd.closest('.shiny-spinner-output-container') || gd.closest('.metaui-plot') || gd;
-    if (host.parentNode) host.parentNode.insertBefore(panel, host.nextSibling);
-    else document.body.appendChild(panel);
-    return panel;
-  }
-
-  function setTriggerExpanded(trig, expanded) {
-    if (!trig) return;
-    trig.setAttribute('aria-expanded', expanded ? 'true' : 'false');
-    if (expanded) trig.setAttribute('aria-controls', 'metaui-outlier-details');
-  }
-
-  function closePanel(restoreFocus) {
-    var panel = document.getElementById('metaui-outlier-details');
-    if (panel) panel.hidden = true;
-    activeIdx = null;
-    var trig = activeTrigger;
-    activeTrigger = null;
-    if (trig) {
-      setTriggerExpanded(trig, false);
-      if (restoreFocus && document.body.contains(trig)) trig.focus();
-    }
+  function getEls() {
+    var grid = document.getElementById('metaui-outlier-grid');
+    var root = grid ? grid.querySelector('.metaui-dist-root') : null;
+    var plot = root ? root.querySelector('.metaui-dist-plot') : null;
+    var stage = root ? root.querySelector('.metaui-dist-stage') : null;
+    var svg = stage ? stage.querySelector('.metaui-dist-svg') : null;
+    return {
+      grid: grid,
+      help: grid ? grid.querySelector('.metaui-outlier-help') : null,
+      rcol: document.getElementById('metaui-outlier-rcol'),
+      rpanel: document.getElementById('metaui-outlier-rpanel'),
+      root: root,
+      plot: plot,
+      stage: stage,
+      svg: svg,
+      readout: root ? root.querySelector('.metaui-outlier-readout') : null,
+      scard: root ? root.querySelector('.metaui-outlier-stage-card') : null,
+      live: root ? root.querySelector('.metaui-dist-live') : null,
+      viewed: root ? root.querySelector('.metaui-dist-viewed') : null,
+      clearBtn: root ? root.querySelector('.metaui-dist-clear') : null,
+      selHalo: svg ? svg.querySelector('.metaui-dist-sel-halo') : null,
+      selDot: svg ? svg.querySelector('.metaui-dist-sel-dot') : null,
+      selRing: svg ? svg.querySelector('.metaui-dist-sel-ring') : null,
+      hovRing: svg ? svg.querySelector('.metaui-dist-hov-ring') : null
+    };
   }
 
-  function pointCoords(gd, idx) {
-    try {
-      var trace = gd && gd.data && gd.data[1];
-      var fl = gd && gd._fullLayout;
-      if (!trace || !fl || !fl.xaxis || !fl.yaxis || !trace.x || idx >= trace.x.length) return null;
-      var rect = gd.getBoundingClientRect();
-      if (!rect.width || !rect.height) return null;
-      var x = rect.left + fl.margin.l + fl.xaxis.l2p(trace.x[idx]);
-      var y = rect.top + fl.margin.t + fl.yaxis.l2p(trace.y[idx]);
-      return { x: x, y: y, plotRect: rect };
-    } catch (e) {
-      return null;
-    }
-  }
-
-  // Offset the compact pointer-events:none tooltip away from the hovered dot and its vertical cluster.
-  function positionTooltip(el, coords) {
-    var vw = window.innerWidth, vh = window.innerHeight, margin = 10, gap = 18;
-    el.style.left = margin + 'px';
-    el.style.top = margin + 'px';
-    var w = el.offsetWidth, h = el.offsetHeight;
-    var midX = coords.plotRect ? (coords.plotRect.left + coords.plotRect.width / 2) : (vw / 2);
-    var preferRight = coords.x <= midX;
-    var left, top;
-    if (preferRight && coords.x + gap + w <= vw - margin) {
-      left = coords.x + gap;
-      top = Math.min(Math.max(margin, coords.y - h / 2), Math.max(margin, vh - h - margin));
-    } else if (!preferRight && coords.x - gap - w >= margin) {
-      left = coords.x - gap - w;
-      top = Math.min(Math.max(margin, coords.y - h / 2), Math.max(margin, vh - h - margin));
-    } else if (coords.x + gap + w <= vw - margin) {
-      left = coords.x + gap;
-      top = Math.min(Math.max(margin, coords.y - h / 2), Math.max(margin, vh - h - margin));
-    } else if (coords.x - gap - w >= margin) {
-      left = coords.x - gap - w;
-      top = Math.min(Math.max(margin, coords.y - h / 2), Math.max(margin, vh - h - margin));
-    } else {
-      left = Math.min(Math.max(margin, coords.x - w / 2), Math.max(margin, vw - w - margin));
-      var spaceAbove = coords.y - margin;
-      var spaceBelow = vh - coords.y - margin;
-      top = (spaceBelow >= h + gap || spaceBelow >= spaceAbove)
-        ? Math.min(vh - h - margin, coords.y + gap)
-        : Math.max(margin, coords.y - h - gap);
-    }
-    el.style.left = Math.round(left) + 'px';
-    el.style.top = Math.round(Math.max(margin, top)) + 'px';
-  }
-
-  function showTooltip(gd, idx) {
-    var trace = gd && gd.data && gd.data[1];
-    var payload = trace && trace.customdata && trace.customdata[idx];
-    if (!payload || !payload.tooltip) { hideTooltip(); return; }
-    var coords = pointCoords(gd, idx);
-    if (!coords) { hideTooltip(); return; }
-    var el = ensureTooltip();
-    el.innerHTML = payload.tooltip;
-    el.setAttribute('data-outlier-idx', String(idx));
-    el.hidden = false;
-    positionTooltip(el, coords);
-  }
-
-  function showPanel(gd, idx, opts) {
-    opts = opts || {};
-    var trace = gd && gd.data && gd.data[1];
-    var payload = trace && trace.customdata && trace.customdata[idx];
-    if (!payload || !payload.html) return;
-    var panel = ensurePanel();
-    if (!panel) return;
-    if (activeTrigger && activeTrigger !== opts.trigger) {
-      setTriggerExpanded(activeTrigger, false);
-    }
-    panel.querySelector('.metaui-outlier-panel-title').textContent = payload.title || 'Outlier effect';
-    panel.querySelector('.metaui-outlier-panel-body').innerHTML = payload.html;
-    panel.setAttribute('data-outlier-idx', String(idx));
-    panel.hidden = false;
-    activeIdx = idx;
-    activeTrigger = opts.trigger || null;
-    if (activeTrigger) setTriggerExpanded(activeTrigger, true);
-    if (opts.scrollIntoView && typeof panel.scrollIntoView === 'function') {
-      panel.scrollIntoView({ block: 'nearest' });
-    }
-    if (opts.focusClose) {
-      var closeBtn = panel.querySelector('.metaui-outlier-panel-close');
-      if (closeBtn) closeBtn.focus();
-    }
-  }
-
-  function onPlotHover(ev) {
-    if (!ev || !ev.points || !ev.points.length) return;
-    var gd = document.getElementById('violin');
-    var pt = ev.points.find(function (p) { return p.curveNumber === 1 && p.customdata && p.customdata.tooltip; });
-    if (!pt) { hideTooltip(); return; }
-    showTooltip(gd, pt.pointNumber);
-  }
-  function onPlotUnhover() {
-    hideTooltip();
-  }
-  function nearestPointIdx(gd, clientX, clientY, maxDist) {
-    var trace = gd && gd.data && gd.data[1];
-    if (!trace || !trace.x || !trace.x.length) return null;
-    var bestIdx = null, bestD2 = (maxDist || 24) * (maxDist || 24);
-    for (var i = 0; i < trace.x.length; i++) {
-      var c = pointCoords(gd, i);
-      if (!c) continue;
-      var dx = c.x - clientX, dy = c.y - clientY, d2 = dx * dx + dy * dy;
-      if (d2 <= bestD2) { bestD2 = d2; bestIdx = i; }
-    }
-    return bestIdx;
-  }
-
-  function onPlotClick(ev) {
-    if (!ev || !ev.points || !ev.points.length) return;
-    var gd = document.getElementById('violin');
-    var pt = ev.points.find(function (p) { return p.curveNumber === 1 && p.customdata && p.customdata.html; });
-    var idx = pt ? pt.pointNumber : null;
-    // Prefer the outlier dot closest to the actual pointer/tap coordinates so a direct tap or
-    // jump-click never inherits a stale Plotly hover target from another dot in a dense cluster.
-    if (ev.event && typeof ev.event.clientX === 'number' && typeof ev.event.clientY === 'number') {
-      var hit = nearestPointIdx(gd, ev.event.clientX, ev.event.clientY, 24);
-      if (hit !== null) idx = hit;
-    }
-    if (idx === null) return;
-    var panel = document.getElementById('metaui-outlier-details');
-    if (panel && !panel.hidden && activeIdx === idx && !activeTrigger) {
-      closePanel(false);
-      return;
-    }
-    showPanel(gd, idx, { focusClose: false, scrollIntoView: false });
-  }
-  // Plotly's Shiny binding calls Plotly.purge() inside renderValue() *after* shiny:value fires,
-  // clearing listeners on the same #violin element. Observe #violin DOM mutations (new .plot-container)
-  // and wait for a fresh gd.data reference so listeners always attach to the new plot instance.
-  function attachViolinHandlers(gd) {
-    if (!gd || typeof gd.on !== 'function' || !gd.data) return false;
-    if (typeof gd.removeListener === 'function') {
-      gd.removeListener('plotly_hover', onPlotHover);
-      gd.removeListener('plotly_unhover', onPlotUnhover);
-      gd.removeListener('plotly_click', onPlotClick);
-    }
-    gd.on('plotly_hover', onPlotHover);
-    gd.on('plotly_unhover', onPlotUnhover);
-    gd.on('plotly_click', onPlotClick);
+  function keyed(el, key, html) {
+    if (!el) return false;
+    if (el.dataset.key === key) return false;
+    el.dataset.key = key;
+    el.innerHTML = typeof html === 'function' ? html() : html;
     return true;
   }
-  function observeViolin(gd) {
-    if (!gd || violinObserver) return;
-    violinObserver = new MutationObserver(function () {
-      if (gd.data) attachViolinHandlers(gd);
+
+  function setShows(el, kind, idx) {
+    if (!el) return;
+    if (idx == null) {
+      delete el.dataset.shows;
+      delete el.dataset.kind;
+    } else {
+      el.dataset.shows = String(idx);
+      el.dataset.kind = kind;
+    }
+  }
+
+  function placeRing(el, pt) {
+    if (!el) return;
+    if (!pt) {
+      el.setAttribute('visibility', 'hidden');
+    } else {
+      el.setAttribute('cx', pt.x.toFixed(2));
+      el.setAttribute('cy', pt.y.toFixed(2));
+      el.removeAttribute('visibility');
+    }
+  }
+
+  function effectiveHover() {
+    return S.suppress ? null : S.hov;
+  }
+
+  function hit(clientX, clientY, isTouch) {
+    var els = getEls();
+    if (!S.data || !S.data.n || !els.svg) return null;
+    var r = els.svg.getBoundingClientRect();
+    if (!r.width || !r.height) return null;
+    var inv = S.data.w / r.width;
+    var x = (clientX - r.left) * inv;
+    var y = (clientY - r.top) * inv;
+    var rad = isTouch ? Math.max(6.5, 20 * inv) : 6.5;
+    var best = null;
+    var bd = rad * rad;
+    var pts = S.data.points;
+    for (var i = 0; i < pts.length; i++) {
+      var dx = pts[i].x - x;
+      var dy = pts[i].y - y;
+      var q = dx * dx + dy * dy;
+      if (q < bd) {
+        bd = q;
+        best = i;
+      }
+    }
+    return best;
+  }
+
+  function cardBodyHTML(d) {
+    var eff = d.effect ? '<div class="metaui-det-effect">' + d.effect + '</div>' : '';
+    var nStat = d.n ? '<div><dt><i>N</i></dt><dd>' + d.n + '</dd></div>' : '';
+    var ref = d.ref_html ? '<div class="metaui-det-ref">' + d.ref_html + '</div>' : '';
+    var mods = '';
+    if (d.mods && d.mods.length) {
+      var rows = [];
+      for (var k = 0; k < d.mods.length; k++) {
+        rows.push('<div><dt>' + d.mods[k].k + '</dt><dd>' + d.mods[k].v + '</dd></div>');
+      }
+      mods = '<div class="metaui-det-mods"><h5>Moderators</h5><dl class="metaui-mods">' + rows.join('') + '</dl></div>';
+    }
+    return '<div class="metaui-oc-body metaui-det"><div class="metaui-det-grid">' +
+      '<div class="metaui-det-id">' +
+        '<div class="metaui-det-study">' + d.study + '</div>' + eff +
+        '<dl class="metaui-det-stats">' +
+          '<div><dt>' + d.scale_label + '</dt><dd>' + d.es_ci + '</dd></div>' +
+          '<div><dt><i>z</i>-score</dt><dd>' + d.z + '</dd></div>' +
+          nStat +
+        '</dl>' +
+      '</div>' +
+      ref + mods +
+      '</div></div>';
+  }
+
+  function cardHTML(i, mode, opts) {
+    opts = opts || {};
+    var d = S.data.points[i];
+    var N = S.data.n;
+    var prevLbl = opts.big ? '<span class="metaui-ar">&#8249;</span>Previous' : '&#8249;';
+    var nextLbl = opts.big ? 'Next<span class="metaui-ar">&#8250;</span>' : '&#8250;';
+    var head;
+    if (mode === 'pinned') {
+      head = '<div class="metaui-oc-head">' +
+        '<span class="metaui-oc-nav">' +
+          '<button type="button" class="metaui-oc-btn' + (opts.big ? ' metaui-oc-big' : '') + '" data-act="prev" aria-label="Previous effect" title="Previous effect (\u2190)"' + (i === 0 ? ' disabled' : '') + '>' + prevLbl + '</button>' +
+          '<span class="metaui-oc-count"><b>' + (i + 1) + '</b> of ' + N + '</span>' +
+          '<button type="button" class="metaui-oc-btn' + (opts.big ? ' metaui-oc-big' : '') + '" data-act="next" aria-label="Next effect" title="Next effect (\u2192)"' + (i === N - 1 ? ' disabled' : '') + '>' + nextLbl + '</button>' +
+        '</span>' +
+        (opts.keys === false ? '' : '<span class="metaui-oc-keys">\u2190 \u2192 step \u00b7 Esc closes</span>') +
+        '<button type="button" class="metaui-oc-btn metaui-oc-close" data-act="close" aria-label="Close details" title="Close (Esc)">\u00d7</button>' +
+      '</div>';
+    } else {
+      head = '<div class="metaui-oc-head metaui-oc-head-preview">' +
+        '<span class="metaui-oc-count"><b>Under the pointer</b></span>' +
+        '<span class="metaui-oc-cue">' + CUE + (opts.cue || 'Click the dot to keep it open') + '</span>' +
+      '</div>';
+    }
+    return head + cardBodyHTML(d);
+  }
+
+  function readoutHTML(i, sel) {
+    var d = S.data.points[i];
+    var isTouch = S.lastPointerType === 'touch';
+    var cue = i === sel
+      ? 'Details are open below'
+      : CUE + (isTouch ? 'Tap the dot to open the details below' : 'Click the dot to open the details below');
+    var eff = d.effect ? '<div class="metaui-lb-effect">' + d.effect + '</div>' : '';
+    return '<div class="metaui-lb metaui-lb-line">' +
+      '<div class="metaui-lb-study">' + d.study + '</div>' +
+      '<div class="metaui-lb-stat">' + d.stat + '</div>' +
+      '<div class="metaui-lb-cue">' + cue + '</div>' +
+      eff +
+    '</div>';
+  }
+
+  function inlineCardHTML(i) {
+    var d = S.data.points[i];
+    return '<div class="metaui-ocard metaui-ocard-inline" data-inline-idx="' + i + '">' +
+      '<div class="metaui-oc-head">' +
+        '<span class="metaui-oc-count"><b>' + d.study + '</b></span>' +
+        '<button type="button" class="metaui-oc-btn metaui-oc-close" data-inline-close="1" aria-label="Close details" title="Close (Esc)">\u00d7</button>' +
+      '</div>' +
+      cardBodyHTML(d) +
+    '</div>';
+  }
+
+  function computeLayout(els) {
+    if (!els.grid) return 'f';
+    var col = els.grid.closest('.col-sm-9') || els.grid.parentElement;
+    var avail = 0;
+    if (col) {
+      var cs = window.getComputedStyle(col);
+      avail = col.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0);
+    }
+    if (avail <= 0) avail = window.innerWidth >= 1360 ? 1052 : 760;
+    return avail >= 1010 ? 'a' : 'f';
+  }
+
+  function updateLayout() {
+    var els = getEls();
+    if (!els.grid) return;
+    var hasOut = !!(S.data && S.data.n > 0);
+    els.grid.dataset.hasOutliers = hasOut ? '1' : '0';
+    var nextLayout = hasOut ? computeLayout(els) : 'f';
+    var changed = nextLayout !== S.layout;
+    S.layout = nextLayout;
+    els.grid.dataset.layout = nextLayout;
+    if (els.help) {
+      var wantHelp = nextLayout === 'a' ? HELP_A : HELP_F;
+      if (els.help.dataset.layoutHelp !== nextLayout) {
+        els.help.dataset.layoutHelp = nextLayout;
+        els.help.innerHTML = wantHelp;
+      }
+    }
+    if (!hasOut || !els.root) {
+      if (els.rpanel) { els.rpanel.hidden = true; setShows(els.rpanel, null, null); }
+      return;
+    }
+    if (nextLayout === 'a') {
+      if (els.plot) els.plot.style.minHeight = '';
+      if (els.readout) { els.readout.hidden = true; setShows(els.readout, null, null); }
+      if (els.scard) { els.scard.hidden = true; delete els.scard.dataset.key; setShows(els.scard, null, null); }
+      if (els.rcol && els.rcol.offsetParent !== null) {
+        var rtop = Math.max(8, els.rcol.getBoundingClientRect().top);
+        document.documentElement.style.setProperty('--metaui-rcol-h', Math.max(260, window.innerHeight - rtop - 10) + 'px');
+      }
+    } else {
+      if (els.rpanel) { els.rpanel.hidden = true; delete els.rpanel.dataset.key; setShows(els.rpanel, null, null); }
+      if (els.svg && els.plot) {
+        var sr = els.svg.getBoundingClientRect();
+        if (sr.width > 0) {
+          var scale = sr.width / S.data.w;
+          var stripPx = S.data.stripY * scale;
+          var readoutTop = Math.round(stripPx + Math.max(8, (S.data.dotR + 4.5) * scale));
+          var narrow = sr.width < 500;
+          if (els.readout) {
+            els.readout.style.top = readoutTop + 'px';
+            els.readout.style.left = narrow ? '0px' : Math.round(S.data.ml * scale) + 'px';
+            els.readout.style.right = narrow ? '0px' : Math.round(S.data.mr * scale) + 'px';
+          }
+          var cardTop = readoutTop + 48;
+          if (els.scard) {
+            els.scard.style.top = cardTop + 'px';
+            if (!els.scard.hidden) {
+              var needed = Math.ceil(Math.max(sr.height, cardTop + els.scard.offsetHeight + 6));
+              els.plot.style.minHeight = needed + 'px';
+            } else {
+              els.plot.style.minHeight = '';
+            }
+          }
+        }
+      }
+    }
+    if (changed) render();
+  }
+
+  function render() {
+    var els = getEls();
+    if (!S.data || !S.data.n || !els.root || !els.svg) return;
+    var h = effectiveHover();
+    var s = S.sel;
+    var pts = S.data.points;
+    var dots = els.svg.querySelectorAll('.metaui-dist-dots .metaui-dist-dot');
+    for (var i = 0; i < dots.length; i++) {
+      dots[i].classList.toggle('is-visited', S.visited.has(i) && i !== s);
+      if (i === s) dots[i].setAttribute('visibility', 'hidden');
+      else dots[i].removeAttribute('visibility');
+    }
+    placeRing(els.selHalo, s != null ? pts[s] : null);
+    placeRing(els.selDot, s != null ? pts[s] : null);
+    placeRing(els.selRing, s != null ? pts[s] : null);
+    placeRing(els.hovRing, h != null ? pts[h] : null);
+    if (els.stage) els.stage.classList.toggle('on-dot', S.hov != null);
+    els.root.classList.toggle('has-sel', s != null);
+
+    if (S.layout === 'a') {
+      if (els.rpanel) {
+        els.rpanel.hidden = false;
+        if (h != null && h !== s) {
+          var cue = s != null ? 'Click the dot to switch from ' + (s + 1) + ' of ' + S.data.n : '';
+          keyed(els.rpanel, 'pv' + h + '/' + s, function () { return cardHTML(h, 'preview', { cue: cue }); });
+          els.rpanel.className = 'metaui-ocard metaui-ocard-preview';
+          setShows(els.rpanel, 'hover', h);
+        } else if (s != null) {
+          keyed(els.rpanel, 'pin' + s, function () { return cardHTML(s, 'pinned', { keys: false }); });
+          els.rpanel.className = 'metaui-ocard';
+          setShows(els.rpanel, 'pinned', s);
+        } else {
+          keyed(els.rpanel, 'idle/' + S.data.n, function () {
+            return '<div class="metaui-oc-head"><span class="metaui-oc-count"><b>' + S.data.n +
+              (S.data.n === 1 ? ' effect' : ' effects') + '</b> beyond 1.5 IQR</span></div>' +
+              '<div class="metaui-idle-body">' +
+                '<p><b>Move over a dot</b> to preview its reference, effect size and moderators here.</p>' +
+                '<p>' + CUE + '<b>Click the dot</b> to keep it open, then use <kbd>&#8592;</kbd> <kbd>&#8594;</kbd> to step to its neighbours.</p>' +
+              '</div>';
+          });
+          els.rpanel.className = 'metaui-ocard metaui-ocard-idle';
+          setShows(els.rpanel, null, null);
+        }
+      }
+      if (els.readout) { els.readout.hidden = true; setShows(els.readout, null, null); }
+      if (els.scard) { els.scard.hidden = true; delete els.scard.dataset.key; setShows(els.scard, null, null); }
+    } else {
+      if (els.rpanel) { els.rpanel.hidden = true; setShows(els.rpanel, null, null); }
+      if (els.readout) {
+        if (h != null) {
+          keyed(els.readout, 'h' + h + '/' + (h === s) + '/' + S.lastPointerType, function () { return readoutHTML(h, s); });
+          els.readout.hidden = false;
+          setShows(els.readout, 'hover', h);
+        } else {
+          els.readout.hidden = true;
+          setShows(els.readout, null, null);
+        }
+      }
+      if (els.scard) {
+        if (s != null) {
+          keyed(els.scard, 'pin' + s, function () { return cardHTML(s, 'pinned', { big: true }); });
+          els.scard.hidden = false;
+          setShows(els.scard, 'pinned', s);
+        } else {
+          els.scard.hidden = true;
+          delete els.scard.dataset.key;
+          setShows(els.scard, null, null);
+        }
+      }
+    }
+
+    if (els.viewed) els.viewed.textContent = 'Viewed ' + S.visited.size + ' of ' + S.data.n;
+    if (els.clearBtn) els.clearBtn.disabled = S.visited.size === 0;
+  }
+
+  function announce(idx) {
+    var els = getEls();
+    if (!els.live || !S.data || idx == null || !S.data.points[idx]) return;
+    els.live.textContent = 'Effect ' + (idx + 1) + ' of ' + S.data.n + ': ' + S.data.points[idx].summary;
+  }
+
+  function select(i, via) {
+    if (!S.data || i == null || i < 0 || i >= S.data.n) return;
+    S.sel = i;
+    S.visited.add(i);
+    S.suppress = via === 'key';
+    if (via !== 'key' && document.activeElement && document.activeElement.id === 'metaui-dist-plot') {
+      document.activeElement.blur();
+    }
+    render();
+    updateLayout();
+    announce(i);
+  }
+
+  function closeDetails(restoreFocus) {
+    if (S.sel == null) return;
+    S.sel = null;
+    S.suppress = !!restoreFocus;
+    clearTimeout(S.dwell);
+    render();
+    updateLayout();
+    if (restoreFocus) {
+      var els = getEls();
+      if (els.plot) els.plot.focus({ preventScroll: true });
+    }
+  }
+
+  function step(delta) {
+    if (!S.data || !S.data.n) return;
+    if (S.sel == null) {
+      var h = effectiveHover();
+      select(h != null ? h : (delta > 0 ? 0 : S.data.n - 1), 'key');
+      return;
+    }
+    var next = S.sel + delta;
+    if (next >= 0 && next < S.data.n) select(next, 'key');
+  }
+
+  function setHover(i) {
+    if (S.suppress && i === S.hov) return;
+    if (S.hov === i && !S.suppress) return;
+    S.hov = i;
+    S.suppress = false;
+    clearTimeout(S.dwell);
+    if (S.layout === 'a' && i != null) {
+      S.dwell = setTimeout(function () {
+        if (S.hov === i && S.data && i < S.data.n) {
+          S.visited.add(i);
+          render();
+        }
+      }, 900);
+    }
+    render();
+  }
+
+  function recheckPointer() {
+    if (!S.pt) return;
+    var els = getEls();
+    if (!els.stage || els.stage.closest('.metaui-pane-loading')) return;
+    var t = document.elementFromPoint(S.pt[0], S.pt[1]);
+    var inside = t && els.stage.contains(t) && !(t.closest && t.closest('[data-card]'));
+    setHover(inside ? hit(S.pt[0], S.pt[1], false) : null);
+  }
+
+  function bindStage(stage) {
+    if (!stage || S.boundStage === stage) return;
+    S.boundStage = stage;
+    stage.addEventListener('pointermove', function (e) {
+      if (e.pointerType === 'touch' || stage.closest('.metaui-pane-loading')) return;
+      S.lastPointerType = e.pointerType || 'mouse';
+      S.pt = [e.clientX, e.clientY];
+      setHover(hit(e.clientX, e.clientY, false));
     });
-    violinObserver.observe(gd, { childList: true });
+    stage.addEventListener('pointerdown', function (e) {
+      if (stage.closest('.metaui-pane-loading')) return;
+      var isTouch = e.pointerType === 'touch';
+      S.lastPointerType = e.pointerType || 'mouse';
+      S.pt = [e.clientX, e.clientY];
+      var idx = hit(e.clientX, e.clientY, isTouch);
+      S.downOnDot = idx != null;
+      setHover(idx);
+    });
+    stage.addEventListener('pointerleave', function (e) {
+      if (e.pointerType === 'touch') return;
+      S.pt = null;
+      setHover(null);
+    });
+    stage.addEventListener('click', function (e) {
+      if (stage.closest('.metaui-pane-loading')) return;
+      var isTouch = S.lastPointerType === 'touch';
+      var idx = hit(e.clientX, e.clientY, isTouch);
+      if (idx != null) {
+        if (isTouch) {
+          S.hov = idx;
+          S.suppress = false;
+        } else {
+          setHover(idx);
+        }
+        select(idx, isTouch ? 'touch' : 'mouse');
+      } else if (S.sel != null) {
+        setHover(null);
+        closeDetails(false);
+      }
+    });
   }
-  function wireViolin(attempts, prevData) {
-    clearTimeout(wireTimer);
-    var gd = document.getElementById('violin');
-    if (gd) observeViolin(gd);
-    var ready = gd && typeof gd.on === 'function' && gd.data && (!prevData || gd.data !== prevData);
-    if (!ready) {
-      if ((attempts || 0) < 25) wireTimer = setTimeout(function () { wireViolin((attempts || 0) + 1, prevData); }, 80);
+
+  function initWidget() {
+    var els = getEls();
+    if (els.stage && S.boundStage === els.stage && S.data) {
+      updateLayout();
+      render();
+      updateLayout();
       return;
     }
-    attachViolinHandlers(gd);
+    clearTimeout(S.dwell);
+    S.sel = null;
+    S.hov = null;
+    S.suppress = false;
+    S.pt = null;
+    S.visited.clear();
+    S.data = null;
+    if (els.root) {
+      var scriptEl = els.root.querySelector('.metaui-outlier-data');
+      if (scriptEl) {
+        try { S.data = JSON.parse(scriptEl.textContent); } catch (e) { S.data = null; }
+      }
+      if (els.stage) bindStage(els.stage);
+    }
+    updateLayout();
+    render();
+    updateLayout();
   }
 
-  $(document).on('click', '.metaui-outlier-kbd-btn, .metaui-outlier-detail-btn', function (event) {
-    event.preventDefault();
-    event.stopPropagation();
-    hideTooltip();
-    var idx = Number(this.getAttribute('data-outlier-idx'));
-    var gd = document.getElementById('violin');
-    var panel = document.getElementById('metaui-outlier-details');
-    if (panel && !panel.hidden && activeTrigger === this && activeIdx === idx) {
-      closePanel(true);
+  function observeViolin() {
+    var host = document.getElementById('violin');
+    if (!host || S.observer) return;
+    S.observer = new MutationObserver(function () {
+      initWidget();
+    });
+    S.observer.observe(host, { childList: true });
+  }
+
+  // Ensure moving directly onto the right panel immediately restores the pinned effect.
+  document.addEventListener('pointerenter', function (e) {
+    if (e.target && e.target.id === 'metaui-outlier-rpanel' && S.hov != null) {
+      S.pt = null;
+      setHover(null);
+    }
+  }, true);
+
+  document.addEventListener('pointerdown', function (e) {
+    var t = e.target;
+    S.downInsideCard = !!(t && t.closest && t.closest('[data-card]'));
+    S.downInsideClear = !!(t && t.closest && t.closest('.metaui-dist-clear'));
+    if (!t || !t.closest || !t.closest('.metaui-dist-stage')) S.downOnDot = false;
+  }, true);
+
+  // Card action buttons (prev, next, close), Clear marks, and click-away closing.
+  document.addEventListener('click', function (e) {
+    var t = e.target;
+    if (!t || !t.closest) return;
+
+    var inlineClose = t.closest('[data-inline-close]');
+    if (inlineClose) {
+      var inlineRow = inlineClose.closest('tr.metaui-outlier-inline-row');
+      if (inlineRow) {
+        var prevRow = inlineRow.previousElementSibling;
+        inlineRow.remove();
+        if (prevRow) {
+          var btn = prevRow.querySelector('.metaui-outlier-detail-btn');
+          if (btn) {
+            btn.setAttribute('aria-expanded', 'false');
+            btn.textContent = 'Details';
+            btn.focus({ preventScroll: true });
+          }
+        }
+      }
       return;
     }
-    showPanel(gd, idx, { trigger: this, focusClose: true, scrollIntoView: true });
-  });
 
-  $(document).on('keydown', '.metaui-outlier-kbd-btn', function (event) {
-    if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return;
-    var btns = Array.prototype.slice.call(document.querySelectorAll('.metaui-outlier-kbd-btn'));
-    var pos = btns.indexOf(this);
-    if (pos < 0) return;
-    event.preventDefault();
-    var next = btns[(pos + (event.key === 'ArrowRight' ? 1 : -1) + btns.length) % btns.length];
-    if (next) next.focus();
-  });
-
-  $(document).on('click', '#metaui-outlier-details .metaui-outlier-panel-close', function () {
-    closePanel(true);
-  });
-
-  document.addEventListener('keydown', function (event) {
-    if (event.key !== 'Escape') return;
-    hideTooltip();
-    var panel = document.getElementById('metaui-outlier-details');
-    if (panel && !panel.hidden) {
-      event.preventDefault();
-      closePanel(true);
+    var clearBtn = t.closest('.metaui-dist-clear');
+    if (clearBtn) {
+      S.visited.clear();
+      if (S.sel != null) S.visited.add(S.sel);
+      render();
+      return;
     }
+
+    var actBtn = t.closest('[data-card] [data-act]');
+    if (actBtn) {
+      var act = actBtn.dataset.act;
+      if (act === 'prev') step(-1);
+      else if (act === 'next') step(1);
+      else if (act === 'close') closeDetails(true);
+      if (act === 'prev' || act === 'next') {
+        if (S.lastPointerType === 'touch') S.hov = null;
+        S.suppress = false;
+        render();
+        updateLayout();
+        var pinned = document.querySelector('[data-kind="pinned"] [data-act="' + act + '"]:not(:disabled)') ||
+          document.querySelector('[data-kind="pinned"] [data-act]:not(:disabled)');
+        if (pinned) pinned.focus({ preventScroll: true });
+      }
+      return;
+    }
+
+    // Inline row toggle inside the expandable outlier list (zero scroll jump).
+    var detailBtn = t.closest('.metaui-outlier-detail-btn');
+    if (detailBtn) {
+      e.preventDefault();
+      var idx = Number(detailBtn.getAttribute('data-outlier-idx'));
+      var row = detailBtn.closest('tr');
+      if (row && S.data && S.data.points && S.data.points[idx]) {
+        var nextRow = row.nextElementSibling;
+        if (nextRow && nextRow.classList.contains('metaui-outlier-inline-row')) {
+          nextRow.remove();
+          detailBtn.setAttribute('aria-expanded', 'false');
+          detailBtn.textContent = 'Details';
+        } else {
+          var cols = row.children.length || 6;
+          var tr = document.createElement('tr');
+          tr.className = 'metaui-outlier-inline-row';
+          var td = document.createElement('td');
+          td.colSpan = cols;
+          td.innerHTML = inlineCardHTML(idx);
+          tr.appendChild(td);
+          row.parentNode.insertBefore(tr, row.nextSibling);
+          detailBtn.setAttribute('aria-expanded', 'true');
+          detailBtn.textContent = 'Hide';
+        }
+      }
+      if (S.sel != null) closeDetails(false);
+      return;
+    }
+
+    // Click-away: any click outside a pinned card and not on a dot closes/unpins.
+    if (S.sel != null && !S.downInsideCard && !S.downInsideClear && !t.closest('[data-card]') && !t.closest('.metaui-dist-stage')) {
+      closeDetails(false);
+    }
+  });
+
+  // Keyboard stepping on the single focusable plot stop and while pinned.
+  document.addEventListener('keydown', function (e) {
+    if (e.altKey || e.ctrlKey || e.metaKey) return;
+    var t = e.target;
+    if (!t) return;
+    var tag = t.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || t.isContentEditable) return;
+
+    if (e.key === 'Escape') {
+      var inlineRow = t.closest && t.closest('tr.metaui-outlier-inline-row');
+      if (inlineRow) {
+        e.preventDefault();
+        var prevRow = inlineRow.previousElementSibling;
+        inlineRow.remove();
+        if (prevRow) {
+          var btn = prevRow.querySelector('.metaui-outlier-detail-btn');
+          if (btn) {
+            btn.setAttribute('aria-expanded', 'false');
+            btn.textContent = 'Details';
+            btn.focus({ preventScroll: true });
+          }
+        }
+        return;
+      }
+      if (S.sel != null) {
+        e.preventDefault();
+        closeDetails(true);
+      }
+      return;
+    }
+
+    var els = getEls();
+    if (!els.grid || els.grid.offsetParent === null || !S.data || !S.data.n) return;
+    var onPlot = els.plot && (t === els.plot || els.plot.contains(t));
+    var onPanel = els.rpanel && els.rpanel.contains(t);
+    var onWidget = onPlot || onPanel;
+    var onBodyPinned = S.sel != null && (t === document.body || t === document.documentElement);
+    if (!onWidget && !onBodyPinned) return;
+
+    if (e.key === 'ArrowRight') {
+      e.preventDefault();
+      step(1);
+    } else if (e.key === 'ArrowLeft') {
+      e.preventDefault();
+      step(-1);
+    } else if (onWidget && e.key === 'ArrowDown') {
+      e.preventDefault();
+      step(1);
+    } else if (onWidget && e.key === 'ArrowUp') {
+      e.preventDefault();
+      step(-1);
+    } else if (onWidget && e.key === 'Home') {
+      e.preventDefault();
+      select(0, 'key');
+    } else if (onWidget && e.key === 'End') {
+      e.preventDefault();
+      select(S.data.n - 1, 'key');
+    } else if ((e.key === 'Enter' || e.key === ' ') && t === els.plot) {
+      e.preventDefault();
+      select(S.sel != null ? S.sel : (S.hov != null ? S.hov : 0), 'key');
+    }
+  });
+
+  window.addEventListener('scroll', function () {
+    recheckPointer();
+    updateLayout();
+  }, { passive: true });
+  window.addEventListener('resize', function () {
+    var els = getEls();
+    if (!els.grid || els.grid.offsetParent === null) return;
+    updateLayout();
+    render();
+    updateLayout();
   });
 
   $(document).on('shiny:value', function (event) {
     if (event.name === 'violin') {
-      hideTooltip();
-      closePanel(false);
-      var gd = document.getElementById('violin');
-      var prevData = gd && gd.data ? gd.data : null;
-      wireViolin(0, prevData);
+      observeViolin();
+      setTimeout(initWidget, 0);
     }
   });
   $(document).on('shown.bs.tab', function () {
-    hideTooltip();
-    closePanel(false);
-    wireViolin(0, null);
+    observeViolin();
+    var els = getEls();
+    if (els.stage && S.boundStage !== els.stage) initWidget();
+    else { updateLayout(); render(); updateLayout(); }
   });
-  window.addEventListener('scroll', hideTooltip, { passive: true });
-  window.addEventListener('resize', hideTooltip);
+  $(function () {
+    observeViolin();
+    initWidget();
+  });
 })(jQuery);
