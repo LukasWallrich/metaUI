@@ -1,3 +1,11 @@
+# metaUI 0.2.0.9031
+
+- Cleaned up the narrow **Outlier diagnostics** layout (below about 1,360 px and on phones):
+  - The readout that names the effect under the pointer now sits in its own row above the plot instead of over it, so it no longer covers the axis labels. It never repeats the effect already open in the card: with no other dot under the pointer it only says what to do next, and over another dot it says "Click to switch to this effect".
+  - The histogram is hidden, not dimmed, while the card is open, so no axis labels or bar slivers show around the card.
+  - The key hint appears once, above the plot, and is hidden on touch-only devices. After a tap on a phone the page scrolls so the top of the card is on screen.
+- The copy button sits in the top-right corner of a reference, and long links break after a slash rather than mid-identifier.
+
 # metaUI 0.2.0.9030
 
 - Rebuilt **Outlier diagnostics** point exploration for fast, accurate inspection across desktop and mobile:
