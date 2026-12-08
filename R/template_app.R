@@ -318,7 +318,7 @@ generate_ui <- function(data, dataset_name, about, filter_popups, opts = list())
         div(id = "metaui_filter_panel", class = "metaui-filter-panel",
         {if (length(metaUI_computation_specs(data))) paste0(
           \'selectInput("computation", "Effect-size computation", choices = \',
-          paste(deparse(metaUI_computations(data)), collapse = "\n"), \', selected = "primary"),\nuiOutput("computation_note"),\') else ""}
+          paste(deparse(metaUI_computations(data)), collapse = "\n"), \', selected = "primary"),\ndiv(class = "metaui-computation-note", uiOutput("computation_note")),\') else ""}
         tags$h3(class = "metaui-filters-title", "Filters"),
         metaUI_author_tag("Filters, their names and categories: `filters` in `prepare_data()`. Help texts: `filter_popups` in `generate_shiny()`."),
         div(id = "filters",
@@ -412,7 +412,7 @@ generate_ui <- function(data, dataset_name, about, filter_popups, opts = list())
             )
           ),
           {if (!is.null(opts$bayesian)) paste0(\'tabPanel("Bayesian sensitivity", results_panel(p(class = "metaui-note", "Study-level normal-normal model: flat prior on the mean; half-normal prior on heterogeneity at half, baseline and double its scale. \', if (anyDuplicated(data$metaUI__study_id)) "Effects are combined within studies by the within-study correlation the authors set or by the first effect per study." else "Each study contributes one effect.", \' \\\\u03c4 is the between-study SD, on the fitting scale. Intervals are 95% central credible intervals and depend on the prior."), tableOutput("bayesian_sensitivity"))),\') else ""}
-          {if (length(metaUI_computation_specs(data))) \'tabPanel("Effect computations", results_panel(p(class = "metaui-note", "The selected effects under each author-defined computation, from the effect-level summary models only (multilevel and RVE, or the random-effects model). The z-score filter uses the primary computation."), div(class = "metaui-scroll", tableOutput("computation_comparison")))),\' else ""}
+          {if (length(metaUI_computation_specs(data))) \'tabPanel("Effect computations", results_panel(p(class = "metaui-note", "The selected effects under each author-defined computation, from the effect-level summary models only (multilevel and RVE, or the random-effects model). The Exclude extreme effects filter uses z-scores from the primary computation."), div(class = "metaui-scroll", tableOutput("computation_comparison")))),\' else ""}
           {generate_mod_tab(data, any_filters)}
           tabPanel("Forest plot", results_panel(div(class = "metaui-forest-tab", metaUI_author_note("labels"), tags$h3("Effects by study"), uiOutput("forest_panel"),
             # Visitors looking for one study jump to its page, where it is marked.
@@ -1437,8 +1437,9 @@ glue_string <- ('
     id <- if (is.null(input$computation)) "primary" else input$computation
     specs <- metaUI_computation_specs(metaUI__df)
     spec <- Filter(function(x) x$id == id, specs)
-    p(class = "metaui-note", if (length(spec)) spec[[1]]$justification else "As supplied by the authors.",
-      "The z-score filter uses the primary computation.")
+    primary_why <- attr(metaUI__df, "metaUI_validation")$primary_justification
+    p(class = "metaui-note", if (length(spec)) spec[[1]]$justification else if (!is.null(primary_why)) primary_why else "As supplied by the authors.",
+      "The Exclude extreme effects filter uses z-scores from the primary computation.")
   })
 
   bayesian_options <- <<paste(deparse(opts$bayesian), collapse = "\n")>>
@@ -1638,10 +1639,14 @@ glue_string <- ('
           tags$p(class = "metaui-primary-reading metaui-truncation-note", metaUI_truncation_text) },
       # The tinted first row of the table below names the model and its k; the line here names it when no estimate is shown or when the authors attached a primary note.
       { primary_shown <- metaUI_primary_label(row$Model, primary_model, primary_note)
+        # With author-defined computations, the one these results use (as applied, not as now chosen in the sidebar).
+        computations <- metaUI_computations(metaUI__df)
+        computation <- if (length(computations) > 1L) names(computations)[match(attr(df_filtered(), "metaUI_computation"), computations)] else NA_character_
         label <- trimws(paste0(if (row$status != "ok") paste0(primary_shown, ". Primary analysis, chosen by the authors.") else if (!is.null(primary_note) && nzchar(primary_note)) paste0("Primary analysis: ", primary_shown, ".") else "",
+          if (length(computation) == 1L && !is.na(computation)) paste0(" Effect-size computation: ", computation, ".") else "",
           if (grepl("hedges|cohen|standardi[sz]ed mean|^smd$", metaUI_eff_size_type_label, ignore.case = TRUE)) " Effects are standardized mean differences, in standard deviations." else
           # The headline names r alone; a qualified label (adjusted for attenuation, say) is given here.
-          if (metaUI__df$metaUI__es_type[1] %in% c("ZCOR", "COR") && !tolower(metaUI_eff_size_type_label) %in% c("r", "correlation r", "correlation")) paste0(" Effects are correlations: ", metaUI_eff_size_type_label, ".") else
+          if (metaUI__df$metaUI__es_type[1] %in% c("ZCOR", "COR") && !tolower(metaUI_eff_size_type_label) %in% c("r", "correlation r", "correlation (r)", "correlation")) paste0(" Effects are correlations: ", metaUI_eff_size_type_label, ".") else
           if (ratio_scale) paste0(" Effects are ", metaUI_scale(metaUI__df$metaUI__es_type[1])$name, "s: 1 means no difference between the groups.") else ""))
         if (nzchar(label)) tags$p(class = "metaui-primary-label", label) },
       if (row$status == "ok" && nzchar(row$warnings)) tags$p(class = "metaui-primary-warning", paste("Warnings:", metaUI_visitor_warnings(row$warnings))),

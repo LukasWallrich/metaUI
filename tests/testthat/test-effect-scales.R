@@ -50,6 +50,14 @@ test_that("fitting_scale = \"r\" keeps r including r = 1, fits r directly, and r
   alt <- prepare_data(x, "study", "r", variance = "vi", es_type = "COR", variance_scale = "r", es_id = "id", fitting_scale = "r",
     alternatives = list(Corrected = list(es_field = "r2", variance = "vi", es_type = "COR", variance_scale = "r", justification = "Attenuation-corrected.")))
   expect_equal(metaUI:::metaUI_select_computation(alt, "alt1")$metaUI__effect_size, x$r2)
+  expect_null(attr(alt, "metaUI_validation")$primary_justification)
+  described <- prepare_data(x, "study", "r", variance = "vi", es_type = "COR", variance_scale = "r", es_id = "id", fitting_scale = "r",
+    primary_label = "Reported", primary_justification = "As reported.",
+    alternatives = list(Corrected = list(es_field = "r2", variance = "vi", es_type = "COR", variance_scale = "r", justification = "Attenuation-corrected.")))
+  expect_identical(attr(described, "metaUI_validation")$primary_justification, "As reported.")
+  expect_error(prepare_data(x, "study", "r", variance = "vi", es_type = "COR", variance_scale = "r", es_id = "id", fitting_scale = "r",
+    primary_justification = "", alternatives = list(Corrected = list(es_field = "r2", variance = "vi", es_type = "COR", variance_scale = "r", justification = "x"))),
+    "primary_justification")
 })
 
 test_that("ratio models are fitted on the log scale, as metafor fits them, and shown exponentiated", {

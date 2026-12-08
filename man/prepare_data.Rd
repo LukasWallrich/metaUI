@@ -28,7 +28,8 @@ prepare_data(
   primary_label = "As supplied",
   counts = NULL,
   double_zero = c("exclude", "keep"),
-  fitting_scale = NULL
+  fitting_scale = NULL,
+  primary_justification = NULL
 )
 }
 \arguments{
@@ -106,6 +107,10 @@ supplied, without transformation, as when a meta-analysis pooled raw or attenuat
 correlations of -1 and 1 with a positive variance. The publication-bias analyses (trim-and-fill, p-uniform*,
 the selection model, PET-PEESE, the funnel plot, Egger's test, p-curve and z-curve) still use Fisher's z,
 because they assume standard errors that do not depend on the effect; they leave out correlations of -1 and 1.}
+
+\item{primary_justification}{Optional sentence describing the primary computation, shown in the app when
+visitors choose it, as each alternative's justification is. Without it, the app says the effects are as
+supplied by the authors.}
 }
 \value{
 tibble with the data from the file/input reformatted for metaUI

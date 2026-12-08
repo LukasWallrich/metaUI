@@ -1071,3 +1071,7 @@ table.metaui-outliers td.num { white-space: nowrap; }
   table.metaui-outliers.metaui-stack > tbody > tr > td[data-label="Details"]::before { content: none; }
   table.metaui-outliers.metaui-stack .metaui-outlier-detail-btn { width: 100%; }
 }
+
+/* The note under the effect-size computation choice, set apart from the filters below it. */
+.metaui-computation-note { margin-bottom: 16px; }
+.metaui-computation-note .metaui-note { margin-bottom: 0; }
