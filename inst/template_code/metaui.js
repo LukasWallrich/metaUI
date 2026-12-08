@@ -1670,7 +1670,9 @@ document.addEventListener('DOMContentLoaded', function () {
       return '<div class="metaui-lb metaui-lb-idle">' + idle + '</div>';
     }
     var d = S.data.points[h];
-    var cue = CUE + (s == null ? 'Click to open its details' : 'Click to switch to this effect');
+    var cue = CUE + (s == null
+      ? (touch ? 'Tap to open its details' : 'Click to open its details')
+      : (touch ? 'Tap to switch to this effect' : 'Click to switch to this effect'));
     return '<div class="metaui-lb">' +
       '<div class="metaui-lb-top">' +
         '<span class="metaui-lb-study">' + d.study + '</span>' +
