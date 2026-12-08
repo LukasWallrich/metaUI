@@ -26,6 +26,7 @@ prepare_data(
   categorical_filters = character(),
   alternatives = list(),
   primary_label = "As supplied",
+  primary_justification = NULL,
   counts = NULL,
   double_zero = c("exclude", "keep"),
   fitting_scale = NULL
@@ -81,6 +82,10 @@ the check. Stating the scale confirms it and silences these warnings.}
 \item{alternatives}{Named list of up to five author-defined effect computations. Each entry supplies es_field, variance or se, es_type, optionally variance_scale, and a nonempty justification. Every computation must retain the same effects and converge on the same fitting scale.}
 
 \item{primary_label}{Label for the primary computation when alternatives are provided.}
+
+\item{primary_justification}{Optional sentence describing the primary computation, shown in the app when
+visitors choose it, as each alternative's justification is. Without it, the app says the effects are as
+supplied by the authors.}
 
 \item{counts}{For OR and RR: named character vector mapping 2x2 count columns, as in \code{\link[metafor:escalc]{metafor::escalc()}}:
 \code{ai} and \code{ci} (events in the first and second group) with either \code{n1i} and \code{n2i} (group totals) or \code{bi} and \code{di}

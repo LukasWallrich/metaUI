@@ -1,3 +1,8 @@
+# metaUI 0.2.0.9033
+
+- `prepare_data()` gains `primary_justification`, a sentence describing the primary computation that the app shows when visitors choose it, as it shows each alternative's justification. Without it, the app still says the effects are as supplied by the authors.
+- With author-defined computations, the line under the **Summary** headline names the computation the results use ("Effect-size computation: ..."), as applied rather than as currently chosen in the sidebar. An effect-size label of "Correlation (r)" no longer produces "Effects are correlations: Correlation (r)".
+
 # metaUI 0.2.0.9032
 
 - **Outlier diagnostics** opens faster: the details of the flagged effects are built once and shared by the plot and the list, cleaned and escaped a column at a time, and sent to the browser with the moderator names listed once. With 205 flagged effects out of 2,638, the tab's own work fell from about 4 seconds to under 1.

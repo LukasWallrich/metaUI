@@ -57,6 +57,9 @@
 #'   because they assume standard errors that do not depend on the effect; they leave out correlations of -1 and 1.
 #' @param direction Explicit direction for one-sided bias models: unspecified, positive, or negative.
 #' @param primary_label Label for the primary computation when alternatives are provided.
+#' @param primary_justification Optional sentence describing the primary computation, shown in the app when
+#'   visitors choose it, as each alternative's justification is. Without it, the app says the effects are as
+#'   supplied by the authors.
 #' @param alternatives Named list of up to five author-defined effect computations. Each entry supplies es_field, variance or se, es_type, optionally variance_scale, and a nonempty justification. Every computation must retain the same effects and converge on the same fitting scale.
 #' @return tibble with the data from the file/input reformatted for metaUI
 #' @export
@@ -67,7 +70,7 @@ prepare_data <- function(data, study_label, es_field = NULL, se = NULL, pvalue =
                          url = NA, es_type = "SMD", article_label = NA, es_label = NA, na.rm = "es_related",
                          arrange_filters = c("given", "alphabetical", "leave"), keep_missing_level = FALSE, es_id = NULL,
                          variance_scale = NULL, direction = c("unspecified", "positive", "negative"),
-                         categorical_filters = character(), alternatives = list(), primary_label = "As supplied", counts = NULL, double_zero = c("exclude", "keep"),
+                         categorical_filters = character(), alternatives = list(), primary_label = "As supplied", primary_justification = NULL, counts = NULL, double_zero = c("exclude", "keep"),
                          fitting_scale = NULL) {
   if (is.null(url) || !length(url)) url <- NA
   if (is.null(article_label) || !length(article_label)) article_label <- NA
@@ -104,6 +107,8 @@ prepare_data <- function(data, study_label, es_field = NULL, se = NULL, pvalue =
     stop("alternatives must be a uniquely named list of at most five computations.")
 
   if (!is.character(primary_label) || length(primary_label) != 1L || is.na(primary_label) || !nzchar(trimws(primary_label)) || primary_label %in% names(alternatives)) stop("primary_label must be a unique nonempty string.")
+  if (!is.null(primary_justification) && (!is.character(primary_justification) || length(primary_justification) != 1L ||
+      is.na(primary_justification) || !nzchar(trimws(primary_justification)))) stop("primary_justification must be a nonempty string.")
   direction <- match.arg(direction)
   if (!es_type %in% c("SMD", "COR", "ZCOR", "OR", "RR"))
     stop("Supported metrics are SMD, COR, ZCOR, OR and RR; other metrics require custom analysis.")
@@ -395,6 +400,7 @@ prepare_data <- function(data, study_label, es_field = NULL, se = NULL, pvalue =
   })
   if (length(specs)) {
     attr(data, "metaUI_validation")$primary_label <- primary_label
+    attr(data, "metaUI_validation")$primary_justification <- primary_justification
     attr(data, "metaUI_primary_label") <- primary_label
     attr(data, "metaUI_validation")$alternatives <- specs
     attr(data, "metaUI_alternatives") <- specs
