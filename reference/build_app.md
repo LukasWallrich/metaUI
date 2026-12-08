@@ -64,7 +64,7 @@ file.copy(
 #> [1] TRUE TRUE
 # \donttest{
 build_app(file.path(root, "tiny.json"))
-#> Built the app in /tmp/RtmpYPESmX/metaui-build-1d4f5b0b8037/tiny-app (12 effects from 6 studies).
+#> Built the app in /tmp/RtmpUqj5HG/metaui-build-1c0a1bfece6a/tiny-app (12 effects from 6 studies).
 #> 
 #> Before publishing, check:
 #> - No expected direction is set, so P-uniform star, Hedges-Vevea Selection Model and
@@ -90,7 +90,7 @@ build_app(file.path(root, "tiny.json"))
 #> - Studies have no references for visitors to open. Map DOIs with url in prepare_data(),
 #>   then add study_info = fetch_study_metadata(data) to generate_shiny().
 #> 
-#> See these notes in the app with metaUI::preview_app("/tmp/RtmpYPESmX/metaui-build-1d4f5b0b8037/tiny-app").
+#> See these notes in the app with metaUI::preview_app("/tmp/RtmpUqj5HG/metaui-build-1c0a1bfece6a/tiny-app").
 # }
 unlink(root, recursive = TRUE)
 ```

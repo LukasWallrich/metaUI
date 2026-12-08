@@ -27,7 +27,7 @@
 
     <a class="navbar-brand me-2" href="index.html">metaUI</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.2.0.9027</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.2.0.9029</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -159,7 +159,7 @@
 <h3 id="fit-reuse-and-performance">Fit reuse and performance<a class="anchor" aria-label="anchor" href="#fit-reuse-and-performance"></a>
 </h3>
 <p>Generated apps open on results for the default selection that were fitted when the app was built, so visitors need not wait for the models; this holds for custom models too. Set <code>options = list(opening_results = FALSE)</code> in <code><a href="reference/generate_shiny.html">generate_shiny()</a></code> if your models draw random numbers or read data that can change, and every visitor should get a fresh fit. Apps also reuse compatible fitted objects and retain three recent exact fit selections per visitor session; <code>cache_hit</code> discloses reuse. Custom models default to no session cache. Pass <code>options = list(fit_cache_entries = 0)</code> to <code><a href="reference/generate_shiny.html">generate_shiny()</a></code> (or set <code>"options": {"fit_cache_entries": 0}</code> in the build JSON) to disable it; keep it disabled for random models or code depending on external state. Uploads are validated, stored in session state, and clear prior cached results.</p>
-<p>After each Update, an app also prepares the other result tabs in the background, including the Moderation tab, which adds the moderator to the primary model and refits it. On large dependent data (thousands of effects) one Update can then take two full model fits, during which a single R process serves no other visitor. For apps that several people use at once, run more than one R process (for example, several workers on Posit Connect or shinyapps.io), or publish a static version (experimental; below), where each visitor computes in their own browser.</p>
+<p>After each Update on a non-Summary tab, the visible tab renders first and the app prepares Summary models in the background. On multi-core hosts with at least 2 effective vCPUs and ~2 GB of available RAM (checking Linux container cgroup limits and <code>/proc/meminfo</code> as well as <code><a href="https://rdrr.io/r/parallel/detectCores.html" class="external-link">parallel::detectCores()</a></code>), built-in Summary models run in a clean background <code>Rscript</code> subprocess so interactive switches stay responsive; single-vCPU containers (such as the Posit Connect Cloud free plan), low-memory (&lt;2 GB) hosts, custom models, and webR/Shinylive automatically stay in-process (<code>options(metaUI.background_worker = TRUE/FALSE)</code> overrides the heuristic). For apps that several people use at once on large dependent datasets, host on a multi-vCPU plan or multiple R workers (for example, Posit Connect Cloud Basic+ or self-hosted Posit Connect / Shiny Server), or publish a static version (experimental; below), where each visitor computes in their own browser.</p>
 </div>
 <div class="section level3">
 <h3 id="downloads-uploads-and-reproduction-code">Downloads, uploads and reproduction code<a class="anchor" aria-label="anchor" href="#downloads-uploads-and-reproduction-code"></a>

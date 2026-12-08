@@ -24,7 +24,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">metaUI</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.2.0.9027</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.2.0.9029</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -279,15 +279,26 @@ influence diagnostics under <strong>Outlier diagnostics</strong>.</li>
 </ul>
 </div>
 <div class="section level2">
-<h2 id="deploy-to-shinyapps-io-or-publish-as-a-static-website">Deploy to shinyapps.io or publish as a static website<a class="anchor" aria-label="anchor" href="#deploy-to-shinyapps-io-or-publish-as-a-static-website"></a>
+<h2 id="deploy-to-posit-connect-cloud-or-publish-as-a-static-website">Deploy to Posit Connect Cloud or publish as a static website<a class="anchor" aria-label="anchor" href="#deploy-to-posit-connect-cloud-or-publish-as-a-static-website"></a>
 </h2>
-<p>If you want to host the app on a Shiny server, shinyapps.io is a good
-platform with a free plan to start. Follow Posit’s setup instructions <a href="https://shiny.posit.co/r/articles/share/shinyapps/" class="external-link">here</a>. In
-essence, you need to create an account, install the
-<code>rsconnect</code> package and authenticate within that package.
-Then you can run the following to deploy your app:</p>
+<p>If you want to host the app on a managed Shiny server, <a href="https://connect.posit.cloud/" class="external-link">Posit Connect Cloud</a> (Posit’s
+successor to shinyapps.io) offers a free plan to start. Follow Posit’s
+publishing instructions at <a href="https://docs.posit.co/connect-cloud/" class="external-link">docs.posit.co/connect-cloud</a>.
+You can publish directly from RStudio or Positron, connect a GitHub
+repository (after generating a dependency manifest with
+<code>rsconnect::writeManifest(appDir = "my_app_folder")</code> or
+<code><a href="https://rstudio.github.io/renv/reference/snapshot.html" class="external-link">renv::snapshot()</a></code>), or deploy from the R console with
+<code>rsconnect</code>:</p>
 <div class="sourceCode" id="cb6"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu">rsconnect</span><span class="fu">::</span><span class="fu">deployApp</span><span class="op">(</span>appDir <span class="op">=</span> <span class="st">"my_app_folder"</span><span class="op">)</span></span></code></pre></div>
+<p>Note on compute resources: the Posit Connect Cloud free plan provides
+1 CPU and 4 GB RAM, which suits small-to-medium datasets (metaUI
+automatically detects container CPU and memory limits and keeps fitting
+in-process on 1-vCPU or under-2 GB hosts). For large multi-level
+datasets or multiple concurrent visitors, use a plan with at least 2
+vCPUs and ~2 GB of available memory (where metaUI automatically offloads
+built-in Summary models to a background worker) or self-hosted Posit
+Connect / Shiny Server.</p>
 <p>Alternatively, you can publish the app as a <strong>static
 website</strong> (experimental; no Shiny server needed — runs R in the
 visitor’s browser via <code>shinylive</code>/WebAssembly). Install the

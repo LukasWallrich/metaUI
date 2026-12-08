@@ -1,5 +1,50 @@
 # Changelog
 
+## metaUI 0.2.0.9029
+
+- Made background **Summary** subprocess detection
+  (`metaUI_bg_worker_supported()`) container- and memory-aware:
+  - Reads Linux cgroup v2 and v1 CPU quotas (`cpu.max`,
+    `cpu.cfs_quota_us`/`cpu.cfs_period_us`,
+    `cpuset.cpus.effective`/`cpuset.cpus`), cgroup memory limits
+    (`memory.max`, `memory.limit_in_bytes`), and `/proc/meminfo`
+    `MemTotal`, requiring at least 2 effective vCPUs and ~2 GB of
+    available memory before spawning an `Rscript` worker so single-vCPU
+    containers (such as Posit Connect Cloud Free) and low-memory hosts
+    stay safely in-process.
+  - Added an `options(metaUI.background_worker = TRUE/FALSE)` override
+    for explicit control.
+- Updated deployment documentation in `README.md` and
+  `vignettes/getting_started.Rmd` from `shinyapps.io` to **Posit Connect
+  Cloud** (including `rsconnect::writeManifest()` /
+  `rsconnect::deployApp()` workflows and container resource guidance).
+
+## metaUI 0.2.0.9028
+
+- Made non-Summary tab filter updates fast and non-blocking on large
+  datasets:
+  - Fixed hidden-tab preloading in `metaui.js` so switching tabs or
+    clicking **Update results** immediately cancels and re-suspends any
+    preloading hidden pane (preventing hidden **Forest plot** or other
+    tabs from running synchronously during a **Moderation** update).
+  - Made the **Moderation** overall-effect reference line
+    (`moderation_reference()`) non-blocking so **Moderation** renders
+    immediately at its inherent fit cost and adds the overall reference
+    line as soon as the primary model finishes once in the background,
+    sharing that fit with **Summary**.
+  - On multi-core native R hosts, built-in **Summary** models run in a
+    clean `Rscript` subprocess (with single-threaded BLAS and
+    primary-model-first ordering; P-uniform\* runs last unless it is the
+    primary model), while custom models and extractors remain
+    in-process; webR, single-core hosts, and `testServer` fall back to
+    in-process
+    [`later::later()`](https://later.r-lib.org/reference/later.html)
+    ticks.
+  - Vectorized `metaUI_aggregate()`, made `metaUI_fit_prepare()` study
+    aggregations lazy, and cached paired `metaUI_puni_star_interval()`
+    `LCL90`/`UCL90` calls to eliminate redundant profile-likelihood
+    optimizations.
+
 ## metaUI 0.2.0.9027
 
 - Improved **Sample** table column sizing and mobile stacked-card

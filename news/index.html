@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">metaUI</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.2.0.9027</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.2.0.9029</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -36,6 +36,23 @@
       <small>Source: <a href="https://github.com/LukasWallrich/metaUI/blob/main/NEWS.md" class="external-link"><code>NEWS.md</code></a></small>
     </div>
 
+    <div class="section level2">
+<h2 class="pkg-version" data-toc-text="0.2.0.9029" id="metaui-0209029">metaUI 0.2.0.9029<a class="anchor" aria-label="anchor" href="#metaui-0209029"></a></h2>
+<ul><li>Made background <strong>Summary</strong> subprocess detection (<code>metaUI_bg_worker_supported()</code>) container- and memory-aware:
+<ul><li>Reads Linux cgroup v2 and v1 CPU quotas (<code>cpu.max</code>, <code>cpu.cfs_quota_us</code>/<code>cpu.cfs_period_us</code>, <code>cpuset.cpus.effective</code>/<code>cpuset.cpus</code>), cgroup memory limits (<code>memory.max</code>, <code>memory.limit_in_bytes</code>), and <code>/proc/meminfo</code> <code>MemTotal</code>, requiring at least 2 effective vCPUs and ~2 GB of available memory before spawning an <code>Rscript</code> worker so single-vCPU containers (such as Posit Connect Cloud Free) and low-memory hosts stay safely in-process.</li>
+<li>Added an <code>options(metaUI.background_worker = TRUE/FALSE)</code> override for explicit control.</li>
+</ul></li>
+<li>Updated deployment documentation in <code>README.md</code> and <code>vignettes/getting_started.Rmd</code> from <code>shinyapps.io</code> to <strong>Posit Connect Cloud</strong> (including <code>rsconnect::writeManifest()</code> / <code>rsconnect::deployApp()</code> workflows and container resource guidance).</li>
+</ul></div>
+    <div class="section level2">
+<h2 class="pkg-version" data-toc-text="0.2.0.9028" id="metaui-0209028">metaUI 0.2.0.9028<a class="anchor" aria-label="anchor" href="#metaui-0209028"></a></h2>
+<ul><li>Made non-Summary tab filter updates fast and non-blocking on large datasets:
+<ul><li>Fixed hidden-tab preloading in <code>metaui.js</code> so switching tabs or clicking <strong>Update results</strong> immediately cancels and re-suspends any preloading hidden pane (preventing hidden <strong>Forest plot</strong> or other tabs from running synchronously during a <strong>Moderation</strong> update).</li>
+<li>Made the <strong>Moderation</strong> overall-effect reference line (<code>moderation_reference()</code>) non-blocking so <strong>Moderation</strong> renders immediately at its inherent fit cost and adds the overall reference line as soon as the primary model finishes once in the background, sharing that fit with <strong>Summary</strong>.</li>
+<li>On multi-core native R hosts, built-in <strong>Summary</strong> models run in a clean <code>Rscript</code> subprocess (with single-threaded BLAS and primary-model-first ordering; P-uniform* runs last unless it is the primary model), while custom models and extractors remain in-process; webR, single-core hosts, and <code>testServer</code> fall back to in-process <code><a href="https://later.r-lib.org/reference/later.html" class="external-link">later::later()</a></code> ticks.</li>
+<li>Vectorized <code>metaUI_aggregate()</code>, made <code>metaUI_fit_prepare()</code> study aggregations lazy, and cached paired <code>metaUI_puni_star_interval()</code> <code>LCL90</code>/<code>UCL90</code> calls to eliminate redundant profile-likelihood optimizations.</li>
+</ul></li>
+</ul></div>
     <div class="section level2">
 <h2 class="pkg-version" data-toc-text="0.2.0.9027" id="metaui-0209027">metaUI 0.2.0.9027<a class="anchor" aria-label="anchor" href="#metaui-0209027"></a></h2>
 <ul><li>Improved <strong>Sample</strong> table column sizing and mobile stacked-card alignment:

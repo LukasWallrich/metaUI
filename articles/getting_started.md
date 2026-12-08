@@ -232,19 +232,31 @@ or configured headlessly from JSON with
   and inspect leave-one-out influence diagnostics under **Outlier
   diagnostics**.
 
-## Deploy to shinyapps.io or publish as a static website
+## Deploy to Posit Connect Cloud or publish as a static website
 
-If you want to host the app on a Shiny server, shinyapps.io is a good
-platform with a free plan to start. Follow Posit’s setup instructions
-[here](https://shiny.posit.co/r/articles/share/shinyapps/). In essence,
-you need to create an account, install the `rsconnect` package and
-authenticate within that package. Then you can run the following to
-deploy your app:
+If you want to host the app on a managed Shiny server, [Posit Connect
+Cloud](https://connect.posit.cloud/) (Posit’s successor to shinyapps.io)
+offers a free plan to start. Follow Posit’s publishing instructions at
+[docs.posit.co/connect-cloud](https://docs.posit.co/connect-cloud/). You
+can publish directly from RStudio or Positron, connect a GitHub
+repository (after generating a dependency manifest with
+`rsconnect::writeManifest(appDir = "my_app_folder")` or
+[`renv::snapshot()`](https://rstudio.github.io/renv/reference/snapshot.html)),
+or deploy from the R console with `rsconnect`:
 
 ``` r
 
 rsconnect::deployApp(appDir = "my_app_folder")
 ```
+
+Note on compute resources: the Posit Connect Cloud free plan provides 1
+CPU and 4 GB RAM, which suits small-to-medium datasets (metaUI
+automatically detects container CPU and memory limits and keeps fitting
+in-process on 1-vCPU or under-2 GB hosts). For large multi-level
+datasets or multiple concurrent visitors, use a plan with at least 2
+vCPUs and ~2 GB of available memory (where metaUI automatically offloads
+built-in Summary models to a background worker) or self-hosted Posit
+Connect / Shiny Server.
 
 Alternatively, you can publish the app as a **static website**
 (experimental; no Shiny server needed — runs R in the visitor’s browser
