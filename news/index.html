@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">metaUI</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.2.0.9031</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.2.0.9032</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -36,6 +36,15 @@
       <small>Source: <a href="https://github.com/LukasWallrich/metaUI/blob/main/NEWS.md" class="external-link"><code>NEWS.md</code></a></small>
     </div>
 
+    <div class="section level2">
+<h2 class="pkg-version" data-toc-text="0.2.0.9032" id="metaui-0209032">metaUI 0.2.0.9032<a class="anchor" aria-label="anchor" href="#metaui-0209032"></a></h2>
+<ul><li>
+<strong>Outlier diagnostics</strong> opens faster: the details of the flagged effects are built once and shared by the plot and the list, cleaned and escaped a column at a time, and sent to the browser with the moderator names listed once. With 205 flagged effects out of 2,638, the tab’s own work fell from about 4 seconds to under 1.</li>
+<li>Removed the “Viewed k of N” count and the <strong>Clear marks</strong> button; viewed dots are still marked.</li>
+<li>The formula of the <strong>Exclude extreme effects</strong> filter, with the dataset’s mean and SD, now sits in that filter’s help instead of under the outlier list.</li>
+<li>The leave-one-out reading says that a refit could mark intervals differently only when some interval actually ends close to no effect, and says how many.</li>
+<li>In the outlier list, the inline details no longer repeat the study name in their header, moderator labels and values align, numbers and intervals stay on one line, and stacked cards on phones drop the redundant “Details” label.</li>
+</ul></div>
     <div class="section level2">
 <h2 class="pkg-version" data-toc-text="0.2.0.9031" id="metaui-0209031">metaUI 0.2.0.9031<a class="anchor" aria-label="anchor" href="#metaui-0209031"></a></h2>
 <ul><li>Cleaned up the narrow <strong>Outlier diagnostics</strong> layout (below about 1,360 px and on phones):

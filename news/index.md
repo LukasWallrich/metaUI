@@ -1,5 +1,25 @@
 # Changelog
 
+## metaUI 0.2.0.9032
+
+- **Outlier diagnostics** opens faster: the details of the flagged
+  effects are built once and shared by the plot and the list, cleaned
+  and escaped a column at a time, and sent to the browser with the
+  moderator names listed once. With 205 flagged effects out of 2,638,
+  the tab’s own work fell from about 4 seconds to under 1.
+- Removed the “Viewed k of N” count and the **Clear marks** button;
+  viewed dots are still marked.
+- The formula of the **Exclude extreme effects** filter, with the
+  dataset’s mean and SD, now sits in that filter’s help instead of under
+  the outlier list.
+- The leave-one-out reading says that a refit could mark intervals
+  differently only when some interval actually ends close to no effect,
+  and says how many.
+- In the outlier list, the inline details no longer repeat the study
+  name in their header, moderator labels and values align, numbers and
+  intervals stay on one line, and stacked cards on phones drop the
+  redundant “Details” label.
+
 ## metaUI 0.2.0.9031
 
 - Cleaned up the narrow **Outlier diagnostics** layout (below about
