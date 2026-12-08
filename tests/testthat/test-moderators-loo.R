@@ -437,3 +437,101 @@ test_that("estimates_table_sync recovers cleanly after mid-fit Summary validatio
     expect_true(is.data.frame(interval_assessment()))
   })
 })
+
+test_that("metaUI_bg_worker_supported respects cgroup CPU/memory quotas, MemTotal, and option overrides", {
+  local_mocked_bindings(detectCores = function(...) 4L, .package = "parallel")
+  app_dir <- tempfile("metaui-cg-app-")
+  dir.create(app_dir, recursive = TRUE)
+  on.exit(unlink(app_dir, recursive = TRUE), add = TRUE)
+  writeLines("", file.path(app_dir, "helpers.R"))
+  writeLines("", file.path(app_dir, "analysis.R"))
+  no_mem <- file.path(app_dir, "missing-meminfo")
+  low_mem <- file.path(app_dir, "meminfo_low")
+  hi_mem <- file.path(app_dir, "meminfo_hi")
+  writeLines("MemTotal:       1048576 kB", low_mem)
+  writeLines("MemTotal:       4194304 kB", hi_mem)
+
+  # Non-existent cgroup root and meminfo returns unlimited; MemTotal still gates low-RAM hosts without cgroups.
+  lim_none <- metaUI:::metaUI_bg_cgroup_limits(file.path(app_dir, "missing"), file.path(app_dir, "missing-proc"), no_mem)
+  expect_identical(lim_none, list(cpus = Inf, memory_bytes = Inf))
+  lim_low_host <- metaUI:::metaUI_bg_cgroup_limits(file.path(app_dir, "missing"), file.path(app_dir, "missing-proc"), low_mem)
+  expect_equal(lim_low_host, list(cpus = Inf, memory_bytes = 1048576 * 1024))
+  expect_false(metaUI:::metaUI_bg_worker_supported(app_dir = app_dir,
+    cgroup_root = file.path(app_dir, "missing"), proc_cgroup = file.path(app_dir, "missing-proc"), proc_meminfo = low_mem))
+  if (!grepl("emscripten", R.version$os) && nzchar(metaUI:::metaUI_bg_rscript())) {
+    expect_true(metaUI:::metaUI_bg_worker_supported(app_dir = app_dir,
+      cgroup_root = file.path(app_dir, "missing"), proc_cgroup = file.path(app_dir, "missing-proc"), proc_meminfo = hi_mem))
+  }
+
+  # cgroup v2 nested pod hierarchy: 1 vCPU / 8 GiB -> disabled.
+  cg2 <- tempfile("metaui-cg2-")
+  pod_dir <- file.path(cg2, "kubepods", "pod1")
+  dir.create(pod_dir, recursive = TRUE)
+  on.exit(unlink(cg2, recursive = TRUE), add = TRUE)
+  proc2 <- file.path(app_dir, "proc_cgroup_v2")
+  writeLines("0::/kubepods/pod1", proc2)
+  writeLines("max 100000", file.path(cg2, "cpu.max"))
+  writeLines("100000 100000", file.path(pod_dir, "cpu.max"))
+  writeLines("8589934592", file.path(pod_dir, "memory.max"))
+  lim1 <- metaUI:::metaUI_bg_cgroup_limits(cg2, proc2, no_mem)
+  expect_equal(lim1$cpus, 1)
+  expect_equal(lim1$memory_bytes, 8589934592)
+  expect_false(metaUI:::metaUI_bg_worker_supported(app_dir = app_dir, cgroup_root = cg2, proc_cgroup = proc2, proc_meminfo = hi_mem))
+
+  # Explicit TRUE override enables worker despite 1 vCPU cgroup when Rscript and app files exist.
+  old_opt <- options(metaUI.background_worker = TRUE)
+  on.exit(options(old_opt), add = TRUE)
+  if (!grepl("emscripten", R.version$os) && nzchar(metaUI:::metaUI_bg_rscript())) {
+    expect_true(metaUI:::metaUI_bg_worker_supported(app_dir = app_dir, cgroup_root = cg2, proc_cgroup = proc2, proc_meminfo = low_mem))
+  }
+  options(metaUI.background_worker = NULL)
+
+  # 2 vCPU / 1 GiB -> disabled for memory safety.
+  writeLines("200000 100000", file.path(pod_dir, "cpu.max"))
+  writeLines("1073741824", file.path(pod_dir, "memory.max"))
+  lim_lowmem <- metaUI:::metaUI_bg_cgroup_limits(cg2, proc2, hi_mem)
+  expect_equal(lim_lowmem$cpus, 2)
+  expect_equal(lim_lowmem$memory_bytes, 1073741824)
+  expect_false(metaUI:::metaUI_bg_worker_supported(app_dir = app_dir, cgroup_root = cg2, proc_cgroup = proc2, proc_meminfo = hi_mem))
+
+  # 2 vCPU / 2 GB (SI decimal) -> allowed; FALSE override still disables.
+  writeLines("2000000000", file.path(pod_dir, "memory.max"))
+  lim_ok <- metaUI:::metaUI_bg_cgroup_limits(cg2, proc2, hi_mem)
+  expect_equal(lim_ok$cpus, 2)
+  expect_equal(lim_ok$memory_bytes, 2e9)
+  if (!grepl("emscripten", R.version$os) && nzchar(metaUI:::metaUI_bg_rscript())) {
+    expect_true(metaUI:::metaUI_bg_worker_supported(app_dir = app_dir, cgroup_root = cg2, proc_cgroup = proc2, proc_meminfo = hi_mem))
+  }
+  options(metaUI.background_worker = FALSE)
+  expect_false(metaUI:::metaUI_bg_worker_supported(app_dir = app_dir, cgroup_root = cg2, proc_cgroup = proc2, proc_meminfo = hi_mem))
+  options(metaUI.background_worker = NULL)
+
+  # Unlimited cpu.max / memory.max with cpuset.cpus.effective pinning.
+  writeLines("max 100000", file.path(pod_dir, "cpu.max"))
+  writeLines("max", file.path(pod_dir, "memory.max"))
+  writeLines("0", file.path(pod_dir, "cpuset.cpus.effective"))
+  expect_equal(metaUI:::metaUI_bg_cgroup_limits(cg2, proc2, no_mem), list(cpus = 1, memory_bytes = Inf))
+  expect_false(metaUI:::metaUI_bg_worker_supported(app_dir = app_dir, cgroup_root = cg2, proc_cgroup = proc2, proc_meminfo = hi_mem))
+  writeLines("0,2-3", file.path(pod_dir, "cpuset.cpus.effective"))
+  expect_equal(metaUI:::metaUI_bg_cgroup_limits(cg2, proc2, no_mem), list(cpus = 3, memory_bytes = Inf))
+
+  # cgroup v1 hierarchy (cpu,cpuacct + memory, including unlimited sentinel).
+  cg1 <- tempfile("metaui-cg1-")
+  cpu1_dir <- file.path(cg1, "cpu,cpuacct", "docker", "c1")
+  mem1_dir <- file.path(cg1, "memory", "docker", "c1")
+  dir.create(cpu1_dir, recursive = TRUE)
+  dir.create(mem1_dir, recursive = TRUE)
+  on.exit(unlink(cg1, recursive = TRUE), add = TRUE)
+  proc1 <- file.path(app_dir, "proc_cgroup_v1")
+  writeLines(c("4:cpu,cpuacct:/docker/c1", "5:memory:/docker/c1"), proc1)
+  writeLines("-1", file.path(cg1, "cpu,cpuacct", "cpu.cfs_quota_us"))
+  writeLines("100000", file.path(cg1, "cpu,cpuacct", "cpu.cfs_period_us"))
+  writeLines("100000", file.path(cpu1_dir, "cpu.cfs_quota_us"))
+  writeLines("100000", file.path(cpu1_dir, "cpu.cfs_period_us"))
+  writeLines("9223372036854771712", file.path(mem1_dir, "memory.limit_in_bytes"))
+  lim_v1 <- metaUI:::metaUI_bg_cgroup_limits(cg1, proc1, no_mem)
+  expect_equal(lim_v1, list(cpus = 1, memory_bytes = Inf))
+  expect_false(metaUI:::metaUI_bg_worker_supported(app_dir = app_dir, cgroup_root = cg1, proc_cgroup = proc1, proc_meminfo = hi_mem))
+  writeLines("-1", file.path(cpu1_dir, "cpu.cfs_quota_us"))
+  expect_equal(metaUI:::metaUI_bg_cgroup_limits(cg1, proc1, no_mem), list(cpus = Inf, memory_bytes = Inf))
+})
