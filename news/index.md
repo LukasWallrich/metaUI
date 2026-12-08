@@ -1,5 +1,18 @@
 # Changelog
 
+## metaUI 0.2.0.9033
+
+- [`prepare_data()`](https://lukaswallrich.github.io/metaUI/reference/prepare_data.md)
+  gains `primary_justification`, a sentence describing the primary
+  computation that the app shows when visitors choose it, as it shows
+  each alternative’s justification. Without it, the app still says the
+  effects are as supplied by the authors.
+- With author-defined computations, the line under the **Summary**
+  headline names the computation the results use (“Effect-size
+  computation: …”), as applied rather than as currently chosen in the
+  sidebar. An effect-size label of “Correlation (r)” no longer produces
+  “Effects are correlations: Correlation (r)”.
+
 ## metaUI 0.2.0.9032
 
 - **Outlier diagnostics** opens faster: the details of the flagged

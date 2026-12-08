@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">metaUI</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.2.0.9032</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.2.0.9033</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -67,7 +67,8 @@
 <span>  primary_label <span class="op">=</span> <span class="st">"As supplied"</span>,</span>
 <span>  counts <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  double_zero <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"exclude"</span>, <span class="st">"keep"</span><span class="op">)</span>,</span>
-<span>  fitting_scale <span class="op">=</span> <span class="cn">NULL</span></span>
+<span>  fitting_scale <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  primary_justification <span class="op">=</span> <span class="cn">NULL</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
 
@@ -196,6 +197,12 @@ supplied, without transformation, as when a meta-analysis pooled raw or attenuat
 correlations of -1 and 1 with a positive variance. The publication-bias analyses (trim-and-fill, p-uniform*,
 the selection model, PET-PEESE, the funnel plot, Egger's test, p-curve and z-curve) still use Fisher's z,
 because they assume standard errors that do not depend on the effect; they leave out correlations of -1 and 1.</p></dd>
+
+
+<dt id="arg-primary-justification">primary_justification<a class="anchor" aria-label="anchor" href="#arg-primary-justification"></a></dt>
+<dd><p>Optional sentence describing the primary computation, shown in the app when
+visitors choose it, as each alternative's justification is. Without it, the app says the effects are as
+supplied by the authors.</p></dd>
 
 </dl></div>
     <div class="section level2">

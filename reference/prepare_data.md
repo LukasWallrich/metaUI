@@ -32,7 +32,8 @@ prepare_data(
   primary_label = "As supplied",
   counts = NULL,
   double_zero = c("exclude", "keep"),
-  fitting_scale = NULL
+  fitting_scale = NULL,
+  primary_justification = NULL
 )
 ```
 
@@ -213,6 +214,12 @@ prepare_data(
   model, PET-PEESE, the funnel plot, Egger's test, p-curve and z-curve)
   still use Fisher's z, because they assume standard errors that do not
   depend on the effect; they leave out correlations of -1 and 1.
+
+- primary_justification:
+
+  Optional sentence describing the primary computation, shown in the app
+  when visitors choose it, as each alternative's justification is.
+  Without it, the app says the effects are as supplied by the authors.
 
 ## Value
 
