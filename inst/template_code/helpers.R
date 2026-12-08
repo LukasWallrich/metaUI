@@ -884,16 +884,17 @@ metaUI_study_cells <- function(labels, ids, info, details_html, reference_text) 
   list(label = plain, ref_title = ref_title, details = details)
 }
 
-# Full details HTML, compact hover tooltip HTML, and accessible summary for each outlier effect in Outlier diagnostics.
-# Returns list(title, effect_label, tooltip_html, html, summary) with one entry per row of `outliers`.
+# Full details HTML, structured card records, and accessible summary for each outlier effect in Outlier diagnostics.
+# Returns list(title, effect_label, tooltip_html, html, summary, records) with one entry per row of `outliers`.
 metaUI_outlier_details <- function(outliers, df, scale_label = "Effect size", value_bounds = NULL,
                                    study_info = NULL) {
   n_rows <- nrow(outliers)
   if (!n_rows) {
     return(list(title = character(), effect_label = character(), tooltip_html = character(),
-      html = character(), summary = character()))
+      html = character(), summary = character(), records = list()))
   }
-  esc <- function(x) htmltools::htmlEscape(as.character(x))
+  clean_inline <- function(x) trimws(gsub("[[:space:]]*[\r\n]+[[:space:]]*", " ", as.character(x)))
+  esc <- function(x) htmltools::htmlEscape(clean_inline(x))
   shown <- metaUI_show(outliers$metaUI__effect_size, df)
   lower <- metaUI_show(outliers$metaUI__effect_size - stats::qnorm(.975) * outliers$metaUI__se, df)
   upper <- metaUI_show(outliers$metaUI__effect_size + stats::qnorm(.975) * outliers$metaUI__se, df)
@@ -925,12 +926,14 @@ metaUI_outlier_details <- function(outliers, df, scale_label = "Effect size", va
   tooltips <- character(n_rows)
   htmls <- character(n_rows)
   summaries <- character(n_rows)
+  records <- vector("list", n_rows)
   for (i in seq_len(n_rows)) {
-    study <- as.character(outliers$metaUI__study_id[i])
-    raw_lbl <- if (has_es_label && !is.na(outliers$metaUI__es_label[i]) && nzchar(trimws(as.character(outliers$metaUI__es_label[i])))) {
-      trimws(as.character(outliers$metaUI__es_label[i]))
+    study_raw <- as.character(outliers$metaUI__study_id[i])
+    study <- clean_inline(study_raw)
+    raw_lbl <- if (has_es_label && !is.na(outliers$metaUI__es_label[i]) && nzchar(clean_inline(outliers$metaUI__es_label[i]))) {
+      clean_inline(outliers$metaUI__es_label[i])
     } else ""
-    multi_study <- isTRUE(study_counts[[study]] > 1L)
+    multi_study <- isTRUE(study_counts[[study_raw]] > 1L)
     if (author_es_label && nzchar(raw_lbl)) {
       # Author-supplied es_label: always prefix with "Effect: " so it never reads as a bare number after a dash.
       es_title_lbl <- paste0("Effect: ", raw_lbl)
@@ -939,8 +942,8 @@ metaUI_outlier_details <- function(outliers, df, scale_label = "Effect size", va
     } else {
       show_num <- if (nzchar(raw_lbl)) {
         if (multi_study || !identical(raw_lbl, "1")) raw_lbl else ""
-      } else if (multi_study && has_effect_id && !is.na(outliers$metaUI__effect_id[i]) && nzchar(trimws(as.character(outliers$metaUI__effect_id[i])))) {
-        trimws(as.character(outliers$metaUI__effect_id[i]))
+      } else if (multi_study && has_effect_id && !is.na(outliers$metaUI__effect_id[i]) && nzchar(clean_inline(outliers$metaUI__effect_id[i]))) {
+        clean_inline(outliers$metaUI__effect_id[i])
       } else ""
       if (nzchar(show_num)) {
         es_title_lbl <- paste("effect", show_num)
@@ -953,8 +956,8 @@ metaUI_outlier_details <- function(outliers, df, scale_label = "Effect size", va
       }
     }
     effect_labels[i] <- es_tip_lbl
-    src_lbl <- if (has_article && !is.na(outliers$metaUI__article_label[i]) && nzchar(trimws(as.character(outliers$metaUI__article_label[i])))) {
-      trimws(as.character(outliers$metaUI__article_label[i]))
+    src_lbl <- if (has_article && !is.na(outliers$metaUI__article_label[i]) && nzchar(clean_inline(outliers$metaUI__article_label[i]))) {
+      clean_inline(outliers$metaUI__article_label[i])
     } else ""
     n_val <- if (has_n && is.finite(outliers$metaUI__N[i])) format(round(outliers$metaUI__N[i], 1), big.mark = ",", trim = TRUE) else ""
     es_txt <- paste0(two(shown[i]), " [", two(lower[i]), ", ", two(upper[i]), "]")
@@ -964,12 +967,13 @@ metaUI_outlier_details <- function(outliers, df, scale_label = "Effect size", va
     summaries[i] <- paste0(titles[i], ": ", es_txt,
       if (nzchar(n_val)) paste0(", N = ", n_val) else "", ", z = ", z_txt)
 
+    stat_html <- paste0(esc(tip_scale), " = ", esc(es_txt),
+      if (nzchar(n_val)) paste0(" &middot; <i>N</i> = ", esc(n_val)) else "")
+
     tooltips[i] <- paste0(
       '<div class="metaui-outlier-tip-study">', esc(study), "</div>",
       if (nzchar(es_tip_lbl)) paste0('<div class="metaui-outlier-tip-effect">', esc(es_tip_lbl), "</div>") else "",
-      '<div class="metaui-outlier-tip-stat">', esc(tip_scale), " = ", esc(es_txt),
-      if (nzchar(n_val)) paste0(" &middot; <i>N</i> = ", esc(n_val)) else "", "</div>",
-      '<div class="metaui-outlier-tip-hint">Click for full details</div>'
+      '<div class="metaui-outlier-tip-stat">', stat_html, "</div>"
     )
 
     core_items <- c(
@@ -979,12 +983,13 @@ metaUI_outlier_details <- function(outliers, df, scale_label = "Effect size", va
       paste0("<dt><i>z</i>-score</dt><dd>", esc(z_txt), "</dd>"),
       if (nzchar(n_val)) paste0("<dt><i>N</i></dt><dd>", esc(n_val), "</dd>")
     )
-    mod_items <- if (length(filter_cols)) vapply(filter_cols, function(col) {
-      nm <- sub("^metaUI__filter_", "", col)
+    mod_pairs <- if (length(filter_cols)) lapply(filter_cols, function(col) {
+      nm <- clean_inline(sub("^metaUI__filter_", "", col))
       v <- outliers[[col]][i]
-      val_txt <- if (is.na(v)) "(Missing)" else if (is.numeric(v)) metaUI_minus(format(round(v, 2), trim = TRUE)) else as.character(v)
-      paste0("<dt>", esc(nm), "</dt><dd>", esc(val_txt), "</dd>")
-    }, character(1)) else character()
+      val_txt <- if (is.na(v)) "(Missing)" else if (is.numeric(v)) metaUI_minus(format(round(v, 2), trim = TRUE)) else clean_inline(v)
+      list(k = esc(nm), v = esc(val_txt))
+    }) else list()
+    mod_items <- if (length(mod_pairs)) vapply(mod_pairs, function(p) paste0("<dt>", p$k, "</dt><dd>", p$v, "</dd>"), character(1)) else character()
 
     ref_block <- ref_html_for(info_idx[i])
     if (!nzchar(ref_block)) {
@@ -1008,8 +1013,236 @@ metaUI_outlier_details <- function(outliers, df, scale_label = "Effect size", va
       if (length(mod_items)) paste0('<h5 class="metaui-outlier-sub">Moderators</h5><dl class="metaui-outlier-dl metaui-outlier-mods">', paste(mod_items, collapse = ""), "</dl>") else "",
       "</div>"
     )
+    records[[i]] <- list(
+      i = i - 1L,
+      study = esc(study),
+      effect = if (nzchar(es_row_lbl)) esc(es_row_lbl) else "",
+      stat = stat_html,
+      scale_label = esc(paste0(scale_label, " [95% CI]")),
+      es_ci = esc(es_txt),
+      z = esc(z_txt),
+      n = if (nzchar(n_val)) esc(n_val) else "",
+      ref_html = ref_block,
+      mods = mod_pairs,
+      title = titles[i],
+      summary = summaries[i]
+    )
   }
-  list(title = titles, effect_label = effect_labels, tooltip_html = tooltips, html = htmls, summary = summaries)
+  list(title = titles, effect_label = effect_labels, tooltip_html = tooltips, html = htmls, summary = summaries, records = records)
+}
+
+# Interactive SVG distribution histogram + stacked 1.5-IQR outlier dot strip + embedded JSON payload.
+# Pairs with the responsive Option A (right panel) / Option F (in-plot readout + card) controller in metaui.js.
+metaUI_outlier_plot_html <- function(df, scale_label = "Effect size", ratio_scale = FALSE,
+                                     value_bounds = NULL, study_info = NULL) {
+  effects <- df$metaUI__effect_size
+  finite <- is.finite(effects)
+  if (!nrow(df) || !any(finite)) return("")
+  df <- df[finite, , drop = FALSE]
+  effects <- effects[finite]
+  qs <- stats::quantile(effects, c(.25, .5, .75))
+  bounds <- c(qs[[1]] - 1.5 * diff(qs[c(1, 3)]), qs[[3]] + 1.5 * diff(qs[c(1, 3)]))
+  outliers <- df[effects < bounds[1] | effects > bounds[2], , drop = FALSE]
+  if (nrow(outliers)) outliers <- outliers[order(outliers$metaUI__effect_size), , drop = FALSE]
+  details <- metaUI_outlier_details(outliers, df, scale_label = scale_label,
+    value_bounds = value_bounds, study_info = study_info)
+  if (!ratio_scale) {
+    effects <- metaUI_show(effects, df)
+    qs[] <- metaUI_show(qs, df)
+    if (nrow(outliers)) outliers$metaUI__effect_size <- metaUI_show(outliers$metaUI__effect_size, df)
+  }
+  as_read <- function(x) if (ratio_scale) exp(x) else x
+
+  breaks <- pretty(effects, n = 24)
+  if (length(breaks) < 2L) breaks <- c(min(effects) - 0.5, max(effects) + 0.5)
+  counts <- graphics::hist(effects, breaks = breaks, plot = FALSE)$counts
+  span <- range(breaks)
+  if (diff(span) <= 0) span <- span + c(-0.5, 0.5)
+  span <- span + c(-1, 1) * diff(span) * .02
+  ticks <- if (ratio_scale) log(metaUI_ratio_ticks(span, 6)) else pretty(span, 6)
+  ticks <- ticks[ticks >= span[1] & ticks <= span[2]]
+  if (!length(ticks)) ticks <- pretty(span, 4)
+  tick_digits <- if (length(ticks) >= 2L) max(0L, ceiling(-log10(diff(ticks)[1] * (1 + 1e-9)))) else 2L
+  tick_text <- if (ratio_scale) metaUI_tick_labels(exp(ticks)) else metaUI_minus(formatC(ticks, format = "f", digits = tick_digits))
+
+  top <- max(pretty(c(0, max(counts)), 5))
+  if (!is.finite(top) || top <= 0) top <- max(1, max(counts))
+  y_ticks <- unique(floor(pretty(c(0, top), 5)))
+  y_ticks <- y_ticks[y_ticks >= 0 & y_ticks <= top]
+  strip <- top * 1.13
+
+  n_out <- nrow(outliers)
+  outlier_x <- if (n_out) outliers$metaUI__effect_size else numeric()
+  outlier_y <- rep(strip, n_out)
+  if (n_out > 1L) {
+    x_tol <- diff(span) * 0.015
+    y_step <- top * 0.055
+    for (i in seq_len(n_out)) {
+      lvl <- 0L
+      while (i > 1L && any(abs(outlier_x[seq_len(i - 1L)] - outlier_x[i]) <= x_tol &
+          abs(outlier_y[seq_len(i - 1L)] - (strip + lvl * y_step)) < y_step * 0.5)) {
+        lvl <- lvl + 1L
+      }
+      outlier_y[i] <- strip + lvl * y_step
+    }
+  }
+  y_upper <- max(top * 1.3, if (n_out) max(outlier_y) + top * 0.12 else 0)
+
+  W <- 760
+  H <- 400
+  ml <- if (max(nchar(as.character(y_ticks))) >= 4L) 50 else 44
+  mr <- 12
+  mt <- 8
+  mb <- 48
+  PW <- W - ml - mr
+  PH <- H - mt - mb
+  sx <- function(v) ml + (v - span[1]) / (span[2] - span[1]) * PW
+  sy <- function(v) mt + (1 - v / y_upper) * PH
+  fmt2 <- function(v) sprintf("%.2f", v)
+
+  y_step_px <- if (n_out > 1L) (top * 0.055 / y_upper) * PH else 12
+  dot_r <- if (y_step_px < 7.5) max(2.75, 0.45 * y_step_px) else 4
+
+  svg_label <- gsub("<i>(.*?)</i>", '<tspan font-style="italic">\\1</tspan>', metaUI_label_html(scale_label), perl = TRUE)
+  esc <- function(x) htmltools::htmlEscape(as.character(x))
+
+  bar_x <- (breaks[-1] + breaks[-length(breaks)]) / 2
+  bar_w_px <- diff(breaks) / diff(span) * PW
+  bars_svg <- paste0(
+    vapply(seq_along(counts), function(k) {
+      if (counts[k] <= 0) return("")
+      paste0('<rect class="metaui-dist-bar" x="', fmt2(sx(bar_x[k]) - bar_w_px[k] / 2),
+        '" y="', fmt2(sy(counts[k])), '" width="', fmt2(bar_w_px[k]),
+        '" height="', fmt2(sy(0) - sy(counts[k])), '"/>')
+    }, character(1)),
+    collapse = ""
+  )
+  grid_svg <- paste0(
+    vapply(y_ticks, function(v) {
+      paste0('<line class="metaui-dist-grid" x1="', ml, '" x2="', W - mr,
+        '" y1="', fmt2(sy(v)), '" y2="', fmt2(sy(v)), '"/>',
+        '<text x="', ml - 5, '" y="', fmt2(sy(v) + 4.5), '" text-anchor="end">', esc(v), "</text>")
+    }, character(1)),
+    collapse = ""
+  )
+  xticks_svg <- paste0(
+    vapply(seq_along(ticks), function(k) {
+      tx <- fmt2(sx(ticks[k]))
+      paste0('<line class="metaui-dist-axis" x1="', tx, '" x2="', tx,
+        '" y1="', fmt2(sy(0)), '" y2="', fmt2(sy(0) + 3), '"/>',
+        '<text x="', tx, '" y="', fmt2(sy(0) + 16.5), '" text-anchor="middle">', esc(tick_text[k]), "</text>")
+    }, character(1)),
+    collapse = ""
+  )
+  zero_svg <- if (0 >= span[1] && 0 <= span[2]) {
+    paste0('<line class="metaui-dist-zero" x1="', fmt2(sx(0)), '" x2="', fmt2(sx(0)),
+      '" y1="', fmt2(sy(0)), '" y2="', fmt2(sy(top * 1.05)), '"/>')
+  } else ""
+
+  strip_y <- sy(strip)
+  med_x <- max(ml + 75, min(W - mr - 75, sx(qs[[2]])))
+  med_label <- paste0("middle 50%, median ", metaUI_minus(round_(as_read(qs[[2]]), 2)))
+  left_fence <- if (n_out && any(outlier_x < qs[[1]])) {
+    paste0('<text class="metaui-dist-fence" x="', fmt2(max(ml, sx(min(outlier_x)))),
+      '" y="', fmt2(strip_y + 22), '" text-anchor="start">beyond 1.5 IQR</text>')
+  } else ""
+  right_fence <- if (n_out && any(outlier_x > qs[[3]])) {
+    paste0('<text class="metaui-dist-fence" x="', fmt2(min(W - mr, sx(max(outlier_x)))),
+      '" y="', fmt2(strip_y + 22), '" text-anchor="end">beyond 1.5 IQR</text>')
+  } else ""
+
+  dots_svg <- ""
+  pts_json <- list()
+  if (n_out) {
+    dx_px <- sx(outlier_x)
+    dy_px <- sy(outlier_y)
+    dots_svg <- paste0(
+      vapply(seq_len(n_out), function(i) {
+        paste0('<circle class="metaui-dist-dot" data-i="', i - 1L, '" cx="', fmt2(dx_px[i]),
+          '" cy="', fmt2(dy_px[i]), '" r="', fmt2(dot_r), '"/>')
+      }, character(1)),
+      collapse = ""
+    )
+    pts_json <- lapply(seq_len(n_out), function(i) {
+      rec <- details$records[[i]]
+      rec$x <- round(dx_px[i], 2)
+      rec$y <- round(dy_px[i], 2)
+      rec
+    })
+  }
+
+  payload <- list(
+    n = n_out,
+    w = W,
+    h = H,
+    ml = ml,
+    mr = mr,
+    stripY = round(strip_y, 2),
+    dotR = round(dot_r, 2),
+    points = pts_json
+  )
+  json_txt <- jsonlite::toJSON(payload, auto_unbox = TRUE, null = "null")
+  json_txt <- gsub("</", "<\\/", json_txt, fixed = TRUE)
+  json_txt <- gsub("<!--", "<\\!--", json_txt, fixed = TRUE)
+
+  svg_html <- paste0(
+    '<svg class="metaui-dist-svg" viewBox="0 0 ', W, " ", H, '" aria-hidden="true">',
+    '<g class="metaui-dist-histo">',
+    grid_svg, bars_svg,
+    '<line class="metaui-dist-axis" x1="', ml, '" x2="', W - mr, '" y1="', fmt2(sy(0)), '" y2="', fmt2(sy(0)), '"/>',
+    xticks_svg,
+    '<text class="metaui-dist-ttl" x="', fmt2(ml + PW / 2), '" y="', H - 9, '" text-anchor="middle">', svg_label, "</text>",
+    '<text class="metaui-dist-ttl" transform="translate(13 ', fmt2(mt + PH / 2), ') rotate(-90)" text-anchor="middle">Effects</text>',
+    zero_svg,
+    "</g>",
+    '<g class="metaui-dist-box">',
+    '<line class="metaui-dist-iqr" x1="', fmt2(sx(qs[[1]])), '" x2="', fmt2(sx(qs[[3]])), '" y1="', fmt2(strip_y), '" y2="', fmt2(strip_y), '"/>',
+    '<line class="metaui-dist-med" x1="', fmt2(sx(qs[[2]])), '" x2="', fmt2(sx(qs[[2]])), '" y1="', fmt2(sy(strip - top * .03)), '" y2="', fmt2(sy(strip + top * .03)), '"/>',
+    '<text x="', fmt2(med_x), '" y="', fmt2(strip_y - 13.5), '" text-anchor="middle">', esc(med_label), "</text>",
+    left_fence, right_fence,
+    "</g>",
+    '<g class="metaui-dist-dots">', dots_svg, "</g>",
+    '<circle class="metaui-dist-sel-halo" r="', fmt2(dot_r + 3), '" visibility="hidden"/>',
+    '<circle class="metaui-dist-dot is-sel metaui-dist-sel-dot" r="', fmt2(dot_r + 0.5), '" visibility="hidden" pointer-events="none"/>',
+    '<circle class="metaui-dist-ring metaui-dist-sel-ring" r="', fmt2(dot_r + 4), '" visibility="hidden"/>',
+    '<circle class="metaui-dist-ring metaui-dist-hov-ring" r="', fmt2(dot_r + 2.75), '" visibility="hidden"/>',
+    "</svg>"
+  )
+
+  aria_lbl <- if (n_out > 0L) {
+    paste0("Distribution of effect sizes. Dots mark ", n_out, if (n_out == 1L) " effect" else " effects",
+      " beyond 1.5 IQR; use Left and Right arrow keys to step through them, Enter to keep open, and Escape to close.")
+  } else {
+    "Distribution of effect sizes. No effects lie beyond 1.5 IQR."
+  }
+  legend_html <- if (n_out > 0L) {
+    paste0(
+      '<p class="metaui-dist-legend">',
+      '<span><i class="metaui-leg-dot"></i>not yet viewed</span>',
+      '<span><i class="metaui-leg-dot is-v"></i>viewed</span>',
+      '<span><i class="metaui-leg-dot is-s"></i>selected</span>',
+      '<span class="metaui-dist-legend-sp"></span>',
+      '<span class="metaui-dist-viewed">Viewed 0 of ', n_out, "</span>",
+      '<button type="button" class="metaui-linkbtn metaui-dist-clear" disabled>Clear marks</button>',
+      "</p>"
+    )
+  } else ""
+
+  paste0(
+    '<div class="metaui-dist-root" data-n="', n_out, '" data-w="', W, '" data-h="', H,
+    '" data-ml="', ml, '" data-mr="', mr, '" data-strip-y="', fmt2(strip_y), '">',
+    '<div class="metaui-dist-plot" id="metaui-dist-plot"',
+    if (n_out > 0L) ' tabindex="0"' else "",
+    ' role="group" aria-label="', htmltools::htmlEscape(aria_lbl, attribute = TRUE), '">',
+    '<div class="metaui-dist-stage">', svg_html, "</div>",
+    '<div class="metaui-outlier-readout" data-overlay="1" hidden></div>',
+    '<div class="metaui-ocard metaui-outlier-stage-card" data-overlay="1" data-card="1" hidden></div>',
+    "</div>",
+    '<div class="sr-only metaui-dist-live" aria-live="polite" aria-atomic="true"></div>',
+    legend_html,
+    '<script type="application/json" class="metaui-outlier-data">', json_txt, "</script>",
+    "</div>"
+  )
 }
 
 # Notes for authors. metaUI::preview_app() sets this option while it runs the app; published
