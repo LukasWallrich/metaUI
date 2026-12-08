@@ -1958,14 +1958,143 @@ metaUI_bg_builtin_indices <- function(models) {
   which(keep)
 }
 
-metaUI_bg_worker_supported <- function(session = NULL, app_dir = ".") {
+metaUI_bg_cgroup_limits <- function(cgroup_root = "/sys/fs/cgroup", proc_cgroup = "/proc/self/cgroup") {
+  out <- list(cpus = Inf, memory_bytes = Inf)
+  if (!is.character(cgroup_root) || !length(cgroup_root) || !nzchar(cgroup_root[1]) || !dir.exists(cgroup_root[1])) {
+    return(out)
+  }
+  root <- cgroup_root[1]
+  read_first <- function(path) {
+    if (!file.exists(path)) return(NULL)
+    lines <- tryCatch(suppressWarnings(readLines(path, n = 1L, warn = FALSE)), error = function(e) character())
+    if (length(lines)) trimws(lines[1]) else NULL
+  }
+  ancestors <- function(base, rel) {
+    dirs <- base
+    if (!is.null(rel) && nzchar(rel)) {
+      parts <- strsplit(sub("^/+", "", rel), "/", fixed = TRUE)[[1]]
+      parts <- parts[nzchar(parts) & parts != "." & parts != ".."]
+      cur <- base
+      for (p in parts) {
+        cur <- file.path(cur, p)
+        dirs <- c(dirs, cur)
+      }
+    }
+    unique(dirs[dir.exists(dirs)])
+  }
+  parse_cpuset <- function(txt) {
+    if (is.null(txt) || !nzchar(txt)) return(Inf)
+    parts <- strsplit(txt, ",", fixed = TRUE)[[1]]
+    total <- 0
+    for (p in parts) {
+      p <- trimws(p)
+      if (!nzchar(p)) next
+      if (grepl("^[0-9]+-[0-9]+$", p)) {
+        b <- suppressWarnings(as.numeric(strsplit(p, "-", fixed = TRUE)[[1]]))
+        if (length(b) == 2L && all(is.finite(b)) && b[2] >= b[1]) total <- total + (b[2] - b[1] + 1) else return(Inf)
+      } else if (grepl("^[0-9]+$", p)) {
+        total <- total + 1
+      } else {
+        return(Inf)
+      }
+    }
+    if (total > 0) total else Inf
+  }
+  parse_mem <- function(txt) {
+    if (is.null(txt) || !nzchar(txt) || identical(txt, "max")) return(Inf)
+    val <- suppressWarnings(as.numeric(txt))
+    # cgroup v1 reports unlimited memory with a near-LONG_MAX sentinel (~8 EiB).
+    if (!is.finite(val) || val <= 0 || val >= 1e15) Inf else val
+  }
+  cpu_dirs <- unique(c(root, file.path(root, "cpu"), file.path(root, "cpu,cpuacct")))
+  cpuset_dirs <- unique(c(root, file.path(root, "cpuset")))
+  mem_dirs <- unique(c(root, file.path(root, "memory")))
+  if (is.character(proc_cgroup) && length(proc_cgroup) && nzchar(proc_cgroup[1]) && file.exists(proc_cgroup[1])) {
+    lines <- tryCatch(suppressWarnings(readLines(proc_cgroup[1], warn = FALSE)), error = function(e) character())
+    for (ln in lines) {
+      ln <- trimws(ln)
+      fields <- strsplit(ln, ":", fixed = TRUE)[[1]]
+      if (length(fields) < 3L) next
+      ctrls <- fields[2]
+      rel <- paste(fields[-(1:2)], collapse = ":")
+      if (!nzchar(ctrls)) {
+        v2 <- ancestors(root, rel)
+        cpu_dirs <- c(cpu_dirs, v2)
+        cpuset_dirs <- c(cpuset_dirs, v2)
+        mem_dirs <- c(mem_dirs, v2)
+      } else {
+        ctrl_names <- strsplit(ctrls, ",", fixed = TRUE)[[1]]
+        if ("cpu" %in% ctrl_names) {
+          for (b in unique(c(file.path(root, ctrls), file.path(root, "cpu"), file.path(root, "cpu,cpuacct")))) {
+            if (dir.exists(b)) cpu_dirs <- c(cpu_dirs, ancestors(b, rel))
+          }
+        }
+        if ("cpuset" %in% ctrl_names) {
+          for (b in unique(c(file.path(root, ctrls), file.path(root, "cpuset")))) {
+            if (dir.exists(b)) cpuset_dirs <- c(cpuset_dirs, ancestors(b, rel))
+          }
+        }
+        if ("memory" %in% ctrl_names) {
+          for (b in unique(c(file.path(root, ctrls), file.path(root, "memory")))) {
+            if (dir.exists(b)) mem_dirs <- c(mem_dirs, ancestors(b, rel))
+          }
+        }
+      }
+    }
+  }
+  cpu_dirs <- unique(cpu_dirs[dir.exists(cpu_dirs)])
+  cpuset_dirs <- unique(cpuset_dirs[dir.exists(cpuset_dirs)])
+  mem_dirs <- unique(mem_dirs[dir.exists(mem_dirs)])
+  for (d in cpu_dirs) {
+    v2_max <- read_first(file.path(d, "cpu.max"))
+    if (!is.null(v2_max)) {
+      parts <- strsplit(v2_max, "[[:space:]]+")[[1]]
+      if (length(parts) >= 2L && !identical(parts[1], "max")) {
+        q <- suppressWarnings(as.numeric(parts[1]))
+        p <- suppressWarnings(as.numeric(parts[2]))
+        if (is.finite(q) && is.finite(p) && q > 0 && p > 0) out$cpus <- min(out$cpus, q / p)
+      }
+    }
+    q1 <- read_first(file.path(d, "cpu.cfs_quota_us"))
+    p1 <- read_first(file.path(d, "cpu.cfs_period_us"))
+    if (!is.null(q1) && !is.null(p1)) {
+      q <- suppressWarnings(as.numeric(q1))
+      p <- suppressWarnings(as.numeric(p1))
+      if (is.finite(q) && is.finite(p) && q > 0 && p > 0) out$cpus <- min(out$cpus, q / p)
+    }
+  }
+  for (d in cpuset_dirs) {
+    cs <- read_first(file.path(d, "cpuset.cpus.effective"))
+    if (is.null(cs) || !nzchar(cs)) cs <- read_first(file.path(d, "cpuset.cpus"))
+    if (!is.null(cs) && nzchar(cs)) out$cpus <- min(out$cpus, parse_cpuset(cs))
+  }
+  for (d in mem_dirs) {
+    for (fn in c("memory.max", "memory.limit_in_bytes")) {
+      m <- read_first(file.path(d, fn))
+      if (!is.null(m)) out$memory_bytes <- min(out$memory_bytes, parse_mem(m))
+    }
+  }
+  out
+}
+
+metaUI_bg_worker_supported <- function(session = NULL, app_dir = ".",
+                                       cgroup_root = "/sys/fs/cgroup",
+                                       proc_cgroup = "/proc/self/cgroup") {
   if (grepl("emscripten", R.version$os)) return(FALSE)
   if (!is.null(session) && inherits(session, "MockShinySession")) return(FALSE)
-  cores <- tryCatch(parallel::detectCores(logical = TRUE), error = function(e) 1L)
-  if (!is.numeric(cores) || length(cores) != 1L || is.na(cores) || cores < 2L) return(FALSE)
   if (!nzchar(metaUI_bg_rscript())) return(FALSE)
   required <- c("helpers.R", "analysis.R")
-  all(file.exists(file.path(app_dir, required)))
+  if (!all(file.exists(file.path(app_dir, required)))) return(FALSE)
+  opt <- getOption("metaUI.background_worker", NULL)
+  if (isFALSE(opt)) return(FALSE)
+  if (isTRUE(opt)) return(TRUE)
+  cores <- tryCatch(parallel::detectCores(logical = TRUE), error = function(e) 1L)
+  if (!is.numeric(cores) || length(cores) != 1L || is.na(cores) || cores < 2L) return(FALSE)
+  limits <- metaUI_bg_cgroup_limits(cgroup_root = cgroup_root, proc_cgroup = proc_cgroup)
+  eff_cpus <- min(as.numeric(cores), limits$cpus)
+  if (!is.finite(eff_cpus) || eff_cpus < 2 - 1e-9) return(FALSE)
+  if (limits$memory_bytes < 1.9e9) return(FALSE)
+  TRUE
 }
 
 metaUI_bg_spawn <- function(df, models, correlation = .6, aggregation = "unweighted",

@@ -154,14 +154,16 @@ metaUI supports several optional features that can be passed to `generate_shiny(
 -   **Bayesian analysis and alternative computations:** Pass `bayesian = list(enabled = TRUE)` to `generate_shiny()` to add a study-level Bayesian normal-normal model (computed via grid quadrature, with prior sensitivity), or supply up to five alternative effect-size computations via `prepare_data(..., alternatives = ...)`.
 -   **Reproducible exploration:** Every generated app lets visitors copy a shareable selection link, download the data and results as an `.xlsx` workbook (which can be edited and uploaded back), download an R script or Quarto file that reproduces the applied selection without `metaUI`, and inspect leave-one-out influence diagnostics under **Outlier diagnostics**.
 
-## Deploy to shinyapps.io or publish as a static website
+## Deploy to Posit Connect Cloud or publish as a static website
 
-If you want to host the app on a Shiny server, shinyapps.io is a good platform with a free plan to start. Follow Posit's setup instructions [here](https://shiny.posit.co/r/articles/share/shinyapps/). In essence, you need to create an account, install the `rsconnect` package and authenticate within that package. Then you can run the following to deploy your app:
+If you want to host the app on a managed Shiny server, [Posit Connect Cloud](https://connect.posit.cloud/) (Posit's successor to shinyapps.io) offers a free plan to start. Follow Posit's publishing instructions at [docs.posit.co/connect-cloud](https://docs.posit.co/connect-cloud/). You can publish directly from RStudio or Positron, connect a GitHub repository (after generating a dependency manifest with `rsconnect::writeManifest(appDir = "my_app_folder")` or `renv::snapshot()`), or deploy from the R console with `rsconnect`:
 
 
 ```{r eval = FALSE}
 rsconnect::deployApp(appDir = "my_app_folder")
 ```
+
+Note on compute resources: the Posit Connect Cloud free plan provides 1 vCPU and 1 GB RAM, which suits small-to-medium datasets (metaUI automatically detects container CPU and memory limits and keeps fitting in-process on 1 vCPU / 1 GB containers to stay within memory limits). For large multi-level datasets or multiple concurrent visitors, use a multi-vCPU plan (2+ vCPUs / 8+ GB RAM, where metaUI automatically offloads built-in Summary models to a background worker) or self-hosted Posit Connect / Shiny Server.
 
 Alternatively, you can publish the app as a **static website** (experimental; no Shiny server needed — runs R in the visitor's browser via `shinylive`/WebAssembly). Install the suggested `shinylive` package first (`install.packages("shinylive")`), then use `static_folder` or `export_static()`:
 

@@ -181,13 +181,13 @@ to `generate_shiny()` (or set `"options": {"fit_cache_entries": 0}` in the build
 to disable it; keep it disabled for random models or code depending on external
 state. Uploads are validated, stored in session state, and clear prior cached results.
 
-After each Update, an app also prepares the other result tabs in the background,
-including the Moderation tab, which adds the moderator to the primary model and
-refits it. On large dependent data (thousands of effects) one Update can then
-take two full model fits, during which a single R process serves no other visitor.
-For apps that several people use at once, run more than one R process (for
-example, several workers on Posit Connect or shinyapps.io), or publish a static
-version (experimental; below), where each visitor computes in their own browser.
+After each Update on a non-Summary tab, the visible tab renders first and the
+app prepares Summary models in the background. On multi-core hosts with at least
+2 effective vCPUs and ~2 GB RAM (checking Linux container cgroup limits as well
+as `parallel::detectCores()`), built-in Summary models run in a clean background
+`Rscript` subprocess so interactive switches stay responsive; single-vCPU or
+1 GB containers (such as the Posit Connect Cloud free tier), custom models, and
+webR/Shinylive automatically stay in-process (`options(metaUI.background_worker = TRUE/FALSE)` overrides the container heuristic). For apps that several people use at once on large dependent datasets, host on a multi-vCPU plan or multiple R workers (for example, Posit Connect Cloud Basic+ or self-hosted Posit Connect / Shiny Server), or publish a static version (experimental; below), where each visitor computes in their own browser.
 
 ### Downloads, uploads and reproduction code
 
