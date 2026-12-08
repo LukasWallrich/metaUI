@@ -1685,7 +1685,7 @@ document.addEventListener('DOMContentLoaded', function () {
       avail = col.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0);
     }
     if (avail <= 0) avail = window.innerWidth >= 1360 ? 1052 : 760;
-    return avail >= 1000 ? 'a' : 'f';
+    return avail >= 1010 ? 'a' : 'f';
   }
 
   function updateLayout() {
@@ -2102,19 +2102,26 @@ document.addEventListener('DOMContentLoaded', function () {
     if (!els.grid || els.grid.offsetParent === null || !S.data || !S.data.n) return;
     var onPlot = els.plot && (t === els.plot || els.plot.contains(t));
     var onPanel = els.rpanel && els.rpanel.contains(t);
-    var active = S.sel != null || onPlot || onPanel;
-    if (!active) return;
+    var onWidget = onPlot || onPanel;
+    var onBodyPinned = S.sel != null && (t === document.body || t === document.documentElement);
+    if (!onWidget && !onBodyPinned) return;
 
-    if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
+    if (e.key === 'ArrowRight') {
       e.preventDefault();
       step(1);
-    } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
+    } else if (e.key === 'ArrowLeft') {
       e.preventDefault();
       step(-1);
-    } else if (e.key === 'Home') {
+    } else if (onWidget && e.key === 'ArrowDown') {
+      e.preventDefault();
+      step(1);
+    } else if (onWidget && e.key === 'ArrowUp') {
+      e.preventDefault();
+      step(-1);
+    } else if (onWidget && e.key === 'Home') {
       e.preventDefault();
       select(0, 'key');
-    } else if (e.key === 'End') {
+    } else if (onWidget && e.key === 'End') {
       e.preventDefault();
       select(S.data.n - 1, 'key');
     } else if ((e.key === 'Enter' || e.key === ' ') && t === els.plot) {

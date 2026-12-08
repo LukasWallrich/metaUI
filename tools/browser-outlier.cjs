@@ -97,6 +97,7 @@ async function countCoveredDots(p) {
     const dots = document.querySelectorAll('#violin .metaui-dist-dots .metaui-dist-dot');
     return !document.querySelector('.metaui-pane-loading') && dots.length >= 10;
   }, null, { timeout: 60000 });
+  await page.locator('#violin').scrollIntoViewIfNeeded();
   await page.waitForTimeout(250);
 
   const layoutA = await page.evaluate(() => document.getElementById('metaui-outlier-grid')?.dataset.layout);
@@ -196,6 +197,8 @@ async function countCoveredDots(p) {
   // 2. Narrow desktop (1280x800) -> Option F in-plot readout + card.
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.waitForFunction(() => document.getElementById('metaui-outlier-grid')?.dataset.layout === 'f', null, { timeout: 5000 });
+  await page.locator('#violin').scrollIntoViewIfNeeded();
+  await page.waitForTimeout(150);
   const ptsF = await getOutlierPoints(page);
   await page.mouse.move(ptsF[0].x, ptsF[0].y);
   await page.waitForFunction(() => {
@@ -220,6 +223,7 @@ async function countCoveredDots(p) {
     return !document.querySelector('.shiny-busy') &&
       document.querySelectorAll('#violin .metaui-dist-dots .metaui-dist-dot').length === 9;
   }, null, { timeout: 60000 });
+  await page.locator('#violin').scrollIntoViewIfNeeded();
   await page.waitForTimeout(250);
   const ptsAfter = await getOutlierPoints(page);
   assert.equal(ptsAfter.length, 9, `Expected 9 outliers after filtering out Clinical, got ${ptsAfter.length}`);

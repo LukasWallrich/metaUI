@@ -539,11 +539,11 @@ test_that("metaUI_bg_worker_supported respects cgroup CPU/memory quotas, MemTota
 test_that("Outlier diagnostics updates LOO heading for source mode, places Show all/CSV above table, and omits kbd overlay", {
   skip_on_cran()
   x <- data.frame(
-    study = paste0("Study ", seq_len(14)),
-    source = paste0("Source ", rep(seq_len(14))),
-    r = c(rep(0.10, 6), rep(0.14, 6), -0.88, 0.91),
-    vr = rep(0.02, 14),
-    n = rep(100, 14),
+    study = paste0("Study ", seq_len(22)),
+    source = paste0("Source ", rep(seq_len(11), each = 2)),
+    r = c(rep(0.10, 10), rep(0.14, 10), -0.88, 0.91),
+    vr = rep(0.02, 22),
+    n = rep(100, 22),
     stringsAsFactors = FALSE
   )
   d <- prepare_data(x, "study", "r", variance = "vr", es_type = "COR",
@@ -565,7 +565,7 @@ test_that("Outlier diagnostics updates LOO heading for source mode, places Show 
     expect_no_match(ol_html, "metaui-outlier-kbd", fixed = TRUE)
     expect_match(ol_html, "metaui-outliers metaui-stack metaui-stack-named", fixed = TRUE)
     expect_match(ol_html, 'data-label="Details"', fixed = TRUE)
-    # LOO heading matches study mode initially, then switches to source mode cleanly.
+    # LOO heading matches study mode initially, then switches to multi-study source mode cleanly.
     h_study <- as.character(output$loo_heading$html)
     expect_match(h_study, "without one study?", fixed = TRUE)
     expect_match(h_study, "each study left out", fixed = TRUE)
@@ -573,14 +573,27 @@ test_that("Outlier diagnostics updates LOO heading for source mode, places Show 
     h_src <- as.character(output$loo_heading$html)
     expect_match(h_src, "without one source?", fixed = TRUE)
     expect_match(h_src, "each source left out", fixed = TRUE)
-    # Show all / CSV controls sit ABOVE the LOO table both collapsed and expanded.
+    # Show all / CSV controls exist and sit ABOVE the LOO table both collapsed and expanded.
     p_collapsed <- as.character(output$loo_panel$html)
-    expect_lt(regexpr('id="loo_all"', p_collapsed, fixed = TRUE)[1], regexpr('metaui-loo"', p_collapsed, fixed = TRUE)[1])
-    expect_lt(regexpr('id="loo_csv"', p_collapsed, fixed = TRUE)[1], regexpr('metaui-loo"', p_collapsed, fixed = TRUE)[1])
+    pos_all_c <- regexpr('id="loo_all"', p_collapsed, fixed = TRUE)[1]
+    pos_csv_c <- regexpr('id="loo_csv"', p_collapsed, fixed = TRUE)[1]
+    pos_tbl_c <- regexpr('metaui-loo"', p_collapsed, fixed = TRUE)[1]
+    expect_gt(pos_all_c, 0L)
+    expect_gt(pos_csv_c, 0L)
+    expect_gt(pos_tbl_c, 0L)
+    expect_lt(pos_all_c, pos_tbl_c)
+    expect_lt(pos_csv_c, pos_tbl_c)
     session$setInputs(loo_all = 1)
     p_expanded <- as.character(output$loo_panel$html)
     expect_match(p_expanded, "Show the largest changes", fixed = TRUE)
-    expect_lt(regexpr('id="loo_all"', p_expanded, fixed = TRUE)[1], regexpr('metaui-loo"', p_expanded, fixed = TRUE)[1])
+    pos_all_e <- regexpr('id="loo_all"', p_expanded, fixed = TRUE)[1]
+    pos_csv_e <- regexpr('id="loo_csv"', p_expanded, fixed = TRUE)[1]
+    pos_tbl_e <- regexpr('metaui-loo"', p_expanded, fixed = TRUE)[1]
+    expect_gt(pos_all_e, 0L)
+    expect_gt(pos_csv_e, 0L)
+    expect_gt(pos_tbl_e, 0L)
+    expect_lt(pos_all_e, pos_tbl_e)
+    expect_lt(pos_csv_e, pos_tbl_e)
     expect_match(p_expanded, 'id="loo_all_bottom"', fixed = TRUE)
   })
 })

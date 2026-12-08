@@ -1077,12 +1077,15 @@ metaUI_outlier_plot_html <- function(df, scale_label = "Effect size", ratio_scal
   if (n_out > 1L) {
     x_tol <- diff(span) * 0.015
     y_step <- top * 0.055
+    # outlier_x is sorted ascending, so only the rightmost placed x on each stack level can collide.
+    last_x <- numeric()
     for (i in seq_len(n_out)) {
+      xi <- outlier_x[i]
       lvl <- 0L
-      while (i > 1L && any(abs(outlier_x[seq_len(i - 1L)] - outlier_x[i]) <= x_tol &
-          abs(outlier_y[seq_len(i - 1L)] - (strip + lvl * y_step)) < y_step * 0.5)) {
+      while (lvl < length(last_x) && (xi - last_x[lvl + 1L]) <= x_tol) {
         lvl <- lvl + 1L
       }
+      last_x[lvl + 1L] <- xi
       outlier_y[i] <- strip + lvl * y_step
     }
   }
