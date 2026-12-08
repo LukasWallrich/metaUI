@@ -1,7 +1,7 @@
 # metaUI 0.2.0.9029
 
-- Made background **Summary** subprocess detection (`metaUI_bg_worker_supported()`) container-aware:
-  - Reads Linux cgroup v2 and v1 CPU quotas (`cpu.max`, `cpu.cfs_quota_us`/`cpu.cfs_period_us`, `cpuset.cpus.effective`/`cpuset.cpus`) and memory limits (`memory.max`, `memory.limit_in_bytes`) along the process cgroup hierarchy, requiring at least 2 effective vCPUs and ~2 GB RAM before spawning an `Rscript` worker so 1 vCPU / 1 GB containers (such as Posit Connect Cloud Free) stay safely in-process.
+- Made background **Summary** subprocess detection (`metaUI_bg_worker_supported()`) container- and memory-aware:
+  - Reads Linux cgroup v2 and v1 CPU quotas (`cpu.max`, `cpu.cfs_quota_us`/`cpu.cfs_period_us`, `cpuset.cpus.effective`/`cpuset.cpus`), cgroup memory limits (`memory.max`, `memory.limit_in_bytes`), and `/proc/meminfo` `MemTotal`, requiring at least 2 effective vCPUs and ~2 GB of available memory before spawning an `Rscript` worker so single-vCPU containers (such as Posit Connect Cloud Free) and low-memory hosts stay safely in-process.
   - Added an `options(metaUI.background_worker = TRUE/FALSE)` override for explicit control.
 - Updated deployment documentation in `README.md` and `vignettes/getting_started.Rmd` from `shinyapps.io` to **Posit Connect Cloud** (including `rsconnect::writeManifest()` / `rsconnect::deployApp()` workflows and container resource guidance).
 

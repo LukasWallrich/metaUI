@@ -183,11 +183,17 @@ state. Uploads are validated, stored in session state, and clear prior cached re
 
 After each Update on a non-Summary tab, the visible tab renders first and the
 app prepares Summary models in the background. On multi-core hosts with at least
-2 effective vCPUs and ~2 GB RAM (checking Linux container cgroup limits as well
-as `parallel::detectCores()`), built-in Summary models run in a clean background
-`Rscript` subprocess so interactive switches stay responsive; single-vCPU or
-1 GB containers (such as the Posit Connect Cloud free tier), custom models, and
-webR/Shinylive automatically stay in-process (`options(metaUI.background_worker = TRUE/FALSE)` overrides the container heuristic). For apps that several people use at once on large dependent datasets, host on a multi-vCPU plan or multiple R workers (for example, Posit Connect Cloud Basic+ or self-hosted Posit Connect / Shiny Server), or publish a static version (experimental; below), where each visitor computes in their own browser.
+2 effective vCPUs and ~2 GB of available RAM (checking Linux container cgroup
+limits and `/proc/meminfo` as well as `parallel::detectCores()`), built-in
+Summary models run in a clean background `Rscript` subprocess so interactive
+switches stay responsive; single-vCPU containers (such as the Posit Connect
+Cloud free plan), low-memory (<2 GB) hosts, custom models, and webR/Shinylive
+automatically stay in-process (`options(metaUI.background_worker = TRUE/FALSE)`
+overrides the heuristic). For apps that several people use at once on large
+dependent datasets, host on a multi-vCPU plan or multiple R workers (for
+example, Posit Connect Cloud Basic+ or self-hosted Posit Connect / Shiny
+Server), or publish a static version (experimental; below), where each visitor
+computes in their own browser.
 
 ### Downloads, uploads and reproduction code
 

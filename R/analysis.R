@@ -1958,8 +1958,17 @@ metaUI_bg_builtin_indices <- function(models) {
   which(keep)
 }
 
-metaUI_bg_cgroup_limits <- function(cgroup_root = "/sys/fs/cgroup", proc_cgroup = "/proc/self/cgroup") {
+metaUI_bg_cgroup_limits <- function(cgroup_root = "/sys/fs/cgroup", proc_cgroup = "/proc/self/cgroup",
+                                    proc_meminfo = "/proc/meminfo") {
   out <- list(cpus = Inf, memory_bytes = Inf)
+  if (is.character(proc_meminfo) && length(proc_meminfo) && nzchar(proc_meminfo[1]) && file.exists(proc_meminfo[1])) {
+    mi <- tryCatch(suppressWarnings(readLines(proc_meminfo[1], n = 20L, warn = FALSE)), error = function(e) character())
+    mt <- grep("^MemTotal:[[:space:]]*[0-9]+[[:space:]]*kB[[:space:]]*$", mi, value = TRUE)
+    if (length(mt)) {
+      kb <- suppressWarnings(as.numeric(sub("^MemTotal:[[:space:]]*([0-9]+)[[:space:]]*kB[[:space:]]*$", "\\1", mt[1])))
+      if (is.finite(kb) && kb > 0) out$memory_bytes <- min(out$memory_bytes, kb * 1024)
+    }
+  }
   if (!is.character(cgroup_root) || !length(cgroup_root) || !nzchar(cgroup_root[1]) || !dir.exists(cgroup_root[1])) {
     return(out)
   }
@@ -2079,7 +2088,8 @@ metaUI_bg_cgroup_limits <- function(cgroup_root = "/sys/fs/cgroup", proc_cgroup 
 
 metaUI_bg_worker_supported <- function(session = NULL, app_dir = ".",
                                        cgroup_root = "/sys/fs/cgroup",
-                                       proc_cgroup = "/proc/self/cgroup") {
+                                       proc_cgroup = "/proc/self/cgroup",
+                                       proc_meminfo = "/proc/meminfo") {
   if (grepl("emscripten", R.version$os)) return(FALSE)
   if (!is.null(session) && inherits(session, "MockShinySession")) return(FALSE)
   if (!nzchar(metaUI_bg_rscript())) return(FALSE)
@@ -2090,10 +2100,10 @@ metaUI_bg_worker_supported <- function(session = NULL, app_dir = ".",
   if (isTRUE(opt)) return(TRUE)
   cores <- tryCatch(parallel::detectCores(logical = TRUE), error = function(e) 1L)
   if (!is.numeric(cores) || length(cores) != 1L || is.na(cores) || cores < 2L) return(FALSE)
-  limits <- metaUI_bg_cgroup_limits(cgroup_root = cgroup_root, proc_cgroup = proc_cgroup)
+  limits <- metaUI_bg_cgroup_limits(cgroup_root = cgroup_root, proc_cgroup = proc_cgroup, proc_meminfo = proc_meminfo)
   eff_cpus <- min(as.numeric(cores), limits$cpus)
   if (!is.finite(eff_cpus) || eff_cpus < 2 - 1e-9) return(FALSE)
-  if (limits$memory_bytes < 1.9e9) return(FALSE)
+  if (limits$memory_bytes < 1.8e9) return(FALSE)
   TRUE
 }
 
