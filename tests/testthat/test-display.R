@@ -585,11 +585,11 @@ test_that("metaUI_outlier_details formats reference, study, effect label, trunca
   expect_true(all(c("NumStudy (2020), Effect: 45", "NumStudy (2020), effect second", "SingleCustom (2021), Effect: 99") %in% p_an$data$label))
 })
 
-test_that("metaUI_outlier_plot_html builds inline SVG + JSON, collapses newlines, and handles 0/1/many outliers", {
-  # Embedded newlines in es_label collapse cleanly to spaces (never raw <br />).
+test_that("metaUI_outlier_plot_html builds inline SVG + JSON, collapses newlines, escapes HTML comments, and handles 0/1/many outliers", {
+  # Embedded newlines collapse to spaces (never raw <br />), and HTML comment/script sequences stay valid JSON.
   raw_nl <- data.frame(
-    study = c(paste0("S", 1:10), "Dyaram (2011)", "Extreme (2012)"),
-    es_lbl = c(rep("Regular", 10), "Underlying heterogeneity\nvalues and personality", "High outlier"),
+    study = c(paste0("S", 1:10), "Study A (2020)", "Study B (2021)"),
+    es_lbl = c(rep("Regular", 10), "First line\nsecond line", "literal <!-- comment </script>"),
     r = c(rep(0.05, 5), rep(0.08, 5), -0.92, 0.94),
     vr = rep(0.02, 12),
     n = rep(120, 12),
@@ -609,10 +609,12 @@ test_that("metaUI_outlier_plot_html builds inline SVG + JSON, collapses newlines
   expect_no_match(html_many, "<br", ignore.case = TRUE)
   m <- regmatches(html_many, regexec('<script type="application/json" class="metaui-outlier-data">(.*?)</script>', html_many))[[1]]
   expect_length(m, 2L)
-  payload <- jsonlite::fromJSON(gsub("<\\/", "</", m[2], fixed = TRUE), simplifyVector = FALSE)
+  expect_no_match(m[2], "<!--|</script", ignore.case = TRUE)
+  payload <- jsonlite::fromJSON(m[2], simplifyVector = FALSE)
   expect_identical(payload$n, 2L)
   expect_length(payload$points, 2L)
-  expect_identical(payload$points[[1]]$effect, "Underlying heterogeneity values and personality")
+  expect_identical(payload$points[[1]]$effect, "First line second line")
+  expect_identical(payload$points[[2]]$effect, "literal &lt;!-- comment &lt;/script&gt;")
   expect_no_match(payload$points[[1]]$title, "[\r\n]|<br")
   expect_true(is.numeric(payload$stripY) && payload$stripY > 0)
 
@@ -620,7 +622,7 @@ test_that("metaUI_outlier_plot_html builds inline SVG + JSON, collapses newlines
   d_one <- d_nl[-12, , drop = FALSE]
   html_one <- metaUI:::metaUI_outlier_plot_html(d_one, scale_label = "Correlation r", value_bounds = c(-1, 1))
   m1 <- regmatches(html_one, regexec('<script type="application/json" class="metaui-outlier-data">(.*?)</script>', html_one))[[1]]
-  p1 <- jsonlite::fromJSON(gsub("<\\/", "</", m1[2], fixed = TRUE), simplifyVector = FALSE)
+  p1 <- jsonlite::fromJSON(m1[2], simplifyVector = FALSE)
   expect_identical(p1$n, 1L)
   expect_length(p1$points, 1L)
   expect_match(html_one, "1 effect beyond 1.5 IQR", fixed = TRUE)

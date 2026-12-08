@@ -1182,8 +1182,10 @@ metaUI_outlier_plot_html <- function(df, scale_label = "Effect size", ratio_scal
     points = pts_json
   )
   json_txt <- jsonlite::toJSON(payload, auto_unbox = TRUE, null = "null")
-  json_txt <- gsub("</", "<\\/", json_txt, fixed = TRUE)
-  json_txt <- gsub("<!--", "<\\!--", json_txt, fixed = TRUE)
+  # Escape '<' and '>' as JSON unicode escapes so '</script>', '<!--', and '-->' cannot
+  # break out of the script element while keeping the payload strictly valid RFC 8259 JSON.
+  json_txt <- gsub("<", "\\u003c", json_txt, fixed = TRUE)
+  json_txt <- gsub(">", "\\u003e", json_txt, fixed = TRUE)
 
   svg_html <- paste0(
     '<svg class="metaui-dist-svg" viewBox="0 0 ', W, " ", H, '" aria-hidden="true">',

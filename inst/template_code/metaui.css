@@ -853,7 +853,8 @@ a:focus-visible, .btn:focus-visible, summary:focus-visible, .nav-tabs > li > a:f
    metaui.js) still sizes the plots inside it. */
 .tab-content > .tab-pane.metaui-preloading:not(.active) { display: block; position: absolute; top: 0; left: -10000px; height: 0; overflow: hidden; visibility: hidden; }
 .tab-pane.metaui-pane-loading { position: relative; min-height: 200px; }
-.tab-pane.metaui-pane-loading > :not(.metaui-pane-status) { visibility: hidden; }
+.tab-pane.metaui-pane-loading > :not(.metaui-pane-status),
+.tab-pane.metaui-pane-loading > :not(.metaui-pane-status) * { visibility: hidden !important; pointer-events: none !important; }
 .tab-pane.metaui-pane-loading > .metaui-pane-status { position: absolute; top: 18px; left: 0; font-size: 1.0625rem; color: var(--metaui-ink); animation: metaui-appear .2s .15s both; }
 @keyframes metaui-appear { from { opacity: 0; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .tab-pane.metaui-pane-loading > .metaui-pane-status { animation: none; } }

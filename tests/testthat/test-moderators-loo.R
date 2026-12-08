@@ -560,7 +560,7 @@ test_that("Outlier diagnostics updates LOO heading for source mode, places Show 
     v_html <- as.character(output$violin$html)
     expect_match(v_html, 'class="metaui-dist-svg"', fixed = TRUE)
     expect_match(v_html, 'data-n="2"', fixed = TRUE)
-    # Outlier list omits 205-button keyboard overlay and uses stacked mobile table markup.
+    # Outlier list omits per-dot keyboard button overlay and uses stacked mobile table markup.
     ol_html <- as.character(output$outlier_list$html)
     expect_no_match(ol_html, "metaui-outlier-kbd", fixed = TRUE)
     expect_match(ol_html, "metaui-outliers metaui-stack metaui-stack-named", fixed = TRUE)

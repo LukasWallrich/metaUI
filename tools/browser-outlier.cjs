@@ -132,7 +132,7 @@ async function countCoveredDots(p) {
   await page.waitForFunction((idx) => {
     const p = document.getElementById('metaui-outlier-rpanel');
     const ring = document.querySelector('#violin .metaui-dist-sel-ring');
-    return p && p.dataset.kind === 'pinned' && p.dataset.shows === String(idx) && ring?.getAttribute('visibility') === 'visible';
+    return p && p.dataset.kind === 'pinned' && p.dataset.shows === String(idx) && ring && ring.getAttribute('visibility') !== 'hidden';
   }, dotA.idx, { timeout: 5000 });
   const rpanelHtml = await page.locator('#metaui-outlier-rpanel').innerHTML();
   assert(rpanelHtml.includes('https://doi.org/10.1000/cluster-2022'), 'Right panel missing DOI link');
@@ -162,11 +162,19 @@ async function countCoveredDots(p) {
 
   await page.mouse.click(dotHigh.x, dotHigh.y);
   await page.waitForFunction((idx) => document.getElementById('metaui-outlier-rpanel').dataset.shows === String(idx), dotHigh.idx, { timeout: 5000 });
+  // Pressing Escape without moving the pointer returns the right panel to idle (never stays in hover preview).
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => {
+    const p = document.getElementById('metaui-outlier-rpanel');
+    return p && !p.dataset.kind && !p.dataset.shows && p.classList.contains('metaui-ocard-idle');
+  }, null, { timeout: 5000 });
+  await page.mouse.click(dotHigh.x, dotHigh.y);
+  await page.waitForFunction((idx) => document.getElementById('metaui-outlier-rpanel').dataset.shows === String(idx), dotHigh.idx, { timeout: 5000 });
   await page.mouse.click(50, 500);
   await page.waitForFunction(() => !document.getElementById('metaui-outlier-rpanel').dataset.kind, null, { timeout: 5000 });
 
   // Single-tab-stop keyboard stepping + Enter/Esc (zero .metaui-outlier-kbd buttons).
-  assert.equal(await page.locator('.metaui-outlier-kbd-btn').count(), 0, '205-button kbd overlay must be removed');
+  assert.equal(await page.locator('.metaui-outlier-kbd-btn').count(), 0, 'per-dot keyboard overlay must be removed');
   await page.locator('#metaui-dist-plot').focus();
   await page.keyboard.press('Enter');
   await page.waitForFunction(() => document.getElementById('metaui-outlier-rpanel').dataset.shows === '0', null, { timeout: 5000 });

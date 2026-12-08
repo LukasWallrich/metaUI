@@ -1567,7 +1567,7 @@ document.addEventListener('DOMContentLoaded', function () {
     } else {
       el.setAttribute('cx', pt.x.toFixed(2));
       el.setAttribute('cy', pt.y.toFixed(2));
-      el.setAttribute('visibility', 'visible');
+      el.removeAttribute('visibility');
     }
   }
 
@@ -1755,7 +1755,8 @@ document.addEventListener('DOMContentLoaded', function () {
     var dots = els.svg.querySelectorAll('.metaui-dist-dots .metaui-dist-dot');
     for (var i = 0; i < dots.length; i++) {
       dots[i].classList.toggle('is-visited', S.visited.has(i) && i !== s);
-      dots[i].setAttribute('visibility', i === s ? 'hidden' : 'visible');
+      if (i === s) dots[i].setAttribute('visibility', 'hidden');
+      else dots[i].removeAttribute('visibility');
     }
     placeRing(els.selHalo, s != null ? pts[s] : null);
     placeRing(els.selDot, s != null ? pts[s] : null);
@@ -1830,8 +1831,8 @@ document.addEventListener('DOMContentLoaded', function () {
     if (!S.data || i == null || i < 0 || i >= S.data.n) return;
     S.sel = i;
     S.visited.add(i);
-    if (via === 'key') S.suppress = true;
-    else if (document.activeElement && document.activeElement.id === 'metaui-dist-plot') {
+    S.suppress = via === 'key';
+    if (via !== 'key' && document.activeElement && document.activeElement.id === 'metaui-dist-plot') {
       document.activeElement.blur();
     }
     render();
@@ -1842,7 +1843,8 @@ document.addEventListener('DOMContentLoaded', function () {
   function closeDetails(restoreFocus) {
     if (S.sel == null) return;
     S.sel = null;
-    S.suppress = false;
+    S.suppress = !!restoreFocus;
+    clearTimeout(S.dwell);
     render();
     updateLayout();
     if (restoreFocus) {
@@ -1854,7 +1856,8 @@ document.addEventListener('DOMContentLoaded', function () {
   function step(delta) {
     if (!S.data || !S.data.n) return;
     if (S.sel == null) {
-      select(S.hov != null ? S.hov : (delta > 0 ? 0 : S.data.n - 1), 'key');
+      var h = effectiveHover();
+      select(h != null ? h : (delta > 0 ? 0 : S.data.n - 1), 'key');
       return;
     }
     var next = S.sel + delta;
@@ -1862,6 +1865,7 @@ document.addEventListener('DOMContentLoaded', function () {
   }
 
   function setHover(i) {
+    if (S.suppress && i === S.hov) return;
     if (S.hov === i && !S.suppress) return;
     S.hov = i;
     S.suppress = false;
@@ -1880,7 +1884,7 @@ document.addEventListener('DOMContentLoaded', function () {
   function recheckPointer() {
     if (!S.pt) return;
     var els = getEls();
-    if (!els.stage) return;
+    if (!els.stage || els.stage.closest('.metaui-pane-loading')) return;
     var t = document.elementFromPoint(S.pt[0], S.pt[1]);
     var inside = t && els.stage.contains(t) && !(t.closest && t.closest('[data-card]'));
     setHover(inside ? hit(S.pt[0], S.pt[1], false) : null);
@@ -1890,12 +1894,13 @@ document.addEventListener('DOMContentLoaded', function () {
     if (!stage || S.boundStage === stage) return;
     S.boundStage = stage;
     stage.addEventListener('pointermove', function (e) {
-      if (e.pointerType === 'touch') return;
+      if (e.pointerType === 'touch' || stage.closest('.metaui-pane-loading')) return;
       S.lastPointerType = e.pointerType || 'mouse';
       S.pt = [e.clientX, e.clientY];
       setHover(hit(e.clientX, e.clientY, false));
     });
     stage.addEventListener('pointerdown', function (e) {
+      if (stage.closest('.metaui-pane-loading')) return;
       var isTouch = e.pointerType === 'touch';
       S.lastPointerType = e.pointerType || 'mouse';
       S.pt = [e.clientX, e.clientY];
@@ -1909,6 +1914,7 @@ document.addEventListener('DOMContentLoaded', function () {
       setHover(null);
     });
     stage.addEventListener('click', function (e) {
+      if (stage.closest('.metaui-pane-loading')) return;
       var isTouch = S.lastPointerType === 'touch';
       var idx = hit(e.clientX, e.clientY, isTouch);
       if (idx != null) {
