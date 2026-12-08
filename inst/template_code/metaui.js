@@ -2135,6 +2135,8 @@ document.addEventListener('DOMContentLoaded', function () {
     updateLayout();
   }, { passive: true });
   window.addEventListener('resize', function () {
+    var els = getEls();
+    if (!els.grid || els.grid.offsetParent === null) return;
     updateLayout();
     render();
     updateLayout();
