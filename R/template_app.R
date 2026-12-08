@@ -59,7 +59,7 @@ labels_and_options <- function(dataset_name, correlation = .6, primary_model = N
         else if (aggregation_method[1] == "gls") "the inverse-covariance GLS study-level averages used by the study-level models (see Methods); with correlated effects of unequal precision they can assign negative weights and lie outside a study&rsquo;s observed effects."
         else "the unweighted study-level averages (Borenstein et al., 2009) used by the study-level models (see Methods).",
         " Summaries: the primary model, where the authors chose one, with {if (random_default) "the random-effects model" else "multilevel and robust variance estimation (RVE)"}.<span class=\'metaui-forest-numbering\'> Effects keep their numbers from the full dataset, so a selection can leave gaps.</span>{if (scale == "ZCOR") " Correlations are shown as r; the plot data also include fitting-scale values." else if (scale %in% c("OR", "RR")) " Ratios are drawn on a log scale, around 1, so that each interval is symmetric around its estimate; the plot data also include the log values the models use." else ""}</p>"))
-      zscore_help <- HTML("<p class=\'metaui-help-text\'>z = (effect \\u2212 mean of all effects in the full dataset) / their SD, on the fitting scale. This is a simple standardization, not a model-based outlier test; Outlier diagnostics gives the values used.</p>")
+      zscore_help <- tagList(HTML("<p class=\'metaui-help-text\'>z = (effect \\u2212 mean of all effects in the full dataset) / their SD, on the fitting scale. This is a simple standardization, not a model-based outlier test.</p>"), uiOutput("distribution_note"))
       # Result tabs show not_analysed until the first analysis has finished. A tab with
       # precomputed content (opening = TRUE) shows it from the first paint instead.
       # Only the Summary tab carries the strip of effects, so the page holds it once.
@@ -435,8 +435,7 @@ generate_ui <- function(data, dataset_name, about, filter_popups, opts = list())
               div(class = "metaui-outlier-left",
                 diagnostics_main,
                 div(class = "metaui-plot metaui-dist-host", uiOutput("violin") %>% shinycssloaders::withSpinner(proxy.height = "400px")),
-                uiOutput("outlier_list"),
-                uiOutput("distribution_note")),
+                uiOutput("outlier_list")),
               tags$aside(class = "metaui-outlier-rcol", id = "metaui-outlier-rcol",
                 div(class = "metaui-ocard metaui-ocard-idle", id = "metaui-outlier-rpanel", `data-card` = "1", hidden = NA))),
             uiOutput("loo_heading"),
@@ -2508,19 +2507,33 @@ glue_string <- ('
     # Below 0.000001 it is given in scientific notation instead.
     digits <- if (centre == 0) 2L else max(2L, ceiling(-log10(abs(centre))) + 1L)
     numerator <- paste0("(effect ", if (centre < 0) "+" else metaUI_minus("-"), " ", if (digits > 6L) formatC(abs(centre), format = "e", digits = 1) else formatC(abs(centre), format = "f", digits = digits), ")")
-    p(class = "metaui-note", HTML(paste0("The Exclude extreme effects filter uses <i>z</i> = (effect ", metaUI_minus("-"), " mean of all effects in the full dataset) / their SD = ", numerator, " / ",
+    # Shown in the help of the Exclude extreme effects filter, which it explains.
+    p(class = "metaui-help-text", HTML(paste0("Here <i>z</i> = ", numerator, " / ",
       round_(sd(metaUI__df$metaUI__effect_size), 2), if (nzchar(metaUI_scale(metaUI__df$metaUI__es_type[1])$fit)) paste0(", on the ", metaUI_scale(metaUI__df$metaUI__es_type[1])$fit, " scale") else "", ".")))
   })
+  outputOptions(output, "distribution_note", suspendWhenHidden = FALSE)
 
   # Expandable list of the flagged 1.5-IQR effects with inline per-row details (no scroll jump).
-  output$outlier_list <- renderUI({
+  # The effects beyond 1.5 IQR and their details, built once for both the plot and the list.
+  outlier_rows <- reactive({
     df <- df_filtered()
     effects <- df$metaUI__effect_size
-    qs <- stats::quantile(effects, c(.25, .75))
-    flagged <- df[effects < qs[[1]] - 1.5 * diff(qs) | effects > qs[[2]] + 1.5 * diff(qs), , drop = FALSE]
+    finite <- is.finite(effects)
+    flagged <- df[0, , drop = FALSE]
+    if (any(finite)) {
+      qs <- stats::quantile(effects[finite], c(.25, .75))
+      flagged <- df[finite & (effects < qs[[1]] - 1.5 * diff(qs) | effects > qs[[2]] + 1.5 * diff(qs)), , drop = FALSE]
+      flagged <- flagged[order(flagged$metaUI__effect_size), , drop = FALSE]
+    }
+    list(df = df, flagged = flagged,
+      details = metaUI_outlier_details(flagged, df, metaUI_eff_size_type_label, value_bounds = value_bounds, study_info = metaUI_study_info))
+  })
+  output$outlier_list <- renderUI({
+    rows <- outlier_rows()
+    df <- rows$df
+    flagged <- rows$flagged
     if (!nrow(flagged)) return(p(class = "metaui-note", "No effects lie beyond 1.5 IQR."))
-    flagged <- flagged[order(flagged$metaUI__effect_size), , drop = FALSE]
-    details <- metaUI_outlier_details(flagged, df, metaUI_eff_size_type_label, value_bounds = value_bounds, study_info = metaUI_study_info)
+    details <- rows$details
     # The stored z, which the z-score filter uses, so that the list explains that filter.
     z <- flagged$metaUI__es_z
     shown <- metaUI_show(flagged$metaUI__effect_size, df)
@@ -2539,15 +2552,16 @@ glue_string <- ('
     tags$details(class = "metaui-help", tags$summary(paste0("List the ", nrow(flagged), if (nrow(flagged) == 1L) " effect" else " effects", " beyond 1.5 IQR")),
       div(class = "metaui-scroll", tags$table(class = "table metaui-custom metaui-stats metaui-outliers metaui-stack metaui-stack-named",
         tags$thead(tags$tr(tags$th(name_col_label), if (has_n) tags$th(class = "num", HTML("<i>N</i>")), tags$th(class = "num", "Effect"), tags$th(class = "num", "95% CI"), tags$th(class = "num", HTML("<i>z</i>")), tags$th("Details"))),
-        tags$tbody(lapply(seq_len(nrow(flagged)), function(i) tags$tr(
-          `data-outlier-row` = i - 1L,
-          tags$td(`data-label` = name_col_label, details$title[i]),
-          if (has_n) tags$td(class = "num", `data-label` = "N", if (is.finite(n[i])) format(round(n[i], 1), big.mark = ",") else ""),
-          tags$td(class = "num", `data-label` = "Effect", two(shown[i])),
-          tags$td(class = "num", `data-label` = "95% CI", paste0("[", two(lower[i]), ", ", two(upper[i]), "]")),
-          tags$td(class = "num", `data-label` = "z", two(z[i])),
-          tags$td(`data-label` = "Details", tags$button(type = "button", class = "metaui-outlier-detail-btn", `data-outlier-idx` = i - 1L,
-            `aria-expanded` = "false", `aria-label` = paste("Show full details for", details$title[i]), "Details"))))))),
+        # Rows as one vectorised string: building hundreds of rows tag by tag is slow.
+        tags$tbody(HTML(paste0(\'<tr data-outlier-row="\', seq_len(nrow(flagged)) - 1L, \'">\',
+          \'<td data-label="\', htmltools::htmlEscape(name_col_label, attribute = TRUE), \'">\', htmltools::htmlEscape(details$title), "</td>",
+          if (has_n) paste0(\'<td class="num" data-label="N">\', vapply(n, function(x) if (is.finite(x)) format(round(x, 1), big.mark = ",") else "", character(1)), "</td>") else "",
+          \'<td class="num" data-label="Effect">\', two(shown), "</td>",
+          \'<td class="num" data-label="95% CI">[\', two(lower), ", ", two(upper), "]</td>",
+          \'<td class="num" data-label="z">\', two(z), "</td>",
+          \'<td data-label="Details"><button type="button" class="metaui-outlier-detail-btn" data-outlier-idx="\', seq_len(nrow(flagged)) - 1L,
+          \'" aria-expanded="false" aria-label="\', htmltools::htmlEscape(paste("Show full details for", details$title), attribute = TRUE), \'">Details</button></td></tr>\',
+          collapse = ""))))),
       p(class = "metaui-note", "95% CI: the effect\\u2019s normal sampling interval, without shrinkage. A wide interval marks an imprecise estimate; a narrow one far from the rest is more likely to matter."))
   })
 
@@ -2676,6 +2690,15 @@ glue_string <- ('
       primary = src$primary, refit = FALSE, why = src$why, estimate = estimate, refit_model = src$refit$model, unit = units$unit, problem = units$problem,
       interval = "95% CI") # the fast route only takes metafor models with model-based confidence intervals
   })
+  near_null <- function(table, estimated, null, ratio, ci, unit, units, refit, full) {
+    if (refit || !is.finite(full[["LCL"]]) || !any(estimated)) return("")
+    lo <- table$LCL; hi <- table$UCL; at <- null
+    if (ratio) { lo <- log(lo); hi <- log(hi); at <- 0 }
+    k <- sum(estimated & is.finite(lo) & is.finite(hi) & pmin(abs(lo - at), abs(hi - at)) < 0.1 * (hi - lo))
+    if (!k) return("")
+    paste0("Without ", if (k == 1L) paste("one", unit) else paste(k, units), ", the ", ci, " ends close to ", null,
+      ", so a full refit could mark ", if (k == 1L) "this" else "these", " differently.")
+  }
   loo_show_all <- reactiveVal(FALSE)
   observeEvent(df_filtered(), loo_show_all(FALSE))
   observeEvent(input$loo_all, loo_show_all(!loo_show_all()))
@@ -2719,8 +2742,10 @@ glue_string <- ('
     significance <- sum(table$significance_changes, na.rm = TRUE)
     reading <- paste(reading, if (!is.finite(full[["LCL"]]) || !any(estimated)) "" else if (!significance) paste0("No single ", unit, " changes whether the ", ci, " ", if (excludes) "excludes" else "includes", " ", null, ".") else
       paste0("Leaving out ", if (significance == 1L) paste("<b>one</b>", unit) else paste0("<b>", significance, "</b> ", units), " (each on its own) makes the ", ci, " ", if (excludes) "include" else "exclude", " ", null, ": marked below."),
-      # Benchmarks: with variances held fixed, intervals ending near 0 are sometimes marked differently than after refits, in both directions.
-      if (is.finite(full[["LCL"]]) && any(estimated) && !result$refit) paste0("Intervals that end close to ", null, " can be marked differently when the model is refitted.") else "")
+      # Benchmarks: with variances held fixed, intervals ending near 0 are sometimes marked differently than after refits,
+      # in both directions. Said only when some interval ends within a tenth of its width of no effect
+      # (computed intervals, before truncation at -1 or 1, so clipped intervals are not judged too narrow).
+      near_null(result$table, estimated, null, ratio, ci, unit, units, result$refit, full))
     if (!is.null(bound) && any(estimated)) {
       crossing <- sum(table$crosses_bound, na.rm = TRUE)
       b <- metaUI_loo_bound(bound, ratio)
@@ -2794,7 +2819,7 @@ glue_string <- ('
     df <- df_filtered()
     validate(need(nrow(df) > 0, "No effects in this selection."))
     HTML(metaUI_outlier_plot_html(df, scale_label = metaUI_eff_size_type_label,
-      ratio_scale = ratio_scale, value_bounds = value_bounds, study_info = metaUI_study_info))
+      ratio_scale = ratio_scale, value_bounds = value_bounds, study_info = metaUI_study_info, details = outlier_rows()$details))
   })
 
   # DOWNLOAD ----------------------------------------------------------------

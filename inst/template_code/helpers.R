@@ -899,7 +899,7 @@ metaUI_outlier_details <- function(outliers, df, scale_label = "Effect size", va
   n_rows <- nrow(outliers)
   if (!n_rows) {
     return(list(title = character(), effect_label = character(), tooltip_html = character(),
-      html = character(), summary = character(), records = list()))
+      html = character(), summary = character(), records = list(), mod_keys = character()))
   }
   clean_inline <- function(x) trimws(gsub("[[:space:]]*[\r\n]+[[:space:]]*", " ", as.character(x)))
   esc <- function(x) htmltools::htmlEscape(clean_inline(x))
@@ -924,10 +924,38 @@ metaUI_outlier_details <- function(outliers, df, scale_label = "Effect size", va
   tip_scale <- if (es_type %in% c("ZCOR", "COR")) "r" else scale_label
   info_idx <- if (!is.null(study_info) && nrow(study_info)) match(as.character(outliers$metaUI__study_id), study_info$study) else rep(NA_integer_, n_rows)
 
+  # Each study's reference is formatted once, however many of its effects are flagged.
+  ref_cache <- new.env(parent = emptyenv())
   ref_html_for <- function(idx) {
     if (is.na(idx)) return("")
-    metaUI_study_ref_html(study_info, idx, extra_class = "metaui-outlier-ref", allow_empty = FALSE)
+    key <- as.character(idx)
+    if (is.null(ref_cache[[key]])) ref_cache[[key]] <- metaUI_study_ref_html(study_info, idx, extra_class = "metaui-outlier-ref", allow_empty = FALSE)
+    ref_cache[[key]]
   }
+  # Moderator names and values are cleaned and escaped a column at a time, not cell by cell.
+  mod_keys <- esc(sub("^metaUI__filter_", "", filter_cols))
+  mod_vals <- lapply(filter_cols, function(col) {
+    v <- outliers[[col]]
+    txt <- if (is.numeric(v)) vapply(v, function(x) metaUI_minus(format(round(x, 2), trim = TRUE)), character(1)) else clean_inline(v)
+    txt[is.na(v)] <- "(Missing)"
+    esc(txt)
+  })
+
+  # Text cleaned and escaped a column at a time.
+  study_v <- clean_inline(outliers$metaUI__study_id)
+  study_esc <- esc(study_v)
+  lbl_v <- if (has_es_label) { x <- clean_inline(outliers$metaUI__es_label); x[is.na(outliers$metaUI__es_label)] <- ""; x } else rep("", n_rows)
+  id_v <- if (has_effect_id) { x <- clean_inline(outliers$metaUI__effect_id); x[is.na(outliers$metaUI__effect_id)] <- ""; x } else rep("", n_rows)
+  src_v <- if (has_article) { x <- clean_inline(outliers$metaUI__article_label); x[is.na(outliers$metaUI__article_label)] <- ""; x } else rep("", n_rows)
+  n_v <- if (has_n) vapply(outliers$metaUI__N, function(x) if (is.finite(x)) format(round(x, 1), big.mark = ",", trim = TRUE) else "", character(1)) else rep("", n_rows)
+  es_txt_v <- paste0(two(shown), " [", two(lower), ", ", two(upper), "]")
+  z_txt_v <- two(z)
+  es_txt_esc <- esc(es_txt_v)
+  z_txt_esc <- esc(z_txt_v)
+  n_esc <- esc(n_v)
+  tip_scale_esc <- esc(tip_scale)
+  scale_ci_esc <- esc(paste0(scale_label, " [95% CI]"))
+  scale_label_esc <- esc(scale_label)
 
   titles <- character(n_rows)
   effect_labels <- character(n_rows)
@@ -937,10 +965,8 @@ metaUI_outlier_details <- function(outliers, df, scale_label = "Effect size", va
   records <- vector("list", n_rows)
   for (i in seq_len(n_rows)) {
     study_raw <- as.character(outliers$metaUI__study_id[i])
-    study <- clean_inline(study_raw)
-    raw_lbl <- if (has_es_label && !is.na(outliers$metaUI__es_label[i]) && nzchar(clean_inline(outliers$metaUI__es_label[i]))) {
-      clean_inline(outliers$metaUI__es_label[i])
-    } else ""
+    study <- study_v[i]
+    raw_lbl <- lbl_v[i]
     multi_study <- isTRUE(study_counts[[study_raw]] > 1L)
     if (author_es_label && nzchar(raw_lbl)) {
       # Author-supplied es_label: always prefix with "Effect: " so it never reads as a bare number after a dash.
@@ -950,8 +976,8 @@ metaUI_outlier_details <- function(outliers, df, scale_label = "Effect size", va
     } else {
       show_num <- if (nzchar(raw_lbl)) {
         if (multi_study || !identical(raw_lbl, "1")) raw_lbl else ""
-      } else if (multi_study && has_effect_id && !is.na(outliers$metaUI__effect_id[i]) && nzchar(clean_inline(outliers$metaUI__effect_id[i]))) {
-        clean_inline(outliers$metaUI__effect_id[i])
+      } else if (multi_study && nzchar(id_v[i])) {
+        id_v[i]
       } else ""
       if (nzchar(show_num)) {
         es_title_lbl <- paste("effect", show_num)
@@ -964,40 +990,33 @@ metaUI_outlier_details <- function(outliers, df, scale_label = "Effect size", va
       }
     }
     effect_labels[i] <- es_tip_lbl
-    src_lbl <- if (has_article && !is.na(outliers$metaUI__article_label[i]) && nzchar(clean_inline(outliers$metaUI__article_label[i]))) {
-      clean_inline(outliers$metaUI__article_label[i])
-    } else ""
-    n_val <- if (has_n && is.finite(outliers$metaUI__N[i])) format(round(outliers$metaUI__N[i], 1), big.mark = ",", trim = TRUE) else ""
-    es_txt <- paste0(two(shown[i]), " [", two(lower[i]), ", ", two(upper[i]), "]")
-    z_txt <- two(z[i])
+    src_lbl <- src_v[i]
+    n_val <- n_v[i]
+    es_txt <- es_txt_v[i]
+    z_txt <- z_txt_v[i]
 
     titles[i] <- if (nzchar(es_title_lbl)) paste0(study, " \u2014 ", es_title_lbl) else study
     summaries[i] <- paste0(titles[i], ": ", es_txt,
       if (nzchar(n_val)) paste0(", N = ", n_val) else "", ", z = ", z_txt)
 
-    stat_html <- paste0(esc(tip_scale), " = ", esc(es_txt),
-      if (nzchar(n_val)) paste0(" &middot; <i>N</i> = ", esc(n_val)) else "")
+    stat_html <- paste0(tip_scale_esc, " = ", es_txt_esc[i],
+      if (nzchar(n_val)) paste0(" &middot; <i>N</i> = ", n_esc[i]) else "")
 
     tooltips[i] <- paste0(
-      '<div class="metaui-outlier-tip-study">', esc(study), "</div>",
+      '<div class="metaui-outlier-tip-study">', study_esc[i], "</div>",
       if (nzchar(es_tip_lbl)) paste0('<div class="metaui-outlier-tip-effect">', esc(es_tip_lbl), "</div>") else "",
       '<div class="metaui-outlier-tip-stat">', stat_html, "</div>"
     )
 
     core_items <- c(
-      paste0("<dt>Study</dt><dd>", esc(study), "</dd>"),
+      paste0("<dt>Study</dt><dd>", study_esc[i], "</dd>"),
       if (nzchar(es_row_lbl)) paste0("<dt>Effect</dt><dd>", esc(es_row_lbl), "</dd>"),
-      paste0("<dt>", esc(scale_label), " [95% CI]</dt><dd>", esc(es_txt), "</dd>"),
-      paste0("<dt><i>z</i>-score</dt><dd>", esc(z_txt), "</dd>"),
-      if (nzchar(n_val)) paste0("<dt><i>N</i></dt><dd>", esc(n_val), "</dd>")
+      paste0("<dt>", scale_label_esc, " [95% CI]</dt><dd>", es_txt_esc[i], "</dd>"),
+      paste0("<dt><i>z</i>-score</dt><dd>", z_txt_esc[i], "</dd>"),
+      if (nzchar(n_val)) paste0("<dt><i>N</i></dt><dd>", n_esc[i], "</dd>")
     )
-    mod_pairs <- if (length(filter_cols)) lapply(filter_cols, function(col) {
-      nm <- clean_inline(sub("^metaUI__filter_", "", col))
-      v <- outliers[[col]][i]
-      val_txt <- if (is.na(v)) "(Missing)" else if (is.numeric(v)) metaUI_minus(format(round(v, 2), trim = TRUE)) else clean_inline(v)
-      list(k = esc(nm), v = esc(val_txt))
-    }) else list()
-    mod_items <- if (length(mod_pairs)) vapply(mod_pairs, function(p) paste0("<dt>", p$k, "</dt><dd>", p$v, "</dd>"), character(1)) else character()
+    mod_row <- if (length(filter_cols)) vapply(mod_vals, `[`, character(1), i) else character()
+    mod_items <- if (length(mod_row)) paste0("<dt>", mod_keys, "</dt><dd>", mod_row, "</dd>") else character()
 
     ref_block <- ref_html_for(info_idx[i])
     if (!nzchar(ref_block)) {
@@ -1023,26 +1042,29 @@ metaUI_outlier_details <- function(outliers, df, scale_label = "Effect size", va
     )
     records[[i]] <- list(
       i = i - 1L,
-      study = esc(study),
+      study = study_esc[i],
       effect = if (nzchar(es_row_lbl)) esc(es_row_lbl) else "",
       stat = stat_html,
-      scale_label = esc(paste0(scale_label, " [95% CI]")),
-      es_ci = esc(es_txt),
-      z = esc(z_txt),
-      n = if (nzchar(n_val)) esc(n_val) else "",
+      scale_label = scale_ci_esc,
+      es_ci = es_txt_esc[i],
+      z = z_txt_esc[i],
+      n = if (nzchar(n_val)) n_esc[i] else "",
       ref_html = ref_block,
-      mods = mod_pairs,
+      mods = mod_row,
       title = titles[i],
       summary = summaries[i]
     )
   }
-  list(title = titles, effect_label = effect_labels, tooltip_html = tooltips, html = htmls, summary = summaries, records = records)
+  list(title = titles, effect_label = effect_labels, tooltip_html = tooltips, html = htmls, summary = summaries, records = records,
+    mod_keys = mod_keys)
 }
 
 # Interactive SVG distribution histogram + stacked 1.5-IQR outlier dot strip + embedded JSON payload.
 # Pairs with the responsive Option A (right panel) / Option F (in-plot readout + card) controller in metaui.js.
+# `details` may be passed when the caller already has metaUI_outlier_details() for the same
+# outliers (the effects beyond 1.5 IQR, sorted by effect size), so they are not built twice.
 metaUI_outlier_plot_html <- function(df, scale_label = "Effect size", ratio_scale = FALSE,
-                                     value_bounds = NULL, study_info = NULL) {
+                                     value_bounds = NULL, study_info = NULL, details = NULL) {
   effects <- df$metaUI__effect_size
   finite <- is.finite(effects)
   if (!nrow(df) || !any(finite)) return("")
@@ -1052,7 +1074,7 @@ metaUI_outlier_plot_html <- function(df, scale_label = "Effect size", ratio_scal
   bounds <- c(qs[[1]] - 1.5 * diff(qs[c(1, 3)]), qs[[3]] + 1.5 * diff(qs[c(1, 3)]))
   outliers <- df[effects < bounds[1] | effects > bounds[2], , drop = FALSE]
   if (nrow(outliers)) outliers <- outliers[order(outliers$metaUI__effect_size), , drop = FALSE]
-  details <- metaUI_outlier_details(outliers, df, scale_label = scale_label,
+  if (is.null(details) || length(details$title) != nrow(outliers)) details <- metaUI_outlier_details(outliers, df, scale_label = scale_label,
     value_bounds = value_bounds, study_info = study_info)
   if (!ratio_scale) {
     effects <- metaUI_show(effects, df)
@@ -1174,12 +1196,14 @@ metaUI_outlier_plot_html <- function(df, scale_label = "Effect size", ratio_scal
       }, character(1)),
       collapse = ""
     )
-    pts_json <- lapply(seq_len(n_out), function(i) {
-      rec <- details$records[[i]]
-      rec$x <- round(dx_px[i], 2)
-      rec$y <- round(dy_px[i], 2)
-      rec
-    })
+    # One row per dot; a data frame encodes far faster than a list of records. Moderator
+    # names are sent once (modKeys), and each dot carries its values in the same order.
+    recs <- details$records
+    field <- function(name) vapply(recs, function(r) as.character(r[[name]]), character(1))
+    pts_json <- data.frame(i = seq_len(n_out) - 1L, study = field("study"), effect = field("effect"), stat = field("stat"),
+      scale_label = field("scale_label"), es_ci = field("es_ci"), z = field("z"), n = field("n"), ref_html = field("ref_html"),
+      title = field("title"), summary = field("summary"), x = round(dx_px, 2), y = round(dy_px, 2), stringsAsFactors = FALSE)
+    pts_json$mods <- lapply(recs, function(r) I(r$mods))
   }
 
   payload <- list(
@@ -1190,6 +1214,7 @@ metaUI_outlier_plot_html <- function(df, scale_label = "Effect size", ratio_scal
     mr = mr,
     stripY = round(strip_y, 2),
     dotR = round(dot_r, 2),
+    modKeys = I(details$mod_keys),
     points = pts_json
   )
   json_txt <- jsonlite::toJSON(payload, auto_unbox = TRUE, null = "null")
@@ -1234,9 +1259,6 @@ metaUI_outlier_plot_html <- function(df, scale_label = "Effect size", ratio_scal
       '<span><i class="metaui-leg-dot"></i>not yet viewed</span>',
       '<span><i class="metaui-leg-dot is-v"></i>viewed</span>',
       '<span><i class="metaui-leg-dot is-s"></i>selected</span>',
-      '<span class="metaui-dist-legend-sp"></span>',
-      '<span class="metaui-dist-viewed">Viewed 0 of ', n_out, "</span>",
-      '<button type="button" class="metaui-linkbtn metaui-dist-clear" disabled>Clear marks</button>',
       "</p>"
     )
   } else ""
