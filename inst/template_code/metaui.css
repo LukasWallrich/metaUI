@@ -624,8 +624,7 @@ body .dataTables_wrapper .dataTables_paginate .ellipsis { color: var(--metaui-sl
 .metaui-scroll-note { position: sticky; left: 0; width: max-content; max-width: 100%; margin: 0 0 4px; font-size: .8125rem; color: var(--metaui-slate); }
 .metaui-scroll-note[hidden] { display: none; }
 body table.dataTable thead th:last-child { padding-right: 14px !important; }
-#pcurve_notes, #zcurve_statistics, #funnel_key, #distribution_note { max-width: 760px; }
-#distribution_note { margin-top: 12px; }
+#pcurve_notes, #zcurve_statistics, #funnel_key { max-width: 760px; }
 .metaui-reading { font-size: .9375rem; margin: 4px 0 8px; max-width: 76ch; }
 .metaui-reading b { font-weight: 600; }
 .metaui-methods h4 { margin: 14px 0 4px; }
@@ -962,7 +961,6 @@ body.metaui-show-edit .metaui-author-tag { display: block; margin: .2rem 0 .4rem
 .metaui-leg-dot { display: inline-block; width: 9px; height: 9px; margin-right: 5px; border-radius: 50%; background: var(--metaui-slate); vertical-align: -1px; }
 .metaui-leg-dot.is-v { background: var(--metaui-background); box-shadow: inset 0 0 0 1.5px var(--metaui-slate); }
 .metaui-leg-dot.is-s { background: var(--metaui-accent); box-shadow: 0 0 0 2px var(--metaui-background), 0 0 0 4px var(--metaui-accent); margin: 0 9px 0 4px; }
-.metaui-dist-legend-sp { flex: 1 1 auto; }
 .metaui-linkbtn { padding: 0; border: 0; background: none; color: var(--metaui-accent); font: inherit; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
 .metaui-linkbtn:hover:not(:disabled) { color: var(--metaui-hover); }
 .metaui-linkbtn:focus-visible { outline: 2px solid var(--metaui-accent); outline-offset: 2px; border-radius: 2px; }
@@ -1035,9 +1033,10 @@ body.metaui-show-edit .metaui-author-tag { display: block; margin: .2rem 0 .4rem
 .metaui-det-mods { padding-top: 6px; border-top: 1px solid var(--metaui-rule); }
 .metaui-det-mods h5 { margin: 0 0 3px; font-size: .6875rem; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--metaui-slate); }
 .metaui-mods { margin: 0; font-size: .78rem; line-height: 1.36; }
-.metaui-mods > div { display: grid; grid-template-columns: 10.2em minmax(0, 1fr); column-gap: 8px; break-inside: avoid; }
+.metaui-mods > div { display: grid; grid-template-columns: 10.2em minmax(0, 1fr); column-gap: 8px; align-items: baseline; break-inside: avoid; }
 .metaui-mods dt { font-weight: 600; color: var(--metaui-slate); overflow-wrap: break-word; line-height: 1.28; }
-.metaui-mods dd { margin: 0; overflow-wrap: anywhere; }
+/* Inherit the card's size, also inside a collapsible help section (the outlier list), which sizes dd itself. */
+.metaui-mods dd { margin: 0; font-size: inherit; line-height: inherit; overflow-wrap: anywhere; }
 @container (min-width: 480px) {
   .metaui-det-grid { grid-template-columns: minmax(0, 1fr) minmax(250px, 1fr); grid-template-rows: auto 1fr; }
   .metaui-det-id { grid-column: 1; grid-row: 1; }
@@ -1060,9 +1059,15 @@ body.metaui-show-edit .metaui-author-tag { display: block; margin: .2rem 0 .4rem
 .metaui-outlier-detail-btn:focus-visible { outline: 2px solid var(--metaui-accent); outline-offset: 2px; }
 tr.metaui-outlier-inline-row > td { padding: 6px 0 10px !important; border-top: 0 !important; background: transparent !important; white-space: normal !important; }
 .metaui-ocard-inline { box-shadow: none; }
+/* Numbers and intervals in the outlier list stay on one line. */
+table.metaui-outliers td.num { white-space: nowrap; }
 .metaui-ocard-inline .metaui-oc-count { overflow: hidden; text-overflow: ellipsis; }
 @media (max-width: 767px) {
   table.metaui-outliers.metaui-stack > tbody > tr.metaui-outlier-inline-row { padding: 4px 0 10px; }
   table.metaui-outliers.metaui-stack > tbody > tr.metaui-outlier-inline-row > td { display: block !important; width: 100% !important; padding: 0 !important; }
   table.metaui-outliers.metaui-stack > tbody > tr.metaui-outlier-inline-row > td::before { content: none !important; }
+  /* The button says Details itself, so its cell drops the stacked label and the button spans the card. */
+  table.metaui-outliers.metaui-stack > tbody > tr > td[data-label="Details"] { display: block; padding-top: 6px !important; }
+  table.metaui-outliers.metaui-stack > tbody > tr > td[data-label="Details"]::before { content: none; }
+  table.metaui-outliers.metaui-stack .metaui-outlier-detail-btn { width: 100%; }
 }

@@ -1509,7 +1509,6 @@ document.addEventListener('DOMContentLoaded', function () {
     lastPointerType: 'mouse',
     mouseSeen: false,
     downInsideCard: false,
-    downInsideClear: false,
     downOnDot: false,
     observer: null,
     boundStage: null
@@ -1533,8 +1532,6 @@ document.addEventListener('DOMContentLoaded', function () {
       readout: root ? root.querySelector('.metaui-outlier-readout') : null,
       scard: root ? root.querySelector('.metaui-outlier-stage-card') : null,
       live: root ? root.querySelector('.metaui-dist-live') : null,
-      viewed: root ? root.querySelector('.metaui-dist-viewed') : null,
-      clearBtn: root ? root.querySelector('.metaui-dist-clear') : null,
       selHalo: svg ? svg.querySelector('.metaui-dist-sel-halo') : null,
       selDot: svg ? svg.querySelector('.metaui-dist-sel-dot') : null,
       selRing: svg ? svg.querySelector('.metaui-dist-sel-ring') : null,
@@ -1608,7 +1605,7 @@ document.addEventListener('DOMContentLoaded', function () {
     if (d.mods && d.mods.length) {
       var rows = [];
       for (var k = 0; k < d.mods.length; k++) {
-        rows.push('<div><dt>' + d.mods[k].k + '</dt><dd>' + d.mods[k].v + '</dd></div>');
+        rows.push('<div><dt>' + S.data.modKeys[k] + '</dt><dd>' + d.mods[k] + '</dd></div>');
       }
       mods = '<div class="metaui-det-mods"><h5>Moderators</h5><dl class="metaui-mods">' + rows.join('') + '</dl></div>';
     }
@@ -1687,7 +1684,7 @@ document.addEventListener('DOMContentLoaded', function () {
     var d = S.data.points[i];
     return '<div class="metaui-ocard metaui-ocard-inline" data-inline-idx="' + i + '">' +
       '<div class="metaui-oc-head">' +
-        '<span class="metaui-oc-count"><b>' + d.study + '</b></span>' +
+        '<span class="metaui-oc-count"><b>' + (i + 1) + '</b> of ' + S.data.n + '</span>' +
         '<button type="button" class="metaui-oc-btn metaui-oc-close" data-inline-close="1" aria-label="Close details" title="Close (Esc)">\u00d7</button>' +
       '</div>' +
       cardBodyHTML(d) +
@@ -1827,8 +1824,6 @@ document.addEventListener('DOMContentLoaded', function () {
       }
     }
 
-    if (els.viewed) els.viewed.textContent = 'Viewed ' + S.visited.size + ' of ' + S.data.n;
-    if (els.clearBtn) els.clearBtn.disabled = S.visited.size === 0;
   }
 
   function announce(idx) {
@@ -2004,11 +1999,10 @@ document.addEventListener('DOMContentLoaded', function () {
   document.addEventListener('pointerdown', function (e) {
     var t = e.target;
     S.downInsideCard = !!(t && t.closest && t.closest('[data-card]'));
-    S.downInsideClear = !!(t && t.closest && t.closest('.metaui-dist-clear'));
     if (!t || !t.closest || !t.closest('.metaui-dist-stage')) S.downOnDot = false;
   }, true);
 
-  // Card action buttons (prev, next, close), Clear marks, and click-away closing.
+  // Card action buttons (prev, next, close) and click-away closing.
   document.addEventListener('click', function (e) {
     var t = e.target;
     if (!t || !t.closest) return;
@@ -2028,14 +2022,6 @@ document.addEventListener('DOMContentLoaded', function () {
           }
         }
       }
-      return;
-    }
-
-    var clearBtn = t.closest('.metaui-dist-clear');
-    if (clearBtn) {
-      S.visited.clear();
-      if (S.sel != null) S.visited.add(S.sel);
-      render();
       return;
     }
 
@@ -2087,7 +2073,7 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     // Click-away: any click outside a pinned card and not on a dot closes/unpins.
-    if (S.sel != null && !S.downInsideCard && !S.downInsideClear && !t.closest('[data-card]') && !t.closest('.metaui-dist-stage')) {
+    if (S.sel != null && !S.downInsideCard && !t.closest('[data-card]') && !t.closest('.metaui-dist-stage')) {
       closeDetails(false);
     }
   });
