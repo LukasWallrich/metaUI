@@ -70,8 +70,8 @@ prepare_data <- function(data, study_label, es_field = NULL, se = NULL, pvalue =
                          url = NA, es_type = "SMD", article_label = NA, es_label = NA, na.rm = "es_related",
                          arrange_filters = c("given", "alphabetical", "leave"), keep_missing_level = FALSE, es_id = NULL,
                          variance_scale = NULL, direction = c("unspecified", "positive", "negative"),
-                         categorical_filters = character(), alternatives = list(), primary_label = "As supplied", primary_justification = NULL, counts = NULL, double_zero = c("exclude", "keep"),
-                         fitting_scale = NULL) {
+                         categorical_filters = character(), alternatives = list(), primary_label = "As supplied", counts = NULL, double_zero = c("exclude", "keep"),
+                         fitting_scale = NULL, primary_justification = NULL) {
   if (is.null(url) || !length(url)) url <- NA
   if (is.null(article_label) || !length(article_label)) article_label <- NA
   if (is.null(es_label) || !length(es_label)) es_label <- NA
