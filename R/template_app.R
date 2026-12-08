@@ -2743,8 +2743,9 @@ glue_string <- ('
     reading <- paste(reading, if (!is.finite(full[["LCL"]]) || !any(estimated)) "" else if (!significance) paste0("No single ", unit, " changes whether the ", ci, " ", if (excludes) "excludes" else "includes", " ", null, ".") else
       paste0("Leaving out ", if (significance == 1L) paste("<b>one</b>", unit) else paste0("<b>", significance, "</b> ", units), " (each on its own) makes the ", ci, " ", if (excludes) "include" else "exclude", " ", null, ": marked below."),
       # Benchmarks: with variances held fixed, intervals ending near 0 are sometimes marked differently than after refits,
-      # in both directions. Said only when some interval ends within a tenth of its width of no effect.
-      near_null(table, estimated, null, ratio, ci, unit, units, result$refit, full))
+      # in both directions. Said only when some interval ends within a tenth of its width of no effect
+      # (computed intervals, before truncation at -1 or 1, so clipped intervals are not judged too narrow).
+      near_null(result$table, estimated, null, ratio, ci, unit, units, result$refit, full))
     if (!is.null(bound) && any(estimated)) {
       crossing <- sum(table$crosses_bound, na.rm = TRUE)
       b <- metaUI_loo_bound(bound, ratio)
