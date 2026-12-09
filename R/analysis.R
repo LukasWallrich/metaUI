@@ -1281,14 +1281,15 @@ metaUI_cr2_contrast_df <- function(model, vcov, C) {
   E <- Map(function(e, a) M %*% (e %*% a), attr(vcov, "est_mats"), attr(vcov, "adjustments"))
   U <- lapply(split(seq_len(nrow(model$X)), cl), function(i) model$X[i, , drop = FALSE])
   L <- t(chol(M))
-  CE <- lapply(E, function(e) C %*% e)
-  # s[k, j] = ||c_k' E_j chol(theta_j)'||^2; H[[j]] is contrasts x coefficients.
-  s <- matrix(mapply(function(ce, theta) rowSums((ce %*% t(chol(theta)))^2), CE, attr(vcov, "target")), nrow = nrow(C))
-  H <- Map(function(ce, x) ce %*% x %*% L, CE, U)
+  # Form the study matrices before applying the contrasts, in clubSandwich's order.
+  # A raw year and its intercept can nearly cancel if C is multiplied into E first.
+  s <- matrix(mapply(function(e, theta) rowSums((C %*% (e %*% t(chol(theta))))^2),
+    E, attr(vcov, "target")), nrow = nrow(C))
+  H <- Map(function(e, x) C %*% ((e %*% x) %*% L), E, U)
   vapply(seq_len(nrow(C)), function(k) {
     Hk <- matrix(vapply(H, function(h) h[k, ], numeric(p)), nrow = p)
     d <- colSums(Hk^2)
-    (sum(s[k, ]) - sum(d))^2 / (sum(s[k, ]^2) - 2 * sum(s[k, ] * d) + sum(tcrossprod(Hk)^2))
+    sum(s[k, ] - d)^2 / (sum(s[k, ]^2) - 2 * sum(s[k, ] * d) + sum(tcrossprod(Hk)^2))
   }, numeric(1))
 }
 
