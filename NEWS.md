@@ -1,6 +1,6 @@
 # metaUI 0.2.0.9037
 
-- Multilevel fits on more than 250 effects build the sampling covariance directly for ordinary positive within-study correlations. On 2,638 effects, building the matrix took under 0.01 seconds, down from about two seconds. Other specifications, including nearly singular correlations, retain metafor’s checks and warnings.
+- Multilevel fits on more than 250 effects build the sampling covariance directly for ordinary positive within-study correlations. On 2,638 effects, building the matrix in native R took 0.006–0.026 seconds, down from 1.65–2.57 seconds. Other specifications, including nearly singular correlations, retain metafor’s checks and warnings.
 
 # metaUI 0.2.0.9036
 
