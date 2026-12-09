@@ -53,6 +53,15 @@ test_that("the study-by-study RVE gives robumeta::robu()'s estimates without eff
     for (rho in c(0, .6, .9)) same(x, rho, label = paste("seed", seed, "rho", rho))
     if (n_studies > 5) same(x, .6, cbind(X.Intercept. = 1, z = x$z), label = paste("covariate, seed", seed))
   }
+  # Memory grows linearly: 5,000 effects in 3,000 studies would need 190 MB for one effects-by-effects
+  # matrix and 69 MB for an effects-by-studies one; the whole fit stays far below either.
+  set.seed(9)
+  big <- data.frame(study = rep(seq_len(3000), c(rep(1, 2000), rep(3, 1000))))
+  big$yi <- rnorm(nrow(big), .1, .2); big$vi <- runif(nrow(big), .01, .05)
+  invisible(gc(reset = TRUE)); base <- gc()["Vcells", 6]
+  big_fit <- metaUI:::metaUI_rve_ce(big$yi, big$vi, big$study, .6)
+  expect_lt(gc()["Vcells", 6] - base, 40)
+  expect_true(is.finite(big_fit$reg_table$dfs) && big_fit$reg_table$dfs > 100)
   # The app's fit: same object parts, read the same way, and printable with robumeta's method.
   d <- prepared(fixture())
   fit <- metaUI:::metaUI_rve_fit(d)

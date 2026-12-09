@@ -1410,7 +1410,7 @@ metaUI_rve_fit <- function(df) {
 # small-sample correction of Tipton (2015): the estimates of robumeta::robu(y ~ X, rho = rho,
 # small = TRUE), which the tests check to 1e-10. robu() builds several effects-by-effects matrices,
 # about 55 MB each with 2,600 effects, so one fit needed over 600 MB; this computes the same
-# quantities study by study, and the degrees of freedom through a studies-by-studies matrix.
+# quantities study by study, in memory that grows linearly with the number of effects.
 # The result has the parts of a robu object that metaUI and print() read.
 metaUI_rve_ce <- function(y, v, study, rho = .6, X = matrix(1, length(y), 1, dimnames = list(NULL, "X.Intercept."))) {
   id <- as.integer(factor(study))
@@ -1455,13 +1455,16 @@ metaUI_rve_ce <- function(y, v, study, rho = .6, X = matrix(1, length(y), 1, dim
   VR <- Q %*% meat %*% Q
   se <- sqrt(diag(VR))
   # Satterthwaite degrees of freedom: with G = W^(-1/2) [g_1 ... g_N] and g_j the j-th study's
-  # column of (I - H)' A W X Q, df = tr(GG')^2 / sum((GG')^2), computed from the N x N matrix G'G.
-  WXQ <- rw * (X %*% Q)
+  # column of (I - H)' A W X Q, df = tr(GG')^2 / sum((GG')^2). As Q = (X'WX)^-1, G'G equals
+  # diag(s) - Z'QZ, with s_j = sum(u_j^2 / w_j) and z_j = X_j' u_j, so both terms come from
+  # vectors over studies and p x p matrices, without any effects- or studies-sized matrix.
   dfs <- vapply(seq_len(p1), function(cc) {
-    G <- -WXQ %*% matrix(vapply(seq_len(N), function(j) crossprod(X[rows[[j]], , drop = FALSE], U[[j]][, cc]), numeric(p1)), nrow = p1)
-    for (j in seq_len(N)) G[rows[[j]], j] <- G[rows[[j]], j] + U[[j]][, cc]
-    GtG <- crossprod(G / sqrt(rw))
-    tr(GtG)^2 / sum(GtG^2)
+    s <- vapply(seq_len(N), function(j) sum(U[[j]][, cc]^2 / rw[rows[[j]]]), numeric(1))
+    Z <- matrix(vapply(seq_len(N), function(j) crossprod(X[rows[[j]], , drop = FALSE], U[[j]][, cc]), numeric(p1)), nrow = p1)
+    QZ <- Q %*% Z
+    d <- colSums(Z * QZ)                          # diagonal of Z'QZ
+    QZZt <- QZ %*% t(Z)                           # p x p; tr((QZZ')^2) = sum((Z'QZ)^2)
+    (sum(s) - sum(d))^2 / (sum(s^2) - 2 * sum(s * d) + sum(QZZt * t(QZZt)))
   }, numeric(1))
   t <- b / se
   prob <- 2 * (1 - stats::pt(abs(t), df = dfs))
