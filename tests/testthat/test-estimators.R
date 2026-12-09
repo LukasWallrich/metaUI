@@ -53,12 +53,15 @@ test_that("the direct sparse sampling covariance matches vcalc() and falls back 
   # Shuffled rows give the shuffled matrix, and the fit agrees with the vcalc() fit in either order.
   o <- sample(nrow(df))
   expect_equal(metaUI:::metaUI_che_vcov(df[o, ], .6), metaUI:::metaUI_che_vcov(df, .6)[o, o], tolerance = 0)
-  parts <- function(m) c(m$b, m$se, m$ci.lb, m$ci.ub, m$sigma2)
+  parts <- function(m) {
+    interval <- predict(m)
+    c(m$b, m$se, m$ci.lb, m$ci.ub, interval$pi.lb, interval$pi.ub, m$sigma2)
+  }
   for (rows in list(seq_len(nrow(df)), o)) {
     d <- df[rows, ]; attr(d, "metaUI_correlation") <- .6
     reference <- metafor::rma.mv(d$metaUI__effect_size, V = ref_v(d, .6), random = ~ 1 | metaUI__study_id/metaUI__effect_id,
       data = d, test = "t", dfs = "contain", method = "REML", sparse = TRUE)
-    expect_equal(parts(metaUI:::metaUI_multilevel_fit(d)), parts(reference), tolerance = 1e-9)
+    expect_lt(max(abs(parts(metaUI:::metaUI_multilevel_fit(d)) - parts(reference))), 1e-9)
   }
   # Every other input gets vcalc()'s own result, warnings and errors.
   outcome <- function(expr) {
