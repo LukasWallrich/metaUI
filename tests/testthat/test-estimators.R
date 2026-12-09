@@ -34,6 +34,32 @@ test_that("multilevel (CHE), RVE and one-effect random-effects models match meta
   expect_equal(c(sparse$b, sparse$sigma2), c(dense$b, dense$sigma2), tolerance = 1e-6)
 })
 
+test_that("the study-by-study RVE gives robumeta::robu()'s estimates without effects-by-effects matrices", {
+  same <- function(x, rho, X = NULL, label) {
+    ref <- if (is.null(X)) robumeta::robu(yi ~ 1, data = x, studynum = study, var.eff.size = vi, rho = rho, small = TRUE)
+      else robumeta::robu(yi ~ z, data = x, studynum = study, var.eff.size = vi, rho = rho, small = TRUE)
+    got <- if (is.null(X)) metaUI:::metaUI_rve_ce(x$yi, x$vi, x$study, rho) else metaUI:::metaUI_rve_ce(x$yi, x$vi, x$study, rho, X)
+    cols <- c("b.r", "SE", "t", "dfs", "prob", "CI.L", "CI.U")
+    expect_equal(unname(as.matrix(got$reg_table[cols])), unname(as.matrix(ref$reg_table[cols])), tolerance = 1e-10, label = label)
+    expect_equal(c(got$mod_info$tau.sq, got$mod_info$I.2, sum(got$k), got$N), c(ref$mod_info$tau.sq, ref$mod_info$I.2, sum(ref$k), ref$N), tolerance = 1e-10, label = label)
+    expect_identical(got$reg_table$sig, ref$reg_table$sig, label = label)
+  }
+  for (seed in 1:6) {
+    set.seed(seed)
+    n_studies <- c(3, 8, 25, 60, 12, 40)[seed]
+    k <- sample(1:6, n_studies, replace = TRUE)
+    x <- data.frame(study = sample(sprintf("S%03d", seq_len(n_studies)))[rep(seq_len(n_studies), k)])
+    x$yi <- rnorm(nrow(x), .2, c(.02, .3)[seed %% 2 + 1]); x$vi <- runif(nrow(x), .005, .08); x$z <- rnorm(nrow(x))
+    for (rho in c(0, .6, .9)) same(x, rho, label = paste("seed", seed, "rho", rho))
+    if (n_studies > 5) same(x, .6, cbind(X.Intercept. = 1, z = x$z), label = paste("covariate, seed", seed))
+  }
+  # The app's fit: same object parts, read the same way, and printable with robumeta's method.
+  d <- prepared(fixture())
+  fit <- metaUI:::metaUI_rve_fit(d)
+  expect_s3_class(fit, "robu")
+  expect_output(print(fit), "RVE: Correlated Effects Model")
+})
+
 test_that("directional models need a declared direction and match puniform and weightr on oriented data", {
   m <- metaui_default_models()
   expect_equal(fit(prepared(), m[4:5, ])$table$status, c("unsupported", "unsupported"))
