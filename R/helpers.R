@@ -452,6 +452,29 @@ metaUI_study_details <- function(info) {
   }, character(1))
 }
 
+# Study details formatted when the app is built (study_details.rds), so that the app need not format
+# them each time it starts, including in webR. They are used only while study_info.rds and this file
+# are unchanged since the build; otherwise, or when the file is missing or unreadable, they are
+# formatted afresh.
+metaUI_study_details_key <- function(dir) unname(tools::md5sum(file.path(dir, c("study_info.rds", "helpers.R"))))
+metaUI_study_details_write <- function(dir, info) {
+  path <- file.path(dir, "study_details.rds")
+  unlink(path)
+  if (is.null(info)) return(invisible(FALSE))
+  saveRDS(list(key = metaUI_study_details_key(dir), details = metaUI_study_details(info),
+    reference = metaUI_study_reference(info)), path)
+  invisible(TRUE)
+}
+metaUI_study_details_load <- function(dir, info) {
+  if (is.null(info)) return(list(details = character(), reference = character()))
+  path <- file.path(dir, "study_details.rds")
+  saved <- if (file.exists(path)) tryCatch(readRDS(path), error = function(e) NULL)
+  valid <- function(x) is.character(x) && length(x) == nrow(info)
+  if (is.list(saved) && identical(saved$key, metaUI_study_details_key(dir)) && valid(saved$details) && valid(saved$reference))
+    return(list(details = saved$details, reference = saved$reference))
+  list(details = metaUI_study_details(info), reference = metaUI_study_reference(info))
+}
+
 # Plain one-line reference for hover titles: "Family et al. (year). Title. Journal."
 metaUI_study_reference <- function(info) {
   vapply(seq_len(nrow(info)), function(i) {

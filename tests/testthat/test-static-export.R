@@ -7,13 +7,16 @@ test_that("export_static() writes a static site with the bridge and notices", {
   skip_without_app_packages()
   app <- tempfile(); site <- tempfile(); one_step <- tempfile(); editable <- tempfile()
   on.exit(unlink(c(app, site, one_step, editable), recursive = TRUE), add = TRUE)
-  generate_shiny(prepared(), "Static export fixture", save_to_folder = app, launch_app = FALSE)
+  generate_shiny(prepared(), "Static export fixture", save_to_folder = app, launch_app = FALSE,
+    study_info = data.frame(study = LETTERS[1:8], title = paste("Paper", 1:8)))
   before <- tools::md5sum(file.path(app, c("www/metaui.js", "ui.R")))
   out <- export_static(app, site, subdir = "fixture")
   expect_true(all(file.exists(file.path(out, c("index.html", "app.json", "STATIC-NOTICE.md", "bundled-packages.csv", "metaui-preview/index.html")))))
   expect_true(file.exists(file.path(site, "shinylive-sw.js")) && identical(tools::md5sum(file.path(app, c("www/metaui.js", "ui.R"))), before))
   files <- jsonlite::read_json(file.path(out, "app.json"))
   expect_match(Filter(function(f) f$name == "www/metaui.js", files)[[1]]$content, "Static hosting (shinylive)", fixed = TRUE)
+  # webR starts from the study details formatted at build, not from the native opening results.
+  expect_true("study_details.rds" %in% vapply(files, `[[`, "", "name") && !"opening_results.rds" %in% vapply(files, `[[`, "", "name"))
   expect_true(all(c("metafor", "shiny", "bslib") %in% utils::read.csv(file.path(out, "bundled-packages.csv"))$package))
   expect_silent(parse(text = Filter(function(f) f$name == "ui.R", files)[[1]]$content))
   expect_error(export_static(app, site, subdir = "fixture"), "Destination exists")
