@@ -1399,13 +1399,84 @@ metaUI_rve_fit <- function(df) {
   # With one study robu() fails or gives a zero standard error, which would show as an interval of no width.
   if (length(unique(df$metaUI__study_id)) < 2L) stop("Robust variance estimation needs at least two studies", call. = FALSE)
   rho <- attr(df, "metaUI_correlation")
-  fit <- robumeta::robu(metaUI__effect_size ~ 1, data = df,
-    studynum = df$metaUI__study_id, var.eff.size = df$metaUI__variance,
-    rho = if (is.null(rho)) .6 else rho, small = TRUE)
+  fit <- metaUI_rve_ce(df$metaUI__effect_size, df$metaUI__variance, df$metaUI__study_id, rho = if (is.null(rho)) .6 else rho)
   # Tipton (2015): even corrected tests are unreliable below 4 small-sample degrees of freedom.
   dfs <- as.numeric(fit$reg_table$dfs[1])
   if (is.finite(dfs) && dfs < 4) warning("Small-sample degrees of freedom below 4 (df = ", formatC(dfs, format = "f", digits = 1), ")", call. = FALSE)
   fit
+}
+
+# Robust variance estimation with correlated-effects weights (Hedges, Tipton & Johnson, 2010) and the
+# small-sample correction of Tipton (2015): the estimates of robumeta::robu(y ~ X, rho = rho,
+# small = TRUE), which the tests check to 1e-10. robu() builds several effects-by-effects matrices,
+# about 55 MB each with 2,600 effects, so one fit needed over 600 MB; this computes the same
+# quantities study by study, in memory that grows linearly with the number of effects.
+# The result has the parts of a robu object that metaUI and print() read.
+metaUI_rve_ce <- function(y, v, study, rho = .6, X = matrix(1, length(y), 1, dimnames = list(NULL, "X.Intercept."))) {
+  id <- as.integer(factor(study))
+  o <- order(id)
+  y <- y[o]; v <- v[o]; X <- X[o, , drop = FALSE]; id <- id[o]
+  M <- length(y); N <- max(id); p1 <- ncol(X)
+  k_j <- tabulate(id, N); k <- k_j[id]
+  vbar <- stats::ave(v, id)
+  rows <- split(seq_len(M), id)
+  over_studies <- function(f) Reduce(`+`, lapply(rows, f))
+  # First fit with weights 1 / (k_j * mean variance), then the moment estimator of tau^2.
+  w <- 1 / (k * vbar)
+  V <- solve(crossprod(X, w * X))
+  e <- as.numeric(y - X %*% (V %*% crossprod(X, w * y)))
+  Qe <- sum(w * e^2)
+  tr <- function(A) sum(diag(A))
+  XWJWX <- over_studies(function(i) tcrossprod(colSums(w[i] * X[i, , drop = FALSE])))
+  XWkX <- over_studies(function(i) crossprod(X[i, , drop = FALSE], (w[i] / k[i]) * X[i, , drop = FALSE]))
+  wkXJX <- over_studies(function(i) (w[i[1]] / k[i[1]]) * (tcrossprod(colSums(X[i, , drop = FALSE])) - crossprod(X[i, , drop = FALSE])))
+  denom <- sum(w) - tr(V %*% XWJWX)
+  term1 <- (Qe - N + tr(V %*% XWkX)) / denom
+  term2 <- tr(V %*% wkXJX) / denom
+  tau2 <- max(0, term1 + rho * term2)
+  df_q <- N - tr(V %*% XWkX) - rho * tr(V %*% wkXJX)
+  # Second fit, with tau^2 in the weights.
+  rw <- 1 / (k * (vbar + tau2))
+  Q <- solve(crossprod(X, rw * X))
+  b <- as.numeric(Q %*% crossprod(X, rw * y))
+  e <- as.numeric(y - X %*% b)
+  # CR2: each study's residuals scaled by A_j = (I - X_j Q X_j' W_j)^(-1/2), with eigenvalues
+  # below 1e-10 set to 0.
+  meat <- matrix(0, p1, p1)
+  U <- vector("list", N)
+  for (j in seq_len(N)) {
+    i <- rows[[j]]
+    WX <- rw[i] * X[i, , drop = FALSE]
+    ev <- eigen(diag(length(i)) - X[i, , drop = FALSE] %*% Q %*% t(WX), symmetric = TRUE)
+    A <- ev$vectors %*% (ifelse(ev$values < 1e-10, 0, 1 / sqrt(pmax(ev$values, 1e-10))) * t(ev$vectors))
+    meat <- meat + tcrossprod(crossprod(WX, A %*% e[i]))
+    U[[j]] <- A %*% WX %*% Q
+  }
+  VR <- Q %*% meat %*% Q
+  se <- sqrt(diag(VR))
+  # Satterthwaite degrees of freedom: with G = W^(-1/2) [g_1 ... g_N] and g_j the j-th study's
+  # column of (I - H)' A W X Q, df = tr(GG')^2 / sum((GG')^2). As Q = (X'WX)^-1, G'G equals
+  # diag(s) - Z'QZ, with s_j = sum(u_j^2 / w_j) and z_j = X_j' u_j, so both terms come from
+  # vectors over studies and p x p matrices, without any effects- or studies-sized matrix.
+  dfs <- vapply(seq_len(p1), function(cc) {
+    s <- vapply(seq_len(N), function(j) sum(U[[j]][, cc]^2 / rw[rows[[j]]]), numeric(1))
+    Z <- matrix(vapply(seq_len(N), function(j) crossprod(X[rows[[j]], , drop = FALSE], U[[j]][, cc]), numeric(p1)), nrow = p1)
+    QZ <- Q %*% Z
+    d <- colSums(Z * QZ)                          # diagonal of Z'QZ
+    QZZt <- QZ %*% t(Z)                           # p x p; tr((QZZ')^2) = sum((Z'QZ)^2)
+    (sum(s) - sum(d))^2 / (sum(s^2) - 2 * sum(s * d) + sum(QZZt * t(QZZt)))
+  }, numeric(1))
+  t <- b / se
+  prob <- 2 * (1 - stats::pt(abs(t), df = dfs))
+  half <- stats::qt(.975, dfs) * se
+  reg_table <- data.frame(labels = colnames(X), b.r = b, SE = se, t = t, dfs = dfs, prob = prob,
+    CI.L = b - half, CI.U = b + half,
+    sig = ifelse(prob < .01, "***", ifelse(prob > .01 & prob < .05, "**", ifelse(prob > .05 & prob < .1, "*", ""))))
+  structure(list(reg_table = reg_table, b.r = matrix(b), VR.r = VR, dfs = dfs, k = k_j, N = N, M = M, p = p1 - 1L,
+    mod_info = list(rho = rho, I.2 = max(0, (Qe - df_q) / Qe * 100), tau.sq = tau2, term1 = term1, term2 = term2),
+    mod_label = c("RVE: Correlated Effects Model", "with Small-Sample Corrections"),
+    mod_notice = "Note: If df < 4, do not trust the results", modelweights = "CORR", user_weighting = FALSE,
+    small = TRUE, ml = y ~ 1, labels = colnames(X)), class = c("metaUI_rve", "robu"))
 }
 
 # One cache per server session. Exact keys include all data attributes and model
