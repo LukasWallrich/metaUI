@@ -1406,9 +1406,11 @@ metaUI_che_vcov <- function(df, rho = attr(df, "metaUI_correlation")) {
 # v * 2 / (sqrt(2) * sqrt(2)); fitted estimates, limits and variance components to 1e-9. Returns NULL, so that
 # vcalc() runs with its own checks, warnings and errors, unless the correlation is a single number in
 # (0, 1) (a positive definite block for any study size; 0 would store explicit zeros), every variance
-# is finite and positive, and no study repeats an effect id or has a missing id.
+# is finite and positive, and no study repeats an effect id or has a missing id. Near singularity
+# vcalc() tests the block numerically and may warn, so leave that region to it.
 metaUI_che_vcov_sparse <- function(vi, study, effect, rho) {
-  if (!is.numeric(rho) || length(rho) != 1L || !is.finite(rho) || rho <= 0 || rho >= 1) return(NULL)
+  if (!is.numeric(rho) || is.object(rho) || !is.null(dim(rho)) || length(rho) != 1L || !is.finite(rho) ||
+      rho <= 0 || 1 - rho <= max(sqrt(.Machine$double.eps), length(vi)^2 * .Machine$double.eps)) return(NULL)
   if (!is.numeric(vi) || !all(is.finite(vi) & vi > 0) || anyNA(study) || anyNA(effect)) return(NULL)
   study <- as.character(study)
   if (length(study) != length(vi) || length(effect) != length(vi) ||

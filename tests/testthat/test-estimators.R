@@ -70,7 +70,7 @@ test_that("the direct sparse sampling covariance matches vcalc() and falls back 
   dup <- df; dup$metaUI__effect_id[dup$metaUI__study_id == dup$metaUI__study_id[1]] <- 1L
   na_var <- df; na_var$metaUI__variance[3] <- NA
   zero_var <- df; zero_var$metaUI__variance[3] <- 0
-  cases <- list(list(df, 0), list(df, 1), list(df, -.2), list(df, c(.3, .6)), list(df, NA_real_), list(dup, .6),
+  cases <- list(list(df, 0), list(df, 1), list(df, 1 - .Machine$double.eps), list(df, matrix(.6)), list(df, -.2), list(df, c(.3, .6)), list(df, NA_real_), list(dup, .6),
     list(na_var, .6), list(zero_var, .6), list(df[1:200, ], .6))
   for (case in cases) {
     if (nrow(case[[1]]) > 250) expect_null(metaUI:::metaUI_che_vcov_sparse(case[[1]]$metaUI__variance, case[[1]]$metaUI__study_id, case[[1]]$metaUI__effect_id, case[[2]]))
