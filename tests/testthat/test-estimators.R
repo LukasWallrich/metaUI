@@ -270,6 +270,34 @@ test_that("the session cache and fit reuse return a fit only for identical data,
   expect_identical(metaUI:::metaUI_reuse_fit(result, models, metaUI:::metaUI_code_multilevel, other, function() "fallback"), "fallback")
 })
 
+test_that("rows reused from session fits equal a fresh metaUI_fit_models() table, missing values and order included", {
+  set.seed(4)
+  d <- prepare_data(data.frame(study = rep(1:25, each = 2), es = rnorm(50, .25, .3), se = runif(50, .1, .3)), "study", "es", se = "se", direction = "positive")
+  broken <- metaui_default_models()[1, ]; broken$name <- "Broken"; broken$code <- 'stop("reference failure")'
+  models <- rbind(metaui_default_models(), broken)
+  fresh <- metaUI:::metaUI_fit_models(d, models)$table
+  expect_true(any(fresh$pet_peese_selected) && anyNA(fresh$es) && anyNA(fresh$PI_LCL))
+  same <- function(table, hits) {
+    expect_identical(table$cache_hit, hits)
+    expect_identical(table[setdiff(names(table), c("fit_seconds", "cache_hit"))], fresh[setdiff(names(fresh), "fit_seconds")])
+  }
+  # Every other model (PET without PEESE among them) was fitted before, in a different order and set.
+  done <- rev(seq(1, nrow(models), by = 2))
+  cache <- metaUI:::metaUI_fit_cache(3); cache(d, models[done, ])
+  peek <- attr(cache, "peek_model")
+  same(metaUI:::metaUI_fit_rows(d, models, peekers = list(peek)), seq_len(nrow(models)) %in% done)
+  same(metaUI:::metaUI_fit_rows(d, models), rep(FALSE, nrow(models)))
+  # A row is reused only for identical data and settings.
+  other <- d; other$metaUI__effect_size[1] <- .4
+  expect_false(any(metaUI:::metaUI_fit_rows(other, models[1:2, ], peekers = list(peek))$cache_hit))
+  expect_false(any(metaUI:::metaUI_fit_rows(d, models[1:2, ], correlation = .5, peekers = list(peek))$cache_hit))
+  # With every row reused, nothing is fitted.
+  cache(d, models)
+  rows <- metaUI:::metaUI_fit_rows
+  environment(rows) <- list2env(list(metaUI_fit_models = function(...) stop("unexpected fit")), parent = asNamespace("metaUI"))
+  same(rows(d, models, peekers = list(function(...) NULL, peek)), rep(TRUE, nrow(models)))
+})
+
 test_that("the shipped CC-BY example keeps its membership and reproduces the source's reference fit", {
   root <- system.file("examples", "dannheim", package = "metaUI")
   x <- read.csv(file.path(root, "mental-health.csv"))

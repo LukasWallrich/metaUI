@@ -1569,7 +1569,8 @@ metaUI_fit_cache <- function(max_entries = 3L, limit = 3L, seed = NULL) {
             row = val$table[k, , drop = FALSE],
             fit = val$fits[[k]],
             component = val$components[[k]],
-            loo = val$loo[[k]]
+            loo = val$loo[[k]],
+            part = if (length(val$rows) >= k) val$rows[[k]]
           ))
         }
       }
@@ -1585,6 +1586,33 @@ metaUI_fit_cache <- function(max_entries = 3L, limit = 3L, seed = NULL) {
     invisible(TRUE)
   }
   cached
+}
+
+# The table metaUI_fit_models(df, models, ...) returns, reusing the rows of models a session has already
+# fitted on identical data. Each `peekers` entry is a cache's peek_model(). A model's own row depends
+# only on the data, the settings and its specification, so a reused row is the row a fresh fit returns,
+# apart from fit_seconds; the others are fitted together. cache_hit marks the reused rows. Fits are not kept.
+metaUI_fit_rows <- function(df, models, correlation = .6, aggregation = "unweighted", prediction_level = 95, peekers = list()) {
+  rows <- lapply(seq_len(nrow(models)), function(j) {
+    for (peek in peekers) {
+      hit <- peek(df, models[j, , drop = FALSE], correlation, aggregation)
+      if (is.data.frame(hit$part) && nrow(hit$part) == 1L) return(hit$part)
+    }
+    NULL
+  })
+  missing <- which(vapply(rows, is.null, logical(1)))
+  if (length(missing) == nrow(models)) {
+    table <- metaUI_fit_models(df, models, correlation, aggregation, prediction_level)$table
+    table$cache_hit <- rep(FALSE, nrow(table))
+    return(table)
+  }
+  if (length(missing)) rows[missing] <- metaUI_fit_models(df, models[missing, , drop = FALSE], correlation, aggregation, prediction_level)$rows
+  # As metaUI_fit_assemble() binds them.
+  table <- dplyr::bind_rows(rows)
+  table$pet_peese_selected <- metaUI_pet_peese(table)
+  table$role <- NULL
+  table$cache_hit <- !seq_len(nrow(table)) %in% missing
+  table
 }
 
 # Precomputed default analysis (opening_precompute() in the package). It answers for this
@@ -1974,6 +2002,8 @@ metaUI_fit_assemble <- function(ctx, parts, models = NULL, agg = NULL) {
     fits = lapply(parts, `[[`, "fit"),
     components = lapply(parts, `[[`, "component"),
     loo = lapply(parts, `[[`, "loo"),
+    # Each model's own row, before binding coerces column types across models (metaUI_fit_rows()).
+    rows = lapply(parts, `[[`, "row"),
     fit_data = ctx$df
   )
 }

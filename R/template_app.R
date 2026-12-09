@@ -854,6 +854,7 @@ glue_string <- ('
     sub_spec <- models_to_run[i, , drop = FALSE]
     sub_hit <- attr(subset_fit_cache, "peek_model")(df, sub_spec, correlation_dependent, aggregation_method[1])
     if (is.null(sub_hit) || is.null(sub_hit$row) || nrow(sub_hit$row) != 1L) return(NULL)
+    if (is.data.frame(sub_hit$part)) return(list(row = sub_hit$part, fit = sub_hit$fit, component = sub_hit$component, loo = sub_hit$loo))
     row <- sub_hit$row
     row$cache_hit <- NULL
     row$pet_peese_selected <- NULL
@@ -1388,19 +1389,48 @@ glue_string <- ('
   # Aggregated values meta-analysis ----------------------------------------------
 
 
-  # Six entries cover all computations of one selection; 0 keeps the cache opt-out.
-  comparison_cache <- metaUI_fit_cache(if (<<opts$fit_cache_entries>> == 0) 0L else 6L, limit = 6L)
+  # The session keeps comparison tables, not fits: one entry per selection for its last six selections,
+  # none with fit_cache_entries = 0. Rows of models already fitted on the same data (Summary, other tabs,
+  # the opening analysis) are reused rather than fitted again.
   comparison_models <- models_to_run[models_to_run$code %in% metaUI_summary_codes, , drop = FALSE]
+  comparison_store <- new.env(parent = emptyenv())
+  comparison_store$entries <- list()
+  comparison_limit <- if (<<opts$fit_cache_entries>> == 0) 0L else 6L
+  # Rows differ between computations only by the effect sizes, which the comparison sets itself, so the
+  # selection is keyed on its primary computation, recorded as such in its filters. Author-written
+  # extractions might read anything about the data, so those keep the exact data as their key.
+  comparison_shared_key <- length(metaUI_computation_specs(metaUI__df)) > 0L &&
+    length(metaUI_bg_builtin_indices(comparison_models)) == nrow(comparison_models)
+  comparison_key <- function(df) {
+    if (comparison_shared_key) {
+      df <- metaUI_select_computation(df, "primary", contract = attr(df, "metaUI_source_data"))
+      applied <- attr(df, "metaUI_applied_filters")
+      if (!is.null(applied)) applied$selection[applied$id == "computation"] <- "primary"
+      attr(df, "metaUI_applied_filters") <- applied
+    }
+    list(data = df, models = comparison_models, correlation = correlation_dependent, aggregation = aggregation_method[1])
+  }
   computations_comparison <- eventReactive(input$go, {
     df <- df_filtered()
     if (!nrow(df)) return(data.frame(status = "unsupported", reason = "No eligible rows selected"))
     if (!nrow(comparison_models)) return(data.frame(status = "unsupported", reason = "No multilevel, RVE or random-effects specification is present."))
+    key <- if (comparison_limit > 0L) comparison_key(df)
+    hit <- which(vapply(comparison_store$entries, function(e) identical(e$key, key), logical(1)))
+    if (length(hit)) {
+      entry <- comparison_store$entries[[hit[1]]]
+      comparison_store$entries <- c(list(entry), comparison_store$entries[-hit[1]])
+      entry$table$cache_hit <- rep(TRUE, nrow(entry$table))
+      return(entry$table)
+    }
     choices <- metaUI_computations(metaUI__df)
-    do.call(rbind, lapply(seq_along(choices), function(i) {
-      result <- comparison_cache(metaUI_select_computation(df, unname(choices[i]), contract = attr(df, "metaUI_source_data")), comparison_models,
-        correlation_dependent, aggregation_method[1], prediction_level)$table
+    peekers <- list(attr(fit_cached, "peek_model"), attr(subset_fit_cache, "peek_model"))
+    table <- do.call(rbind, lapply(seq_along(choices), function(i) {
+      result <- metaUI_fit_rows(metaUI_select_computation(df, unname(choices[i]), contract = attr(df, "metaUI_source_data")), comparison_models,
+        correlation_dependent, aggregation_method[1], prediction_level, peekers = peekers)
       data.frame(computation = names(choices)[i], result, row.names = NULL)
     }))
+    if (comparison_limit > 0L) comparison_store$entries <- utils::head(c(list(list(key = key, table = table)), comparison_store$entries), comparison_limit)
+    table
   })
   # Shown like the Summary table; downloads keep all raw columns.
   output$computation_comparison <- renderText({
