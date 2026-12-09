@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">metaUI</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.2.0.9034</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.2.0.9035</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -36,6 +36,10 @@
       <small>Source: <a href="https://github.com/LukasWallrich/metaUI/blob/main/NEWS.md" class="external-link"><code>NEWS.md</code></a></small>
     </div>
 
+    <div class="section level2">
+<h2 class="pkg-version" data-toc-text="0.2.0.9035" id="metaui-0209035">metaUI 0.2.0.9035<a class="anchor" aria-label="anchor" href="#metaui-0209035"></a></h2>
+<ul><li>Robust variance estimation fits in a fraction of the memory. <code><a href="https://rdrr.io/pkg/robumeta/man/robu.html" class="external-link">robumeta::robu()</a></code> builds several effects-by-effects matrices, so with 2,638 effects one fit needed over 600 MB and crashed apps on 1 GB hosts such as shinyapps.io’s free plan (Summary refits, <strong>Effect calculations</strong> and computation switches). metaUI now computes the same correlated-effects model with Tipton’s (2015) small-sample correction study by study: estimates, standard errors, degrees of freedom, tau² and I² match <code><a href="https://rdrr.io/pkg/robumeta/man/robu.html" class="external-link">robumeta::robu()</a></code> to 1e-10 in the tests, the fit adds about 1 MB instead of 570 MB, it runs several times faster, and its stored result is 0.2 MB instead of 58 MB. A full Summary refit of that dataset now peaks at about 860 MB in a 1 GB container, down from out of memory. Custom models can still use <code><a href="https://rdrr.io/pkg/robumeta/man/robu.html" class="external-link">robumeta::robu()</a></code> with <code>extract = "robu"</code>.</li>
+</ul></div>
     <div class="section level2">
 <h2 class="pkg-version" data-toc-text="0.2.0.9034" id="metaui-0209034">metaUI 0.2.0.9034<a class="anchor" aria-label="anchor" href="#metaui-0209034"></a></h2>
 <ul><li>P-curve value labels sit beside their points at every plot width. The space each label needs is now computed from the drawn plot’s size, so labels no longer drift away from their points to avoid lines they would not touch. A label may cover a reference curve, whose line its background masks, but never the observed curve or another label.</li>
