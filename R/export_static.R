@@ -225,7 +225,7 @@ static_r_version <- function(webr_dir) {
 
 # Works on both HTML and the HTML string embedded in generated ui.R.
 static_rewrite_about <- function(text, bundled, r_version) {
-  pattern <- "(?s)<h4>R packages used</h4><div class='metaui-packages'>.*?</div>"
+  pattern <- "(?s)(?:<h4>R packages used</h4>)?<div class='metaui-packages'>.*?</div>"
   if (!grepl(pattern, text, perl = TRUE)) return(text)
   packages <- bundled[!duplicated(bundled$package), c("package", "version")]
   packages <- rbind(data.frame(package = "R", version = r_version), packages)
@@ -234,8 +234,8 @@ static_rewrite_about <- function(text, bundled, r_version) {
   groups <- split(rows, ceiling(seq_along(rows) / ceiling(length(rows) / 3)))
   tables <- vapply(groups, function(x) paste0("<table><tr><th>Package</th><th>Version</th></tr>",
     paste(x, collapse = ""), "</table>"), character(1))
-  replacement <- paste0("<h4>R packages used</h4><div class='metaui-packages'>",
-    "<p>Packages available in the bundled runtime; shared exports can include packages used only by another app.</p>",
+  replacement <- paste0("<div class='metaui-packages'>",
+    "<p>Packages in the bundled webR runtime (shared exports may include packages used only by other apps).</p>",
     paste(tables, collapse = ""), "</div>")
   # Avoid replacement-string escape processing in author code.
   match <- regexpr(pattern, text, perl = TRUE)

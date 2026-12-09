@@ -43,7 +43,7 @@ raw$vr <- round((1 - raw$r^2)^2 / pmax(raw$n - 1, 10), 5)
 d <- prepare_data(
   raw, "study", "r",
   variance = "vr", es_type = "COR", variance_scale = "r", fitting_scale = "r",
-  sample_size = "n", article_label = "source",
+  direction = "unspecified", sample_size = "n", article_label = "source",
   filters = c(Domain = "domain", Year = "year")
 )
 study_info <- data.frame(

@@ -22,7 +22,7 @@ prepare_data(
   keep_missing_level = FALSE,
   es_id = NULL,
   variance_scale = NULL,
-  direction = c("unspecified", "positive", "negative"),
+  direction,
   categorical_filters = character(),
   alternatives = list(),
   primary_label = "As supplied",
@@ -75,7 +75,7 @@ variances against the sample sizes, where these are mapped: r-scale variances ar
 Fisher's z variances to 1 / (N - 3). It warns when they look like the other scale, or when too few rows have N for
 the check. Stating the scale confirms it and silences these warnings.}
 
-\item{direction}{Explicit direction for one-sided bias models: unspecified, positive, or negative.}
+\item{direction}{Required. Expected effect direction for one-sided publication-bias methods: \code{"positive"}, \code{"negative"}, or \code{"unspecified"}. Setting \code{"positive"} or \code{"negative"} enables directional methods (p-curve, p-uniform*, the Hedges-Vevea selection model, and one-sided PET-PEESE); \code{"unspecified"} omits them and uses two-sided PET-PEESE.}
 
 \item{categorical_filters}{Filter columns to convert to factors with radix-sorted (alphabetical) levels. Text and logical filter columns are converted in this way without being named here; naming a factor here re-sorts its levels.}
 
@@ -125,5 +125,5 @@ apps show plain text; a message names the columns changed.
 }
 \examples{
 raw <- data.frame(study = letters[1:4], d = c(.1, .3, -.1, .4), vi = rep(.02, 4))
-prepare_data(raw, "study", "d", variance = "vi")
+prepare_data(raw, "study", "d", variance = "vi", direction = "positive")
 }

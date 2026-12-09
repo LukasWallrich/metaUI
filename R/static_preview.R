@@ -61,7 +61,7 @@ static_precompute <- function(app_dir, dest) {
           tag$children <- list(htmltools::HTML(value))
       }
       if (identical(a$id, "metaui_basis")) tag <- htmltools::tagAppendChildren(tag,
-        htmltools::tags$span(class = "metaui-preview-state", "Saved results for the default selection. The filters and the other tabs start working once the app has loaded, which can take about a minute."))
+        htmltools::tags$span(class = "metaui-preview-state", "Showing precomputed results for the default selection. Filters and other tabs become interactive once the app has loaded (about a minute)."))
       if (identical(a$id, "go")) {
         tag$children <- list("Loading\u2026")
         tag$attribs$`aria-busy` <- "true"

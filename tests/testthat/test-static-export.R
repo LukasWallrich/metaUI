@@ -67,3 +67,16 @@ test_that("the static runtime starts, recovers and downloads without a browser",
     expect_null(attr(result, "status"), info = paste(script, paste(result, collapse = "\n")))
   }
 })
+
+test_that("static_rewrite_about() rewrites new and legacy About package blocks", {
+  bundled <- data.frame(package = c("shiny", "metafor"), version = c("1.9.0", "4.6-0"), stringsAsFactors = FALSE)
+  about_new <- as.character(metaUI:::create_about("Test", contact = "a@b.com"))
+  expect_no_match(about_new, "<h4>R packages used</h4>", fixed = TRUE)
+  expect_no_match(about_new, "suggestions or bug reports", fixed = TRUE)
+  rewritten_new <- metaUI:::static_rewrite_about(about_new, bundled, "4.4.0")
+  expect_match(rewritten_new, "Packages in the bundled webR runtime \\(shared exports may include packages used only by other apps\\)\\.")
+  expect_match(rewritten_new, "<tr><td>R</td><td>4.4.0</td></tr>", fixed = TRUE)
+  legacy <- sub("<div class='metaui-packages'>", "<h4>R packages used</h4><div class='metaui-packages'>", about_new, fixed = TRUE)
+  rewritten_legacy <- metaUI:::static_rewrite_about(legacy, bundled, "4.4.0")
+  expect_identical(rewritten_legacy, rewritten_new)
+})

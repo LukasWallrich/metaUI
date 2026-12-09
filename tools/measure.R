@@ -12,8 +12,10 @@ for (k in c(50,200,1000)) {
   x <- data.frame(study = rep(seq_len(k/2), each=2), id=rep(1:2,k/2),
                   yi = rep(rnorm(k/2,.3,.18),each=2)+rnorm(k,0,.12), vi=runif(k,.01,.05))
   x$se <- sqrt(x$vi); x$p <- 2*pnorm(-abs(x$yi/x$se)); x$N <- 100
-  d <- prepare_data(x,"study","yi",se="se",variance="vi",pvalue="p",sample_size="N",filters="id")
-  if (args[1] == "candidate-directed") d$metaUI__direction <- "positive"
+  pd_args <- list(x,"study","yi",se="se",variance="vi",pvalue="p",sample_size="N",filters="id")
+  if ("direction" %in% names(formals(prepare_data)))
+    pd_args$direction <- if (args[1] == "candidate-directed") "positive" else "unspecified"
+  d <- do.call(prepare_data, pd_args)
   models <- metaui_default_models()
   if (args[1] == "baseline") {
     agg <- function(yi,vi,r=.6) { inv<-solve(tcrossprod(sqrt(vi))*(r+diag(1-r,length(vi)))); c(yi=sum(inv%*%yi)/sum(inv),vi=1/sum(inv)) }

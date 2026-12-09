@@ -17,7 +17,7 @@
 #' @examplesIf metaUI:::metaUI_app_ready()
 #' raw <- data.frame(study = letters[1:6], d = c(.1, .3, -.1, .4, .2, .5),
 #'                   vi = c(.02, .03, .02, .04, .01, .05))
-#' app_data <- prepare_data(raw, "study", "d", variance = "vi")
+#' app_data <- prepare_data(raw, "study", "d", variance = "vi", direction = "positive")
 #' folder <- tempfile("metaui-example-")
 #' generate_shiny(app_data, dataset_name = "Example", save_to_folder = folder,
 #'                launch_app = FALSE)
@@ -65,10 +65,12 @@ metaUI_author_checks <- function(app_dir) {
   # Analyses that cannot run.
   direction_reason <- "Requires explicit positive or negative effect direction"
   if (identical(df$metaUI__direction[1], "unspecified")) {
-    off <- model_names[vapply(report$models, function(m) identical(m$reason, direction_reason), logical(1))]
-    off <- c(off, if (isTRUE(grepl("direction", report$pcurve$reason))) "p-curve")
-    if (length(off)) add(paste0("No expected direction is set, so ", and_list(off), if (length(off) == 1L) " is" else " are",
-      " not estimated, and PET-PEESE tests two-sided. If your hypothesis predicts the direction of the effects, set ",
+    omitted <- if (!is.null(authoring$omitted_directional)) as.character(unlist(authoring$omitted_directional)) else character()
+    off <- unique(c(omitted,
+      model_names[vapply(report$models, function(m) identical(m$reason, direction_reason), logical(1))],
+      if (isTRUE(grepl("direction", report$pcurve$reason))) "p-curve"))
+    if (length(off)) add(paste0("Direction is set to \"unspecified\", so ", and_list(off), if (length(off) == 1L) " is" else " are",
+      " omitted, and PET-PEESE tests two-sided. If your hypothesis predicts the direction of the effects, set ",
       "`direction = \"positive\"` or `\"negative\"` in `prepare_data()`."), "pcurve")
   }
   table <- opening$fit$value$table
@@ -160,7 +162,7 @@ metaUI_author_checks <- function(app_dir) {
       add("Visitors see the default selection's results as fitted when you built the app. If your models draw random numbers or read data that can change, either say in their `description` that visitors see the results from the build, or set `options = list(opening_results = FALSE)` in `generate_shiny()` to fit them afresh for each visitor.")
     undescribed <- unlist(authoring$undescribed_models)
     if (length(undescribed))
-      add(paste0("Methods does not describe ", quote_list(undescribed), ". Add `description` to the metaui_model() call of each."), "summary")
+      add(paste0("Methods shows only the R code for ", quote_list(undescribed), ". Add `description` to the metaui_model() call of each for a plain-language summary."), "summary")
     uncovered <- unlist(authoring$uncovered_intervals)
     if (length(uncovered))
       add(paste0("The interval ", if (length(uncovered) == 1L) "label" else "labels", " of ", quote_list(uncovered), " ", if (length(uncovered) == 1L) "states" else "state",

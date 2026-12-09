@@ -78,7 +78,7 @@ test_that("exported Quarto file reproduces the analysis in clean R and renders v
   skip_on_cran(); skip_without_app_packages()
   root <- tempfile(); dir.create(root); on.exit(unlink(root, recursive = TRUE))
   x <- fixture(); x$r <- x$yi / 2; x$vr <- x$vi / 4; x$z <- atanh(x$r); x$vz <- x$vr / (1 - x$r^2)^2
-  d <- prepare_data(x, "study", "r", variance = "vr", es_id = "id", es_type = "COR", variance_scale = "r",
+  d <- prepare_data(x, "study", "r", variance = "vr", es_id = "id", es_type = "COR", variance_scale = "r", direction = "unspecified",
     alternatives = list(Z = list(es_field = "z", variance = "vz", es_type = "ZCOR", variance_scale = "z", justification = "Fisher z")))
   app_dir <- file.path(root, "app")
   suppressMessages(generate_shiny(d, "Export correlations", models = metaui_default_models()[1, ], bayesian = list(enabled = TRUE),

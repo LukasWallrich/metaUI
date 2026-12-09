@@ -34,7 +34,7 @@ test_that("moderator tests extend the primary model, match clubSandwich HTZ, and
   set.seed(4); ind <- data.frame(study = paste0("S", 1:10), yi = rnorm(10, .3, .2), vi = runif(10, .01, .05), g = factor(rep(c("a", "b", "c"), c(2, 4, 4))))
   ref_k <- metafor::rma(yi, vi, mods = ~ g, data = ind, test = "knha")
   old <- options(contrasts = c("contr.sum", "contr.poly")); on.exit(options(old))
-  fk <- metaUI:::metaUI_moderator_fit(prepare_data(ind, "study", "yi", variance = "vi", filters = c(g = "g")), "metaUI__filter_g")
+  fk <- metaUI:::metaUI_moderator_fit(prepare_data(ind, "study", "yi", variance = "vi", filters = c(g = "g"), direction = "unspecified"), "metaUI__filter_g")
   expect_identical(fk$method, "knha")
   expect_equal(c(fk$model$QMp, fk$levels$b), c(ref_k$QMp, as.numeric(predict(ref_k, newmods = rbind(c(0, 0), c(1, 0), c(0, 1)))$pred)), tolerance = 1e-8)
 })
@@ -44,7 +44,7 @@ test_that("the fast leave-one-out route equals metafor with fixed variance compo
   x$id <- stats::ave(seq_len(nrow(x)), x$study, FUN = seq_along)
   x$yi <- round(stats::rnorm(nrow(x), .3, .25), 3); x$vi <- round(stats::runif(nrow(x), .01, .06), 4)
   x$yi[x$study == "S6"] <- x$yi[x$study == "S6"] + .8; x$source <- ifelse(x$study %in% c("S1", "S6"), "A", paste("Source", x$study))
-  d <- prepare_data(x, "study", "yi", variance = "vi", es_id = "id", article_label = "source")
+  d <- prepare_data(x, "study", "yi", variance = "vi", es_id = "id", article_label = "source", direction = "unspecified")
   model <- metaUI:::metaUI_multilevel_fit(d)
   loo <- metaUI:::metaUI_loo_blocks(model, d, c(model$b, model$ci.lb, model$ci.ub)); expect_null(loo$reason)
   fixed_without <- function(left_out) {
@@ -66,7 +66,7 @@ test_that("the fast leave-one-out route equals metafor with fixed variance compo
   refit <- metaUI:::metaUI_multilevel_fit(d[d$metaUI__study_id != "S6", ])
   expect_equal(unlist(slow[slow$study == "S6", c("es", "LCL", "UCL")], use.names = FALSE), c(as.numeric(refit$b), refit$ci.lb, refit$ci.ub), tolerance = 1e-8)
   # One effect per study: Hartung-Knapp random-effects model left out with tau2 fixed.
-  d1 <- prepare_data(x[!duplicated(x$study), ], "study", "yi", variance = "vi", es_id = "id")
+  d1 <- prepare_data(x[!duplicated(x$study), ], "study", "yi", variance = "vi", es_id = "id", direction = "unspecified")
   fits1 <- metaUI:::metaUI_fit_models(d1, metaui_default_models(one_effect_per_study = TRUE)[1, ])
   full <- metaUI:::metaUI_univariate(d1$metaUI__effect_size, d1$metaUI__se, method = "REML")
   ref1 <- metafor::rma.uni(d1$metaUI__effect_size[-1], sei = d1$metaUI__se[-1], tau2 = full$tau2, test = "knha")
@@ -212,7 +212,7 @@ test_that("background Summary refitting respects fit_cache_entries = 0 and clear
     while (isTRUE(bg_state$active) && proc.time()[["elapsed"]] < deadline) later::run_now(0.05)
     session$flushReact()
     expect_false(isTRUE(bg_state$active))
-    expect_match(output$calculation_status, "Summary models fit when you open Summary", fixed = TRUE)
+    expect_match(output$calculation_status, "Summary models will fit when you open Summary", fixed = TRUE)
     # Restore and confirm foreground Summary retry works.
     env$metaUI_fit_prepare <- orig_prepare
     session$setInputs(metaui_tabs = "Summary")
@@ -546,7 +546,7 @@ test_that("Outlier diagnostics updates LOO heading for source mode, places Show 
     n = rep(100, 22),
     stringsAsFactors = FALSE
   )
-  d <- prepare_data(x, "study", "r", variance = "vr", es_type = "COR",
+  d <- prepare_data(x, "study", "r", variance = "vr", es_type = "COR", direction = "unspecified",
     variance_scale = "r", fitting_scale = "r", sample_size = "n", article_label = "source")
   path <- tempfile("metaui-r7-loo-"); on.exit(unlink(path, recursive = TRUE), add = TRUE)
   m2 <- metaui_default_models()[1:2, ]
@@ -567,12 +567,10 @@ test_that("Outlier diagnostics updates LOO heading for source mode, places Show 
     expect_match(ol_html, 'data-label="Details"', fixed = TRUE)
     # LOO heading matches study mode initially, then switches to multi-study source mode cleanly.
     h_study <- as.character(output$loo_heading$html)
-    expect_match(h_study, "without one study?", fixed = TRUE)
-    expect_match(h_study, "each study left out", fixed = TRUE)
+    expect_match(h_study, "Leave-one-study-out sensitivity", fixed = TRUE)
     session$setInputs(loo_unit = "source")
     h_src <- as.character(output$loo_heading$html)
-    expect_match(h_src, "without one source?", fixed = TRUE)
-    expect_match(h_src, "each source left out", fixed = TRUE)
+    expect_match(h_src, "Leave-one-source-out sensitivity", fixed = TRUE)
     # Show all / CSV controls exist and sit ABOVE the LOO table both collapsed and expanded.
     p_collapsed <- as.character(output$loo_panel$html)
     pos_all_c <- regexpr('id="loo_all"', p_collapsed, fixed = TRUE)[1]

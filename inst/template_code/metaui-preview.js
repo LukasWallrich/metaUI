@@ -27,7 +27,7 @@
     status.id = 'metaui-startup-status'; status.setAttribute('role', 'status');
     status.setAttribute('aria-live', 'polite');
     status.style.cssText = 'position:fixed;bottom:0;left:0;right:0;margin:0;padding:0.6em 1em;background:#fff8e5;color:#333;border-top:1px solid #ddd;z-index:10';
-    status.textContent = 'The interactive version could not start. The precomputed Summary remains available. Try reloading in a modern desktop browser.';
+    status.textContent = 'The interactive app failed to start, though the precomputed Summary remains available. Try reloading in a different desktop browser.';
     document.body.appendChild(status);
   }
   var timer = setTimeout(unavailable, timeout);

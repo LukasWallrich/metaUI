@@ -76,9 +76,9 @@ metaUI_exclusions_html <- function(report) {
   shown <- ifelse(reasons %in% names(plain), plain[reasons], reasons)
   counts <- table(factor(shown, levels = unique(shown)))
   number <- function(x) format(x, big.mark = ",")
-  paste0("<p class='metaui-note metaui-exclusions'>The app uses ", number(report$retained_rows), " of the ", number(report$input_rows),
-    " effects supplied. ", number(NROW(dropped)), if (NROW(dropped) == 1L) " was" else " were", " left out when the app was built: ",
-    htmltools::htmlEscape(paste0(counts, " with ", names(counts), collapse = "; ")), ".</p>")
+  paste0("<p class='metaui-note metaui-exclusions'>Uses ", number(report$retained_rows), " of ", number(report$input_rows),
+    " supplied effects; ", number(NROW(dropped)), if (NROW(dropped) == 1L) " was" else " were", " excluded at build (",
+    htmltools::htmlEscape(paste0(counts, " with ", names(counts), collapse = "; ")), ").</p>")
 }
 
 #' Create the about text for the app
@@ -115,7 +115,7 @@ create_about <- function(dataset_name, date = format(Sys.Date(), "%d %b %Y"), ci
           <p><b>Last update:</b> {date}</p>
           {if (citation != '') glue::glue('<p><b>Citation:</b> {citation}</p>') else ''}
           {if (osf_link != '') glue::glue('<p><b>Data and materials:</b> <a href=\"{osf_link}\">{osf_link}</a></p>') else ''}
-          {if (contact != '') glue::glue('<p><b>Contact</b> (suggestions or bug reports): {contact}</p>') else ''}
+          {if (contact != '') glue::glue('<p><b>Contact:</b> {contact}</p>') else ''}
           <p>Created with <a href='https://github.com/LukasWallrich/metaUI'>metaUI</a> v{utils::packageVersion('metaUI')}</p>
           ")
 
@@ -138,7 +138,7 @@ create_about <- function(dataset_name, date = format(Sys.Date(), "%d %b %Y"), ci
     chunks <- split(seq_along(req_packages), ceiling(seq_along(req_packages) / per_col))
 
     HTML(paste0(
-      out, "<details class='metaui-help'><summary>Software versions</summary><h4>R packages used</h4><div class='metaui-packages'>",
+      out, "<details class='metaui-help'><summary>Software versions</summary><div class='metaui-packages'>",
       purrr::map(chunks, \(idx) {
         glue::glue(
           "<table><tr><th>Package</th><th>Version</th></tr>\n",
@@ -221,7 +221,7 @@ create_about <- function(dataset_name, date = format(Sys.Date(), "%d %b %Y"), ci
 #' @examplesIf metaUI:::metaUI_app_ready()
 #' raw <- data.frame(study = letters[1:6], d = c(.1, .3, -.1, .4, .2, .5),
 #'                   vi = c(.02, .03, .02, .04, .01, .05))
-#' app_data <- prepare_data(raw, "study", "d", variance = "vi")
+#' app_data <- prepare_data(raw, "study", "d", variance = "vi", direction = "positive")
 #' folder <- tempfile("metaui-example-")
 #' generate_shiny(app_data, dataset_name = "Example",
 #'                primary_model = "Random-Effects Model",
@@ -328,6 +328,7 @@ generate_shiny <- function(dataset, dataset_name, eff_size_type_label = NA,
 
   models_from_function <- models
 
+  omitted_directional <- character()
   if (is.character(models)) {
     metaUI_check_models_file(models)
     # Mirror the generated app: caller's attached packages are visible, global.R attaches dplyr,
@@ -347,10 +348,26 @@ generate_shiny <- function(dataset, dataset_name, eff_size_type_label = NA,
         "Hartung-Knapp interval) instead of the multilevel model and robust variance estimation. ",
         "To keep those, pass models = metaui_default_models().")
     }
+    # Without an expected direction, directional bias models cannot run, so omit them from default builds.
+    if (identical(models, metaui_default_models) && identical(as.character(dataset$metaUI__direction[1]), "unspecified")) {
+      directional <- c("P-uniform star", "Hedges-Vevea Selection Model")
+      omitted_directional <- intersect(directional, models_to_run$name)
+      models_to_run <- models_to_run[!models_to_run$name %in% directional, , drop = FALSE]
+    }
   } else if (is.data.frame(models)) {
     models_to_run <- models
   } else {
     stop("models must be metaui_model() rows, a function returning them, or the path to an R file that creates them.", call. = FALSE)
+  }
+  if (identical(as.character(dataset$metaUI__direction[1]), "unspecified")) {
+    if (isTRUE(primary_model %in% omitted_directional))
+      stop("primary_model \"", primary_model, "\" requires an expected direction; set direction = \"positive\" or \"negative\" in prepare_data().", call. = FALSE)
+    omitted_list <- c(omitted_directional, "P-curve")
+    omitted_text <- if (length(omitted_list) == 1L) omitted_list else if (length(omitted_list) == 2L) paste(omitted_list, collapse = " and ") else paste0(paste(omitted_list[-length(omitted_list)], collapse = ", "), ", and ", omitted_list[length(omitted_list)])
+    message("direction = \"unspecified\" in prepare_data(), so ",
+      omitted_text, if (length(omitted_list) == 1L) " is" else " are",
+      " omitted and PET-PEESE uses a two-sided intercept test. If your hypothesis predicts a direction, ",
+      "set direction = \"positive\" or \"negative\".")
   }
   metaUI_check_models(models_to_run, if (is.character(models)) models)
 
@@ -457,15 +474,6 @@ generate_shiny <- function(dataset, dataset_name, eff_size_type_label = NA,
   about <- paste0(about, metaUI_exclusions_html(report),
                   "<details class='metaui-help'><summary>Technical record: data mapping and analysis settings</summary><pre tabindex='0' role='region' aria-label='Technical record'>",
                   htmltools::htmlEscape(jsonlite::toJSON(report, auto_unbox = TRUE, pretty = TRUE, na = "null"), attribute = TRUE), "</pre></details>")
-  # Author-set choices, for the checklist and preview_app(); not part of About's technical record.
-  given <- function(x) !is.null(x) && length(x) && !is.na(x[1]) && nzchar(trimws(as.character(x[1])))
-  report$authoring <- list(label_default = label_default, label = eff_size_type_label, citation = given(about_args$citation),
-    contact = given(about_args$contact), osf_link = given(about_args$osf_link), custom_models = !package_models,
-    undescribed_models = I(if (package_models) character() else setdiff(models_to_run$name[if ("description" %in% names(models_to_run))
-      is.na(models_to_run$description) | !nzchar(models_to_run$description) else TRUE],
-      c(metaui_default_models()$name, metaui_default_models(one_effect_per_study = TRUE)$name, metaUI_bayesian_spec(list(enabled = TRUE, tau_scale = .5))$name))),
-    uncovered_intervals = I(if (package_models) character() else metaUI_uncovered_intervals(models_to_run, if (!is.null(bayesian)) metaUI_bayesian_spec(bayesian)$code)),
-    correlation_default = is.null(options$correlation_dependent), study_info = !is.null(study_info))
   defaults_models <- dplyr::bind_rows(metaui_default_models(), metaui_default_models(one_effect_per_study = TRUE)[1, ])
   opts$known_interval_models <- models_to_run$name[vapply(seq_len(nrow(models_to_run)), function(i) {
     idx <- match(models_to_run$name[i], defaults_models$name)
@@ -473,6 +481,24 @@ generate_shiny <- function(dataset, dataset_name, eff_size_type_label = NA,
       identical(as.list(models_to_run[i, names(defaults_models), drop = FALSE]),
       as.list(defaults_models[idx, , drop = FALSE]))
   }, logical(1))]
+  # Author-set choices, for the checklist and preview_app(); not part of About's technical record.
+  given <- function(x) !is.null(x) && length(x) && !is.na(x[1]) && nzchar(trimws(as.character(x[1])))
+  report$authoring <- list(label_default = label_default, label = eff_size_type_label, citation = given(about_args$citation),
+    contact = given(about_args$contact), osf_link = given(about_args$osf_link), custom_models = !package_models,
+    undescribed_models = I(if (package_models) character() else setdiff(models_to_run$name[if ("description" %in% names(models_to_run))
+      is.na(models_to_run$description) | !nzchar(models_to_run$description) else TRUE],
+      c(opts$known_interval_models, if (!is.null(bayesian)) metaUI_bayesian_spec(bayesian)$name))),
+    uncovered_intervals = I(if (package_models) character() else metaUI_uncovered_intervals(models_to_run, if (!is.null(bayesian)) metaUI_bayesian_spec(bayesian)$code)),
+    omitted_directional = I(omitted_directional),
+    correlation_default = is.null(options$correlation_dependent), study_info = !is.null(study_info))
+  if (length(report$authoring$undescribed_models)) {
+    undesc <- as.character(report$authoring$undescribed_models)
+    message("Custom model", if (length(undesc) == 1L) " " else "s ",
+      paste0("\"", undesc, "\"", collapse = ", "),
+      " lack", if (length(undesc) == 1L) "s" else "",
+      " a description; Methods will show only the R code until you add `description` to metaui_model().")
+  }
+  opts$has_custom_models <- !package_models
   ui <- generate_ui(dataset, dataset_name, about, filter_popups, opts = opts)
   server <- generate_server(dataset, opts = opts)
 
@@ -537,10 +563,12 @@ generate_shiny <- function(dataset, dataset_name, eff_size_type_label = NA,
   utils::write.csv(versions, file.path(save_to_folder, "dependencies.csv"), row.names = FALSE)
   file.copy(system.file("COPYRIGHTS", package = "metaUI"), file.path(save_to_folder, "COPYRIGHTS"), overwrite = TRUE)
   # Could consider keeping all labels in this file - but then ui.R needs less readable glue::glue syntax
+  custom_specs <- models_to_run[!models_to_run$name %in% c(opts$known_interval_models, if (is.null(bayesian)) character() else "Bayesian normal-normal model"), , drop = FALSE]
   writeLines(labels_and_options(dataset_name, correlation, primary_model, primary_note = opts$primary_note, bayesian = !is.null(bayesian), scale = dataset$metaUI__es_type[1], custom_models = !package_models, random_default = random_default,
     aggregation = aggregation, prediction_level = opts$prediction_level, defaults = opts$known_interval_models,
-    model_descriptions = { custom <- models_to_run[!models_to_run$name %in% c(opts$known_interval_models, if (is.null(bayesian)) character() else "Bayesian normal-normal model"), , drop = FALSE]
-      stats::setNames(if ("description" %in% names(custom)) as.character(custom$description) else rep(NA_character_, nrow(custom)), custom$name) },
+    model_descriptions = stats::setNames(if ("description" %in% names(custom_specs)) as.character(custom_specs$description) else rep(NA_character_, nrow(custom_specs)), custom_specs$name),
+    model_codes = stats::setNames(as.character(custom_specs$code), custom_specs$name),
+    multi_effect = anyDuplicated(dataset$metaUI__study_id) > 0L,
     effects = nrow(dataset), studies = length(unique(dataset$metaUI__study_id)),
     strip = metaUI_effects_strip(metaUI_show(dataset$metaUI__effect_size, dataset), eff_size_type_label, metaUI_scale(dataset$metaUI__es_type[1])$ratio),
     citation = if (is.null(about_args$citation)) "" else as.character(about_args$citation), intro = if (is.null(opts$intro)) "" else as.character(opts$intro)), file.path(save_to_folder, "labels_and_options.R"))

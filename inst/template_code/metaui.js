@@ -568,6 +568,8 @@
       Shiny.setInputValue('sample_view', value, { priority: 'event' });
     } else if (this.classList.contains('metaui-loo-unit')) {
       Shiny.setInputValue('loo_unit', value, { priority: 'event' });
+    } else if (this.classList.contains('metaui-bias-effect')) {
+      Shiny.setInputValue('bias_effect_selection', value, { priority: 'event' });
     }
   });
   // The server sends one page at a time, so a new page takes on the visitor's current view.
@@ -927,8 +929,7 @@
     if (status) clearTimeout(status.metauiTimer);
     // Filters changed but not applied are not in the link, which holds the results shown.
     var pending = document.querySelector('#metaui_stale_banner.metaui-visible');
-    var copied = 'Copied' + (pending ? ': the link is for the results shown, not your new filters, until you update.' :
-      page ? '. The link opens once the app has loaded, which can take about a minute.' : '');
+    var copied = pending ? 'Copied. This link reflects the current results, not your unapplied filter changes.' : 'Copied.';
     if (button.metauiOrigHtml === undefined) button.metauiOrigHtml = button.innerHTML;
     var resetButton = function () {
       clearTimeout(button.metauiTimer);
@@ -948,13 +949,13 @@
         }, 3000);
         if (!status) return;
         status.classList.remove('metaui-copy-fallback');
-        status.classList.toggle('sr-only', !(pending || page));
+        status.classList.toggle('sr-only', !pending);
         status.textContent = copied;
         status.metauiTimer = setTimeout(function () {
           if (seq !== button.metauiCopySeq) return;
           status.textContent = '';
           status.classList.remove('sr-only');
-        }, pending || page ? 8000 : 3000);
+        }, pending ? 8000 : 3000);
         return;
       }
       resetButton();
@@ -1493,7 +1494,7 @@ document.addEventListener('DOMContentLoaded', function () {
 (function ($) {
   'use strict';
   var CUE = '<i class="metaui-cue-dot" aria-hidden="true"></i>';
-  var KEYS_HTML = '<span class="metaui-keys-hint"><kbd>&#8592;</kbd> <kbd>&#8594;</kbd> step to the neighbouring effect, <kbd>Esc</kbd> closes.</span>';
+  var KEYS_HTML = '<span class="metaui-keys-hint">Use <kbd>&#8592;</kbd> <kbd>&#8594;</kbd> to step between effects and <kbd>Esc</kbd> to close.</span>';
   var HELP_A = 'Dots mark effects more than 1.5 interquartile ranges (IQR) beyond the middle 50%. ' + KEYS_HTML;
   var HELP_F = HELP_A;
 
@@ -1640,8 +1641,8 @@ document.addEventListener('DOMContentLoaded', function () {
       '</div>';
     } else {
       head = '<div class="metaui-oc-head metaui-oc-head-preview">' +
-        '<span class="metaui-oc-count"><b>Under the pointer</b></span>' +
-        '<span class="metaui-oc-cue">' + CUE + (opts.cue || 'Click the dot to keep it open') + '</span>' +
+        '<span class="metaui-oc-count"><b>Preview</b></span>' +
+        '<span class="metaui-oc-cue">' + CUE + (opts.cue || 'Click to pin') + '</span>' +
       '</div>';
     }
     return head + cardBodyHTML(d);
@@ -1662,8 +1663,8 @@ document.addEventListener('DOMContentLoaded', function () {
     var touch = touchFirst();
     if (h == null || h === s) {
       var idle;
-      if (s == null) idle = touch ? 'Tap a dot to open its details below.' : 'Move over a dot to see which effect it is; click it to open its details below.';
-      else idle = touch ? 'Tap another dot to switch to it.' : 'Move over another dot to see which effect it is; click it to switch.';
+      if (s == null) idle = touch ? 'Tap a dot to open its details below.' : 'Hover over a dot to preview it, or click to open its details below.';
+      else idle = touch ? 'Tap another dot to switch to it.' : 'Hover over another dot to preview it, or click to switch.';
       return '<div class="metaui-lb metaui-lb-idle">' + idle + '</div>';
     }
     var d = S.data.points[h];
@@ -1713,10 +1714,13 @@ document.addEventListener('DOMContentLoaded', function () {
     S.layout = nextLayout;
     els.grid.dataset.layout = nextLayout;
     if (els.help) {
-      var wantHelp = nextLayout === 'a' ? HELP_A : HELP_F;
-      if (els.help.dataset.layoutHelp !== nextLayout) {
-        els.help.dataset.layoutHelp = nextLayout;
-        els.help.innerHTML = wantHelp;
+      els.help.hidden = !hasOut;
+      if (hasOut) {
+        var wantHelp = nextLayout === 'a' ? HELP_A : HELP_F;
+        if (els.help.dataset.layoutHelp !== nextLayout) {
+          els.help.dataset.layoutHelp = nextLayout;
+          els.help.innerHTML = wantHelp;
+        }
       }
     }
     if (!hasOut || !els.root) {
@@ -1792,8 +1796,7 @@ document.addEventListener('DOMContentLoaded', function () {
             return '<div class="metaui-oc-head"><span class="metaui-oc-count"><b>' + S.data.n +
               (S.data.n === 1 ? ' effect' : ' effects') + '</b> beyond 1.5 IQR</span></div>' +
               '<div class="metaui-idle-body">' +
-                '<p><b>Move over a dot</b> to preview its reference, effect size and moderators here.</p>' +
-                '<p>' + CUE + '<b>Click the dot</b> to keep it open.</p>' +
+                '<p><b>Hover over a dot</b> to preview its details, or ' + CUE + '<b>click</b> to keep it open.</p>' +
               '</div>';
           });
           els.rpanel.className = 'metaui-ocard metaui-ocard-idle';

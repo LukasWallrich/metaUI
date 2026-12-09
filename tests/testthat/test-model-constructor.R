@@ -113,7 +113,7 @@ test_that("custom models run through the server with primary headline, moderator
     expect_identical(estimatesfiltered()$status[1:2], c("failed", "ok"))
     gap <- as.character(output$primary_estimate$html)
     expect_true(grepl("Not estimated for this selection: ", gap, fixed = TRUE) &&
-      grepl("does not substitute another model", gap, fixed = TRUE) && !grepl("CI\u00a0[", gap, fixed = TRUE))
+      grepl("CHE + CR2 (primary model).", gap, fixed = TRUE) && !grepl("CI\u00a0[", gap, fixed = TRUE))
     session$setInputs(outliers_z_scores = c(9, 10), go = 3)
     expect_error(output$effectestimate, class = "shiny.silent.error")
     expect_match(as.character(output$primary_estimate$html), "No effects match this selection", fixed = TRUE)
