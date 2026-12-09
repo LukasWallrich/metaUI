@@ -34,6 +34,61 @@ test_that("multilevel (CHE), RVE and one-effect random-effects models match meta
   expect_equal(c(sparse$b, sparse$sigma2), c(dense$b, dense$sigma2), tolerance = 1e-6)
 })
 
+test_that("the direct sparse sampling covariance matches vcalc() and falls back to it otherwise", {
+  # Studies of 1 to 12 effects with uneven variances, interleaved rows, and effect ids that repeat across studies.
+  set.seed(4)
+  k <- sample(c(1:4, 12), 150, replace = TRUE)
+  df <- data.frame(metaUI__study_id = sprintf("S%03d", rep(seq_along(k), k)), metaUI__effect_id = sequence(k))
+  df <- df[sample(nrow(df)), ]
+  df$metaUI__variance <- exp(runif(nrow(df), log(.001), log(.5))); df$metaUI__effect_size <- rnorm(nrow(df), .2, .3)
+  ref_v <- function(df, rho) metafor::vcalc(df$metaUI__variance, cluster = df$metaUI__study_id, obs = df$metaUI__effect_id, rho = rho, sparse = nrow(df) > 250)
+  for (rho in c(.05, .6, .95)) {
+    got <- metaUI:::metaUI_che_vcov(df, rho); ref <- ref_v(df, rho)
+    expect_false(is.null(metaUI:::metaUI_che_vcov_sparse(df$metaUI__variance, df$metaUI__study_id, df$metaUI__effect_id, rho)))
+    expect_identical(attributes(got)[c("class", "Dim", "Dimnames", "i", "p")], attributes(ref)[c("class", "Dim", "Dimnames", "i", "p")])
+    expect_lt(max(abs(got@x - ref@x) / abs(ref@x)), 1e-13)
+  }
+  attr(df, "metaUI_correlation") <- .6
+  expect_identical(metaUI:::metaUI_che_vcov(df), metaUI:::metaUI_che_vcov(df, .6))
+  # Shuffled rows give the shuffled matrix, and the fit agrees with the vcalc() fit in either order.
+  o <- sample(nrow(df))
+  expect_equal(metaUI:::metaUI_che_vcov(df[o, ], .6), metaUI:::metaUI_che_vcov(df, .6)[o, o], tolerance = 0)
+  parts <- function(m) c(m$b, m$se, m$ci.lb, m$ci.ub, m$sigma2)
+  for (rows in list(seq_len(nrow(df)), o)) {
+    d <- df[rows, ]; attr(d, "metaUI_correlation") <- .6
+    reference <- metafor::rma.mv(d$metaUI__effect_size, V = ref_v(d, .6), random = ~ 1 | metaUI__study_id/metaUI__effect_id,
+      data = d, test = "t", dfs = "contain", method = "REML", sparse = TRUE)
+    expect_equal(parts(metaUI:::metaUI_multilevel_fit(d)), parts(reference), tolerance = 1e-9)
+  }
+  # Every other input gets vcalc()'s own result, warnings and errors.
+  outcome <- function(expr) {
+    warnings <- character()
+    value <- tryCatch(withCallingHandlers(expr, warning = function(w) { warnings <<- c(warnings, conditionMessage(w)); invokeRestart("muffleWarning") }),
+      error = function(e) paste("Error:", conditionMessage(e)))
+    list(value, warnings)
+  }
+  dup <- df; dup$metaUI__effect_id[dup$metaUI__study_id == dup$metaUI__study_id[1]] <- 1L
+  na_var <- df; na_var$metaUI__variance[3] <- NA
+  zero_var <- df; zero_var$metaUI__variance[3] <- 0
+  cases <- list(list(df, 0), list(df, 1), list(df, -.2), list(df, c(.3, .6)), list(df, NA_real_), list(dup, .6),
+    list(na_var, .6), list(zero_var, .6), list(df[1:200, ], .6))
+  for (case in cases) {
+    if (nrow(case[[1]]) > 250) expect_null(metaUI:::metaUI_che_vcov_sparse(case[[1]]$metaUI__variance, case[[1]]$metaUI__study_id, case[[1]]$metaUI__effect_id, case[[2]]))
+    expect_identical(outcome(metaUI:::metaUI_che_vcov(case[[1]], case[[2]])), outcome(ref_v(case[[1]], case[[2]])))
+  }
+  expect_true(any(lengths(lapply(cases, function(case) outcome(ref_v(case[[1]], case[[2]]))[[2]])) > 0))
+  # One study with 1,200 effects: vcalc() needed 125 MB and 52 s; the direct build about 55 MB for a 17 MB result.
+  set.seed(5)
+  block <- data.frame(metaUI__study_id = rep(c("a", "b"), c(1200, 2)), metaUI__effect_id = seq_len(1202), metaUI__variance = runif(1202, .01, .1))
+  peak_mb <- function() gc()["Vcells", "max used"] * 8 / 2^20
+  invisible(gc(reset = TRUE)); base <- peak_mb()
+  V <- metaUI:::metaUI_che_vcov(block, .6)
+  expect_lt(peak_mb() - base, 90)
+  s <- sqrt(block$metaUI__variance[1:1200]); expected <- .6 * outer(s, s); diag(expected) <- block$metaUI__variance[1:1200]
+  expect_equal(as.matrix(V[1:1200, 1:1200]), expected, tolerance = 1e-14)
+  expect_identical(Matrix::nnzero(V), 1440004L)
+})
+
 test_that("the study-by-study RVE gives robumeta::robu()'s estimates without effects-by-effects matrices", {
   same <- function(x, rho, X = NULL, label) {
     ref <- if (is.null(X)) robumeta::robu(yi ~ 1, data = x, studynum = study, var.eff.size = vi, rho = rho, small = TRUE)

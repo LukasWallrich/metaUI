@@ -28,6 +28,7 @@ Imports:
     glue,
     htmltools,
     jsonlite,
+    Matrix,
     metafor,
     methods,
     parallel,
