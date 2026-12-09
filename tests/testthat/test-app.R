@@ -166,7 +166,7 @@ test_that("metaUI_selected_data() exports readable columns on displayed and fitt
   expect_identical(or_out$effect_label, "one; two")
 })
 
-test_that("the computation comparison reuses fitted rows, keeps one table per selection and honours the cache opt-out", {
+test_that("the computation comparison reuses fitted rows, keeps one table per selection, opens on the build's table and honours the opt-outs", {
   skip_on_cran()
   x <- fixture(); x$alt <- x$yi * .9; x$year <- 2001:2016
   d <- prepared(x, filters = c(Year = "year"), alternatives = list(Corrected = list(es_field = "alt", variance = "vi", es_type = "SMD", justification = "x")))
@@ -200,8 +200,8 @@ test_that("the computation comparison reuses fitted rows, keeps one table per se
       check(app, cmp, df_filtered())
     }
     do.call(session$setInputs, default_inputs(app$env))
-    # The opening analysis answers the default calculation; only the alternative is fitted.
-    run(fits = 2L, hits = c(TRUE, TRUE, FALSE, FALSE))
+    # The build saved the default selection's table, so neither calculation is fitted.
+    run(fits = 0L, hits = rep(TRUE, 4))
     # Switching calculation keeps the selection's table.
     run(computation = "alt1", fits = 0L, hits = rep(TRUE, 4))
     # A changed filter is a new selection: Summary's rows answer its calculation.
@@ -217,7 +217,7 @@ test_that("the computation comparison reuses fitted rows, keeps one table per se
     run(outliers_z_scores = c(-100, 100), fits = 2L, hits = c(TRUE, TRUE, FALSE, FALSE))
     expect_false(isTRUE(estimatesreactive()$precomputed))
   })
-  # fit_cache_entries = 0 keeps no comparison tables; the opening analysis still answers its own selection.
+  # fit_cache_entries = 0 keeps no comparison tables; the build's table still answers its own selection.
   off <- counted(build_fixture_app(d, "No cache", options = list(fit_cache_entries = 0L)))
   shiny::testServer(off$env$server, {
     go <- 0L
@@ -228,9 +228,68 @@ test_that("the computation comparison reuses fitted rows, keeps one table per se
       check(off, cmp, df_filtered())
     }
     do.call(session$setInputs, default_inputs(off$env))
-    run(fits = 2L, hits = c(TRUE, TRUE, FALSE, FALSE))
-    # Without a cache, Summary keeps no fits either, so the switched calculation is fitted in full.
+    run(fits = 0L, hits = rep(TRUE, 4))
+    run(computation = "alt1", fits = 0L, hits = rep(TRUE, 4))
+    # Without a cache, Summary keeps no fits either, so another selection is fitted in full, every time.
+    run(computation = "primary", metaUI__filter_Year = c(2003, 2014), fits = 4L, hits = rep(FALSE, 4))
     run(computation = "alt1", fits = 4L, hits = rep(FALSE, 4))
-    run(computation = "primary", fits = 2L, hits = c(TRUE, TRUE, FALSE, FALSE))
+    run(computation = "primary", metaUI__filter_Year = c(2001, 2016), fits = 0L, hits = rep(TRUE, 4))
   })
+  # Without opening results (the author's opt-out), the session fits as before: only the alternative.
+  fresh_path <- build_fixture_app(d, "No opening", options = list(opening_results = FALSE))
+  expect_false(file.exists(file.path(fresh_path, "opening_results.rds")))
+  fresh <- counted(fresh_path)
+  shiny::testServer(fresh$env$server, {
+    fresh$count$n <- 0L; do.call(session$setInputs, default_inputs(fresh$env)); session$setInputs(go = 1); estimatesfiltered()
+    cmp <- computations_comparison()
+    expect_identical(c(fresh$count$n, cmp$cache_hit), c(2L, TRUE, TRUE, FALSE, FALSE))
+    check(fresh, cmp, df_filtered())
+  })
+})
+
+test_that("the build's comparison table is saved only for built-in models and used only while it matches", {
+  skip_on_cran()
+  x <- fixture(); x$alt <- x$yi * .9; x$year <- 2001:2016
+  d <- prepared(x, filters = c(Year = "year"), alternatives = list(Corrected = list(es_field = "alt", variance = "vi", es_type = "SMD", justification = "x")))
+  path <- build_fixture_app(d, "Saved comparison")
+  saved <- readRDS(file.path(path, "opening_results.rds"))
+  # Tables only: the key is rebuilt from the opening analysis's data.
+  expect_named(saved$comparison, c("models", "correlation", "aggregation", "table"))
+  expect_identical(saved$comparison$table$computation, rep(c("As supplied", "Corrected"), each = 2))
+  expect_lt(utils::object.size(saved$comparison), 50 * 1024)
+  # Seeds the store only while models and settings match; a damaged entry is ignored.
+  seeded <- function(change) {
+    s <- saved; s$comparison <- change(s$comparison); saveRDS(s, file.path(path, "opening_results.rds"))
+    env <- local_app(path, frame = parent.frame())
+    res <- new.env()
+    shiny::testServer(env$server, res$n <- length(comparison_store$entries))
+    res$n
+  }
+  expect_identical(seeded(identity), 1L)
+  expect_identical(seeded(function(x) { x$correlation <- .5; x }), 0L)
+  expect_identical(seeded(function(x) { x$models$code[1] <- "custom"; x }), 0L)
+  expect_identical(seeded(function(x) { x$table <- NULL; x }), 0L)
+  expect_identical(seeded(function(x) "corrupt"), 0L)
+  writeLines("not an RDS file", file.path(path, "opening_results.rds"))
+  env <- local_app(path)
+  expect_null(env$metaUI_opening)
+  shiny::testServer(env$server, expect_length(comparison_store$entries, 0L))
+  # A failed fit is not saved: it may come from the build machine rather than the data.
+  s <- saved; s$comparison <- NULL; saveRDS(s, file.path(path, "opening_results.rds"))
+  env <- local_app(path)
+  rows <- env$metaUI_fit_rows
+  env$metaUI_fit_rows <- function(...) { table <- rows(...); table$status[1] <- "failed"; table }
+  shiny::testServer(env$server, {
+    do.call(session$setInputs, default_inputs(env)); session$setInputs(go = 1)
+    expect_null(comparison_opening())
+  })
+  saveRDS(saved, file.path(path, "opening_results.rds"))
+  # An edited analysis file retires the whole artifact, comparison included.
+  cat("\n", file = file.path(path, "helpers.R"), append = TRUE)
+  expect_null(local_app(path)$metaUI_opening)
+  # Author-written extractions may read anything, so their comparison is not saved and is fitted per visit.
+  models <- metaui_default_models()
+  models$es[models$code == models$code[1]] <- "as.numeric(mod$b)"
+  custom <- build_fixture_app(d, "Custom extraction", models = models)
+  expect_null(readRDS(file.path(custom, "opening_results.rds"))$comparison)
 })
