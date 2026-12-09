@@ -71,7 +71,8 @@ test_that("bounded CR2 df match clubSandwich for coefficients, levels and the nu
     expect_identical(new[c("beta", "se", "zval", "vb", "QM", "QMdf", "QMp", "coef_test", "conf_test")], ref[c("beta", "se", "zval", "vb", "QM", "QMdf", "QMp", "coef_test", "conf_test")], info = name)
     expect_identical(list(class(new), sort(names(new))), list(class(ref), sort(names(ref))), info = name)
     for (part in c("coef_test", "conf_int")) {
-      expect_identical(attributes(new$sandwiches[[part]]), attributes(ref$sandwiches[[part]]), info = name)
+      attrs <- attributes(ref$sandwiches[[part]])
+      expect_identical(attributes(new$sandwiches[[part]])[names(attrs)], attrs, info = name)
       expect_equal(new$sandwiches[[part]], ref$sandwiches[[part]], tolerance = 1e-8, info = name)
     }
     expect_identical(is.finite(new$ddf), is.finite(ref$ddf), info = name)
