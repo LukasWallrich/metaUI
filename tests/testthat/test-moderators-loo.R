@@ -39,6 +39,162 @@ test_that("moderator tests extend the primary model, match clubSandwich HTZ, and
   expect_equal(c(fk$model$QMp, fk$levels$b), c(ref_k$QMp, as.numeric(predict(ref_k, newmods = rbind(c(0, 0), c(1, 0), c(0, 1)))$pred)), tolerance = 1e-8)
 })
 
+# Dependent effects with a moderator: J studies of 1 to kmax effects; categorical with nlev levels, else numeric.
+moderator_case <- function(J, kmax, nlev = NULL, struct = "ml", sparse = FALSE, seed = 1, level = 95) {
+  set.seed(seed)
+  k <- sample(seq_len(kmax), J, replace = TRUE); study <- rep(seq_len(J), k); n <- length(study)
+  dat <- data.frame(study = study, es = seq_len(n), vi = runif(n, .01, .1))
+  dat$x <- if (is.null(nlev)) rnorm(J, 2000, 8)[study] + rnorm(n) else factor(sample(sprintf("L%02d", seq_len(nlev)), J, replace = TRUE)[study])
+  dat$yi <- rnorm(J, 0, .2)[study] + rnorm(n, 0, sqrt(dat$vi) + .1)
+  V <- metafor::vcalc(vi, cluster = study, obs = es, rho = .6, data = dat, sparse = sparse)
+  model <- suppressWarnings(switch(struct,
+    ml = metafor::rma.mv(yi, V, mods = ~ x, random = ~ 1 | study/es, data = dat, test = "t", dfs = "contain", sparse = sparse, level = level),
+    cs = metafor::rma.mv(yi, V, mods = ~ x, random = ~ factor(es %% 2) | study, struct = "CS", data = dat, sparse = sparse, level = level)))
+  list(dat = dat, model = model)
+}
+
+test_that("bounded CR2 df match clubSandwich for coefficients, levels and the numeric line, and keep robust() coherent", {
+  skip_if_not_installed("clubSandwich")
+  ns <- asNamespace("metaUI")
+  rel <- function(a, b) max(abs(a - b) / abs(a))
+  cases <- list(cat = list(30, 4, 5), cat_cs = list(30, 4, 4, "cs"), cat_sparse = list(90, 5, 8, "ml", TRUE),
+    num = list(40, 5, NULL), num_few = list(4, 3, NULL), num_sparse = list(90, 5, NULL, "ml", TRUE))
+  for (name in names(cases)) {
+    a <- cases[[name]]
+    case <- moderator_case(a[[1]], a[[2]], a[[3]], if (length(a) > 3) a[[4]] else "ml", if (length(a) > 4) a[[5]] else FALSE,
+      level = if (name %in% c("cat", "num")) 90 else 95)
+    model <- case$model; cl <- case$dat$study
+    if (grepl("sparse", name)) expect_gt(model$k, 250)
+    ref <- suppressWarnings(metafor::robust(model, cluster = cl, clubSandwich = TRUE, wald_test = "Naive-Fp"))
+    expect_no_warning(new <- ns$metaUI_moderator_robust(model, cl))
+    # Same robust object apart from the df, which agree to rounding error; the cheap Wald slots are untouched.
+    expect_identical(new[c("beta", "se", "zval", "vb", "QM", "QMdf", "QMp", "coef_test", "conf_test")], ref[c("beta", "se", "zval", "vb", "QM", "QMdf", "QMp", "coef_test", "conf_test")], info = name)
+    expect_identical(list(class(new), sort(names(new))), list(class(ref), sort(names(ref))), info = name)
+    for (part in c("coef_test", "conf_int")) {
+      attrs <- attributes(ref$sandwiches[[part]])
+      expect_identical(attributes(new$sandwiches[[part]])[names(attrs)], attrs, info = name)
+      expect_equal(new$sandwiches[[part]], ref$sandwiches[[part]], tolerance = 1e-8, info = name)
+    }
+    expect_identical(is.finite(new$ddf), is.finite(ref$ddf), info = name)
+    ok <- is.finite(ref$ddf)
+    expect_lt(rel(ref$ddf[ok], new$ddf[ok]), 1e-8)
+    expect_lt(rel(ref$sandwiches$coef_test$df_Satt[ok], new$ddf[ok]), 1e-8)
+    expect_lt(max(abs(c(ref$ci.lb - new$ci.lb, ref$ci.ub - new$ci.ub, ref$pval - new$pval))[ok]), 1e-10)
+    p <- ncol(model$X)
+    if (is.null(a[[3]])) {
+      # The numeric moderator's centre and 40-point line equal predict() on clubSandwich's robust fit, and so does
+      # predict() on the new fit, which still reads coef_test.
+      line <- ns$metaUI_moderator_line(new, case$dat$x)
+      grid <- seq(min(case$dat$x), max(case$dat$x), length.out = 40)
+      pr <- suppressWarnings(as.data.frame(stats::predict(ref, newmods = grid)))
+      centre <- suppressWarnings(as.data.frame(stats::predict(ref, newmods = mean(case$dat$x))))
+      expect_equal(line$grid, cbind(pr[c("pred", "ci.lb", "ci.ub")], mod = grid), tolerance = 1e-10, info = name)
+      expect_equal(unlist(line$centre), unlist(centre[c("pred", "ci.lb", "ci.ub")]), tolerance = 1e-10, info = name)
+      expect_equal(suppressWarnings(as.data.frame(stats::predict(new, newmods = grid)))[c("ci.lb", "ci.ub")], pr[c("ci.lb", "ci.ub")], tolerance = 1e-10, info = name)
+    } else {
+      # Category estimates: df and intervals of clubSandwich's linear_contrast() for categories with two or more studies.
+      L <- cbind(1, rbind(0, diag(p - 1)))
+      studies <- vapply(split(cl, case$dat$x), function(s) length(unique(s)), 1L)
+      lc0 <- suppressWarnings(as.data.frame(clubSandwich::linear_contrast(model, vcov = ref$vb, contrasts = L, test = "Satterthwaite")))
+      lc <- ns$metaUI_moderator_contrasts(new, L)
+      m <- studies >= 2L
+      expect_identical(is.finite(lc$df[m]), is.finite(lc0$df[m]), info = name)
+      expect_equal(c(lc$Est, lc$SE), c(lc0$Est, lc0$SE), tolerance = 1e-10, info = name)
+      expect_lt(rel(lc0$df[m], lc$df[m]), 1e-8)
+      expect_lt(max(abs(c(lc0$CI_L - lc$CI_L, lc0$CI_U - lc$CI_U)[m])), 1e-10)
+    }
+  }
+  # Custom weights are outside the bounded route: they keep clubSandwich's own df.
+  case <- moderator_case(12, 3, 3)
+  wmodel <- suppressWarnings(metafor::rma.mv(yi, vi, W = diag(1 / case$dat$vi), mods = ~ x, random = ~ 1 | study/es, data = case$dat))
+  wref <- suppressWarnings(metafor::robust(wmodel, cluster = case$dat$study, clubSandwich = TRUE, wald_test = "Naive-Fp"))
+  expect_identical(ns$metaUI_moderator_robust(wmodel, case$dat$study)[c("ddf", "ci.lb", "sandwiches")], wref[c("ddf", "ci.lb", "sandwiches")])
+  expect_error(ns$metaUI_cr2_contrast_df(wref, wref$vb, diag(3)), "inverse-variance")
+})
+
+test_that("moderator fits keep their overall test and categories, and bounded df stay within 100 MB for 30 categories", {
+  skip_if_not_installed("clubSandwich")
+  ns <- asNamespace("metaUI")
+  set.seed(3); J <- 600; k <- sample(1:4, J, replace = TRUE); study <- rep(seq_len(J), k)
+  x <- data.frame(study = sprintf("S%03d", study), id = seq_along(study), yi = rnorm(J, .2, .2)[study] + rnorm(length(study), 0, .15), vi = runif(length(study), .01, .05))
+  x$g <- factor(sample(sprintf("L%02d", 1:30), J, replace = TRUE)[study])
+  d <- prepare_data(x, "study", "yi", variance = "vi", es_id = "id", filters = c(g = "g"), direction = "unspecified")
+  df <- d; df$metaUI__filter_g <- factor(droplevels(df$metaUI__filter_g), ordered = FALSE)
+  stats::contrasts(df$metaUI__filter_g) <- stats::contr.treatment(30)
+  attr(df, "metaUI_correlation") <- .6
+  call <- ns$metaUI_default_moderator_call; call$mods <- ~ metaUI__filter_g
+  env <- new.env(parent = ns); env$df <- df
+  model <- eval(call, env)
+  # Peak vector memory in MB, read by column name, in a fresh R process: "max used" also counts garbage awaiting
+  # collection, which grows with the heap that earlier tests leave. The inference stage needs about 55 MB;
+  # clubSandwich's df route (robust() with coef_test and conf_int, then linear_contrast() for the categories)
+  # peaks near 290 MB here and grows with studies squared.
+  skip_if_not_installed("callr")
+  measured <- callr::r(function(code, model, cluster) {
+    env <- new.env(); sys.source(code, env)
+    peak_mb <- function() gc()["Vcells", "max used"] * 8 / 2^20
+    loadNamespace("metafor"); loadNamespace("clubSandwich")
+    invisible(gc(reset = TRUE)); base <- peak_mb()
+    robust <- env$metaUI_moderator_robust(model, cluster)
+    lc <- env$metaUI_moderator_contrasts(robust, cbind(1, rbind(0, diag(29))))
+    list(mb = peak_mb() - base, df = lc$df)
+  }, list(code = system.file("template_code", "analysis.R", package = "metaUI"), model = model, cluster = df$metaUI__study_id),
+    libpath = .libPaths(), env = c(callr::rcmd_safe_env(), OPENBLAS_NUM_THREADS = "1"))
+  expect_lt(measured$mb, 100)
+  robust <- ns$metaUI_moderator_robust(model, df$metaUI__study_id)
+  lc <- ns$metaUI_moderator_contrasts(robust, cbind(1, rbind(0, diag(29))))
+  expect_identical(measured$df, lc$df)
+  expect_true(all(is.finite(lc$df)))
+  # Through the moderator fit: robust() parts as clubSandwich gives them, and the same overall test as before.
+  fitted <- ns$metaUI_moderator_fit(d, "metaUI__filter_g")
+  expect_true(isTRUE(fitted$robust) && isTRUE(fitted$omnibus))
+  vc <- clubSandwich::vcovCR(model, cluster = df$metaUI__study_id, type = "CR2")
+  omnibus <- ns$metaUI_moderator_omnibus(model, df$metaUI__study_id, vcov = vc)
+  expect_identical(c(fitted$model$QM, fitted$model$QMdf, fitted$model$QMp), c(omnibus$statistic, omnibus$df_num, omnibus$df_denom, omnibus$p_value))
+  expect_equal(fitted$levels$b, lc$Est, tolerance = 1e-12)
+  expect_equal(fitted$levels[c("ci.lb", "ci.ub", "df")], stats::setNames(lc[c("CI_L", "CI_U", "df")], c("ci.lb", "ci.ub", "df")), tolerance = 1e-12)
+  expect_identical(fitted$model$coef_test, "Satterthwaite")
+})
+
+test_that("the app's numeric moderator line and category intervals equal predict() and linear_contrast() on clubSandwich's robust fit", {
+  skip_on_cran(); skip_if_not_installed("clubSandwich")
+  set.seed(11); x <- data.frame(study = rep(sprintf("S%02d", 1:30), each = 3), id = 1:90)
+  x$yi <- rnorm(30, .2, .2)[as.integer(factor(x$study))] + rnorm(90, 0, .1); x$vi <- runif(90, .01, .05)
+  x$year <- rep(1991:2020, each = 3) + rep(c(0, 0, 1), 30); x$group <- factor(rep(rep(c("A", "B", "C"), length.out = 30), each = 3))
+  d <- prepared(transform(x, label = "effect"), filters = c(Year = "year", Group = "group"))
+  path <- tempfile("metaui-mod-line-"); on.exit(unlink(path, recursive = TRUE), add = TRUE)
+  suppressMessages(generate_shiny(d, "ModLine", primary_model = "Random-Effects Multilevel Model",
+    options = list(opening_results = FALSE), save_to_folder = path, launch_app = FALSE))
+  env <- local_app(path)
+  # Keep the robust fit the app makes (in the generated app's own environment) to compare clubSandwich on it.
+  fits <- list(); fit_moderator <- env$metaUI_moderator_fit
+  env$metaUI_moderator_fit <- function(...) { out <- fit_moderator(...); fits[[length(fits) + 1L]] <<- out; out }
+  shiny::testServer(env$server, {
+    init <- default_inputs(env); init$moderator <- "metaUI__filter_Year"
+    do.call(session$setInputs, c(init, list(metaui_tabs = "Moderation", go = 1)))
+    expect_no_warning(fit <- moderator_fit())
+    robust <- fits[[length(fits)]]$model
+    expect_true(inherits(robust, "robust.rma") && identical(robust$coef_test, "Satterthwaite"))
+    yr <- metaUI:::metaUI_moderator_rows(df_filtered(), "metaUI__filter_Year")$metaUI__filter_Year
+    grid <- seq(min(yr), max(yr), length.out = 40)
+    # predict() on the robust fit runs clubSandwich's linear_contrast() with Satterthwaite df.
+    pr <- suppressWarnings(as.data.frame(stats::predict(robust, newmods = grid)))
+    expect_equal(fit$grid, cbind(pr[c("pred", "ci.lb", "ci.ub")], mod = grid), tolerance = 1e-10)
+    expect_equal(unlist(fit$centre[c("pred", "ci.lb", "ci.ub")]), unlist(as.data.frame(suppressWarnings(stats::predict(robust, newmods = mean(yr))))[c("pred", "ci.lb", "ci.ub")]), tolerance = 1e-10)
+    ct <- clubSandwich::conf_int(robust, vcov = robust$vb, test = "Satterthwaite")
+    expect_equal(c(fit$ci.lb, fit$ci.ub), c(ct$CI_L, ct$CI_U), tolerance = 1e-10)
+    session$setInputs(moderator = "metaUI__filter_Group")
+    expect_no_warning(fit <- moderator_fit())
+    robust <- fits[[length(fits)]]$model
+    lc <- suppressWarnings(as.data.frame(clubSandwich::linear_contrast(robust, vcov = robust$vb, contrasts = cbind(1, rbind(0, diag(2))), test = "Satterthwaite")))
+    weak <- !is.finite(lc$df) | lc$df < 4
+    expect_equal(fit$b, lc$Est, tolerance = 1e-12)
+    expect_equal(fit$ci.lb, ifelse(weak, NA_real_, lc$CI_L), tolerance = 1e-10)
+    expect_equal(fit$ci.ub, ifelse(weak, NA_real_, lc$CI_U), tolerance = 1e-10)
+    expect_true(any(!weak))
+  })
+})
+
 test_that("the fast leave-one-out route equals metafor with fixed variance components, and flags changed conclusions", {
   set.seed(4); x <- data.frame(study = rep(paste0("S", 1:9), times = c(1, 2, 3, 2, 1, 4, 2, 1, 2)))
   x$id <- stats::ave(seq_len(nrow(x)), x$study, FUN = seq_along)

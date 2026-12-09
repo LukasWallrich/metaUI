@@ -1,3 +1,7 @@
+# metaUI 0.2.0.9040
+
+- Moderator tests on supported inverse-variance multilevel fits compute CR2 small-sample degrees of freedom study by study. In the diversity app, filtered Country moderation peaked at 617 MiB, down from 938 MiB, and Year peaked at 656 MiB, down from 1,082 MiB in isolated native R runs. Point estimates, standard errors and the overall tests matched exactly. Regression tests compare estimable degrees of freedom with clubSandwich to a relative tolerance of 1e-8 and confidence limits to 1e-10. Other CR2 fits, including models with custom weights (`W`), use clubSandwich’s calculation.
+
 # metaUI 0.2.0.9039
 
 - **Effect calculations** opens at once for the default selection. With alternative effect-size computations and the package's multilevel, RVE and random-effects models, `generate_shiny()` now also saves that selection's comparison table in `opening_results.rds`, so visitors who open the tab, or switch computation, do not fit it again. The saved table is used only for the default selection, while the app's files, R and model package versions, models and settings match the build; a changed filter, an uploaded dataset or a model with author-written extractions is fitted as before, and so is a table in which a model failed at build. It also answers with `fit_cache_entries = 0`, like the rest of the opening results; `opening_results = FALSE` leaves it out, and static (webR) apps fit it in the browser.
