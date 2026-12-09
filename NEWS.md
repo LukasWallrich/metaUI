@@ -1,6 +1,6 @@
 # metaUI 0.2.0.9040
 
-- Moderator tests need far less memory on large data. Their cluster-robust (CR2) intervals use small-sample (Satterthwaite) degrees of freedom, which clubSandwich computes through a studies × studies × coefficients array: about 600 MB for the 33 countries of a 2,638-effect dataset, and again for the 41 points of a numeric moderator's line. metaUI now computes the same degrees of freedom study by study, from vectors over studies and small matrices. Degrees of freedom, intervals and p-values agree with clubSandwich to within 1e-12 in the tests, the overall moderator test is unchanged, and the numeric line equals `predict()` on the robust fit. On that dataset, a filtered Country or Year moderator test now peaks about 200 MB lower in the app and runs about a third faster. Primary models with custom weights (`W`) keep clubSandwich's own route.
+- Moderator tests compute CR2 small-sample degrees of freedom study by study. In the diversity app, filtered Country moderation peaked at 617 MiB, down from 938 MiB, and Year peaked at 656 MiB, down from 1,082 MiB in isolated native R runs. Point estimates, standard errors and the overall tests matched exactly. Regression tests compare estimable degrees of freedom with clubSandwich to a relative tolerance of 1e-8 and confidence limits to 1e-10. Primary models with custom weights (`W`) continue to use clubSandwich’s calculation.
 
 # metaUI 0.2.0.9039
 
