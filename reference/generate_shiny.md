@@ -161,10 +161,12 @@ generate_shiny(
     external data.
 
   - `opening_results` Logical. Fit the default selection when the app is
-    built, so that visitors see its results as soon as the app opens.
-    Defaults to TRUE, for custom models too. Set it to FALSE if your
-    models draw random numbers or read data that can change after the
-    build, and visitors should see a fresh fit instead; with
+    built, so that visitors see its results as soon as the app opens;
+    with alternative effect-size computations, this includes their
+    comparison under the package's multilevel, RVE and random-effects
+    models. Defaults to TRUE, for custom models too. Set it to FALSE if
+    your models draw random numbers or read data that can change after
+    the build, and visitors should see a fresh fit instead; with
     `static_folder` this also leaves out the static site's saved
     Summary, which
     [`export_static()`](https://lukaswallrich.github.io/metaUI/reference/export_static.md)
@@ -293,7 +295,7 @@ generate_shiny(app_data, dataset_name = "Example",
                options = list(primary_note = "as in paper"),
                save_to_folder = folder, launch_app = FALSE)
 #> Every study has one effect, so the default models use one random-effects model (metafor::rma.uni, REML, Hartung-Knapp interval) instead of the multilevel model and robust variance estimation. To keep those, pass models = metaui_default_models().
-#> Built the app in /tmp/RtmpwPNhHM/metaui-example-1cc754b87ce5 (6 effects from 6 studies).
+#> Built the app in /tmp/RtmpqtlQLB/metaui-example-1cdd7233fa38 (6 effects from 6 studies).
 #> 
 #> Before publishing, check:
 #> - Hedges-Vevea Selection Model gives a warning on the full data: Few studies fall in
@@ -312,6 +314,6 @@ generate_shiny(app_data, dataset_name = "Example",
 #> - Studies have no references for visitors to open. Map DOIs with url in prepare_data(),
 #>   then add study_info = fetch_study_metadata(data) to generate_shiny().
 #> 
-#> See these notes in the app with metaUI::preview_app("/tmp/RtmpwPNhHM/metaui-example-1cc754b87ce5").
+#> See these notes in the app with metaUI::preview_app("/tmp/RtmpqtlQLB/metaui-example-1cdd7233fa38").
 unlink(folder, recursive = TRUE)
 ```

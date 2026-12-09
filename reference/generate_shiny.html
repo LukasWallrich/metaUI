@@ -11,7 +11,7 @@ on that folder, or modified by editing server.R, ui.R, global.R and models.R in 
 
     <a class="navbar-brand me-2" href="../index.html">metaUI</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.2.0.9038</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.2.0.9039</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -142,7 +142,7 @@ a character vector with all packages to display.</p></dd>
 <li><p><code>shiny_theme</code> Character. One of the shinythemes that style the app. Defaults to "yeti", see <code><a href="https://rdrr.io/pkg/shinythemes/man/shinythemes.html" class="external-link">?shinythemes::shinythemes</a></code> for all options.</p></li>
 <li><p><code>intro</code> Optional HTML shown under the title: one or two sentences stating the question and, for visitors new to the scale, what positive values mean.</p></li>
 <li><p><code>fit_cache_entries</code> Integer 0 to 3. How many recent selections each visitor session keeps fitted, so that returning to one does not fit the models again; 0 turns this off. Defaults to 3 for the package's models, including any selection of rows from <code><a href="metaui_default_models.html">metaui_default_models()</a></code>, and 0 for custom code, which may draw random numbers or read external data.</p></li>
-<li><p><code>opening_results</code> Logical. Fit the default selection when the app is built, so that visitors see its results as soon as the app opens. Defaults to TRUE, for custom models too. Set it to FALSE if your models draw random numbers or read data that can change after the build, and visitors should see a fresh fit instead; with <code>static_folder</code> this also leaves out the static site's saved Summary, which <code><a href="export_static.html">export_static()</a></code> otherwise adds unless <code>precompute = FALSE</code>.</p></li>
+<li><p><code>opening_results</code> Logical. Fit the default selection when the app is built, so that visitors see its results as soon as the app opens; with alternative effect-size computations, this includes their comparison under the package's multilevel, RVE and random-effects models. Defaults to TRUE, for custom models too. Set it to FALSE if your models draw random numbers or read data that can change after the build, and visitors should see a fresh fit instead; with <code>static_folder</code> this also leaves out the static site's saved Summary, which <code><a href="export_static.html">export_static()</a></code> otherwise adds unless <code>precompute = FALSE</code>.</p></li>
 <li><p><code>prediction_level</code> Numeric. The level, in percent, of the prediction intervals that intercept-only metafor models give (where true effects in a comparable new study are expected to lie), shown in the Summary, the leave-one-out diagnostics and the downloads. Defaults to 95, as in metafor; 80 is common in some fields.</p></li>
 <li><p><code>primary_note</code> Character. Optional short label shown next to <code>primary_model</code> in the Summary, tables, forest plot and Methods (for example <code>"as in paper"</code>), without renaming or duplicating a default model. Requires <code>primary_model</code> to be set. The model keeps its canonical name for Methods help, known-interval checks and code export.</p></li>
 <li><p><code>selection_list_threshold</code> Numeric. From how many filter levels should a selection box be shown instead of check boxes? Defaults to 6.</p></li>
@@ -212,7 +212,7 @@ folder and re-export it with <code><a href="export_static.html">export_static()<
 <span class="r-in"><span>               options <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>primary_note <span class="op">=</span> <span class="st">"as in paper"</span><span class="op">)</span>,</span></span>
 <span class="r-in"><span>               save_to_folder <span class="op">=</span> <span class="va">folder</span>, launch_app <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span></span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> Every study has one effect, so the default models use one random-effects model (metafor::rma.uni, REML, Hartung-Knapp interval) instead of the multilevel model and robust variance estimation. To keep those, pass models = metaui_default_models().</span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span> Built the app in /tmp/RtmpwPNhHM/metaui-example-1cc754b87ce5 (6 effects from 6 studies).</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> Built the app in /tmp/RtmpqtlQLB/metaui-example-1cdd7233fa38 (6 effects from 6 studies).</span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> Before publishing, check:</span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> - Hedges-Vevea Selection Model gives a warning on the full data: Few studies fall in</span>
@@ -231,7 +231,7 @@ folder and re-export it with <code><a href="export_static.html">export_static()<
 <span class="r-msg co"><span class="r-pr">#&gt;</span> - Studies have no references for visitors to open. Map DOIs with url in prepare_data(),</span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span>   then add study_info = fetch_study_metadata(data) to generate_shiny().</span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> </span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span> See these notes in the app with metaUI::preview_app("/tmp/RtmpwPNhHM/metaui-example-1cc754b87ce5").</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> See these notes in the app with metaUI::preview_app("/tmp/RtmpqtlQLB/metaui-example-1cdd7233fa38").</span>
 <span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/base/unlink.html" class="external-link">unlink</a></span><span class="op">(</span><span class="va">folder</span>, recursive <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span></span>
 </code></pre></div>
     </div>

@@ -1,5 +1,22 @@
 # Changelog
 
+## metaUI 0.2.0.9039
+
+- **Effect calculations** opens at once for the default selection. With
+  alternative effect-size computations and the package’s multilevel, RVE
+  and random-effects models,
+  [`generate_shiny()`](https://lukaswallrich.github.io/metaUI/reference/generate_shiny.md)
+  now also saves that selection’s comparison table in
+  `opening_results.rds`, so visitors who open the tab, or switch
+  computation, do not fit it again. The saved table is used only for the
+  default selection, while the app’s files, R and model package
+  versions, models and settings match the build; a changed filter, an
+  uploaded dataset or a model with author-written extractions is fitted
+  as before, and so is a table in which a model failed at build. It also
+  answers with `fit_cache_entries = 0`, like the rest of the opening
+  results; `opening_results = FALSE` leaves it out, and static (webR)
+  apps fit it in the browser.
+
 ## metaUI 0.2.0.9038
 
 - **Effect calculations** fits fewer models and holds less memory, with
