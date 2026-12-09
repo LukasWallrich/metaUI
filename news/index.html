@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">metaUI</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.2.0.9037</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.2.0.9038</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -36,6 +36,11 @@
       <small>Source: <a href="https://github.com/LukasWallrich/metaUI/blob/main/NEWS.md" class="external-link"><code>NEWS.md</code></a></small>
     </div>
 
+    <div class="section level2">
+<h2 class="pkg-version" data-toc-text="0.2.0.9038" id="metaui-0209038">metaUI 0.2.0.9038<a class="anchor" aria-label="anchor" href="#metaui-0209038"></a></h2>
+<ul><li>
+<strong>Effect calculations</strong> fits fewer models and holds less memory, with the same results. Each computation’s multilevel, RVE and random-effects rows are taken from models the session has already fitted on the same data (Summary, other tabs or the opening analysis) and fitted only where none exists. The session stores comparison tables for its last six selections. With built-in comparison models, switching computations reuses the selection’s table. Custom extractions use a computation-specific cache key, so a switch can trigger a refit. With the diversity dataset (2,638 effects), opening the tab and then switching computation fitted 2 comparison models instead of 6 and used 42 s of CPU instead of 62 s; tables and downloaded workbooks are identical apart from <code>fit_seconds</code> and <code>cache_hit</code>. With <code>fit_cache_entries = 0</code> no tables are kept.</li>
+</ul></div>
     <div class="section level2">
 <h2 class="pkg-version" data-toc-text="0.2.0.9037" id="metaui-0209037">metaUI 0.2.0.9037<a class="anchor" aria-label="anchor" href="#metaui-0209037"></a></h2>
 <ul><li>Multilevel fits on more than 250 effects build the sampling covariance directly for ordinary positive within-study correlations. On 2,638 effects, building the matrix in native R took 0.006–0.026 seconds, down from 1.65–2.57 seconds. Other specifications, including nearly singular correlations, retain metafor’s checks and warnings.</li>
