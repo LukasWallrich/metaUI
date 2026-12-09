@@ -734,18 +734,18 @@ pcurve <- function(x, effect.estimation = FALSE, N, dmin = 0, dmax = 1, compact 
   esc <- function(x) gsub(">", "&gt;", gsub("<", "&lt;", gsub("&", "&amp;", x)))
   pc <- "<span style=\"white-space:nowrap\"><i>p</i>-curve</span>"
   notes <- c(
-    paste0("The observed ", pc, " includes ", ksig, " statistically significant (<i>p</i>&nbsp;&lt;&nbsp;.05) results, of which ",
-      khalf, " are <i>p</i>&nbsp;&lt;&nbsp;.025."),
-    if (kns == 0) "There were no non-significant results entered."
-    else if (kns == 1) paste0("There was one additional result entered but excluded from ", pc, " because it was <i>p</i>&nbsp;&gt;&nbsp;.05.")
-    else paste0("There were ", kns, " additional results entered but excluded from ", pc, " because they were <i>p</i>&nbsp;&gt;&nbsp;.05."),
+    paste0("Includes ", ksig, if (ksig == 1L) " significant effect (" else " significant effects (",
+      khalf, " with <i>p</i>&nbsp;&lt;&nbsp;.025)."),
+    if (kns == 0) "No non-significant effects excluded."
+    else if (kns == 1) "Excluded 1 non-significant effect (<i>p</i>&nbsp;&ge;&nbsp;.05)."
+    else paste0("Excluded ", kns, " non-significant effects (<i>p</i>&nbsp;&ge;&nbsp;.05)."),
     NULL)
   # One row per line in the plot, for an aligned table beside it.
   nb <- function(x) gsub(" ", "\u00a0", esc(trimws(gsub(" +", " ", x))), fixed = TRUE)
   stats <- data.frame(line = c("Observed <i>p</i>-curve", "Null of no effect", "Null of 33% power"),
     test = c("Power estimate", "Right-skewness", "Flatness"),
     result = c(nb(sub("^Power estimate: ", "", sub("(\\d%),(\\d)", "\\1, \\2", sub("CI(", "95%\u00a0CI [", sub(")$", "]", text.blue), fixed = TRUE)))),
-      paste0("<i>p</i><sub>Full</sub>\u00a0", nb(p.Zppr), ", <i>p</i><sub>Half</sub>\u00a0", nb(p.Zppr.half)),
+      paste0("<i>p</i><sub>Full</sub>\u00a0", nb(p.Zppr), ", <i>p</i><sub>Half</sub>\u00a0", nb(p.Zppr.half), ", <i>p</i><sub>Binomial</sub>\u00a0", nb(binom.r)),
       paste0("<i>p</i><sub>Full</sub>\u00a0", nb(p.Zpp33), ", <i>p</i><sub>Half</sub>\u00a0", nb(p.Zpp33.half), ", <i>p</i><sub>Binomial</sub>\u00a0", nb(binom.33))))
   if (!compact) {
     # Notes are split over short lines so that they fit narrower plots.

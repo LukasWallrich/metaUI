@@ -197,7 +197,7 @@ test_that("generate_shiny() and build_app() accept main-colour shorthand, custom
   utils::write.csv(raw, file.path(root, "data.csv"), row.names = FALSE)
   cfg_str <- list(
     schema_version = 1, data = "data.csv", output = "app_str", dataset_name = "JSON Plum",
-    mapping = list(study_label = "study", es_field = "yi", variance = "vi", es_type = "SMD", es_id = "id"),
+    mapping = list(study_label = "study", es_field = "yi", variance = "vi", es_type = "SMD", direction = "unspecified", es_id = "id"),
     options = list(opening_results = FALSE),
     design = "plum"
   )

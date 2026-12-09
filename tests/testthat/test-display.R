@@ -63,13 +63,13 @@ test_that("fetch_study_metadata() reports unmatched DOIs, never guesses, keeps k
 test_that("Methods describes only the package models an app contains, and small numbers keep their sign and digits", {
   help <- metaUI:::metaUI_default_model_help
   all <- help()
-  expect_match(all, "Random-Effects Multilevel Model and Robust Variance Estimation estimate the average")
+  expect_match(all, "<dt>Random-Effects Multilevel Model</dt>.*<dt>Robust Variance Estimation</dt>")
   expect_match(all, "<dt>Trim-and-fill</dt>.*<dt>P-uniform\\*.*<dt>Precision Effect Test")
   no_multilevel <- help(present = setdiff(metaui_default_models()$name, "Random-Effects Multilevel Model"))
   expect_no_match(no_multilevel, "<dt>Random-Effects Multilevel Model")
-  expect_match(no_multilevel, "Robust Variance Estimation estimates the average")
+  expect_match(no_multilevel, "<dt>Robust Variance Estimation</dt>")
   expect_match(help(present = "Hedges-Vevea Selection Model"), "<dt>P-uniform\\* and the Hedges-Vevea")
-  expect_no_match(help(present = "Hedges-Vevea Selection Model"), "Trim-and-fill|Precision Effect Test|estimates? the average")
+  expect_no_match(help(present = "Hedges-Vevea Selection Model"), "Trim-and-fill|Precision Effect Test|Random-Effects|Robust Variance Estimation")
   expect_identical(help(present = character()), "")
   expect_match(help(present = character(), bayesian = TRUE), "<dt>Bayesian normal-normal model")
   # Leave-one-out: a flagged bound that would round onto zero gets more decimals; sources are named as such.
@@ -86,7 +86,7 @@ test_that("Methods describes only the package models an app contains, and small 
 
 test_that("forest plot CSV includes marked combined study rows for multi-effect studies only", {
   x <- data.frame(study = c("S1", "S1", "S2"), yi = c(0.2, 0.4, 0.5), vi = c(0.02, 0.03, 0.04))
-  d <- prepare_data(x, "study", "yi", variance = "vi")
+  d <- prepare_data(x, "study", "yi", variance = "vi", direction = "unspecified")
   models <- metaui_default_models()[1, ]
   fit <- metaUI:::metaUI_fit_models(d, models)
   rows <- metaUI:::metaUI_forest_rows(d, fit$table, models)
@@ -99,7 +99,7 @@ test_that("forest plot CSV includes marked combined study rows for multi-effect 
   expect_equal(csv$fit_es[1], studies$fit_es[studies$study == "S1"], tolerance = 1e-12)
   expect_identical(csv$row, rev(seq_len(nrow(csv))))
   # Single-effect datasets emit no combined rows.
-  d1 <- prepare_data(x[c(1, 3), ], "study", "yi", variance = "vi")
+  d1 <- prepare_data(x[c(1, 3), ], "study", "yi", variance = "vi", direction = "unspecified")
   m1 <- metaui_default_models(one_effect_per_study = TRUE)[1, ]
   f1 <- metaUI:::metaUI_fit_models(d1, m1)
   c1 <- metaUI:::metaUI_forest_csv_rows(metaUI:::metaUI_forest_rows(d1, f1$table, m1), metaUI:::metaUI_forest_studies(f1$df_agg))
@@ -122,7 +122,7 @@ test_that("visitors read failed models in plain words, while downloads and autho
     aggregated = c(FALSE, TRUE), interval_type = NA_character_)
   html <- metaUI:::metaUI_estimates_html(table)
   expect_no_match(html, "Cannot find|finite-difference")
-  expect_match(html, "usually because it has too few studies or effects", fixed = TRUE)
+  expect_match(html, "likely because there are too few studies or too little variation", fixed = TRUE)
   expect_match(html, "could not be fitted to so few or so similar effects.", fixed = TRUE)
   expect_match(html, "Hedges-Vevea Selection Model<sup", fixed = TRUE)
   expect_match(html, "Few studies fall in one of the p-value ranges", fixed = TRUE)
@@ -287,7 +287,8 @@ test_that("options$primary_note labels a package primary model without duplicati
   # Summary, estimates table, forest plot, equivalence table and code export all show the note while keeping canonical names internally.
   shiny::testServer(env$server, {
     do.call(session$setInputs, default_inputs(env)); session$setInputs(go = 1, sesoi = 0.2)
-    expect_match(as.character(output$primary_estimate$html), "Random-Effects Multilevel Model \\(as in paper\\)", perl = TRUE)
+    expect_match(as.character(output$primary_estimate$html), "Estimated effect:", fixed = TRUE)
+    expect_no_match(as.character(output$primary_estimate$html), "Primary analysis:", fixed = TRUE)
     expect_match(output$effectestimate, 'Random-Effects Multilevel Model <span class="metaui-primary-note">\\(as in paper\\)</span>', perl = TRUE)
     expect_match(output$foreststudies, 'Random-Effects Multilevel Model <span class="metaui-primary-note">\\(as in paper\\)</span>', perl = TRUE)
     expect_match(output$equivalence, "Random-Effects Multilevel Model \\(as in paper\\)", perl = TRUE)
@@ -405,7 +406,7 @@ test_that("moderator forest uses distinct marks and legend entries for hollow CI
   expect_match(row_for("few"), "metaui-track-ref", fixed = TRUE)
   expect_match(html, "metaui-glyph-diamond-hollow", fixed = TRUE)
   expect_match(html, "metaui-glyph-tick", fixed = TRUE)
-  expect_match(html, "Point estimate only \\(too few studies for a reliable 95% CI\\)", perl = TRUE)
+  expect_match(html, "Estimate only \\(df &lt; 4\\)", perl = TRUE)
   expect_no_match(html, "Small grey outlined diamonds", fixed = TRUE)
   # When all levels have intervals, the estimate-only tick legend is omitted.
   html_full <- metaUI:::metaUI_moderator_html(
@@ -451,7 +452,7 @@ test_that("Sample table keeps plain searchable labels and deduplicates by-source
   expect_identical(src_cells$details[3], "")
   # Generated helper text uses the quote-mark icon prompt instead of the old boxed "ref" wording.
   opts_code <- paste(metaUI:::labels_and_options("Test"), collapse = "\n")
-  expect_match(opts_code, "Point at a row and select", fixed = TRUE)
+  expect_match(opts_code, "Select <span class='metaui-ref-hint-icon'", fixed = TRUE)
   expect_match(opts_code, "metaui-ref-hint-icon", fixed = TRUE)
   expect_no_match(opts_code, "Select <b>ref</b>", fixed = TRUE)
   # Sample-table desktop first-column width and desktop-only numeric-to-text gap (prevents 390px card indentation).
@@ -477,7 +478,7 @@ test_that("metaUI_outlier_details formats reference, study, effect label, trunca
     mod_num = c(2020, 2020, 2021),
     stringsAsFactors = FALSE
   )
-  d <- prepare_data(raw, "study", "r", variance = "vr", es_type = "COR",
+  d <- prepare_data(raw, "study", "r", variance = "vr", es_type = "COR", direction = "unspecified",
     variance_scale = "r", fitting_scale = "r", sample_size = "n", article_label = "source",
     es_label = "es_lbl", filters = c(Domain = "mod_cat", Year = "mod_num"))
   info <- data.frame(
@@ -535,7 +536,7 @@ test_that("metaUI_outlier_details formats reference, study, effect label, trunca
     n = c(80, 90, 85, 110, 95, 100),
     stringsAsFactors = FALSE
   )
-  d_num <- prepare_data(raw_num, "study", "r", variance = "vr", es_type = "COR",
+  d_num <- prepare_data(raw_num, "study", "r", variance = "vr", es_type = "COR", direction = "unspecified",
     variance_scale = "r", fitting_scale = "r", sample_size = "n")
   out_num <- metaUI:::metaUI_outlier_details(d_num[c(4, 6), , drop = FALSE], d_num, scale_label = "Correlation (r)", value_bounds = c(-1, 1))
   expect_identical(out_num$title[1], "Gamma (2022), sample 1 \u2014 effect 4")
@@ -565,7 +566,7 @@ test_that("metaUI_outlier_details formats reference, study, effect label, trunca
     vr = c(0.02, 0.02, 0.02),
     stringsAsFactors = FALSE
   )
-  d_auth_num <- prepare_data(raw_auth_num, "study", "r", variance = "vr", es_type = "COR",
+  d_auth_num <- prepare_data(raw_auth_num, "study", "r", variance = "vr", es_type = "COR", direction = "unspecified",
     variance_scale = "r", fitting_scale = "r", es_id = "eid", es_label = "es_code")
   uploaded <- metaUI:::metaUI_validate_upload(as.data.frame(d_auth_num), d_auth_num)
   expect_true(is.na(uploaded$metaUI__es_label[2]))
@@ -596,7 +597,7 @@ test_that("metaUI_outlier_plot_html builds inline SVG + JSON, collapses newlines
     mod = c(rep("A", 10), "Cognitive", "Social"),
     stringsAsFactors = FALSE
   )
-  d_nl <- prepare_data(raw_nl, "study", "r", variance = "vr", es_type = "COR",
+  d_nl <- prepare_data(raw_nl, "study", "r", variance = "vr", es_type = "COR", direction = "unspecified",
     variance_scale = "r", fitting_scale = "r", sample_size = "n",
     es_label = "es_lbl", filters = c(Domain = "mod"))
   html_many <- metaUI:::metaUI_outlier_plot_html(d_nl, scale_label = "Correlation r", value_bounds = c(-1, 1))
@@ -636,4 +637,111 @@ test_that("metaUI_outlier_plot_html builds inline SVG + JSON, collapses newlines
 
   # Empty selection returns empty string with zero warnings.
   expect_identical(metaUI:::metaUI_outlier_plot_html(d_zero[0, , drop = FALSE], scale_label = "Correlation r"), "")
+})
+
+test_that("custom models show R code in Methods and message authors when description is omitted", {
+  skip_on_cran()
+  d <- prepared()
+  models <- dplyr::bind_rows(
+    metaui_model("Described CHE", fit = metafor::rma.mv(metaUI__effect_size, metaUI__variance, random = ~ 1 | metaUI__study_id/metaUI__effect_id, data = df), extract = "rma", description = "Plain-language explanation."),
+    metaui_model("Undescribed RE", fit = metafor::rma(metaUI__effect_size, metaUI__variance, data = df), extract = "rma", aggregated = TRUE)
+  )
+  path <- tempfile("metaui-custom-code-"); on.exit(unlink(path, recursive = TRUE), add = TRUE)
+  msgs <- character()
+  withCallingHandlers(
+    generate_shiny(d, "Custom Code", models = models, primary_model = "Described CHE", save_to_folder = path, launch_app = FALSE, options = list(opening_results = FALSE)),
+    message = function(m) { msgs <<- c(msgs, conditionMessage(m)); invokeRestart("muffleMessage") }
+  )
+  expect_true(any(grepl('Custom model "Undescribed RE" lacks a description', msgs, fixed = TRUE)))
+  expect_false(any(grepl("Described CHE.*lacks a description", msgs)))
+  env <- local_app(path)
+  help_html <- as.character(env$model_help)
+  expect_match(help_html, "Plain-language explanation\\.", perl = TRUE)
+  expect_match(help_html, "<details class='metaui-help metaui-model-code'><summary>Show model code</summary><pre><code>", fixed = TRUE)
+  expect_match(help_html, "metafor::rma\\.mv", perl = TRUE)
+  expect_match(help_html, "metafor::rma\\(", perl = TRUE)
+  expect_no_match(help_html, "see models\\.R", ignore.case = TRUE)
+})
+
+test_that("direction = 'unspecified' omits default directional models and P-curve with an author message", {
+  skip_on_cran()
+  d_unspec <- prepared() # default direction = "unspecified"
+  path <- tempfile("metaui-unspec-"); on.exit(unlink(path, recursive = TRUE), add = TRUE)
+  msgs <- character()
+  withCallingHandlers(
+    generate_shiny(d_unspec, "Unspec", save_to_folder = path, launch_app = FALSE, options = list(opening_results = FALSE)),
+    message = function(m) { msgs <<- c(msgs, conditionMessage(m)); invokeRestart("muffleMessage") }
+  )
+  expect_true(any(grepl('direction = "unspecified"', msgs, fixed = TRUE) & grepl("P-uniform star", msgs, fixed = TRUE) & grepl("P-curve", msgs, fixed = TRUE)))
+  env <- local_app(path)
+  expect_false("P-uniform star" %in% env$models_to_run$name)
+  expect_false("Hedges-Vevea Selection Model" %in% env$models_to_run$name)
+  ui_text <- paste(readLines(file.path(path, "ui.R"), warn = FALSE), collapse = "\n")
+  expect_no_match(ui_text, 'plotOutput("pcurve"', fixed = TRUE)
+  expect_no_match(as.character(env$model_help), "P-uniform\\*")
+  checks <- unlist(lapply(metaUI:::metaUI_author_checks(path)$items, `[[`, "text"))
+  expect_true(any(grepl("P-uniform star.*Hedges-Vevea Selection Model.*p-curve are omitted", checks)))
+  expect_error(
+    suppressMessages(generate_shiny(d_unspec, "UnspecPrimary", primary_model = "P-uniform star", save_to_folder = tempfile(), launch_app = FALSE, options = list(opening_results = FALSE))),
+    "requires an expected direction"
+  )
+
+  # Specifying direction = "positive" keeps directional models and P-curve.
+  d_pos <- prepare_data(fixture(), "study", "yi", variance = "vi", direction = "positive")
+  path_pos <- tempfile("metaui-pos-"); on.exit(unlink(path_pos, recursive = TRUE), add = TRUE)
+  suppressMessages(generate_shiny(d_pos, "Pos", save_to_folder = path_pos, launch_app = FALSE, options = list(opening_results = FALSE)))
+  env_pos <- local_app(path_pos)
+  expect_true(all(c("P-uniform star", "Hedges-Vevea Selection Model") %in% env_pos$models_to_run$name))
+  ui_pos <- paste(readLines(file.path(path_pos, "ui.R"), warn = FALSE), collapse = "\n")
+  expect_match(ui_pos, 'plotOutput("pcurve"', fixed = TRUE)
+})
+
+test_that("P-curve reports 50% and 33% binomial tests, bias switch toggles first/last, and Z-curve supports opt-in bootstrap CIs", {
+  skip_on_cran()
+  set.seed(42L)
+  k_studies <- 16L
+  raw <- data.frame(
+    study = rep(paste0("Study ", seq_len(k_studies)), each = 2L),
+    yi = as.vector(rbind(seq(0.55, 0.95, length.out = k_studies), seq(0.40, 0.80, length.out = k_studies))),
+    vi = rep(c(0.03, 0.04), times = k_studies),
+    stringsAsFactors = FALSE
+  )
+  d <- prepare_data(raw, "study", "yi", variance = "vi", direction = "positive")
+  # Direct pcurve() compact table check: both Right-skewness (50% null) and Flatness (33% null) print p_Binomial.
+  sel <- metaUI:::metaUI_pcurve_data(d, selection = "first")
+  grDevices::pdf(NULL)
+  pc <- tryCatch(metaUI:::pcurve(sel, effect.estimation = FALSE, compact = TRUE), finally = grDevices::dev.off())
+  expect_match(pc$stats$result[2], "<i>p</i><sub>Binomial</sub>", fixed = TRUE)
+  expect_match(pc$stats$result[3], "<i>p</i><sub>Binomial</sub>", fixed = TRUE)
+
+  path <- build_fixture_app(d, "BiasTest", options = list(opening_results = FALSE))
+  ui_text <- paste(readLines(file.path(path, "ui.R"), warn = FALSE), collapse = "\n")
+  expect_match(ui_text, "metaui-bias-effect", fixed = TRUE)
+  env <- local_app(path)
+  shiny::testServer(env$server, {
+    do.call(session$setInputs, default_inputs(env)); session$setInputs(go = 1)
+    # First vs. last effect toggle drives both P-curve and Z-curve.
+    expect_match(as.character(output$pcurve_selection$html), "Uses the first effect per study", fixed = TRUE)
+    expect_match(as.character(output$zcurve_selection$html), "Uses the first effect per study", fixed = TRUE)
+    z_first <- zcurve_z()
+    expect_false(isTRUE(zcurve_active()$bootstrapped))
+    expect_match(as.character(output$zcurve_bootstrap_ui$html), "Compute bootstrap 95% CIs \\(500 resamples\\)")
+    expect_match(as.character(output$zcurve_reading$html), "skipped by default for speed", fixed = TRUE)
+
+    # Trigger deterministic opt-in bootstrap CIs.
+    session$setInputs(zcurve_bootstrap = 1)
+    expect_true(isTRUE(zcurve_active()$bootstrapped))
+    stats_boot <- as.character(output$zcurve_statistics$html)
+    expect_equal(length(gregexpr("95% CI \\[", stats_boot)[[1]]), 3L)
+    expect_match(as.character(output$zcurve_reading$html), "500 bootstrap resamples", fixed = TRUE)
+    expect_null(output$zcurve_bootstrap_ui)
+
+    # Toggling to last effect updates selection text, z-scores, and resets bootstrap state.
+    session$setInputs(bias_effect_selection = "last")
+    expect_match(as.character(output$pcurve_selection$html), "Uses the last effect per study", fixed = TRUE)
+    expect_match(as.character(output$zcurve_selection$html), "Uses the last effect per study", fixed = TRUE)
+    expect_false(identical(zcurve_z(), z_first))
+    expect_false(isTRUE(zcurve_active()$bootstrapped))
+    expect_match(as.character(output$zcurve_bootstrap_ui$html), "Compute bootstrap 95% CIs", fixed = TRUE)
+  })
 })

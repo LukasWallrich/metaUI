@@ -18,7 +18,7 @@ test_that("multilevel (CHE), RVE and one-effect random-effects models match meta
   expect_equal(c(het$I2, het$I2_study + het$I2_effect), rep(100 * sum(model$sigma2) / (sum(model$sigma2) + (model$k - model$p) / sum(diag(P))), 2), tolerance = 1e-10)
   # One effect per study defaults to metafor's random-effects model with Hartung-Knapp.
   set.seed(2); ind <- data.frame(study = paste0("S", 1:12), yi = rnorm(12, .3, .2), vi = runif(12, .01, .05))
-  d1 <- prepare_data(ind, "study", "yi", variance = "vi"); m1 <- metaui_default_models(one_effect_per_study = TRUE)
+  d1 <- prepare_data(ind, "study", "yi", variance = "vi", direction = "unspecified"); m1 <- metaui_default_models(one_effect_per_study = TRUE)
   res1 <- metaUI:::metaUI_fit_models(d1, m1[1, ]); ref1 <- metafor::rma.uni(ind$yi, ind$vi, method = "REML", test = "knha")
   het1 <- metaUI:::metaUI_heterogeneity(res1$components[[1]], d1)
   expect_identical(m1$name[1], "Random-Effects Model")
@@ -26,7 +26,7 @@ test_that("multilevel (CHE), RVE and one-effect random-effects models match meta
     c(as.numeric(ref1$b), ref1$ci.lb, ref1$ci.ub, ref1$tau2, ref1$I2), tolerance = 1e-8)
   # Above 250 effects the multilevel model switches to sparse matrices without changing the estimates.
   set.seed(2)
-  large <- prepare_data(data.frame(study = rep(1:130, each = 2), id = rep(1:2, 130), yi = rnorm(260, .2, .2), vi = .02), "study", "yi", variance = "vi", es_id = "id")
+  large <- prepare_data(data.frame(study = rep(1:130, each = 2), id = rep(1:2, 130), yi = rnorm(260, .2, .2), vi = .02), "study", "yi", variance = "vi", es_id = "id", direction = "unspecified")
   sparse <- metaUI:::metaUI_multilevel_fit(large)
   dense <- metafor::rma.mv(large$metaUI__effect_size, V = metafor::vcalc(large$metaUI__variance, cluster = large$metaUI__study_id, obs = large$metaUI__effect_id, rho = .6),
     random = ~ 1 | metaUI__study_id/metaUI__effect_id, data = large, test = "t", dfs = "contain", method = "REML", sparse = FALSE)
@@ -178,7 +178,7 @@ test_that("the shipped CC-BY example keeps its membership and reproduces the sou
   x <- read.csv(file.path(root, "mental-health.csv"))
   provenance <- jsonlite::read_json(file.path(root, "provenance.json"), simplifyVector = TRUE)
   expect_setequal(x$row_uid, provenance$member_ids)
-  d <- prepare_data(x, "study", "g", se = "se_g", es_id = "row_uid", es_type = "SMD")
+  d <- prepare_data(x, "study", "g", se = "se_g", es_id = "row_uid", es_type = "SMD", direction = "unspecified")
   env <- new.env(); sys.source(file.path(root, "models.R"), env)
   expect_equal(env$models_to_run[1:7, names(metaui_default_models())], metaui_default_models())
   actual <- metaUI:::metaUI_fit_models(d, env$models_to_run[8, ])$table

@@ -63,7 +63,8 @@
       "additionalProperties": false,
       "required": [
         "study_label",
-        "es_type"
+        "es_type",
+        "direction"
       ],
       "properties": {
         "study_label": {

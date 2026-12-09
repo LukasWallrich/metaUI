@@ -25,7 +25,7 @@ function page() {
   assert.equal([...timers.values()][0].ms, 25);
   [...timers.values()][0].fn();
   assert.equal(status().role, 'status');
-  assert.match(status().textContent, /modern desktop browser/);
+  assert.match(status().textContent, /different desktop browser/);
   assert.equal(root.inert, true);
   assert.equal(elements.find(e => e.id === 'metaui-preview').removed, undefined);
   receive({source: {}, origin: context.location.origin, data: 'metaui-live-ready'});

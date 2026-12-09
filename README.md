@@ -64,7 +64,7 @@ With one row per effect size, three calls build an app and open it:
 ```r
 library(metaUI)
 my_data <- prepare_data("effects.csv", study_label = "study", es_field = "g",
-                        variance = "v", es_type = "SMD",
+                        variance = "v", es_type = "SMD", direction = "positive",
                         filters = c("Country" = "country", "Publication year" = "year"))
 app_folder <- generate_shiny(my_data, dataset_name = "My meta-analysis",
                              save_to_folder = "my-app")
@@ -299,7 +299,7 @@ and never contacts either service. Missing, malformed or unknown DOIs are listed
 left without details; nothing is matched by title.
 
 ```r
-data <- metaUI::prepare_data("effects.csv", "study", "d", variance = "vi", url = "doi")
+data <- metaUI::prepare_data("effects.csv", "study", "d", variance = "vi", url = "doi", direction = "positive")
 info <- metaUI::fetch_study_metadata(data, cache = "study-metadata.csv")
 metaUI::generate_shiny(data, "My meta-analysis", study_info = info,
                       save_to_folder = "my-app", launch_app = FALSE)
@@ -376,7 +376,7 @@ of author-supplied HTML or arbitrary Bootstrap themes.
 Generate an editable app and a static website in one step (experimental; relies on `shinylive`/webR):
 
 ```r
-app_data <- metaUI::prepare_data("effects.csv", "study", "d", variance = "vi")
+app_data <- metaUI::prepare_data("effects.csv", "study", "d", variance = "vi", direction = "positive")
 metaUI::generate_shiny(app_data, "My meta-analysis",
   save_to_folder = "my-app", static_folder = "my-site")
 ```

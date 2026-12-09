@@ -136,7 +136,7 @@ metaUI_parse_selection <- function(query, dataset_key, built, filters = list()) 
       # A removed numeric filter's "-missing" key belongs to it and is not named again.
       if (stale && !grepl("^(utm_.*|fbclid|gclid|dclid|msclkid|mc_cid|mc_eid|igshid|ref|_ga|_gl)$", keys[i]) &&
         !(endsWith(keys[i], "-missing") && sub("-missing$", "", keys[i]) %in% keys))
-        adjusted <- c(adjusted, paste0("a filter it names (", keys[i], ") no longer exists, so all its values are included"))
+        adjusted <- c(adjusted, paste0("the filter \u201c", keys[i], "\u201d no longer exists, so all values are included"))
       next # Not ours, such as a tracking tag a site added.
     }
     filter <- Filter(function(f) f$id == id, filters)
@@ -147,7 +147,7 @@ metaUI_parse_selection <- function(query, dataset_key, built, filters = list()) 
         at <- match(items, metaUI_computation_names(built))
         if (length(at) != 1L || is.na(at)) {
           if (!stale) stop("Unknown saved effect computation.")
-          adjusted <- c(adjusted, "its effect computation no longer exists, so the primary one is used")
+          adjusted <- c(adjusted, "its effect-size calculation no longer exists, so the default is used")
           next
         }
         unname(metaUI_computations(built)[at])

@@ -36,7 +36,7 @@ test_that("a default build parses quoted labels, runs its server, handles upload
     for (col in c("Model", "es", "LCL", "UCL", "k", "status")) expect_equal(opening_tbl[[col]], table[[col]], info = col)
     expect_equal(table$fit_es[1], as.numeric(ref$b), tolerance = 1e-8)
     expect_false(estimatesreactive()$cache_hit)
-    expect_match(as.character(output$primary_estimate$html), "have not marked a primary model")
+    expect_match(as.character(output$primary_estimate$html), "No primary model is set\\.")
     expect_match(output$effectestimate, "95% CI")
     session$setInputs(outliers_z_scores = c(0, init$outliers_z_scores[2]))
     expect_true(filters_changed() && nrow(df_filtered()) == 16L)
@@ -87,7 +87,7 @@ test_that("build_app() builds from JSON with GLS options, handles overwrite, and
   utils::write.csv(raw, file.path(root, "data.csv"), row.names = FALSE)
   config <- list(schema_version = 1, data = "data.csv", output = "app", dataset_name = "JSON fixture",
     primary_model = "Random-Effects Multilevel Model",
-    mapping = list(study_label = "study", es_field = "yi", variance = "vi", es_type = "SMD", es_id = "id",
+    mapping = list(study_label = "study", es_field = "yi", variance = "vi", es_type = "SMD", direction = "unspecified", es_id = "id",
       filters = list(Region = "region"), categorical_filters = list("region")),
     options = list(correlation_dependent = .8, aggregation_method = "gls", opening_results = FALSE))
   path <- file.path(root, "config.json"); write <- function(cfg) jsonlite::write_json(cfg, path, auto_unbox = TRUE)
@@ -109,12 +109,14 @@ test_that("build_app() builds from JSON with GLS options, handles overwrite, and
   }
   alternatives <- config; alternatives$mapping$alternatives <- list(Corrected = list(es_field = "yi", variance = "vi", es_type = "SMD", justification = "x"))
   expect_error(build_app(alternatives), "schema_version 2")
+  no_dir <- config; no_dir$mapping$direction <- NULL
+  expect_error(build_app(no_dir), "Mapping requires.*direction")
 })
 
 test_that("one effect per study: defaults to one random-effects model and refuses dependent uploads", {
   skip_on_cran()
   set.seed(3); x <- data.frame(study = paste0("S", 1:8), yi = rnorm(8, .3, .2), vi = runif(8, .01, .05))
-  d <- prepare_data(x, "study", "yi", variance = "vi")
+  d <- prepare_data(x, "study", "yi", variance = "vi", direction = "unspecified")
   path <- tempfile(); on.exit(unlink(path, recursive = TRUE), add = TRUE)
   expect_message(generate_shiny(d, "Independent", save_to_folder = path, launch_app = FALSE, options = list(opening_results = FALSE)), "one random-effects model")
   env <- local_app(path)
@@ -137,7 +139,7 @@ test_that("one effect per study: defaults to one random-effects model and refuse
 test_that("metaUI_selected_data() exports readable columns on displayed and fitting scales", {
   x <- data.frame(study = c("S1", "S2"), r = c(0.3, -0.2), vr = c(0.02, 0.03),
     country = factor(c("DE", "UK")), note = c("a", "b"), se = c("extra1", "extra2"))
-  d <- prepare_data(x, "study", "r", variance = "vr", es_type = "COR", variance_scale = "r", filters = c(Country = "country"))
+  d <- prepare_data(x, "study", "r", variance = "vr", es_type = "COR", variance_scale = "r", direction = "unspecified", filters = c(Country = "country"))
   d$tags <- I(list(c("one", "two"), "three"))
   d$mat <- I(matrix(1:4, nrow = 2))
   out <- metaUI:::metaUI_selected_data(d[1, , drop = FALSE], d)
@@ -149,14 +151,14 @@ test_that("metaUI_selected_data() exports readable columns on displayed and fitt
   expect_identical(out$tags, "one; two")
   expect_identical(out$mat, "1; 3")
   # Filter name colliding with core column is disambiguated instead of overwriting.
-  d2 <- prepare_data(x, "study", "r", variance = "vr", es_type = "COR", variance_scale = "r", fitting_scale = "r", filters = c(study = "country"))
+  d2 <- prepare_data(x, "study", "r", variance = "vr", es_type = "COR", variance_scale = "r", fitting_scale = "r", direction = "unspecified", filters = c(study = "country"))
   out2 <- metaUI:::metaUI_selected_data(d2, d2)
   expect_true(all(c("study", "study_1", "r", "variance_r", "se_r", "se") %in% names(out2)))
   expect_identical(out2$study, c("S1", "S2"))
   expect_identical(as.character(out2$study_1), c("DE", "UK"))
   # 2x2 counts remain exported even when uploaded source lacks metaUI_validation, and list-valued mapped labels normalize.
   or_raw <- data.frame(study = c("S1", "S2"), a = c(10, 12), b = c(20, 18), c = c(5, 8), d = c(25, 22))
-  or_built <- prepare_data(or_raw, "study", counts = c(ai = "a", bi = "b", ci = "c", di = "d"), es_type = "OR")
+  or_built <- prepare_data(or_raw, "study", counts = c(ai = "a", bi = "b", ci = "c", di = "d"), es_type = "OR", direction = "unspecified")
   or_uploaded <- or_built; attr(or_uploaded, "metaUI_validation") <- NULL
   or_uploaded$metaUI__es_label <- I(list(c("one", "two"), "three"))
   or_out <- metaUI:::metaUI_selected_data(or_uploaded[1, , drop = FALSE], or_uploaded, or_built)

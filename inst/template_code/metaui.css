@@ -630,6 +630,8 @@ body table.dataTable thead th:last-child { padding-right: 14px !important; }
 .metaui-methods h4 { margin: 14px 0 4px; }
 .metaui-methods .metaui-note { max-width: none; }
 .metaui-methods .metaui-spec { display: block; margin-top: 2px; font-size: .8125rem; color: var(--metaui-slate); }
+.metaui-methods .metaui-model-code { margin: 4px 0 0; font-size: .8125rem; }
+.metaui-methods .metaui-model-code pre { margin: 6px 0 0; padding: 8px 10px; font-size: .8125rem; overflow-x: auto; max-height: 220px; background: var(--metaui-surface); border: 1px solid var(--metaui-rule); border-radius: var(--metaui-radius); color: var(--metaui-ink); }
 .metaui-zstats { margin-top: 10px; }
 .metaui-notes b { font-weight: 600; }
 

@@ -122,7 +122,7 @@ folder and re-export it with \code{\link[=export_static]{export_static()}}.
 \dontshow{if (metaUI:::metaUI_app_ready()) withAutoprint(\{ # examplesIf}
 raw <- data.frame(study = letters[1:6], d = c(.1, .3, -.1, .4, .2, .5),
                   vi = c(.02, .03, .02, .04, .01, .05))
-app_data <- prepare_data(raw, "study", "d", variance = "vi")
+app_data <- prepare_data(raw, "study", "d", variance = "vi", direction = "positive")
 folder <- tempfile("metaui-example-")
 generate_shiny(app_data, dataset_name = "Example",
                primary_model = "Random-Effects Model",

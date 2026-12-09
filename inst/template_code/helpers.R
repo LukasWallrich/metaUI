@@ -445,7 +445,7 @@ metaUI_study_details <- function(info) {
       "<p class=\"metaui-note\">",
       if (!is.null(licence_html)) paste0("Licence: ", licence_html, ". ")
       else paste0(esc(if (is.null(get("abstract_note"))) "Included by the app authors." else get("abstract_note")), " "),
-      if (nzchar(source)) paste0("Source: ", esc(source), "; formatting removed."), "</p>")
+      if (nzchar(source)) paste0("Source: ", esc(source), "."), "</p>")
     else paste0("<p class=\"metaui-note\">", esc(paste(c(get("abstract_note"), if (!is.null(get("metadata_source")))
       paste0("Reference from ", get("metadata_source"), if (!is.null(get("retrieved"))) paste0(", retrieved ", get("retrieved")), ".")), collapse = " ")), "</p>")
     paste0("<div class=\"metaui-study-info\">", reference, body, "</div>")
@@ -1256,7 +1256,7 @@ metaUI_outlier_plot_html <- function(df, scale_label = "Effect size", ratio_scal
   legend_html <- if (n_out > 0L) {
     paste0(
       '<p class="metaui-dist-legend">',
-      '<span><i class="metaui-leg-dot"></i>not yet viewed</span>',
+      '<span><i class="metaui-leg-dot"></i>unviewed</span>',
       '<span><i class="metaui-leg-dot is-v"></i>viewed</span>',
       '<span><i class="metaui-leg-dot is-s"></i>selected</span>',
       "</p>"

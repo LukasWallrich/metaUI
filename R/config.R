@@ -83,8 +83,8 @@ build_app <- function(config, overwrite = FALSE) {
   if (!is.list(mapping) || is.null(names(mapping))) stop("mapping must be an object")
   allowed_mapping <- setdiff(names(formals(prepare_data)), "data")
   if (length(setdiff(names(mapping), allowed_mapping))) stop("Unknown mapping fields")
-  if (!all(c("study_label", "es_type") %in% names(mapping)) || (is.null(mapping$es_field) && is.null(mapping$counts)))
-    stop("Mapping requires study_label, es_type, and es_field or counts")
+  if (!all(c("study_label", "es_type", "direction") %in% names(mapping)) || (is.null(mapping$es_field) && is.null(mapping$counts)))
+    stop("Mapping requires study_label, es_type, direction, and es_field or counts")
   # A counts object, such as {"ai": "a", "n1i": "n1", ...}, becomes the named vector prepare_data() expects.
   if (!is.null(mapping$counts)) {
     if (!(is.list(mapping$counts) || is.character(mapping$counts)) || is.null(names(mapping$counts)) || !all(vapply(mapping$counts, function(x) is.character(x) && length(x) == 1L, logical(1))))

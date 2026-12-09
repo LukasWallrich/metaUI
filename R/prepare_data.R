@@ -55,7 +55,7 @@
 #'   correlations of -1 and 1 with a positive variance. The publication-bias analyses (trim-and-fill, p-uniform*,
 #'   the selection model, PET-PEESE, the funnel plot, Egger's test, p-curve and z-curve) still use Fisher's z,
 #'   because they assume standard errors that do not depend on the effect; they leave out correlations of -1 and 1.
-#' @param direction Explicit direction for one-sided bias models: unspecified, positive, or negative.
+#' @param direction Required. Expected effect direction for one-sided publication-bias methods: `"positive"`, `"negative"`, or `"unspecified"`. Setting `"positive"` or `"negative"` enables directional methods (p-curve, p-uniform*, the Hedges-Vevea selection model, and one-sided PET-PEESE); `"unspecified"` omits them and uses two-sided PET-PEESE.
 #' @param primary_label Label for the primary computation when alternatives are provided.
 #' @param primary_justification Optional sentence describing the primary computation, shown in the app when
 #'   visitors choose it, as each alternative's justification is. Without it, the app says the effects are as
@@ -65,13 +65,24 @@
 #' @export
 #' @examples
 #' raw <- data.frame(study = letters[1:4], d = c(.1, .3, -.1, .4), vi = rep(.02, 4))
-#' prepare_data(raw, "study", "d", variance = "vi")
+#' prepare_data(raw, "study", "d", variance = "vi", direction = "positive")
 prepare_data <- function(data, study_label, es_field = NULL, se = NULL, pvalue = NULL, sample_size = NULL, variance = NULL, filters = character(),
                          url = NA, es_type = "SMD", article_label = NA, es_label = NA, na.rm = "es_related",
                          arrange_filters = c("given", "alphabetical", "leave"), keep_missing_level = FALSE, es_id = NULL,
-                         variance_scale = NULL, direction = c("unspecified", "positive", "negative"),
+                         variance_scale = NULL, direction,
                          categorical_filters = character(), alternatives = list(), primary_label = "As supplied", counts = NULL, double_zero = c("exclude", "keep"),
                          fitting_scale = NULL, primary_justification = NULL) {
+  if (missing(direction) || is.null(direction) || !is.character(direction) ||
+      length(direction) != 1L || is.na(direction) ||
+      !direction %in% c("positive", "negative", "unspecified")) {
+    stop(
+      'direction is required: set direction = "positive", "negative", or "unspecified" ',
+      '(use "positive" or "negative" if your hypothesis predicts a direction, enabling ',
+      'directional publication-bias analyses such as p-curve, p-uniform*, and the selection model; ',
+      'use "unspecified" if there is no expected direction).',
+      call. = FALSE
+    )
+  }
   if (is.null(url) || !length(url)) url <- NA
   if (is.null(article_label) || !length(article_label)) article_label <- NA
   if (is.null(es_label) || !length(es_label)) es_label <- NA
@@ -109,7 +120,6 @@ prepare_data <- function(data, study_label, es_field = NULL, se = NULL, pvalue =
   if (!is.character(primary_label) || length(primary_label) != 1L || is.na(primary_label) || !nzchar(trimws(primary_label)) || primary_label %in% names(alternatives)) stop("primary_label must be a unique nonempty string.")
   if (!is.null(primary_justification) && (!is.character(primary_justification) || length(primary_justification) != 1L ||
       is.na(primary_justification) || !nzchar(trimws(primary_justification)))) stop("primary_justification must be a nonempty string.")
-  direction <- match.arg(direction)
   if (!es_type %in% c("SMD", "COR", "ZCOR", "OR", "RR"))
     stop("Supported metrics are SMD, COR, ZCOR, OR and RR; other metrics require custom analysis.")
   if (!is.null(fitting_scale) && es_type != "COR")

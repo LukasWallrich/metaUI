@@ -645,7 +645,7 @@ metaUI_truncate <- function(x, bounds, cols = metaUI_interval_columns, width = F
   attr(x, "truncated") <- cut
   x
 }
-metaUI_truncation_text <- "Interval limits beyond \u22121 or 1 are shown as \u22121 or 1 (truncated): no correlation lies beyond them, but intervals computed on the r scale can pass them. Downloads keep the computed limits."
+metaUI_truncation_text <- "Intervals computed on the r scale are truncated to [\u22121, 1] for display; downloads keep the computed limits."
 metaUI_truncation_note <- function(...) if (any(vapply(list(...), function(x) isTRUE(attr(x, "truncated")), logical(1))))
   paste0('<p class="metaui-note metaui-truncation-note">', metaUI_truncation_text, "</p>") else ""
 # Downloads: the computed limits, with a column naming the rows whose limits the app shows truncated.
@@ -773,12 +773,12 @@ metaUI_visitor_messages <- c(
   "Invalid required effect/variance inputs" = "Some selected effects have no usable effect size or variance.",
   "P-curve effect estimation is available only for standardized mean differences" = "Available only for standardized mean differences.",
   "requires valid N > 2" = "Needs sample sizes above 2 for the selected studies.",
-  "P-curve effect estimate fell below zero" = "The estimate fell below zero, outside the range p-curve searches, so none is reported.",
+  "P-curve effect estimate fell below zero" = "The estimate fell below zero (outside p-curve\u2019s search range).",
   "fewer than two studies remain" = "Fewer than two studies remain.",
-  "Bayesian analysis exceeds the configured study limit" = "This selection has more studies than the Bayesian model is set to handle; select fewer studies.",
+  "Bayesian analysis exceeds the configured study limit" = "This selection exceeds the Bayesian model\u2019s study cap; narrow the filters.",
   "non-finite finite-difference value" = "The model could not be fitted to so few or so similar effects.",
-  "Requires explicit positive or negative effect direction" = "Needs an expected direction, which the authors did not state.",
-  "P-curve requires explicit effect direction" = "Needs an expected direction, which the authors did not state.",
+  "Requires explicit positive or negative effect direction" = "Requires an expected direction, which was not specified.",
+  "P-curve requires explicit effect direction" = "Requires an expected direction, which was not specified.",
   "No direction-consistent first/last effects remain" = "No selected study has an effect in the expected direction.",
   "P-curve effect estimation only supported for SMD" = "Available only for standardized mean differences.",
   "Bayesian analysis requires at least two studies" = "Needs at least two studies.",
@@ -789,21 +789,21 @@ metaUI_visitor_messages <- c(
   "Single-level factor(s) found in 'random'" = "There is only one study, so the variance between studies cannot be estimated and is set to 0.",
   "non-finite value supplied by optim" = "The model could not be fitted to so few or so similar effects.",
   "exactly singular" = "This selection has too little variation to fit the model.",
-  "There must be at least 10 z-scores in the fitting range" = "Needs at least 10 significant results (z between 1.96 and 6); far more are recommended.",
+  "There must be at least 10 z-scores in the fitting range" = "Needs at least 10 significant results (1.96 < z < 6); at least 300 are recommended.",
   # Newer zcurve versions word it this way.
-  "There must be at least 10 informative z-scores in the fitting range" = "Needs at least 10 significant results (z between 1.96 and 6); far more are recommended.",
+  "There must be at least 10 informative z-scores in the fitting range" = "Needs at least 10 significant results (1.96 < z < 6); at least 300 are recommended.",
   "Two or less significant" = "Needs at least three significant results (p < .05).",
   "Processing terminated since k <= 1" = "Needs at least two effects.",
   "Processing terminated since k = 1" = "Needs at least two effects.",
   "Robust variance estimation needs at least two studies" = "Needs at least two studies.",
   "non-conformable arguments" = "The model could not be fitted to so few effects.",
-  "Small-sample degrees of freedom below 4" = "Too few studies for robust variance estimation (small-sample degrees of freedom below 4): its interval and p-value are unreliable.")
+  "Small-sample degrees of freedom below 4" = "Small-sample degrees of freedom are below 4, so the interval and p-value are unreliable.")
 metaUI_visitor_message <- function(x) {
   hit <- names(metaUI_visitor_messages)[vapply(names(metaUI_visitor_messages), grepl, logical(1), x = x, fixed = TRUE)]
   if (length(hit)) unname(metaUI_visitor_messages[hit[1]]) else x
 }
 # What visitors read for a message no entry above translates; downloads keep the message as R gave it.
-metaUI_visitor_general <- "The model could not be fitted to this selection, usually because it has too few studies or effects, or too little variation among them, for this model."
+metaUI_visitor_general <- "This model could not be fitted to the current selection, likely because there are too few studies or too little variation."
 # Why a model was not estimated, in plain words: a warning that says what is missing, else the reason,
 # else another warning, else the general sentence. `from_warning` says whether a warning supplied it.
 # A failed model without any recorded reason also gets the general sentence.
@@ -874,8 +874,8 @@ metaUI_estimates_html <- function(table, first = integer(), axis_title = "Effect
       if (ok && length(types) > 1L && !startsWith(row$interval_type, "Confidence")) paste0('<span class="metaui-row-note">', esc(row$interval_type), "</span>"),
       if (ok && i %in% pet_peese) '<span class="metaui-row-note">PET-PEESE estimate</span>',
       if (ok && isTRUE(row$trimfill_imputed >= 0)) paste0('<span class="metaui-row-note">', format(row$trimfill_imputed, big.mark = ","), if (row$trimfill_imputed == 1) " study" else " studies", " imputed</span>"),
-      if (ok && independent && row$Model == "Random-Effects Multilevel Model") '<span class="metaui-row-note">the standard random-effects model, as each study has one effect</span>',
-      if (ok && independent && row$Model == "Robust Variance Estimation") '<span class="metaui-row-note">close to the random-effects model here; it differs mainly in using a robust standard error</span>')
+      if (ok && independent && row$Model == "Random-Effects Multilevel Model") '<span class="metaui-row-note">equivalent to a standard random-effects model (one effect per study)</span>',
+      if (ok && independent && row$Model == "Robust Variance Estimation") '<span class="metaui-row-note">similar to the random-effects model, using a robust standard error</span>')
     # A row that is not estimated shows no numbers, even where an unreliable fit left some.
     interval <- if (!ok || (is.na(row$LCL) && is.na(row$UCL))) "" else paste0("[", fmt(row$LCL), ", ", fmt(row$UCL), "]")
     # Effect-level rows all count the effects they use: RVE reports its studies, which would read
@@ -899,15 +899,14 @@ metaUI_estimates_html <- function(table, first = integer(), axis_title = "Effect
       '</td><td class="metaui-unit">', unit, "</td>", track, "</tr>")
   }, character(1))
   interval_head <- if (length(types) && all(grepl("^Confidence", types))) "95% CI" else "95% interval"
-  others <- if (length(first) && nrow(table) > 1L) paste0('<p class="metaui-note metaui-other-estimators">Other estimators answer different questions and are not interchangeable with the primary analysis.',
-    if (!is.null(ref)) paste0(" Each diamond spans a model\u2019s ", interval_head, "; the dashed line marks the primary estimate."), "</p>")
-  if (length(clipped)) others <- paste0(others, '<p class="metaui-note metaui-clipped-note" role="note">', if (length(clipped) == 1L) paste0("The interval of ", esc(table$Model[clipped]), " is far wider than the others and runs beyond the axis, which an arrow at the edge marks; its numbers are in the table.")
-    else paste0("The intervals of ", paste(esc(table$Model[clipped]), collapse = " and "), " are far wider than the others and run beyond the axis, which arrows at the edge mark; their numbers are in the table."), "</p>")
+  others <- if (length(first) && nrow(table) > 1L) paste0('<p class="metaui-note metaui-other-estimators">Other estimators rely on different assumptions and are not interchangeable with the primary model.',
+    if (!is.null(ref)) paste0(" Diamonds span each model\u2019s ", interval_head, ", and the dashed line marks the primary estimate."), "</p>")
+  if (length(clipped)) others <- paste0(others, '<p class="metaui-note metaui-clipped-note" role="note">Arrows mark intervals that extend beyond the axis; exact bounds appear in the table.</p>')
   pet_p <- if (length(pet_peese)) stats::na.omit(table$pet_intercept_p)[1] else NA_real_
-  bias <- c(if (length(pet_peese)) paste0("PET-PEESE estimate: the conditional rule reports PEESE when PET\u2019s intercept differs from zero (<i>p</i> &lt; .10), PET otherwise; here <i>p</i> ",
-      if (pet_p < .001) "&lt; .001" else paste("=", sub("^0", "", formatC(pet_p, format = "f", digits = 3))), ". Methods explains the test."),
+  bias <- c(if (length(pet_peese)) paste0("Conditional PET-PEESE selects PEESE when PET\u2019s intercept differs from zero (<i>p</i> &lt; .10) and PET otherwise (here <i>p</i> ",
+      if (pet_p < .001) "&lt; .001" else paste("=", sub("^0", "", formatC(pet_p, format = "f", digits = 3))), ")."),
     if ("trimfill_away_from_zero" %in% names(table) && any(table$trimfill_away_from_zero %in% TRUE & table$status == "ok"))
-      paste0("Trim-and-fill added studies on the same side as the overall estimate, so it moved the estimate further from ", if (ratio) "a ratio of 1" else "zero", " rather than towards it. This happens when smaller studies show weaker effects than larger ones."))
+      paste0("Trim-and-fill imputed studies on the same side as the pooled estimate because smaller studies showed weaker effects, shifting it away from ", if (ratio) "a ratio of 1" else "zero", "."))
   bias <- if (length(bias)) paste0('<p class="metaui-note metaui-bias-notes">', paste(bias, collapse = " "), "</p>")
   notes <- if (length(warned)) paste0('<ol class="metaui-warnings">', paste0("<li>", esc(ifelse(warned %in% first & has_note, paste0(table$Model[warned], " (", primary_note, ")"), table$Model[warned])), ": ", esc(note_text[warned]), "</li>", collapse = ""), "</ol>")
   paste0('<table class="table metaui-estimates metaui-models metaui-custom"><thead><tr data-head="Model, estimate [', interval_head, ']"><th>Model</th><th class="num">Estimate</th><th class="num">',
@@ -1014,9 +1013,9 @@ metaUI_forest_html <- function(rows, axis_title, studies = NULL, details = NULL,
     '<button type="button" class="metaui-forest-next" data-page="', page + 1L, '"', if (page == pages) " disabled", '>Next</button>',
     '<label class="metaui-forest-jump">Page <select class="metaui-forest-page">', paste0('<option value="', seq_len(pages), '"', ifelse(seq_len(pages) == page, " selected", ""), ">", seq_len(pages), "</option>", collapse = ""),
     "</select> of ", pages, '</label><span class="metaui-forest-status" aria-live="polite">Studies ', from, "\u2013", to, " of ", length(shown), "</span></p>") else ""
-  paste0('<p class="metaui-note metaui-key metaui-forest-key"><span><i class="metaui-glyph metaui-glyph-dot"></i>One effect; larger is more precise</span>',
-    if (any(groups$lengths > 1L)) '<span><i class="metaui-glyph metaui-glyph-square"></i>A study\'s effects combined</span>',
-    '<span><i class="metaui-glyph metaui-glyph-diamond"></i>Model summary; its width is the ', interval_head, '</span>',
+  paste0('<p class="metaui-note metaui-key metaui-forest-key"><span><i class="metaui-glyph metaui-glyph-dot"></i>Individual effect, sized by precision</span>',
+    if (any(groups$lengths > 1L)) '<span><i class="metaui-glyph metaui-glyph-square"></i>Combined study effect</span>',
+    '<span><i class="metaui-glyph metaui-glyph-diamond"></i>Model summary (width shows ', interval_head, ')</span>',
     if (!is.null(ref)) paste0('<span><i class="metaui-glyph metaui-glyph-dash"></i>', esc(summaries$label[1]), summary_note(summaries$label[1]), ", ", fmt(ref, metaUI_digits(summaries$LCL[1], summaries$UCL[1])), "</span>"), "</p>",
     '<p class="metaui-note metaui-key metaui-forest-controls">',
     if (any(groups$lengths > 1L)) metaUI_switch("Effects within studies", "metaui-forest-all", c(studies = "hidden", effects = "shown"), "studies"),
@@ -1301,12 +1300,12 @@ metaUI_moderator_html <- function(levels, estimate, lcl, ucl, k, effects, values
     '<table class="table metaui-estimates metaui-moderators', if (!show_effects) " metaui-moderators-plain", ' metaui-custom"><thead><tr data-head="Level, estimate [95% CI]"><th>Level</th><th class="num">Estimate</th><th class="num">95% CI</th><th class="num metaui-k"><i>k</i></th><th class="metaui-track-cell">',
     metaUI_track_axis(scale, axis_title), "</th></tr></thead><tbody>", paste(rows, collapse = ""), "</tbody></table>",
     '<p class="metaui-note metaui-key metaui-forest-key">',
-    '<span><i class="metaui-glyph metaui-glyph-diamond"></i>Level estimate (95% CI excludes ', if (ratio) "1" else "zero", ')</span>',
-    '<span><i class="metaui-glyph metaui-glyph-diamond-hollow"></i>Level estimate (95% CI includes ', if (ratio) "1" else "zero", ')</span>',
-    if (any(no_ci)) '<span><i class="metaui-glyph metaui-glyph-tick"></i>Point estimate only (too few studies for a reliable 95% CI)</span>',
+    '<span><i class="metaui-glyph metaui-glyph-diamond"></i>95% CI excludes ', if (ratio) "1" else "zero", '</span>',
+    '<span><i class="metaui-glyph metaui-glyph-diamond-hollow"></i>95% CI includes ', if (ratio) "1" else "zero", '</span>',
+    if (any(no_ci)) '<span><i class="metaui-glyph metaui-glyph-tick"></i>Estimate only (df &lt; 4)</span>',
     if (!is.null(ref)) paste0('<span><i class="metaui-glyph metaui-glyph-dash"></i>', htmltools::htmlEscape(ref_label), " (", fmt(ref), ")</span>"),
-    if (show_effects) '<span class="metaui-dots-note"><i class="metaui-glyph metaui-glyph-slate-dot"></i>Selected effects beneath, larger when more precise, stacked so none hides another</span>',
-    if (show_effects) '<span class="metaui-hist-note" hidden><i class="metaui-glyph metaui-glyph-bar"></i>Distribution bars for levels with many effects (tallest bar: <span class="metaui-hist-max"></span> effects)</span>',
+    if (show_effects) '<span class="metaui-dots-note"><i class="metaui-glyph metaui-glyph-slate-dot"></i>Selected effects, sized by precision</span>',
+    if (show_effects) '<span class="metaui-hist-note" hidden><i class="metaui-glyph metaui-glyph-bar"></i>Distribution bars (tallest bar: <span class="metaui-hist-max"></span> effects)</span>',
     "</p>")
 }
 
@@ -1636,13 +1635,13 @@ metaUI_gls_note <- function(diag) {
   if (is.null(diag) || !isTRUE(diag$n_negative_weights > 0L)) return("")
   min_w <- if (abs(diag$min_weight) < 0.01) format(signif(diag$min_weight, 2), scientific = FALSE, trim = TRUE)
     else formatC(diag$min_weight, format = "f", digits = 2)
-  paste0("In this selection, GLS aggregation assigns negative weights to less-precise effects in ",
+  paste0("GLS aggregation gave negative weights in ",
     diag$n_negative_weights, " of ", diag$multi_effect_studies,
     if (diag$multi_effect_studies == 1L) " multi-effect study" else " multi-effect studies",
     if (isTRUE(diag$n_out_of_range > 0L)) paste0(" (", diag$n_out_of_range,
       if (diag$n_out_of_range == 1L) " combined estimate lies outside its study\u2019s observed effects)"
       else " combined estimates lie outside their studies\u2019 observed effects)") else "",
-    ", with minimum weight ", metaUI_minus(min_w), ".")
+    " (minimum weight ", metaUI_minus(min_w), ").")
 }
 
 # Identify default estimators by their complete code, so renaming a model keeps its
@@ -2404,15 +2403,15 @@ metaUI_double_zero_text <- function(built) {
   counts <- metaUI_count_columns(built)
   if (!length(counts)) return("")
   validation <- attr(built, "metaUI_validation")
-  what <- "Tables with no events in either group, or with events in everyone in both groups,"
+  what <- "Double-zero and all-event 2\u00d72 tables"
   if (identical(validation$mapping$double_zero, "exclude")) {
     n <- sum(grepl("double_zero", validation$exclusions$reason, fixed = TRUE))
-    return(paste0(what, " were left out (", if (n) n else "none", " in these data), following the Cochrane Handbook: they carry almost no information about the ratio. "))
+    return(paste0(what, " were excluded (", if (n) n else "none", " in these data; Cochrane Handbook). "))
   }
   n <- sum(metaUI_count_effects(built, lapply(counts, function(col) built[[col]]), built$metaUI__es_type[1])$double_zero)
-  paste0(what, " were kept, as the authors chose (metafor's default; ", if (n) n else "none", " in these data). ",
-    if (n) paste0("With 0.5 added to each cell, a table without events gives a ratio set mainly by the group sizes, with a wide interval",
-      if (built$metaUI__es_type[1] == "RR") "; a table with events in everyone gives a risk ratio near 1 that can have a narrow interval" else "", ". ") else "")
+  paste0(what, " were retained (", if (n) n else "none", " in these data; metafor default with +0.5 continuity correction). ",
+    if (n) paste0("With 0.5 added to each cell, a double-zero table gives a ratio driven mainly by group sizes with a wide interval",
+      if (built$metaUI__es_type[1] == "RR") "; an all-event table gives a risk ratio near 1 that can have a narrow interval" else "", ". ") else "")
 }
 
 # The dataset sheet in the order of the roles above, so that the columns to edit come first.
