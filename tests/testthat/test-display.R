@@ -34,6 +34,54 @@ test_that("study metadata keeps only open-licence abstracts and escapes HTML", {
   expect_error(generate_shiny(prepared(), "x", study_info = data.frame(study = "Z", title = "T"), launch_app = FALSE), "do not match")
 })
 
+test_that("study details formatted at build are reused only while study_info.rds and helpers.R are unchanged", {
+  skip_without_app_packages()
+  info <- data.frame(study = LETTERS[1:8], title = paste("Paper <", 1:8), authors = "Smith, A.", year = "2020",
+    doi = paste0("10.1000/x", 1:8), abstract = c("First para.\n\nSecond & last.", rep(NA, 7)),
+    abstract_licence = "https://creativecommons.org/licenses/by/4.0/", reference = c(NA, "Own wording", rep(NA, 6)),
+    stringsAsFactors = FALSE)
+  d <- prepared()
+  path <- build_fixture_app(d, study_info = info, options = list(opening_results = FALSE))
+  artifact <- file.path(path, "study_details.rds")
+  expect_true(file.exists(artifact) && "study_details.rds" %in% names(jsonlite::read_json(file.path(path, ".metaui-generated.json"))))
+  saved_info <- readRDS(file.path(path, "study_info.rds"))
+  expected <- list(details = metaUI:::metaUI_study_details(saved_info), reference = metaUI:::metaUI_study_reference(saved_info))
+  expect_identical(readRDS(artifact)[c("details", "reference")], expected)
+  env <- local_app(path)
+  expect_identical(list(details = env$metaUI_study_details_html, reference = env$metaUI_study_reference_text), expected)
+  # The app uses the saved strings, not fresh ones, while the key matches.
+  load <- env$metaUI_study_details_load
+  saved <- readRDS(artifact); marked <- saved; marked$details[1] <- "saved"; saveRDS(marked, artifact)
+  expect_identical(load(".", saved_info)$details[1], "saved")
+  # Missing, unreadable, malformed or wrong-length files fall back to fresh formatting.
+  unlink(artifact); expect_identical(load(".", saved_info), expected)
+  writeLines("not an rds", artifact); expect_identical(load(".", saved_info), expected)
+  saveRDS(list(key = saved$key, details = saved$details[-1], reference = saved$reference), artifact)
+  expect_identical(load(".", saved_info), expected)
+  saveRDS(list(key = saved$key, details = 1:8, reference = saved$reference), artifact)
+  expect_identical(load(".", saved_info), expected)
+  saveRDS(marked, artifact)
+  # Editing study_info.rds or helpers.R without rebuilding formats afresh.
+  edited <- saved_info; edited$title[1] <- "Edited title"; saveRDS(edited, "study_info.rds")
+  expect_identical(load(".", edited)$details, metaUI:::metaUI_study_details(edited))
+  expect_match(local_app(".")$metaUI_study_details_html[1], "Edited title", fixed = TRUE)
+  saveRDS(saved_info, "study_info.rds"); expect_identical(load(".", saved_info)$details[1], "saved")
+  cat("\n# author edit\n", file = "helpers.R", append = TRUE)
+  expect_identical(load(".", saved_info), expected)
+  # Without study details the app formats nothing; an old app without the file still works.
+  expect_identical(load(".", NULL), list(details = character(), reference = character()))
+  # A rebuild writes identical bytes, so the manifest sees no edit; a build without study_info removes the file.
+  suppressMessages(generate_shiny(d, "Fixture", save_to_folder = path, launch_app = FALSE, overwrite = TRUE,
+    study_info = info, options = list(opening_results = FALSE)))
+  first <- unname(tools::md5sum(artifact))
+  suppressMessages(generate_shiny(d, "Fixture", save_to_folder = path, launch_app = FALSE, study_info = info,
+    options = list(opening_results = FALSE)))
+  expect_identical(unname(tools::md5sum(artifact)), first)
+  suppressMessages(generate_shiny(d, "Fixture", save_to_folder = path, launch_app = FALSE, options = list(opening_results = FALSE)))
+  expect_false(any(file.exists(file.path(path, c("study_details.rds", "study_info.rds")))))
+  expect_identical(local_app(path)$metaUI_study_details_html, character())
+})
+
 test_that("fetch_study_metadata() reports unmatched DOIs, never guesses, keeps keys private and reuses its cache", {
   calls <- character()
   local_mocked_bindings(metaUI_http_get = function(url, headers) {

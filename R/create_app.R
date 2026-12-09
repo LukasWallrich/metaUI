@@ -532,6 +532,7 @@ generate_shiny <- function(dataset, dataset_name, eff_size_type_label = NA,
   if (!is.null(study_info)) saveRDS(study_info, file.path(save_to_folder, "study_info.rds"))
   if (is.null(study_info) && file.exists(file.path(save_to_folder, "study_info.rds")))
     unlink(file.path(save_to_folder, "study_info.rds"))
+  metaUI_study_details_write(save_to_folder, study_info) # after helpers.R and study_info.rds, whose checksums it records
   file.copy(system.file("template_code", "dmetar_contributions.R", package="metaUI"),
             file.path(save_to_folder, "dmetar_contributions.R"), overwrite = TRUE)
   if (is.character(models)) {
@@ -611,7 +612,7 @@ metaUI_generated_paths <- function() {
   c("helpers.R", "analysis.R", "bayesian.R", "code_export.R", "computations.R", "dmetar_contributions.R",
     "selection_links.R", "models.R", "labels_and_options.R", "ui.R", "server.R", "global.R",
     "validation.json", "dependencies.csv", "COPYRIGHTS", "dataset.rds", "opening_results.rds",
-    "design.json", "study_info.rds", file.path("www", c("favicon.svg", "metaui.css", "metaui.js", "app-design.css")),
+    "design.json", "study_info.rds", "study_details.rds", file.path("www", c("favicon.svg", "metaui.css", "metaui.js", "app-design.css")),
     file.path("www", "fonts", list.files(system.file("template_code", "fonts", package = "metaUI"))))
 }
 
@@ -725,8 +726,9 @@ generate_global.R <- function(metaUI_eff_size_type_label, uses_meta = FALSE) {
   source(file.path(f, 'labels_and_options.R'), local = TRUE)
   # Optional study details written at build time (see metaUI::fetch_study_metadata()); never fetched here.
   metaUI_study_info <- if (file.exists(file.path(f, 'study_info.rds'))) readRDS(file.path(f, 'study_info.rds')) else NULL
-  metaUI_study_details_html <- if (is.null(metaUI_study_info)) character() else metaUI_study_details(metaUI_study_info)
-  metaUI_study_reference_text <- if (is.null(metaUI_study_info)) character() else metaUI_study_reference(metaUI_study_info)
+  metaUI_study_text <- metaUI_study_details_load(f, metaUI_study_info) # formatted at build while still current
+  metaUI_study_details_html <- metaUI_study_text$details
+  metaUI_study_reference_text <- metaUI_study_text$reference
   source(file.path(f, 'dmetar_contributions.R'), local = TRUE)
   server <- source(file.path(f, 'server.R'), local = TRUE) %>% purrr::pluck('value')
   ui <- source(file.path(f, 'ui.R'), local = TRUE)  %>% purrr::pluck('value')

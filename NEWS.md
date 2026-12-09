@@ -1,3 +1,7 @@
+# metaUI 0.2.0.9036
+
+- Apps with study details (`study_info`) start faster, including static (webR) apps. `generate_shiny()` now formats each study's reference and abstract card at build and saves them in `study_details.rds`, so the app no longer formats them every time it starts: for 646 studies this took about 1 second natively, and longer in webR. The saved cards are used only while `study_info.rds` and `helpers.R` are unchanged since the build; otherwise, or if the file is missing or unreadable, the app formats them afresh as before.
+
 # metaUI 0.2.0.9035
 
 - Robust variance estimation fits in a fraction of the memory. `robumeta::robu()` builds several effects-by-effects matrices, so with 2,638 effects one fit needed over 600 MB and crashed apps on 1 GB hosts such as shinyapps.io's free plan (Summary refits, **Effect calculations** and computation switches). metaUI now computes the same correlated-effects model with Tipton's (2015) small-sample correction study by study: estimates, standard errors, degrees of freedom, tau² and I² match `robumeta::robu()` to 1e-10 in the tests, the fit adds about 1 MB instead of 570 MB, it runs several times faster, and its stored result is 0.2 MB instead of 58 MB. A full Summary refit of that dataset now peaks at about 860 MB in a 1 GB container, down from out of memory. Custom models can still use `robumeta::robu()` with `extract = "robu"`.
