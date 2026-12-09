@@ -1250,8 +1250,15 @@ metaUI_moderator_robust <- function(model, cluster) {
   robust$ci.lb <- ifelse(is.na(ci.lb), NA_real_, ci.lb)
   robust$ci.ub <- ifelse(is.na(ci.ub), NA_real_, ci.ub)
   robust$coef_test <- robust$conf_test <- "Satterthwaite"
-  robust$sandwiches$coef_test <- data.frame(Coef = rownames(robust$beta), beta = beta, SE = se, tstat = as.numeric(robust$zval), df_Satt = dfs, p_Satt = robust$pval)
-  robust$sandwiches$conf_int <- data.frame(Coef = rownames(robust$beta), beta = beta, SE = se, df = dfs, CI_L = robust$ci.lb, CI_U = robust$ci.ub)
+  # Preserve the clubSandwich table classes, coefficient row names and version-specific columns.
+  ct <- robust$sandwiches$coef_test
+  ct$df_tp <- ct$p_tp <- NULL
+  ct$df_Satt <- dfs
+  ct$p_Satt <- robust$pval
+  robust$sandwiches$coef_test <- ct
+  robust$sandwiches$conf_int$df <- dfs
+  robust$sandwiches$conf_int$CI_L <- robust$ci.lb
+  robust$sandwiches$conf_int$CI_U <- robust$ci.ub
   robust
 }
 
@@ -1288,13 +1295,14 @@ metaUI_cr2_contrast_df <- function(model, vcov, C) {
 # Estimates, standard errors, Satterthwaite df and intervals of the linear contrasts C %*% beta of an
 # inverse-variance weighted robust() fit from metaUI_moderator_robust(): the numbers of
 # clubSandwich::linear_contrast() and of predict() on that fit, from one bounded df computation.
-metaUI_moderator_contrasts <- function(model, C) {
+# Category intervals follow linear_contrast() at 95%; numeric predictions use the fitted model's level.
+metaUI_moderator_contrasts <- function(model, C, alpha = .05) {
   if (!inherits(model, "robust.rma") || !identical(model$robumethod, "clubSandwich")) stop("Need a clubSandwich robust() fit.")
   C <- as.matrix(C)
   df <- metaUI_cr2_contrast_df(model, model$vb, C)
   est <- drop(C %*% as.numeric(model$beta))
   se <- sqrt(rowSums((C %*% as.matrix(model$vb)) * C))
-  crit <- vapply(df, function(d) if (!is.na(d) && d > 0) stats::qt(model$level / 2, df = d, lower.tail = FALSE) else NA_real_, numeric(1))
+  crit <- vapply(df, function(d) if (!is.na(d) && d > 0) stats::qt(alpha / 2, df = d, lower.tail = FALSE) else NA_real_, numeric(1))
   data.frame(Est = est, SE = se, df = df, CI_L = est - crit * se, CI_U = est + crit * se)
 }
 
@@ -1305,7 +1313,7 @@ metaUI_moderator_contrasts <- function(model, C) {
 metaUI_moderator_line <- function(model, x) {
   grid <- seq(min(x, na.rm = TRUE), max(x, na.rm = TRUE), length.out = 40)
   lc <- if (inherits(model, "robust.rma") && is.null(model$W))
-    tryCatch(suppressWarnings(metaUI_moderator_contrasts(model, cbind(1, c(mean(x, na.rm = TRUE), grid)))), error = function(e) NULL)
+    tryCatch(suppressWarnings(metaUI_moderator_contrasts(model, cbind(1, c(mean(x, na.rm = TRUE), grid)), alpha = model$level)), error = function(e) NULL)
   if (is.null(lc)) {
     centre <- as.data.frame(stats::predict(model, newmods = mean(x, na.rm = TRUE)))
     return(list(centre = centre, grid = cbind(as.data.frame(stats::predict(model, newmods = grid))[c("pred", "ci.lb", "ci.ub")], mod = grid)))

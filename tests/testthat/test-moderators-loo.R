@@ -40,7 +40,7 @@ test_that("moderator tests extend the primary model, match clubSandwich HTZ, and
 })
 
 # Dependent effects with a moderator: J studies of 1 to kmax effects; categorical with nlev levels, else numeric.
-moderator_case <- function(J, kmax, nlev = NULL, struct = "ml", sparse = FALSE, seed = 1) {
+moderator_case <- function(J, kmax, nlev = NULL, struct = "ml", sparse = FALSE, seed = 1, level = 95) {
   set.seed(seed)
   k <- sample(seq_len(kmax), J, replace = TRUE); study <- rep(seq_len(J), k); n <- length(study)
   dat <- data.frame(study = study, es = seq_len(n), vi = runif(n, .01, .1))
@@ -48,8 +48,8 @@ moderator_case <- function(J, kmax, nlev = NULL, struct = "ml", sparse = FALSE, 
   dat$yi <- rnorm(J, 0, .2)[study] + rnorm(n, 0, sqrt(dat$vi) + .1)
   V <- metafor::vcalc(vi, cluster = study, obs = es, rho = .6, data = dat, sparse = sparse)
   model <- suppressWarnings(switch(struct,
-    ml = metafor::rma.mv(yi, V, mods = ~ x, random = ~ 1 | study/es, data = dat, test = "t", dfs = "contain", sparse = sparse),
-    cs = metafor::rma.mv(yi, V, mods = ~ x, random = ~ factor(es %% 2) | study, struct = "CS", data = dat, sparse = sparse)))
+    ml = metafor::rma.mv(yi, V, mods = ~ x, random = ~ 1 | study/es, data = dat, test = "t", dfs = "contain", sparse = sparse, level = level),
+    cs = metafor::rma.mv(yi, V, mods = ~ x, random = ~ factor(es %% 2) | study, struct = "CS", data = dat, sparse = sparse, level = level)))
   list(dat = dat, model = model)
 }
 
@@ -61,7 +61,8 @@ test_that("bounded CR2 df match clubSandwich for coefficients, levels and the nu
     num = list(40, 5, NULL), num_few = list(4, 3, NULL), num_sparse = list(90, 5, NULL, "ml", TRUE))
   for (name in names(cases)) {
     a <- cases[[name]]
-    case <- moderator_case(a[[1]], a[[2]], a[[3]], if (length(a) > 3) a[[4]] else "ml", if (length(a) > 4) a[[5]] else FALSE)
+    case <- moderator_case(a[[1]], a[[2]], a[[3]], if (length(a) > 3) a[[4]] else "ml", if (length(a) > 4) a[[5]] else FALSE,
+      level = if (name %in% c("cat", "num")) 90 else 95)
     model <- case$model; cl <- case$dat$study
     if (grepl("sparse", name)) expect_gt(model$k, 250)
     ref <- suppressWarnings(metafor::robust(model, cluster = cl, clubSandwich = TRUE, wald_test = "Naive-Fp"))
@@ -69,6 +70,10 @@ test_that("bounded CR2 df match clubSandwich for coefficients, levels and the nu
     # Same robust object apart from the df, which agree to rounding error; the cheap Wald slots are untouched.
     expect_identical(new[c("beta", "se", "zval", "vb", "QM", "QMdf", "QMp", "coef_test", "conf_test")], ref[c("beta", "se", "zval", "vb", "QM", "QMdf", "QMp", "coef_test", "conf_test")], info = name)
     expect_identical(list(class(new), sort(names(new))), list(class(ref), sort(names(ref))), info = name)
+    for (part in c("coef_test", "conf_int")) {
+      expect_identical(attributes(new$sandwiches[[part]]), attributes(ref$sandwiches[[part]]), info = name)
+      expect_equal(new$sandwiches[[part]], ref$sandwiches[[part]], tolerance = 1e-8, info = name)
+    }
     expect_identical(is.finite(new$ddf), is.finite(ref$ddf), info = name)
     ok <- is.finite(ref$ddf)
     expect_lt(rel(ref$ddf[ok], new$ddf[ok]), 1e-8)
