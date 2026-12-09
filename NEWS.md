@@ -1,3 +1,7 @@
+# metaUI 0.2.0.9037
+
+- Multilevel fits on more than 250 effects build the sampling covariance directly for ordinary positive within-study correlations. On 2,638 effects, building the matrix in native R took 0.006–0.026 seconds, down from 1.65–2.57 seconds. Other specifications, including nearly singular correlations, retain metafor’s checks and warnings.
+
 # metaUI 0.2.0.9036
 
 - Apps with study details (`study_info`) start faster, including static (webR) apps. `generate_shiny()` now formats each study's reference and abstract card at build and saves them in `study_details.rds`, so the app no longer formats them every time it starts: for 646 studies this took about 1 second natively, and longer in webR. The saved cards are used only while `study_info.rds` and `helpers.R` are unchanged since the build; otherwise, or if the file is missing or unreadable, the app formats them afresh as before.
