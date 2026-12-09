@@ -69,7 +69,11 @@ test_that("the static bundle leaves out the native comparison table, so webR fit
   shiny::testServer(env$server, {
     expect_length(comparison_store$entries, 0L)
     do.call(session$setInputs, default_inputs(env)); session$setInputs(go = 1)
-    expect_false(any(computations_comparison()$cache_hit[computations_comparison()$computation == "Corrected"]))
+    table <- computations_comparison()
+    corrected <- table[table$computation == "Corrected", , drop = FALSE]
+    expect_identical(corrected$Model, comparison_models$name)
+    expect_identical(corrected$status, c("ok", "ok"))
+    expect_identical(corrected$cache_hit, c(FALSE, FALSE))
   })
 })
 

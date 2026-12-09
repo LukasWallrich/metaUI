@@ -280,15 +280,23 @@ test_that("the build's comparison table is saved only for built-in models and us
   s <- saved; s$comparison <- NULL; saveRDS(s, file.path(path, "opening_results.rds"))
   env <- local_app(path)
   rows <- env$metaUI_fit_rows
-  env$metaUI_fit_rows <- function(...) { table <- rows(...); table$status[1] <- "failed"; table }
+  env$metaUI_fit_rows <- function(...) {
+    table <- rows(...); table$status[1] <- "failed"; table$reason[1] <- "fixture fit failed"; table
+  }
   shiny::testServer(env$server, {
     do.call(session$setInputs, default_inputs(env)); session$setInputs(go = 1)
-    expect_null(comparison_opening())
+    expect_error(comparison_opening(), "failed for As supplied.*fixture fit failed")
   })
   saveRDS(saved, file.path(path, "opening_results.rds"))
   # An edited analysis file retires the whole artifact, comparison included.
   cat("\n", file = file.path(path, "helpers.R"), append = TRUE)
   expect_null(local_app(path)$metaUI_opening)
+  # Comparison errors reach the author even though routine server messages are suppressed.
+  cat('\nmetaUI_fit_rows <- function(...) stop("comparison fixture failed")\n', file = file.path(path, "global.R"), append = TRUE)
+  expect_message(metaUI:::opening_precompute(path), "will fit the default comparison.*comparison fixture failed")
+  rebuilt <- readRDS(file.path(path, "opening_results.rds"))
+  expect_true(isTRUE(rebuilt$fit$value$precomputed))
+  expect_null(rebuilt$comparison)
   # Author-written extractions may read anything, so their comparison is not saved and is fitted per visit.
   models <- metaui_default_models()
   models$es[models$code == models$code[1]] <- "as.numeric(mod$b)"

@@ -1425,7 +1425,10 @@ glue_string <- ('
   comparison_opening <- function() {
     if (!comparison_shared_key || !nrow(comparison_models)) return(NULL)
     table <- computations_comparison()
-    if (!"computation" %in% names(table) || !nrow(table) || any(table$status == "failed")) return(NULL)
+    if (!"computation" %in% names(table) || !nrow(table)) return(NULL)
+    failed <- match("failed", table$status)
+    if (!is.na(failed)) stop(table$Model[failed], " failed for ", table$computation[failed],
+      ". ", table$reason[failed], call. = FALSE)
     list(models = comparison_models, correlation = correlation_dependent, aggregation = aggregation_method[1], table = table,
       table_hash = rlang::hash(table))
   }

@@ -213,7 +213,7 @@ opening_precompute <- function(app_dir, enabled = TRUE) {
         captured$moderators <<- as.list(get("moderator_store"))
       }
       # The comparison of effect-size computations for the default selection, when its models are built-in.
-      if (exists("comparison_opening")) captured$comparison <<- tryCatch(get("comparison_opening")(), error = function(e) NULL)
+      if (exists("comparison_opening")) captured$comparison <<- tryCatch(get("comparison_opening")(), error = identity)
     })
     captured$value$precomputed <- TRUE
     list(files = env$metaUI_opening_files("."), ui = unname(tools::md5sum("ui.R")),
@@ -223,6 +223,12 @@ opening_precompute <- function(app_dir, enabled = TRUE) {
     message("Default results not precomputed; the app will fit them when first opened: ", conditionMessage(e))
     NULL
   })
+  # Report comparison errors outside suppressMessages(), while retaining the other opening results.
+  if (inherits(saved$comparison, "error")) {
+    message("The app will fit the default comparison when a visitor opens Effect calculations. ",
+      "Precomputing it failed with the following error: ", conditionMessage(saved$comparison))
+    saved$comparison <- NULL
+  }
   if (!is.null(saved)) saveRDS(saved, "opening_results.rds")
   invisible(!is.null(saved))
 }
