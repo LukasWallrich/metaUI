@@ -63,7 +63,8 @@ test_that("study details formatted at build are reused only while study_info.rds
   saveRDS(marked, artifact)
   # Editing study_info.rds or helpers.R without rebuilding formats afresh.
   edited <- saved_info; edited$title[1] <- "Edited title"; saveRDS(edited, "study_info.rds")
-  expect_identical(load(".", edited)$details, metaUI:::metaUI_study_details(edited))
+  expect_identical(load(".", edited), list(details = metaUI:::metaUI_study_details(edited),
+    reference = metaUI:::metaUI_study_reference(edited)))
   expect_match(local_app(".")$metaUI_study_details_html[1], "Edited title", fixed = TRUE)
   saveRDS(saved_info, "study_info.rds"); expect_identical(load(".", saved_info)$details[1], "saved")
   cat("\n# author edit\n", file = "helpers.R", append = TRUE)
