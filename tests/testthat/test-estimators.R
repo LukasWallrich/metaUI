@@ -58,9 +58,11 @@ test_that("the study-by-study RVE gives robumeta::robu()'s estimates without eff
   set.seed(9)
   big <- data.frame(study = rep(seq_len(3000), c(rep(1, 2000), rep(3, 1000))))
   big$yi <- rnorm(nrow(big), .1, .2); big$vi <- runif(nrow(big), .01, .05)
-  invisible(gc(reset = TRUE)); base <- gc()["Vcells", 6]
+  # Peak vector memory in MB, read by column name: gc() adds a "limit (Mb)" column where R has a memory limit.
+  peak_mb <- function() gc()["Vcells", "max used"] * 8 / 2^20
+  invisible(gc(reset = TRUE)); base <- peak_mb()
   big_fit <- metaUI:::metaUI_rve_ce(big$yi, big$vi, big$study, .6)
-  expect_lt(gc()["Vcells", 6] - base, 40)
+  expect_lt(peak_mb() - base, 40)
   expect_true(is.finite(big_fit$reg_table$dfs) && big_fit$reg_table$dfs > 100)
   # The app's fit: same object parts, read the same way, and printable with robumeta's method.
   d <- prepared(fixture())
