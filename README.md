@@ -115,7 +115,7 @@ The introductory Dannheim data use signed Hedges g, not correlations. No public 
 
 The default models estimate the average effect with a random-effects multilevel model
 and robust variance estimation, and explore publication bias with trim-and-fill,
-p-uniform*, a selection model and PET-PEESE. The multilevel model follows the
+PET-PEESE, and—when `direction` is `"positive"` or `"negative"`—p-uniform\* and a selection model. The multilevel model follows the
 correlated and hierarchical effects (CHE) approach: it assumes that sampling errors
 of effects from the same study correlate at .6, which
 `options = list(correlation_dependent = ...)` changes. The study-level estimators
