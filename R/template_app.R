@@ -2453,8 +2453,9 @@ glue_string <- ('
       if (length(excl)) paste0("; excluded ", paste(excl, collapse = " and "), if ((kns + kdir) == 1L) " effect." else " effects.") else "; no effects excluded.")
     pcurve_notes(list(stats = result$stats, counts = counts,
       present = result$EvidencePresent, absent = result$EvidenceAbsent))
-    plot_width <- max(420, session$clientData$output_pcurve_width)
-    metaUI_pcurve_plot(result$PlotData, plot_colours, width = plot_width, height = if (plot_width < 600) 380 else 400)
+    # The same size as the width and height functions below give the plot.
+    metaUI_pcurve_plot(result$PlotData, plot_colours, width = max(420, session$clientData$output_pcurve_width),
+      height = if (isTRUE(session$clientData$output_pcurve_width < 600)) 380 else 400)
   }, width = function() max(420, session$clientData$output_pcurve_width),
     height = function() if (isTRUE(session$clientData$output_pcurve_width < 600)) 380 else 400,
     alt = "P-curve: the share of significant p-values in each range, beside the shares expected with no effect and with 33% power. The text above gives the reading.")

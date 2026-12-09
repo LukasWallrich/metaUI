@@ -236,6 +236,10 @@ test_that("p-curve point labels stay next to their points, clear of the observed
     xs <- unlist(lapply(1:4, function(i) seq(d$p[i], d$p[i + 1L], length.out = 40L)))
     obs_y <- unlist(lapply(1:4, function(i) seq(d$observed[i], d$observed[i + 1L], length.out = 40L)))
     xpx <- 0.041 / (width - 160)
+    # Boxes match the drawn labels (about 7 px per character at 12 px type, plus padding),
+    # independent of the plot width.
+    expect_true(all(box$w / xpx >= 20 & box$w / xpx <= 40), info = paste("width", width))
+    expect_true(box$h / (top / (height - 64)) >= 12 && box$h / (top / (height - 64)) <= 18)
     for (i in seq_len(5L)) {
       w <- box$w[i]; h <- box$h
       info <- sprintf("curve=%s width=%d point=%d", paste(round(observed), collapse = ","), width, i)
