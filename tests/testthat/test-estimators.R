@@ -281,7 +281,7 @@ test_that("rows reused from session fits equal a fresh metaUI_fit_models() table
     expect_identical(table$cache_hit, hits)
     expect_identical(table[setdiff(names(table), c("fit_seconds", "cache_hit"))], fresh[setdiff(names(fresh), "fit_seconds")])
   }
-  # Every other model (PET without PEESE among them) was fitted before, in a different order and set.
+  # The cache holds the odd-numbered models in reverse order. Reuse PEESE and fit PET.
   done <- rev(seq(1, nrow(models), by = 2))
   cache <- metaUI:::metaUI_fit_cache(3); cache(d, models[done, ])
   peek <- attr(cache, "peek_model")
