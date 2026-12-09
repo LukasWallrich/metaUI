@@ -1,3 +1,7 @@
+# metaUI 0.2.0.9038
+
+- **Effect calculations** fits fewer models and holds less memory, with the same results. Each computation's multilevel, RVE and random-effects rows are taken from models the session has already fitted on the same data (Summary, other tabs or the opening analysis) and fitted only where none exists. The session stores comparison tables for its last six selections. With built-in comparison models, switching computations reuses the selection’s table. Custom extractions use a computation-specific cache key, so a switch can trigger a refit. With the diversity dataset (2,638 effects), opening the tab and then switching computation fitted 2 comparison models instead of 6 and used 42 s of CPU instead of 62 s; tables and downloaded workbooks are identical apart from `fit_seconds` and `cache_hit`. With `fit_cache_entries = 0` no tables are kept.
+
 # metaUI 0.2.0.9037
 
 - Multilevel fits on more than 250 effects build the sampling covariance directly for ordinary positive within-study correlations. On 2,638 effects, building the matrix in native R took 0.006–0.026 seconds, down from 1.65–2.57 seconds. Other specifications, including nearly singular correlations, retain metafor’s checks and warnings.

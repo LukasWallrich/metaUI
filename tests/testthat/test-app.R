@@ -165,3 +165,72 @@ test_that("metaUI_selected_data() exports readable columns on displayed and fitt
   expect_true(all(c("odds_ratio", "log_or", "ai", "bi", "ci", "di", "effect_label") %in% names(or_out)))
   expect_identical(or_out$effect_label, "one; two")
 })
+
+test_that("the computation comparison reuses fitted rows, keeps one table per selection and honours the cache opt-out", {
+  skip_on_cran()
+  x <- fixture(); x$alt <- x$yi * .9; x$year <- 2001:2016
+  d <- prepared(x, filters = c(Year = "year"), alternatives = list(Corrected = list(es_field = "alt", variance = "vi", es_type = "SMD", justification = "x")))
+  # Counts the models fitted for the comparison itself; the identical fresh tables are fitted outside it.
+  counted <- function(path) {
+    env <- local_app(path, frame = parent.frame()); count <- new.env(); count$n <- 0L; count$on <- FALSE
+    one <- env$metaUI_fit_one_model; rows <- env$metaUI_fit_rows
+    env$metaUI_fit_one_model <- function(...) { if (count$on) count$n <- count$n + 1L; one(...) }
+    env$metaUI_fit_rows <- function(...) { count$on <- TRUE; on.exit(count$on <- FALSE); rows(...) }
+    list(env = env, count = count)
+  }
+  check <- function(app, cmp, df) {
+    env <- app$env; choices <- env$metaUI_computations(env$metaUI__df)
+    fresh <- do.call(rbind, lapply(seq_along(choices), function(i) data.frame(computation = names(choices)[i],
+      env$metaUI_fit_models(env$metaUI_select_computation(df, unname(choices[i]), contract = attr(df, "metaUI_source_data")),
+        env$models_to_run[1:2, ], env$correlation_dependent, env$aggregation_method[1], env$prediction_level)$table, row.names = NULL)))
+    keep <- setdiff(names(cmp), c("fit_seconds", "cache_hit"))
+    expect_identical(cmp[keep], fresh[keep])
+  }
+  app <- counted(build_fixture_app(d, "Comparison"))
+  xlsx <- tempfile(fileext = ".xlsx"); on.exit(unlink(xlsx), add = TRUE)
+  u <- as.data.frame(d); attr(u, "metaUI_validation") <- NULL; u$metaUI__variance[1] <- u$metaUI__variance[1] * 2; u$metaUI__se[1] <- sqrt(u$metaUI__variance[1])
+  u$metaUI__input_variance[1] <- u$metaUI__variance[1]; u$vi[1] <- u$metaUI__variance[1]
+  writexl::write_xlsx(list(dataset = u, filters = data.frame(id = rep("outliers_z_scores", 2), selection = c(-100, 100))), xlsx)
+  shiny::testServer(app$env$server, {
+    go <- 0L
+    run <- function(..., fits, hits) {
+      app$count$n <- 0L; go <<- go + 1L; session$setInputs(..., go = go); estimatesfiltered()
+      cmp <- computations_comparison()
+      expect_identical(c(app$count$n, cmp$cache_hit), c(fits, hits), info = paste("go", go))
+      check(app, cmp, df_filtered())
+    }
+    do.call(session$setInputs, default_inputs(app$env))
+    # The opening analysis answers the default calculation; only the alternative is fitted.
+    run(fits = 2L, hits = c(TRUE, TRUE, FALSE, FALSE))
+    # Switching calculation keeps the selection's table.
+    run(computation = "alt1", fits = 0L, hits = rep(TRUE, 4))
+    # A changed filter is a new selection: Summary's rows answer its calculation.
+    run(metaUI__filter_Year = c(2003, 2014), fits = 2L, hits = c(FALSE, FALSE, TRUE, TRUE))
+    run(computation = "primary", metaUI__filter_Year = c(2001, 2016), fits = 0L, hits = rep(TRUE, 4))
+    # Six selections are kept; the seventh pushes out the oldest.
+    for (end in 2010:2014) run(metaUI__filter_Year = c(2001, end), fits = 2L, hits = c(TRUE, TRUE, FALSE, FALSE))
+    run(metaUI__filter_Year = c(2001, 2015), fits = 2L, hits = c(TRUE, TRUE, FALSE, FALSE))
+    run(metaUI__filter_Year = c(2001, 2010), fits = 0L, hits = rep(TRUE, 4))
+    run(metaUI__filter_Year = c(2001, 2016), fits = 2L, hits = c(TRUE, TRUE, FALSE, FALSE))
+    # Uploaded data replace the source, so nothing fitted on the built data answers.
+    session$setInputs(uploadData = list(datapath = xlsx, name = "changed.xlsx"), executeUpload = 1)
+    run(outliers_z_scores = c(-100, 100), fits = 2L, hits = c(TRUE, TRUE, FALSE, FALSE))
+    expect_false(isTRUE(estimatesreactive()$precomputed))
+  })
+  # fit_cache_entries = 0 keeps no comparison tables; the opening analysis still answers its own selection.
+  off <- counted(build_fixture_app(d, "No cache", options = list(fit_cache_entries = 0L)))
+  shiny::testServer(off$env$server, {
+    go <- 0L
+    run <- function(..., fits, hits) {
+      off$count$n <- 0L; go <<- go + 1L; session$setInputs(..., go = go); estimatesfiltered()
+      cmp <- computations_comparison()
+      expect_identical(c(off$count$n, cmp$cache_hit), c(fits, hits), info = paste("go", go))
+      check(off, cmp, df_filtered())
+    }
+    do.call(session$setInputs, default_inputs(off$env))
+    run(fits = 2L, hits = c(TRUE, TRUE, FALSE, FALSE))
+    # Without a cache, Summary keeps no fits either, so the switched calculation is fitted in full.
+    run(computation = "alt1", fits = 4L, hits = rep(FALSE, 4))
+    run(computation = "primary", fits = 2L, hits = c(TRUE, TRUE, FALSE, FALSE))
+  })
+})
