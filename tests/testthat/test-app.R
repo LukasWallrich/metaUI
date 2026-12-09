@@ -254,7 +254,7 @@ test_that("the build's comparison table is saved only for built-in models and us
   path <- build_fixture_app(d, "Saved comparison")
   saved <- readRDS(file.path(path, "opening_results.rds"))
   # Tables only: the key is rebuilt from the opening analysis's data.
-  expect_named(saved$comparison, c("models", "correlation", "aggregation", "table"))
+  expect_named(saved$comparison, c("models", "correlation", "aggregation", "table", "table_hash"))
   expect_identical(saved$comparison$table$computation, rep(c("As supplied", "Corrected"), each = 2))
   expect_lt(utils::object.size(saved$comparison), 50 * 1024)
   # Seeds the store only while models and settings match; a damaged entry is ignored.
@@ -269,6 +269,8 @@ test_that("the build's comparison table is saved only for built-in models and us
   expect_identical(seeded(function(x) { x$correlation <- .5; x }), 0L)
   expect_identical(seeded(function(x) { x$models$code[1] <- "custom"; x }), 0L)
   expect_identical(seeded(function(x) { x$table <- NULL; x }), 0L)
+  expect_identical(seeded(function(x) { x$table <- x$table[-1, ]; x }), 0L)
+  expect_identical(seeded(function(x) { x$table$es[1] <- 123; x }), 0L)
   expect_identical(seeded(function(x) "corrupt"), 0L)
   writeLines("not an RDS file", file.path(path, "opening_results.rds"))
   env <- local_app(path)

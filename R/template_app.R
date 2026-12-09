@@ -1415,6 +1415,7 @@ glue_string <- ('
   # with fit_cache_entries = 0, as that analysis does. Static (webR) apps have no opening results.
   comparison_seed <- metaUI_opening$comparison
   if (comparison_shared_key && is.list(comparison_seed) && is.data.frame(comparison_seed$table) && nrow(comparison_seed$table) &&
+      identical(comparison_seed$table_hash, rlang::hash(comparison_seed$table)) &&
       is.data.frame(metaUI_opening$fit$key$data) && identical(comparison_seed$models, comparison_models) &&
       identical(comparison_seed$correlation, correlation_dependent) && identical(comparison_seed$aggregation, aggregation_method[1]))
     comparison_store$entries <- list(list(key = comparison_key(metaUI_opening$fit$key$data), table = comparison_seed$table))
@@ -1425,7 +1426,8 @@ glue_string <- ('
     if (!comparison_shared_key || !nrow(comparison_models)) return(NULL)
     table <- computations_comparison()
     if (!"computation" %in% names(table) || !nrow(table) || any(table$status == "failed")) return(NULL)
-    list(models = comparison_models, correlation = correlation_dependent, aggregation = aggregation_method[1], table = table)
+    list(models = comparison_models, correlation = correlation_dependent, aggregation = aggregation_method[1], table = table,
+      table_hash = rlang::hash(table))
   }
   computations_comparison <- eventReactive(input$go, {
     df <- df_filtered()
