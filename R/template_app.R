@@ -1410,11 +1410,33 @@ glue_string <- ('
     }
     list(data = df, models = comparison_models, correlation = correlation_dependent, aggregation = aggregation_method[1])
   }
+  # The default selection\'s table, computed at build (opening_precompute()) when every comparison model is
+  # built-in, and so deterministic. It answers only the opening analysis\'s own selection, and does so even
+  # with fit_cache_entries = 0, as that analysis does. Static (webR) apps have no opening results.
+  comparison_seed <- metaUI_opening$comparison
+  if (comparison_shared_key && is.list(comparison_seed) && is.data.frame(comparison_seed$table) && nrow(comparison_seed$table) &&
+      identical(comparison_seed$table_hash, rlang::hash(comparison_seed$table)) &&
+      is.data.frame(metaUI_opening$fit$key$data) && identical(comparison_seed$models, comparison_models) &&
+      identical(comparison_seed$correlation, correlation_dependent) && identical(comparison_seed$aggregation, aggregation_method[1]))
+    comparison_store$entries <- list(list(key = comparison_key(metaUI_opening$fit$key$data), table = comparison_seed$table))
+  # For opening_precompute(): the default selection\'s table, saved without its key, which the server rebuilds
+  # from the opening analysis\'s data. Tables with a failed fit are not saved, since a failure may come from
+  # the build machine (memory, say); visitors then fit them.
+  comparison_opening <- function() {
+    if (!comparison_shared_key || !nrow(comparison_models)) return(NULL)
+    table <- computations_comparison()
+    if (!"computation" %in% names(table) || !nrow(table)) return(NULL)
+    failed <- match("failed", table$status)
+    if (!is.na(failed)) stop(table$Model[failed], " failed for ", table$computation[failed],
+      ". ", table$reason[failed], call. = FALSE)
+    list(models = comparison_models, correlation = correlation_dependent, aggregation = aggregation_method[1], table = table,
+      table_hash = rlang::hash(table))
+  }
   computations_comparison <- eventReactive(input$go, {
     df <- df_filtered()
     if (!nrow(df)) return(data.frame(status = "unsupported", reason = "No eligible rows selected"))
     if (!nrow(comparison_models)) return(data.frame(status = "unsupported", reason = "No multilevel, RVE or random-effects specification is present."))
-    key <- if (comparison_limit > 0L) comparison_key(df)
+    key <- if (comparison_limit > 0L || length(comparison_store$entries)) comparison_key(df)
     hit <- which(vapply(comparison_store$entries, function(e) identical(e$key, key), logical(1)))
     if (length(hit)) {
       entry <- comparison_store$entries[[hit[1]]]

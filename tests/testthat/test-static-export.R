@@ -52,6 +52,31 @@ test_that("export_static(), generate_shiny() and build_app() enforce destination
   expect_true(identical(readLines(file.path(site, "keep.txt")), "keep") && file.exists(file.path(app, "global.R")))
 })
 
+test_that("the static bundle leaves out the native comparison table, so webR fits it", {
+  skip_on_cran()
+  skip_if_not_installed("shinylive")
+  skip_without_app_packages()
+  x <- fixture(); x$alt <- x$yi * .9
+  d <- prepared(x, alternatives = list(Corrected = list(es_field = "alt", variance = "vi", es_type = "SMD", justification = "x")))
+  app <- build_fixture_app(d, "Static comparison")
+  expect_s3_class(readRDS(file.path(app, "opening_results.rds"))$comparison$table, "data.frame")
+  bundle <- tempfile("metaui-bundle-"); on.exit(unlink(c(bundle, file.path(tempdir(), "site-cmp")), recursive = TRUE), add = TRUE)
+  # Stops at the shinylive step with a copy of the folder it would bundle.
+  local_mocked_bindings(export = function(appdir, ...) { dir.create(bundle); file.copy(list.files(appdir, full.names = TRUE), bundle, recursive = TRUE); stop("bundled") }, .package = "shinylive")
+  expect_error(export_static(app, file.path(tempdir(), "site-cmp")), "bundled")
+  expect_false(file.exists(file.path(bundle, "opening_results.rds")))
+  env <- local_app(bundle)
+  shiny::testServer(env$server, {
+    expect_length(comparison_store$entries, 0L)
+    do.call(session$setInputs, default_inputs(env)); session$setInputs(go = 1)
+    table <- computations_comparison()
+    corrected <- table[table$computation == "Corrected", , drop = FALSE]
+    expect_identical(corrected$Model, comparison_models$name)
+    expect_identical(corrected$status, c("ok", "ok"))
+    expect_identical(corrected$cache_hit, c(FALSE, FALSE))
+  })
+})
+
 test_that("copyleft packages get exact-version source links", {
   bundled <- data.frame(package = c("gpl", "lgpl", "mit", "httpuv"), version = c(rep("1.2.3", 3), "1.6.6.9000"),
     license = c("GPL (>= 2)", "LGPL-2.1", "MIT", "GPL (>= 2)"))
