@@ -474,13 +474,20 @@ generate_shiny <- function(dataset, dataset_name, eff_size_type_label = NA,
   about <- paste0(about, metaUI_exclusions_html(report),
                   "<details class='metaui-help'><summary>Technical record: data mapping and analysis settings</summary><pre tabindex='0' role='region' aria-label='Technical record'>",
                   htmltools::htmlEscape(jsonlite::toJSON(report, auto_unbox = TRUE, pretty = TRUE, na = "null"), attribute = TRUE), "</pre></details>")
+  defaults_models <- dplyr::bind_rows(metaui_default_models(), metaui_default_models(one_effect_per_study = TRUE)[1, ])
+  opts$known_interval_models <- models_to_run$name[vapply(seq_len(nrow(models_to_run)), function(i) {
+    idx <- match(models_to_run$name[i], defaults_models$name)
+    !is.na(idx) && all(names(defaults_models) %in% names(models_to_run)) &&
+      identical(as.list(models_to_run[i, names(defaults_models), drop = FALSE]),
+      as.list(defaults_models[idx, , drop = FALSE]))
+  }, logical(1))]
   # Author-set choices, for the checklist and preview_app(); not part of About's technical record.
   given <- function(x) !is.null(x) && length(x) && !is.na(x[1]) && nzchar(trimws(as.character(x[1])))
   report$authoring <- list(label_default = label_default, label = eff_size_type_label, citation = given(about_args$citation),
     contact = given(about_args$contact), osf_link = given(about_args$osf_link), custom_models = !package_models,
     undescribed_models = I(if (package_models) character() else setdiff(models_to_run$name[if ("description" %in% names(models_to_run))
       is.na(models_to_run$description) | !nzchar(models_to_run$description) else TRUE],
-      c(metaui_default_models()$name, metaui_default_models(one_effect_per_study = TRUE)$name, metaUI_bayesian_spec(list(enabled = TRUE, tau_scale = .5))$name))),
+      c(opts$known_interval_models, if (!is.null(bayesian)) metaUI_bayesian_spec(bayesian)$name))),
     uncovered_intervals = I(if (package_models) character() else metaUI_uncovered_intervals(models_to_run, if (!is.null(bayesian)) metaUI_bayesian_spec(bayesian)$code)),
     omitted_directional = I(omitted_directional),
     correlation_default = is.null(options$correlation_dependent), study_info = !is.null(study_info))
@@ -492,13 +499,6 @@ generate_shiny <- function(dataset, dataset_name, eff_size_type_label = NA,
       " a description; Methods will show only the R code until you add `description` to metaui_model().")
   }
   opts$has_custom_models <- !package_models
-  defaults_models <- dplyr::bind_rows(metaui_default_models(), metaui_default_models(one_effect_per_study = TRUE)[1, ])
-  opts$known_interval_models <- models_to_run$name[vapply(seq_len(nrow(models_to_run)), function(i) {
-    idx <- match(models_to_run$name[i], defaults_models$name)
-    !is.na(idx) && all(names(defaults_models) %in% names(models_to_run)) &&
-      identical(as.list(models_to_run[i, names(defaults_models), drop = FALSE]),
-      as.list(defaults_models[idx, , drop = FALSE]))
-  }, logical(1))]
   ui <- generate_ui(dataset, dataset_name, about, filter_popups, opts = opts)
   server <- generate_server(dataset, opts = opts)
 

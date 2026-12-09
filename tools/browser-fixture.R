@@ -7,7 +7,7 @@ x <- data.frame(study = rep(LETTERS[1:8], each = 2), id = rep(1:2, 8),
   yi = c(.1,.1,.5,.2,-.2,.3,.4,.4,.6,.2,-.1,.1,.2,.3,.1,.8),
   vi = seq(.01,.04,length.out = 16), year = 2001:2016,
   group = factor(rep(paste0("G", 1:8), each = 2)))
-d <- prepare_data(x, "study", "yi", variance = "vi", es_id = "id",
+d <- prepare_data(x, "study", "yi", variance = "vi", es_id = "id", direction = "unspecified",
   filters = c(Year = "year", Group = "group"))
 generate_shiny(d, "Synthetic browser smoke fixture", launch_app = FALSE,
   save_to_folder = file.path(args[1], "app"), date = "2026-10-06",

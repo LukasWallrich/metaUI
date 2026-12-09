@@ -406,7 +406,7 @@ test_that("moderator forest uses distinct marks and legend entries for hollow CI
   expect_match(row_for("few"), "metaui-track-ref", fixed = TRUE)
   expect_match(html, "metaui-glyph-diamond-hollow", fixed = TRUE)
   expect_match(html, "metaui-glyph-tick", fixed = TRUE)
-  expect_match(html, "Estimate only \\(df &lt; 4\\)", perl = TRUE)
+  expect_match(html, "Estimate only \\(too few studies\\)", perl = TRUE)
   expect_no_match(html, "Small grey outlined diamonds", fixed = TRUE)
   # When all levels have intervals, the estimate-only tick legend is omitted.
   html_full <- metaUI:::metaUI_moderator_html(
@@ -711,8 +711,12 @@ test_that("P-curve reports 50% and 33% binomial tests, bias switch toggles first
   sel <- metaUI:::metaUI_pcurve_data(d, selection = "first")
   grDevices::pdf(NULL)
   pc <- tryCatch(metaUI:::pcurve(sel, effect.estimation = FALSE, compact = TRUE), finally = grDevices::dev.off())
+  expect_identical(pc$stats$line[2:3], c("Null of no effect", "Null of 33% power"))
+  expect_identical(pc$stats$test[2:3], c("Right-skewness", "Flatness"))
   expect_match(pc$stats$result[2], "<i>p</i><sub>Binomial</sub>", fixed = TRUE)
   expect_match(pc$stats$result[3], "<i>p</i><sub>Binomial</sub>", fixed = TRUE)
+  binom_vals <- sub(".*<i>p</i><sub>Binomial</sub>\u00a0", "", pc$stats$result[2:3])
+  expect_false(identical(binom_vals[1], binom_vals[2]))
 
   path <- build_fixture_app(d, "BiasTest", options = list(opening_results = FALSE))
   ui_text <- paste(readLines(file.path(path, "ui.R"), warn = FALSE), collapse = "\n")
@@ -743,5 +747,10 @@ test_that("P-curve reports 50% and 33% binomial tests, bias switch toggles first
     expect_false(identical(zcurve_z(), z_first))
     expect_false(isTRUE(zcurve_active()$bootstrapped))
     expect_match(as.character(output$zcurve_bootstrap_ui$html), "Compute bootstrap 95% CIs", fixed = TRUE)
+
+    # Returning to first effect and re-running bootstrap yields identical CIs (fixed seed).
+    session$setInputs(bias_effect_selection = "first")
+    session$setInputs(zcurve_bootstrap = 2)
+    expect_identical(as.character(output$zcurve_statistics$html), stats_boot)
   })
 })

@@ -949,13 +949,13 @@
         }, 3000);
         if (!status) return;
         status.classList.remove('metaui-copy-fallback');
-        status.classList.toggle('sr-only', !(pending || page));
+        status.classList.toggle('sr-only', !pending);
         status.textContent = copied;
         status.metauiTimer = setTimeout(function () {
           if (seq !== button.metauiCopySeq) return;
           status.textContent = '';
           status.classList.remove('sr-only');
-        }, pending || page ? 8000 : 3000);
+        }, pending ? 8000 : 3000);
         return;
       }
       resetButton();

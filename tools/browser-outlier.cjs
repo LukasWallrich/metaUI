@@ -121,7 +121,7 @@ async function countCoveredDots(p) {
     assert.equal(await countCoveredDots(page), 0, `Overlay covered a dot while hovering ${pt.idx}`);
     const txt = await page.locator('#metaui-outlier-rpanel').innerText();
     assert(/effect \d+/.test(txt), `Right panel preview missing unambiguous effect label: ${txt}`);
-    assert(txt.includes('Click the dot'), `Right panel preview missing dot cue: ${txt}`);
+    assert(txt.includes('Click to pin'), `Right panel preview missing pin cue: ${txt}`);
     seenPreviews.add(txt);
   }
   assert.equal(seenPreviews.size, cluster.length, `Every dot in dense cluster must preview uniquely (${seenPreviews.size} vs ${cluster.length})`);

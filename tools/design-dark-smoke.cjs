@@ -37,7 +37,7 @@ async function resting() {
   page.on('pageerror',error=>pageErrors.push(error.message));
   await page.goto(process.env.METAUI_DESIGN_DARK_URL || 'http://127.0.0.1:18803');
   await page.waitForFunction(()=>window.Shiny?.shinyapp?.$socket?.readyState===1&&Array.isArray(window.Shiny.shinyapp.$inputValues.outliers_z_scores));
-  await page.getByText('Download data or code, upload data',{exact:true}).click();
+  await page.getByText('Data & code',{exact:true}).click();
   await page.locator('#executeUpload').click();
   await page.getByRole('heading',{name:'No file selected',exact:true}).waitFor();
   await page.waitForFunction(()=>{const m=document.querySelector('.modal'),d=document.querySelector('.modal-dialog');return m&&d&&getComputedStyle(m).opacity==='1'&&['none','matrix(1, 0, 0, 1, 0, 0)'].includes(getComputedStyle(d).transform);});
@@ -78,7 +78,7 @@ async function resting() {
     const slider=$('#metaUI__filter_Year');
     slider.data('ionRangeSlider').update({from:2002}); slider.trigger('change');
   });
-  await page.waitForFunction(()=>document.querySelector('#apply_state')?.textContent.includes('Update results to apply'));
+  await page.waitForFunction(()=>/effects? match the current filters/.test(document.querySelector('#apply_state')?.textContent || ''));
   const staleNotice=await readable(page.locator('#apply_state_box'),'Stale notice');
   await readable(page.locator('#metaui_basis'),'Stale results banner');
   // The button dims while the server works; its resting state must be readable.

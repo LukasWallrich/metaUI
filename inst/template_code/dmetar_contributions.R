@@ -719,7 +719,7 @@ pcurve <- function(x, effect.estimation = FALSE, N, dmin = 0, dmax = 1, compact 
   )
   if (!compact) text(tab1, legend.top, adj = 0, cex = .85, bquote("Observed " * italic(p) * "-curve"))
   if (!compact) text(tab2, legend.top - gap2, adj = 0, cex = .68, text.blue, col = font.col)
-  text.red <- bquote("Tests for right-skewness: " * italic(p) * ""[Full] ~ .(p.Zppr) * ",  " * italic(p) * ""[Half] ~ .(p.Zppr.half))
+  text.red <- bquote("Tests for right-skewness: " * italic(p) * ""[Full] ~ .(p.Zppr) * ",  " * italic(p) * ""[Half] ~ .(p.Zppr.half) * ",  " * italic(p) * ""[Binomial] ~ .(binom.r))
   # note: .() within bquote prints the value rather than the variable name
   if (!compact) text(tab1, legend.top - gap1, adj = 0, cex = .85, "Null of no effect")
   if (!compact) text(tab2, legend.top - gap1 - gap2, adj = 0, cex = .68, text.red, col = font.col)
@@ -749,16 +749,12 @@ pcurve <- function(x, effect.estimation = FALSE, N, dmin = 0, dmax = 1, compact 
       paste0("<i>p</i><sub>Full</sub>\u00a0", nb(p.Zpp33), ", <i>p</i><sub>Half</sub>\u00a0", nb(p.Zpp33.half), ", <i>p</i><sub>Binomial</sub>\u00a0", nb(binom.33))))
   if (!compact) {
     # Notes are split over short lines so that they fit narrower plots.
-    mtext(bquote("Note: The observed " * italic(p) * "-curve includes " * .(ksig) * " statistically significant"),
+    mtext(bquote("Note: Includes " * .(ksig) * " significant effects (" * .(khalf) * " with " * italic(p) * " < .025)."),
       side = 1, line = 3.6, cex = .65, adj = 0)
-    mtext(bquote("(" * italic(p) * " < .05) results, of which " * .(khalf) * " are " * italic(p) * " < .025."), side = 1, line = 4.3, cex = .65, adj = 0)
-    ns_msg <- if (kns == 0) list("There were no non-significant results entered.", NULL)
-      else if (kns == 1) list(bquote("There was one additional result entered but excluded from " * italic(p) * "-curve"),
-        bquote("because it was " * italic(p) * " > .05."))
-      else list(bquote("There were " * .(kns) * " additional results entered but excluded from " * italic(p) * "-curve"),
-        bquote("because they were " * italic(p) * " > .05."))
-    mtext(ns_msg[[1]], side = 1, line = 5, cex = .65, adj = 0)
-    if (!is.null(ns_msg[[2]])) mtext(ns_msg[[2]], side = 1, line = 5.7, cex = .65, adj = 0)
+    ns_msg <- if (kns == 0) "No non-significant effects excluded."
+      else if (kns == 1) bquote("Excluded 1 non-significant effect (" * italic(p) * " \u2265 .05).")
+      else bquote("Excluded " * .(kns) * " non-significant effects (" * italic(p) * " \u2265 .05).")
+    mtext(ns_msg, side = 1, line = 4.5, cex = .65, adj = 0)
   }
 
 

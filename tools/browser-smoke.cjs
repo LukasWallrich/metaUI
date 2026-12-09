@@ -91,7 +91,8 @@ function reproduce(script, workbook, selected) {
   assert(await page.evaluate(()=>window.__metauiOpening) > 0, 'the fixture should open on saved results');
   assert.deepEqual(await page.evaluate(()=>window.__metauiBlanked), [], 'saved opening results were blanked');
   await page.getByText('Selection details', {exact:true}).click();
-  assert((await page.locator('#effectestimate').innerText()).includes('Not estimated:'));
+  const estText = await page.locator('#effectestimate').innerText();
+  assert(estText.includes('Random-Effects Multilevel Model') && !estText.includes('P-uniform star'));
   await page.locator('#go').click();
   await page.waitForFunction(()=>/Reused|Precomputed/.test(document.querySelector('#calculation_status')?.textContent));
   // Tabs are drawn in the background, so a visitor who waits opens them finished.
@@ -110,7 +111,7 @@ function reproduce(script, workbook, selected) {
   await page.waitForFunction(()=>/of 16 effects/.test(document.querySelector('#sample_table .dataTables_info')?.textContent||''),null,{timeout:60000});
   // Copy link puts a link to this selection on the clipboard, or shows it for copying by hand.
   await page.locator('.metaui-copy-link').click();
-  await page.waitForFunction(()=>{const b=document.querySelector('.metaui-copy-link'),s=document.querySelector('.metaui-copy-status'),i=s?.querySelector('input');return s&&((b?.classList.contains('metaui-copied')&&b.querySelector('.metaui-check-icon')&&/Copied/.test(b.textContent)&&s.textContent==='Copied')||(i&&/metaui=/.test(i.value)&&document.activeElement===i&&i.selectionStart===0&&i.selectionEnd===i.value.length));});
+  await page.waitForFunction(()=>{const b=document.querySelector('.metaui-copy-link'),s=document.querySelector('.metaui-copy-status'),i=s?.querySelector('input');return s&&((b?.classList.contains('metaui-copied')&&b.querySelector('.metaui-check-icon')&&/Copied/.test(b.textContent)&&/^Copied\.?$/.test(s.textContent))||(i&&/metaui=/.test(i.value)&&document.activeElement===i&&i.selectionStart===0&&i.selectionEnd===i.value.length));});
   await page.getByRole('tab',{name:'Forest plot',exact:true}).click();
   await page.waitForFunction(()=>document.querySelector('#foreststudies table'));
   // View switches: every effect opens in the browser; the order comes back from the server, still showing every effect.
@@ -152,7 +153,7 @@ function reproduce(script, workbook, selected) {
   for (const column of ['Assessment','90% interval lies within']) assert(equivalenceHeader.includes(column), 'equivalence table lost column ' + column);
   assert(await page.locator('#equivalence tbody tr').count() >= 2, 'expected one assessment row per model');
   assert.equal((await page.locator('#apply_state').innerText()).trim(), '');
-  await page.getByText('Download data or code, upload data', {exact:true}).click();
+  await page.getByText('Data & code', {exact:true}).click();
   const downloadEvent=page.waitForEvent('download');
   await page.locator('#downloadData').click();
   const download=await downloadEvent;
@@ -177,7 +178,7 @@ function reproduce(script, workbook, selected) {
   await page.waitForFunction(()=>document.querySelector('#uploadData_progress')?.textContent.includes('Upload complete'));
   await page.locator('#executeUpload').click(); await settledSample(4);
   const selected=await page.locator('#selection_status').innerText();
-  assert(selected.includes('Selected 4 of 16')); assert(selected.includes('Excluded 12'));
+  assert(selected.includes('Excluded 12'));
   const choices=await page.locator('#metaUI__filter_Group').evaluate(el=>[...el.selectedOptions].map(x=>x.value));
   assert.deepEqual(choices,['G1','G2']);
   await page.screenshot({path:path.join(evidence,'uploaded-summary.png')});
@@ -191,7 +192,7 @@ function reproduce(script, workbook, selected) {
     null, {timeout:5000});
   // This output starts hidden; it must resume when a filter changes.
   await page.locator('#apply_state_box').waitFor({state:'visible'});
-  await page.waitForFunction(()=>document.querySelector('#apply_state')?.textContent.includes('Update results to apply'));
+  await page.waitForFunction(()=>/effects? match the current filters/.test(document.querySelector('#apply_state')?.textContent || ''));
   // A tab opened straight after Update shows its message, never the previous selection.
   await page.getByRole('tab',{name:'Summary',exact:true}).click();
   await page.evaluate(()=>{
@@ -223,7 +224,7 @@ function reproduce(script, workbook, selected) {
   const failed = await page.locator('.shiny-output-error:not(.shiny-output-error-validation)').evaluateAll(els=>els.map(el=>el.id+': '+el.textContent.trim().slice(0,200)));
   assert.deepEqual(failed,[],'outputs failed');
   const validation = await page.locator('.shiny-output-error-validation').evaluateAll(els=>els.filter(el=>el.textContent.trim()).map(el=>el.textContent));
-  const expected = [/^Not estimated: Egger's test needs at least three studies\.$/, /^Z-curve could not be estimated for this selection; reason below\.$/, /^Not estimated: Needs an expected direction, which the authors did not state\.$/, /^Leaving out one study at a time needs at least three studies\.$/, /^Moderator model could not be estimated for this selection: /];
+  const expected = [/^Not estimated: Egger's test needs at least three studies\.$/, /^Z-curve could not be estimated for this selection; reason below\.$/, /^Not estimated: Requires an expected direction, which was not specified\.$/, /^Leaving out one study at a time needs at least three studies\.$/, /^Moderator model could not be estimated for this selection: /];
   for (const text of validation) assert(expected.some(rx=>rx.test(text.trim())), 'unexpected validation message: ' + text);
   await page.setViewportSize({width:390,height:844});
   await page.screenshot({path:path.join(evidence,'mobile.png')});

@@ -1302,7 +1302,7 @@ metaUI_moderator_html <- function(levels, estimate, lcl, ucl, k, effects, values
     '<p class="metaui-note metaui-key metaui-forest-key">',
     '<span><i class="metaui-glyph metaui-glyph-diamond"></i>95% CI excludes ', if (ratio) "1" else "zero", '</span>',
     '<span><i class="metaui-glyph metaui-glyph-diamond-hollow"></i>95% CI includes ', if (ratio) "1" else "zero", '</span>',
-    if (any(no_ci)) '<span><i class="metaui-glyph metaui-glyph-tick"></i>Estimate only (df &lt; 4)</span>',
+    if (any(no_ci)) '<span><i class="metaui-glyph metaui-glyph-tick"></i>Estimate only (too few studies)</span>',
     if (!is.null(ref)) paste0('<span><i class="metaui-glyph metaui-glyph-dash"></i>', htmltools::htmlEscape(ref_label), " (", fmt(ref), ")</span>"),
     if (show_effects) '<span class="metaui-dots-note"><i class="metaui-glyph metaui-glyph-slate-dot"></i>Selected effects, sized by precision</span>',
     if (show_effects) '<span class="metaui-hist-note" hidden><i class="metaui-glyph metaui-glyph-bar"></i>Distribution bars (tallest bar: <span class="metaui-hist-max"></span> effects)</span>',
