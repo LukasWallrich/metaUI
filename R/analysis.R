@@ -1412,6 +1412,8 @@ metaUI_che_vcov_sparse <- function(vi, study, effect, rho) {
   if (!is.numeric(rho) || is.object(rho) || !is.null(dim(rho)) || length(rho) != 1L || !is.finite(rho) ||
       rho <= 0 || 1 - rho <= max(sqrt(.Machine$double.eps), length(vi)^2 * .Machine$double.eps)) return(NULL)
   if (!is.numeric(vi) || !all(is.finite(vi) & vi > 0) || anyNA(study) || anyNA(effect)) return(NULL)
+  # Distinct numeric study IDs can print alike. Let vcalc() retain their original grouping.
+  if (anyDuplicated(as.character(unique(study)))) return(NULL)
   study <- as.character(study)
   if (length(study) != length(vi) || length(effect) != length(vi) ||
       anyDuplicated(data.frame(study, as.character(effect)))) return(NULL)
