@@ -2350,7 +2350,7 @@ glue_string <- ('
   output$funnel_key <- renderUI({
     p(class = "metaui-note metaui-key", HTML(paste0("The vertical dashed line shows the study-level random-effects estimate (",
       metaUI_minus(round_(metaUI_show(as.numeric(meta_agg()$b), bias_agg()), metaUI_digits(meta_agg()$ci.lb, meta_agg()$ci.ub))), ")",
-      if (!is.null(primary_model)) paste0(", which may differ from the Summary primary estimate (", htmltools::htmlEscape(metaUI_primary_label(primary_model, primary_model, primary_note)), ")") else "", ".",
+      if (!is.null(primary_model)) paste0(", which may differ from the primary Summary estimate of the ", htmltools::htmlEscape(metaUI_primary_label(primary_model, primary_model, primary_note))) else "", ".",
       if (bias_agg()$metaUI__es_type[1] == "ZCOR") " Points are plotted on the Fisher <i>z</i> scale, so <i>r</i> ticks are unevenly spaced." else
       if (ratio_scale) " Points are plotted on the log scale, so ratio ticks are unevenly spaced." else "")))
   })
@@ -2453,7 +2453,8 @@ glue_string <- ('
       if (length(excl)) paste0("; excluded ", paste(excl, collapse = " and "), if ((kns + kdir) == 1L) " effect." else " effects.") else "; no effects excluded.")
     pcurve_notes(list(stats = result$stats, counts = counts,
       present = result$EvidencePresent, absent = result$EvidenceAbsent))
-    metaUI_pcurve_plot(result$PlotData, plot_colours)
+    plot_width <- max(420, session$clientData$output_pcurve_width)
+    metaUI_pcurve_plot(result$PlotData, plot_colours, width = plot_width, height = if (plot_width < 600) 380 else 400)
   }, width = function() max(420, session$clientData$output_pcurve_width),
     height = function() if (isTRUE(session$clientData$output_pcurve_width < 600)) 380 else 400,
     alt = "P-curve: the share of significant p-values in each range, beside the shares expected with no effect and with 33% power. The text above gives the reading.")
@@ -2589,7 +2590,7 @@ glue_string <- ('
   output$zcurve_bootstrap_ui <- renderUI({
     value <- zcurve_active()
     if (inherits(value$result, "error") || isTRUE(value$bootstrapped)) return(NULL)
-    div(class = "metaui-export-actions", actionButton("zcurve_bootstrap", "Compute bootstrap 95% CIs (500 resamples)"))
+    div(class = "metaui-export-actions metaui-inline-actions", actionButton("zcurve_bootstrap", "Compute bootstrap 95% CIs (500 resamples)"))
   })
 
   output$zcurve <- renderPlot({

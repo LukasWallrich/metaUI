@@ -896,7 +896,8 @@ table.metaui-forest tr.metaui-found > td:first-child { box-shadow: inset 3px 0 0
 .metaui-loo .metaui-loo-se { color: var(--metaui-slate); }
 @media (max-width: 767px) { .metaui-loo .metaui-loo-se { display: inline; margin-left: .35em; } }
 /* Action bar sits cleanly above (and collapse below when expanded) the leave-one-out table. */
-@media (min-width: 1000px) { .metaui-export-actions.metaui-loo-actions { justify-content: flex-start; margin-top: 4px; margin-bottom: 10px; } }
+/* Actions that act on the content above them sit under it, at its left edge. */
+@media (min-width: 1000px) { .metaui-export-actions.metaui-loo-actions, .metaui-export-actions.metaui-inline-actions { justify-content: flex-start; margin-top: 4px; margin-bottom: 10px; } }
 
 /* Author notes: only metaUI::preview_app() renders them. A colour of their own keeps them apart from the app. */
 :root { --metaui-author: #5b3fa0; --metaui-author-bg: #f4f0fb; --metaui-author-ink: #231b33; }

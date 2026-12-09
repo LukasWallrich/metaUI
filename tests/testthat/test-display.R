@@ -222,34 +222,39 @@ test_that("BibTeX export escapes LaTeX specials and HTML entities without breaki
   expect_match(ndout, "Estimating \\\\\\(x_i\\\\\\), \\\\\\[a_1 & b_2\\\\\\] and \\\\ensuremath\\{z_k\\} with A \\\\& B, p \\\\textless\\{\\} \\.05 \\\\textgreater\\{\\} 0", perl = TRUE)
 })
 
-test_that("p-curve point labels avoid all three curves and forest sort controls stay concise", {
-  check_curve <- function(observed) {
+test_that("p-curve point labels stay next to their points, clear of the observed curve and each other", {
+  check_curve <- function(observed, width) {
+    height <- if (width < 600) 380 else 400
     d <- data.frame(p = c(.01, .02, .03, .04, .05), observed = observed,
       power = c(43.9, 20.5, 15.1, 13.4, 10.03), flat = rep(20, 5))
     top <- min(110, max(d$observed, d$power, d$flat) * 1.16 + 4)
-    spots <- metaUI:::metaUI_pcurve_label_spots(d, top)
+    spots <- metaUI:::metaUI_pcurve_label_spots(d, top, width, height)
+    box <- attr(spots, "box")
     expect_identical(nrow(spots), 5L)
-    expect_true(all(spots$y > 0 & spots$y < top))
-    # Check full label width against dense polyline samples of all three curves, not just label centres.
+    expect_true(all(spots$y - box$h / 2 >= -box$h / 4 & spots$y + box$h / 2 <= top))
+    # Check full label boxes against dense samples of the observed curve, not just label centres.
     xs <- unlist(lapply(1:4, function(i) seq(d$p[i], d$p[i + 1L], length.out = 40L)))
     obs_y <- unlist(lapply(1:4, function(i) seq(d$observed[i], d$observed[i + 1L], length.out = 40L)))
-    pow_y <- unlist(lapply(1:4, function(i) seq(d$power[i], d$power[i + 1L], length.out = 40L)))
-    all_x <- c(xs, xs, xs); all_y <- c(obs_y, pow_y, rep(20, length(xs)))
+    xpx <- 0.041 / (width - 160)
     for (i in seq_len(5L)) {
-      w <- 0.0022 * nchar(paste0(round(d$observed[i]), "%")) + 0.0026
-      h <- top * 0.064
-      inside <- sum(abs(all_x - spots$x[i]) <= w / 2 & abs(all_y - spots$y[i]) <= h / 2)
-      expect_equal(inside, 0L, info = sprintf("curve=%s point=%d", paste(observed, collapse = ","), i))
+      w <- box$w[i]; h <- box$h
+      info <- sprintf("curve=%s width=%d point=%d", paste(round(observed), collapse = ","), width, i)
+      expect_equal(sum(abs(xs - spots$x[i]) <= w / 2 & abs(obs_y - spots$y[i]) <= h / 2), 0L, info = info)
+      # Within about 45 px of its point, so it reads as that point's value.
+      expect_lt(sqrt(((spots$x[i] - d$p[i]) / xpx)^2 + ((spots$y[i] - d$observed[i]) / (h / 15))^2), 45, label = info)
       if (i > 1L) for (j in seq_len(i - 1L)) {
-        wj <- 0.0022 * nchar(paste0(round(d$observed[j]), "%")) + 0.0026
-        expect_false(abs(spots$x[i] - spots$x[j]) < (w + wj) / 2 + 0.0025 && abs(spots$y[i] - spots$y[j]) < h * 1.1,
-          info = sprintf("label overlap curve=%s points=%d,%d", paste(observed, collapse = ","), i, j))
+        expect_false(abs(spots$x[i] - spots$x[j]) < (w + box$w[j]) / 2 && abs(spots$y[i] - spots$y[j]) < h,
+          info = sprintf("label overlap %s points=%d,%d", info, i, j))
       }
     }
   }
-  check_curve(c(74, 10, 6, 5, 5))
-  check_curve(c(40, 5, 45, 5, 5))
-  check_curve(c(24, 3, 2, 1, 1) / 31 * 100)
+  for (width in c(420, 760, 1100)) {
+    check_curve(c(74, 10, 6, 5, 5), width)
+    check_curve(c(40, 5, 45, 5, 5), width)
+    check_curve(c(24, 3, 2, 1, 1) / 31 * 100, width)
+    check_curve(c(69.5, 5.9, 9.3, 10.2, 5.1), width)
+    check_curve(c(30, 22, 18, 16, 14), width)
+  }
   rows <- data.frame(kind = c("Selected effect", "Model summary"), study = c("A", NA),
     effect_id = c("1", NA), label = c("A: 1", "Random-Effects Model"), es = .2, LCL = .1, UCL = .3)
   html <- metaUI:::metaUI_forest_html(rows, "g")

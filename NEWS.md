@@ -1,3 +1,9 @@
+# metaUI 0.2.0.9034
+
+- P-curve value labels sit beside their points at every plot width. The space each label needs is now computed from the drawn plot's size, so labels no longer drift away from their points to avoid lines they would not touch. A label may cover a reference curve, whose line its background masks, but never the observed curve or another label.
+- The z-curve **Compute bootstrap 95% CIs** button sits directly under the z-curve table instead of at the far right of the page.
+- The funnel plot's note names the primary model without nesting its parentheses ("...the primary Summary estimate of the Random-Effects Multilevel Model (as in paper)").
+
 # metaUI 0.2.0.9033
 
 - `prepare_data()` gains `primary_justification`, a sentence describing the primary computation that the app shows when visitors choose it, as it shows each alternative's justification. Without it, the app still says the effects are as supplied by the authors.
