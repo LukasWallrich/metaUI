@@ -2068,10 +2068,10 @@ glue_string <- ('
     }
     if (numeric) {
       x <- df[[moderator]]
-      fail <- function(e) NULL
-      out$centre <- tryCatch(as.data.frame(stats::predict(model, newmods = mean(x, na.rm = TRUE))), error = fail)
-      grid <- seq(min(x, na.rm = TRUE), max(x, na.rm = TRUE), length.out = 40)
-      out$grid <- tryCatch(cbind(as.data.frame(stats::predict(model, newmods = grid))[c("pred", "ci.lb", "ci.ub")], mod = grid), error = fail)
+      # One bounded df computation for the centre and line of a robust fit (predict() would build a studies x studies x 41 array).
+      line <- tryCatch(metaUI_moderator_line(model, x), error = function(e) NULL)
+      out$centre <- line$centre
+      out$grid <- line$grid
       if (is.null(out$centre) || is.null(out$grid) || !all(is.finite(c(out$centre$ci.lb, out$centre$ci.ub))))
         return(list(constant = TRUE, moderation_text = HTML(paste0(\'<p class="metaui-moderation-finding">Could not estimate a linear relationship with <b>\', htmltools::htmlEscape(name),
           \'</b> (likely too few studies or insufficient spread).</p>\'))))

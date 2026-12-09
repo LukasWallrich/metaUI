@@ -1161,8 +1161,7 @@ metaUI_moderator_fit <- function(df, moderator, primary = NULL, correlation = .6
   # test, computed by metaUI_moderator_omnibus() because clubSandwich's own route builds a
   # q x q x studies x studies array (over 3 GB and many minutes for 33 categories on 2,628 effects).
   # The cheap robust() Wald test only fills the object's slots until it is replaced.
-  robust <- tryCatch(suppressWarnings(metafor::robust(model, cluster = df$metaUI__study_id, clubSandwich = TRUE, wald_test = "Naive-Fp")),
-    error = function(e) NULL)
+  robust <- metaUI_moderator_robust(model, df$metaUI__study_id)
   # CR2 needs more studies than coefficients; with fewer its covariance is singular, and some intervals
   # come out NaN or meaninglessly narrow. The model-based covariance is then used, and the tab says so.
   # For a numeric moderator the CR2 covariance must also be nonsingular, judged on the correlation scale so
@@ -1176,7 +1175,8 @@ metaUI_moderator_fit <- function(df, moderator, primary = NULL, correlation = .6
     return(list(model = model, working = working, method = "model", robust = FALSE, omnibus = TRUE, reason = NULL, levels = levels))
   }
   cluster <- df$metaUI__study_id[model$not.na]
-  vcov <- tryCatch(clubSandwich::vcovCR(model, cluster = cluster, type = "CR2"), error = function(e) NULL)
+  # robust()'s own CR2 covariance, which keeps the clubSandwich attributes the df and the overall test need.
+  vcov <- if (inherits(robust$vb, "clubSandwich")) robust$vb else NULL
   q <- NCOL(model$X) - 1L
   levels <- NULL
   constraints <- NULL
@@ -1184,7 +1184,9 @@ metaUI_moderator_fit <- function(df, moderator, primary = NULL, correlation = .6
   if (categorical) {
     # Each level's estimate with its own small-sample df (the same intervals as predict() on the robust fit).
     L <- cbind(1, rbind(rep(0, q), diag(q)))
-    lc <- if (is.null(vcov)) NULL else tryCatch(as.data.frame(clubSandwich::linear_contrast(model, vcov = vcov, contrasts = L, test = "Satterthwaite")), error = function(e) NULL)
+    # Custom weights, or a failure of the bounded route, take clubSandwich's own linear_contrast().
+    lc <- if (is.null(vcov)) NULL else tryCatch(if (is.null(model$W)) suppressWarnings(metaUI_moderator_contrasts(robust, L)) else stop("custom weights"), error = function(e)
+      tryCatch(as.data.frame(clubSandwich::linear_contrast(model, vcov = vcov, contrasts = L, test = "Satterthwaite")), error = function(e) NULL))
     levels <- if (is.null(lc)) cbind(metaUI_moderator_levels(robust, levels(df[[moderator]])), df = NA_real_, studies = unname(studies)) else
       data.frame(level = levels(df[[moderator]]), b = lc$Est, ci.lb = lc$CI_L, ci.ub = lc$CI_U, df = lc$df, studies = unname(studies))
     # A category with one study has a cluster-robust variance of zero by construction, which would let it
@@ -1215,6 +1217,104 @@ metaUI_moderator_fit <- function(df, moderator, primary = NULL, correlation = .6
     robust$QMp <- test$p_value
   }
   list(model = robust, working = working, method = "robust", robust = TRUE, omnibus = omnibus, reason = reason, levels = levels)
+}
+
+# robust() of a moderator model: CR2 by study, with Satterthwaite df for each coefficient. clubSandwich's
+# own df (coef_test(), conf_int(), and linear_contrast() behind predict()) builds a studies x studies x
+# coefficients array: about 600 MB for 33 categories in 640 studies. For an inverse-variance weighted fit
+# robust() is therefore run with clubSandwich's naive df, and the Satterthwaite df, p-values and
+# intervals are set from metaUI_cr2_contrast_df(), which agrees with clubSandwich to rounding error.
+# coef_test and conf_test are set back to "Satterthwaite", so that predict() on the result gives the
+# same intervals as metaUI_moderator_contrasts(). Custom weights (an author's W) keep clubSandwich's
+# own route, which can still need that memory. NULL when robust() fails.
+metaUI_moderator_robust <- function(model, cluster) {
+  full <- function() tryCatch(suppressWarnings(metafor::robust(model, cluster = cluster, clubSandwich = TRUE, wald_test = "Naive-Fp")),
+    error = function(e) NULL)
+  if (!is.null(model$W)) return(full())
+  robust <- tryCatch(suppressWarnings(metafor::robust(model, cluster = cluster, clubSandwich = TRUE, coef_test = "naive-tp", wald_test = "Naive-Fp")),
+    error = function(e) NULL)
+  if (is.null(robust)) return(full())
+  p <- NCOL(robust$X)
+  dfs <- tryCatch(suppressWarnings(metaUI_cr2_contrast_df(robust, robust$vb, diag(p))), error = function(e) NULL)
+  if (is.null(dfs)) return(full())
+  # As robust() fills these slots from clubSandwich's coef_test() and conf_int().
+  dfs[is.na(dfs)] <- NA_real_
+  beta <- as.numeric(robust$beta)
+  se <- as.numeric(robust$se)
+  crit <- suppressWarnings(stats::qt(robust$level / 2, df = dfs, lower.tail = FALSE))
+  pval <- suppressWarnings(2 * stats::pt(abs(as.numeric(robust$zval)), df = dfs, lower.tail = FALSE))
+  ci.lb <- beta - se * crit
+  ci.ub <- beta + se * crit
+  robust$ddf <- robust$dfs <- dfs
+  robust$pval <- ifelse(is.na(pval), NA_real_, pval)
+  robust$ci.lb <- ifelse(is.na(ci.lb), NA_real_, ci.lb)
+  robust$ci.ub <- ifelse(is.na(ci.ub), NA_real_, ci.ub)
+  robust$coef_test <- robust$conf_test <- "Satterthwaite"
+  robust$sandwiches$coef_test <- data.frame(Coef = rownames(robust$beta), beta = beta, SE = se, tstat = as.numeric(robust$zval), df_Satt = dfs, p_Satt = robust$pval)
+  robust$sandwiches$conf_int <- data.frame(Coef = rownames(robust$beta), beta = beta, SE = se, df = dfs, CI_L = robust$ci.lb, CI_U = robust$ci.ub)
+  robust
+}
+
+# Satterthwaite df of the linear contrasts C %*% beta (one per row of C) under CR2, as
+# clubSandwich::linear_contrast(test = "Satterthwaite") computes them, for an inverse-variance weighted
+# rma.mv fit or its robust() version and its clubSandwich::vcovCR(type = "CR2") covariance. Per contrast,
+# df = (sum s - sum d)^2 / (sum s^2 - 2 sum s d + ||H H'||^2) over studies, the identity the RVE code
+# uses: s and d are studies-length vectors and H H' is coefficients x coefficients, so no studies x
+# studies object is formed. A contrast with zero robust variance (a single-study category) has no
+# meaningful df; its value is a ratio of rounding errors here as in clubSandwich, and callers do not use it.
+metaUI_cr2_contrast_df <- function(model, vcov, C) {
+  if (!inherits(vcov, "clubSandwich") || !identical(attr(vcov, "type"), "CR2")) stop("Need CR2 vcovCR object.")
+  if (!isTRUE(attr(vcov, "inverse_var")) || !is.null(model$W)) stop("Only default inverse-variance weights are supported.")
+  C <- as.matrix(C)
+  p <- NCOL(model$X)
+  if (ncol(C) != p) stop("Contrasts and coefficients do not match.")
+  cl <- attr(vcov, "cluster")
+  if (length(cl) != nrow(model$X)) stop("CR2 clusters do not match model rows.")
+  M <- attr(vcov, "bread") / attr(vcov, "v_scale")
+  E <- Map(function(e, a) M %*% (e %*% a), attr(vcov, "est_mats"), attr(vcov, "adjustments"))
+  U <- lapply(split(seq_len(nrow(model$X)), cl), function(i) model$X[i, , drop = FALSE])
+  L <- t(chol(M))
+  CE <- lapply(E, function(e) C %*% e)
+  # s[k, j] = ||c_k' E_j chol(theta_j)'||^2; H[[j]] is contrasts x coefficients.
+  s <- matrix(mapply(function(ce, theta) rowSums((ce %*% t(chol(theta)))^2), CE, attr(vcov, "target")), nrow = nrow(C))
+  H <- Map(function(ce, x) ce %*% x %*% L, CE, U)
+  vapply(seq_len(nrow(C)), function(k) {
+    Hk <- matrix(vapply(H, function(h) h[k, ], numeric(p)), nrow = p)
+    d <- colSums(Hk^2)
+    (sum(s[k, ]) - sum(d))^2 / (sum(s[k, ]^2) - 2 * sum(s[k, ] * d) + sum(tcrossprod(Hk)^2))
+  }, numeric(1))
+}
+
+# Estimates, standard errors, Satterthwaite df and intervals of the linear contrasts C %*% beta of an
+# inverse-variance weighted robust() fit from metaUI_moderator_robust(): the numbers of
+# clubSandwich::linear_contrast() and of predict() on that fit, from one bounded df computation.
+metaUI_moderator_contrasts <- function(model, C) {
+  if (!inherits(model, "robust.rma") || !identical(model$robumethod, "clubSandwich")) stop("Need a clubSandwich robust() fit.")
+  C <- as.matrix(C)
+  df <- metaUI_cr2_contrast_df(model, model$vb, C)
+  est <- drop(C %*% as.numeric(model$beta))
+  se <- sqrt(rowSums((C %*% as.matrix(model$vb)) * C))
+  crit <- vapply(df, function(d) if (!is.na(d) && d > 0) stats::qt(model$level / 2, df = d, lower.tail = FALSE) else NA_real_, numeric(1))
+  data.frame(Est = est, SE = se, df = df, CI_L = est - crit * se, CI_U = est + crit * se)
+}
+
+# Line of a numeric moderator: the estimate and interval at the mean and at 40 points across its range
+# (pred, ci.lb, ci.ub, as predict() names them). A robust fit with inverse-variance weights takes one
+# metaUI_moderator_contrasts() call; other fits, or a failure there, take predict(). As in predict() on a
+# robust fit, a missing df is an error.
+metaUI_moderator_line <- function(model, x) {
+  grid <- seq(min(x, na.rm = TRUE), max(x, na.rm = TRUE), length.out = 40)
+  lc <- if (inherits(model, "robust.rma") && is.null(model$W))
+    tryCatch(suppressWarnings(metaUI_moderator_contrasts(model, cbind(1, c(mean(x, na.rm = TRUE), grid)))), error = function(e) NULL)
+  if (is.null(lc)) {
+    centre <- as.data.frame(stats::predict(model, newmods = mean(x, na.rm = TRUE)))
+    return(list(centre = centre, grid = cbind(as.data.frame(stats::predict(model, newmods = grid))[c("pred", "ci.lb", "ci.ub")], mod = grid)))
+  }
+  if (anyNA(lc$df)) stop("Could not obtain the small-sample degrees of freedom.")
+  out <- data.frame(pred = lc$Est, ci.lb = lc$CI_L, ci.ub = lc$CI_U)
+  grid_rows <- out[-1L, , drop = FALSE]
+  rownames(grid_rows) <- NULL
+  list(centre = out[1L, , drop = FALSE], grid = cbind(grid_rows, mod = grid))
 }
 
 # clubSandwich's HTZ Wald test (CR2, Tipton & Pustejovsky 2015, doi:10.3102/1076998615606099) of all
