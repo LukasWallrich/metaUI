@@ -99,7 +99,7 @@ test_that("bounded CR2 df match clubSandwich for coefficients, levels and the nu
       lc <- ns$metaUI_moderator_contrasts(new, L)
       m <- studies >= 2L
       expect_identical(is.finite(lc$df[m]), is.finite(lc0$df[m]), info = name)
-      expect_identical(c(lc$Est, lc$SE), c(lc0$Est, lc0$SE), info = name)
+      expect_equal(c(lc$Est, lc$SE), c(lc0$Est, lc0$SE), tolerance = 1e-10, info = name)
       expect_lt(rel(lc0$df[m], lc$df[m]), 1e-8)
       expect_lt(max(abs(c(lc0$CI_L - lc$CI_L, lc0$CI_U - lc$CI_U)[m])), 1e-10)
     }

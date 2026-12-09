@@ -1,6 +1,6 @@
 # metaUI 0.2.0.9040
 
-- Moderator tests compute CR2 small-sample degrees of freedom study by study. In the diversity app, filtered Country moderation peaked at 617 MiB, down from 938 MiB, and Year peaked at 656 MiB, down from 1,082 MiB in isolated native R runs. Point estimates, standard errors and the overall tests matched exactly. Regression tests compare estimable degrees of freedom with clubSandwich to a relative tolerance of 1e-8 and confidence limits to 1e-10. Primary models with custom weights (`W`) continue to use clubSandwich’s calculation.
+- Moderator tests on supported inverse-variance multilevel fits compute CR2 small-sample degrees of freedom study by study. In the diversity app, filtered Country moderation peaked at 617 MiB, down from 938 MiB, and Year peaked at 656 MiB, down from 1,082 MiB in isolated native R runs. Point estimates, standard errors and the overall tests matched exactly. Regression tests compare estimable degrees of freedom with clubSandwich to a relative tolerance of 1e-8 and confidence limits to 1e-10. Other CR2 fits, including models with custom weights (`W`), use clubSandwich’s calculation.
 
 # metaUI 0.2.0.9039
 
