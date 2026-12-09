@@ -286,20 +286,18 @@ the editable app folder and re-export it with
 ``` r
 raw <- data.frame(study = letters[1:6], d = c(.1, .3, -.1, .4, .2, .5),
                   vi = c(.02, .03, .02, .04, .01, .05))
-app_data <- prepare_data(raw, "study", "d", variance = "vi")
+app_data <- prepare_data(raw, "study", "d", variance = "vi", direction = "positive")
 folder <- tempfile("metaui-example-")
 generate_shiny(app_data, dataset_name = "Example",
                primary_model = "Random-Effects Model",
                options = list(primary_note = "as in paper"),
                save_to_folder = folder, launch_app = FALSE)
 #> Every study has one effect, so the default models use one random-effects model (metafor::rma.uni, REML, Hartung-Knapp interval) instead of the multilevel model and robust variance estimation. To keep those, pass models = metaui_default_models().
-#> Built the app in /tmp/RtmpE6CIXm/metaui-example-1ce9e52b706 (6 effects from 6 studies).
+#> Built the app in /tmp/RtmphEVV8P/metaui-example-1cb212fdb24c (6 effects from 6 studies).
 #> 
 #> Before publishing, check:
-#> - No expected direction is set, so P-uniform star, Hedges-Vevea Selection Model and
-#>   p-curve are not estimated, and PET-PEESE tests two-sided. If your hypothesis predicts
-#>   the direction of the effects, set direction = "positive" or "negative" in
-#>   prepare_data().
+#> - Hedges-Vevea Selection Model gives a warning on the full data: Few studies fall in
+#>   one of the p-value ranges the model compares, so its estimate may be unstable.
 #> - There is no introduction under the title. Say in one or two sentences what question
 #>   the app answers and what positive values mean, with options = list(intro = "...") in
 #>   generate_shiny().
@@ -314,6 +312,6 @@ generate_shiny(app_data, dataset_name = "Example",
 #> - Studies have no references for visitors to open. Map DOIs with url in prepare_data(),
 #>   then add study_info = fetch_study_metadata(data) to generate_shiny().
 #> 
-#> See these notes in the app with metaUI::preview_app("/tmp/RtmpE6CIXm/metaui-example-1ce9e52b706").
+#> See these notes in the app with metaUI::preview_app("/tmp/RtmphEVV8P/metaui-example-1cb212fdb24c").
 unlink(folder, recursive = TRUE)
 ```

@@ -112,11 +112,12 @@ editing; regenerating the app replaces edits to its generated files.</p>
 <span class="r-out co"><span class="r-pr">#&gt;</span> [1] TRUE TRUE</span>
 <span class="r-in"><span><span class="co"># \donttest{</span></span></span>
 <span class="r-in"><span><span class="fu">build_app</span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/file.path.html" class="external-link">file.path</a></span><span class="op">(</span><span class="va">root</span>, <span class="st">"tiny.json"</span><span class="op">)</span><span class="op">)</span></span></span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span> Built the app in /tmp/RtmpE6CIXm/metaui-build-1ce92247522f/tiny-app (12 effects from 6 studies).</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> direction = "unspecified" in prepare_data(), so P-uniform star, Hedges-Vevea Selection Model, and P-curve are omitted and PET-PEESE uses a two-sided intercept test. If your hypothesis predicts a direction, set direction = "positive" or "negative".</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> Built the app in /tmp/RtmphEVV8P/metaui-build-1cb24f733d66/tiny-app (12 effects from 6 studies).</span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> Before publishing, check:</span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span> - No expected direction is set, so P-uniform star, Hedges-Vevea Selection Model and</span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span>   p-curve are not estimated, and PET-PEESE tests two-sided. If your hypothesis predicts</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> - Direction is set to "unspecified", so P-uniform star, Hedges-Vevea Selection Model</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span>   and p-curve are omitted, and PET-PEESE tests two-sided. If your hypothesis predicts</span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span>   the direction of the effects, set direction = "positive" or "negative" in</span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span>   prepare_data().</span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> - No primary model is set, so the Summary leads with no headline estimate. To lead with</span>
@@ -138,7 +139,7 @@ editing; regenerating the app replaces edits to its generated files.</p>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> - Studies have no references for visitors to open. Map DOIs with url in prepare_data(),</span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span>   then add study_info = fetch_study_metadata(data) to generate_shiny().</span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> </span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span> See these notes in the app with metaUI::preview_app("/tmp/RtmpE6CIXm/metaui-build-1ce92247522f/tiny-app").</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> See these notes in the app with metaUI::preview_app("/tmp/RtmphEVV8P/metaui-build-1cb24f733d66/tiny-app").</span>
 <span class="r-in"><span><span class="co"># }</span></span></span>
 <span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/base/unlink.html" class="external-link">unlink</a></span><span class="op">(</span><span class="va">root</span>, recursive <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span></span>
 </code></pre></div>

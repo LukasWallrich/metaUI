@@ -108,7 +108,7 @@ a request header and is not stored in the result or the app.
 if (FALSE) { # \dontrun{
 raw <- data.frame(study = c("Smith 2020", "Lee 2021"), d = c(.2, .4), vi = c(.02, .03),
                   doi = c("10.1371/journal.pone.0287911", "10.1037/0033-2909.112.1.155"))
-app_data <- prepare_data(raw, "study", "d", variance = "vi", url = "doi")
+app_data <- prepare_data(raw, "study", "d", variance = "vi", url = "doi", direction = "positive")
 info <- fetch_study_metadata(app_data, cache = "study-metadata.csv")
 generate_shiny(app_data, "Example", study_info = info, save_to_folder = "app")
 } # }

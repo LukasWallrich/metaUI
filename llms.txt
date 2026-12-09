@@ -104,6 +104,7 @@ With one row per effect size, three calls build an app and open it:
 library(metaUI)
 my_data <- prepare_data("effects.csv", study_label = "study", es_field = "g",
                         variance = "v", es_type = "SMD",
+                        direction = "unspecified", # or "positive" / "negative"
                         filters = c("Country" = "country", "Publication year" = "year"))
 app_folder <- generate_shiny(my_data, dataset_name = "My meta-analysis",
                              save_to_folder = "my-app")
@@ -195,13 +196,13 @@ correlations. No public deployment is automatic.
 
 The default models estimate the average effect with a random-effects
 multilevel model and robust variance estimation, and explore publication
-bias with trim-and-fill, p-uniform\*, a selection model and PET-PEESE.
-The multilevel model follows the correlated and hierarchical effects
-(CHE) approach: it assumes that sampling errors of effects from the same
-study correlate at .6, which
-`options = list(correlation_dependent = ...)` changes. The study-level
-estimators (trim-and-fill, p-uniform\*, the selection model and
-PET-PEESE) use one unweighted average per study by default;
+bias with trim-and-fill, PET-PEESE, and—when `direction` is `"positive"`
+or `"negative"`—p-uniform\* and a selection model. The multilevel model
+follows the correlated and hierarchical effects (CHE) approach: it
+assumes that sampling errors of effects from the same study correlate at
+.6, which `options = list(correlation_dependent = ...)` changes. The
+study-level estimators (trim-and-fill, p-uniform\*, the selection model
+and PET-PEESE) use one unweighted average per study by default;
 `options = list(aggregation_method = ...)` selects `"unweighted"`,
 `"gls"` or `"first"` (see the Bayesian analysis section). When every
 study in the data has one effect, one standard random-effects model
@@ -421,7 +422,7 @@ and left without details; nothing is matched by title.
 
 ``` r
 
-data <- metaUI::prepare_data("effects.csv", "study", "d", variance = "vi", url = "doi")
+data <- metaUI::prepare_data("effects.csv", "study", "d", variance = "vi", url = "doi", direction = "unspecified")
 info <- metaUI::fetch_study_metadata(data, cache = "study-metadata.csv")
 metaUI::generate_shiny(data, "My meta-analysis", study_info = info,
                       save_to_folder = "my-app", launch_app = FALSE)
@@ -514,7 +515,7 @@ relies on `shinylive`/webR):
 
 ``` r
 
-app_data <- metaUI::prepare_data("effects.csv", "study", "d", variance = "vi")
+app_data <- metaUI::prepare_data("effects.csv", "study", "d", variance = "vi", direction = "unspecified")
 metaUI::generate_shiny(app_data, "My meta-analysis",
   save_to_folder = "my-app", static_folder = "my-site")
 ```

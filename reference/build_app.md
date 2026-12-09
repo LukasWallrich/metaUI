@@ -64,11 +64,12 @@ file.copy(
 #> [1] TRUE TRUE
 # \donttest{
 build_app(file.path(root, "tiny.json"))
-#> Built the app in /tmp/RtmpE6CIXm/metaui-build-1ce92247522f/tiny-app (12 effects from 6 studies).
+#> direction = "unspecified" in prepare_data(), so P-uniform star, Hedges-Vevea Selection Model, and P-curve are omitted and PET-PEESE uses a two-sided intercept test. If your hypothesis predicts a direction, set direction = "positive" or "negative".
+#> Built the app in /tmp/RtmphEVV8P/metaui-build-1cb24f733d66/tiny-app (12 effects from 6 studies).
 #> 
 #> Before publishing, check:
-#> - No expected direction is set, so P-uniform star, Hedges-Vevea Selection Model and
-#>   p-curve are not estimated, and PET-PEESE tests two-sided. If your hypothesis predicts
+#> - Direction is set to "unspecified", so P-uniform star, Hedges-Vevea Selection Model
+#>   and p-curve are omitted, and PET-PEESE tests two-sided. If your hypothesis predicts
 #>   the direction of the effects, set direction = "positive" or "negative" in
 #>   prepare_data().
 #> - No primary model is set, so the Summary leads with no headline estimate. To lead with
@@ -90,7 +91,7 @@ build_app(file.path(root, "tiny.json"))
 #> - Studies have no references for visitors to open. Map DOIs with url in prepare_data(),
 #>   then add study_info = fetch_study_metadata(data) to generate_shiny().
 #> 
-#> See these notes in the app with metaUI::preview_app("/tmp/RtmpE6CIXm/metaui-build-1ce92247522f/tiny-app").
+#> See these notes in the app with metaUI::preview_app("/tmp/RtmphEVV8P/metaui-build-1cb24f733d66/tiny-app").
 # }
 unlink(root, recursive = TRUE)
 ```

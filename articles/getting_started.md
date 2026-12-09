@@ -175,7 +175,7 @@ returns them, or the 2x2 counts:
 
 # Two authors each report two independent trials, so author and year label each trial.
 bcg <- transform(metadat::dat.bcg, study = paste0(author, " (", year, ")"))
-bcg <- prepare_data(bcg, "study", es_type = "RR",
+bcg <- prepare_data(bcg, "study", es_type = "RR", direction = "negative",
   counts = c(ai = "tpos", bi = "tneg", ci = "cpos", di = "cneg"))
 ```
 

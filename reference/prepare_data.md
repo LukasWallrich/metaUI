@@ -26,7 +26,7 @@ prepare_data(
   keep_missing_level = FALSE,
   es_id = NULL,
   variance_scale = NULL,
-  direction = c("unspecified", "positive", "negative"),
+  direction,
   categorical_filters = character(),
   alternatives = list(),
   primary_label = "As supplied",
@@ -150,8 +150,11 @@ prepare_data(
 
 - direction:
 
-  Explicit direction for one-sided bias models: unspecified, positive,
-  or negative.
+  Required. Expected effect direction for one-sided publication-bias
+  methods: `"positive"`, `"negative"`, or `"unspecified"`. Setting
+  `"positive"` or `"negative"` enables directional methods (p-curve,
+  p-uniform\*, the Hedges-Vevea selection model, and one-sided
+  PET-PEESE); `"unspecified"` omits them and uses two-sided PET-PEESE.
 
 - categorical_filters:
 
@@ -236,7 +239,7 @@ changed.
 
 ``` r
 raw <- data.frame(study = letters[1:4], d = c(.1, .3, -.1, .4), vi = rep(.02, 4))
-prepare_data(raw, "study", "d", variance = "vi")
+prepare_data(raw, "study", "d", variance = "vi", direction = "positive")
 #> # A tibble: 4 × 14
 #>   metaUI__study_id metaUI__effect_size metaUI__variance metaUI__se
 #>   <chr>                          <dbl>            <dbl>      <dbl>
