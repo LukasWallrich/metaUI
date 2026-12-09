@@ -1,5 +1,18 @@
 # Changelog
 
+## metaUI 0.2.0.9036
+
+- Apps with study details (`study_info`) start faster, including static
+  (webR) apps.
+  [`generate_shiny()`](https://lukaswallrich.github.io/metaUI/reference/generate_shiny.md)
+  now formats each study’s reference and abstract card at build and
+  saves them in `study_details.rds`, so the app no longer formats them
+  every time it starts: for 646 studies this took about 1 second
+  natively, and longer in webR. The saved cards are used only while
+  `study_info.rds` and `helpers.R` are unchanged since the build;
+  otherwise, or if the file is missing or unreadable, the app formats
+  them afresh as before.
+
 ## metaUI 0.2.0.9035
 
 - Robust variance estimation fits in a fraction of the memory.
