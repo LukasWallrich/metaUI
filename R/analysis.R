@@ -531,60 +531,68 @@ metaUI_zcurve_plot <- function(fit, colours, narrow = FALSE) {
 }
 
 # Choose non-overlapping positions for the five p-curve percentage labels against all three curves.
-metaUI_pcurve_label_spots <- function(d, top) {
+# Where each observed share's label goes: next to its point, clear of the observed curve and of
+# the other labels. A label may cover a reference curve (its background masks the line) rather
+# than drift away from its point. Sizes are in pixels of the drawn plot (width x height), converted to data units,
+# so the same labels sit close to their points in narrow and wide plots.
+metaUI_pcurve_label_spots <- function(d, top, width = 700, height = 400) {
   sample_curve <- function(y) {
     xs <- unlist(lapply(seq_len(nrow(d) - 1L), function(i) seq(d$p[i], d$p[i + 1L], length.out = 40L)))
     ys <- unlist(lapply(seq_len(nrow(d) - 1L), function(i) seq(y[i], y[i + 1L], length.out = 40L)))
     data.frame(x = xs, y = ys)
   }
-  all_pts <- rbind(sample_curve(d$observed), sample_curve(d$power), sample_curve(d$flat))
-  # Size the collision box for narrow (~420 px) plots too, where fixed-pt text spans more x units.
-  h <- top * 0.064
-  dx_grid <- c(0, 0.0022, -0.0022, 0.0038, -0.0038, 0.0052, -0.0052)
+  obs_pts <- sample_curve(d$observed)
+  ref_pts <- rbind(sample_curve(d$power), sample_curve(d$flat))
+  # Panel size after axis labels and the plot margins in metaUI_pcurve_plot().
+  xpx <- 0.041 / max(200, width - 160)
+  ypx <- top / max(200, height - 64)
+  h <- 15 * ypx
+  pad_x <- 3 * xpx; pad_y <- 3 * ypx
+  dx_grid <- c(0, 16, -16, 28, -28, 40, -40) * xpx
   dy_grid <- c(0.75, -0.75, 1.05, -1.05, 0, 1.5, -1.5, 2.1, 2.8, 3.6, 4.4, 5.4, 6.4) * h
   placed <- data.frame(x = numeric(), y = numeric(), w = numeric())
-  out_x <- numeric(nrow(d))
-  out_y <- numeric(nrow(d))
+  out_x <- out_w <- out_y <- numeric(nrow(d))
   for (i in seq_len(nrow(d))) {
     lab <- paste0(round(d$observed[i]), "%")
-    w <- 0.0022 * nchar(lab) + 0.0026
+    w <- (7.5 * nchar(lab) + 8) * xpx
+    out_w[i] <- w
     px <- d$p[i]; py <- d$observed[i]
     cand <- expand.grid(dx = dx_grid, dy = dy_grid)
     cand <- cand[!(cand$dx == 0 & cand$dy == 0), , drop = FALSE]
     cand$x <- px + cand$dx
     cand$y <- py + cand$dy
-    # Keep inside the plot area; stay above y = 0 so labels never cross the axis.
-    cand <- cand[cand$x - w / 2 >= 0.0080 & cand$x + w / 2 <= 0.0512 &
-      cand$y - h / 2 >= top * 0.008 & cand$y + h / 2 <= top * 0.985, , drop = FALSE]
+    # Keep inside the plot area; the label's padding may touch the axis, but its text stays above it.
+    cand <- cand[cand$x - w / 2 >= 0.0095 & cand$x + w / 2 <= 0.0505 &
+      cand$y - h / 2 >= -pad_y & cand$y + h / 2 <= top * 0.985, , drop = FALSE]
     if (!nrow(cand)) {
       out_x[i] <- px; out_y[i] <- min(top * 0.94, py + h)
       next
     }
     score <- vapply(seq_len(nrow(cand)), function(j) {
       cx <- cand$x[j]; cy <- cand$y[j]
-      hit_curve <- sum(abs(all_pts$x - cx) <= w / 2 + 0.0008 & abs(all_pts$y - cy) <= h / 2 + top * 0.014)
-      hit_dot <- sum(abs(d$p - cx) <= w / 2 + 0.0012 & abs(d$observed - cy) <= h / 2 + top * 0.018)
-      hit_lab <- if (nrow(placed)) sum(abs(placed$x - cx) <= (w + placed$w) / 2 + 0.0032 & abs(placed$y - cy) <= h * 1.25) else 0
+      hit_obs <- sum(abs(obs_pts$x - cx) <= w / 2 + pad_x & abs(obs_pts$y - cy) <= h / 2 + pad_y)
+      hit_ref <- sum(abs(ref_pts$x - cx) <= w / 2 & abs(ref_pts$y - cy) <= h / 2)
+      hit_dot <- sum(abs(d$p - cx) <= w / 2 + 2 * pad_x & abs(d$observed - cy) <= h / 2 + 2 * pad_y)
+      hit_lab <- if (nrow(placed)) sum(abs(placed$x - cx) <= (w + placed$w) / 2 + 2 * pad_x & abs(placed$y - cy) <= h * 1.15) else 0
       cross_power <- as.numeric((cy - d$power[i]) * (py - d$power[i]) < 0 && abs(py - d$power[i]) > top * 0.015)
-      # Strongly prefer staying horizontally aligned with the dot when clear, while allowing
-      # sideways escape from steep V-shaped valleys.
-      dist <- ((cx - px) / 0.0025)^2 + ((cy - py) / h)^2
-      hit_curve * 150 + hit_dot * 300 + hit_lab * 600 + cross_power * 4 + dist + if (cy < py) 0.15 else 0
+      # Prefer the spot nearest the dot, directly above or below it when that is clear.
+      dist <- ((cx - px) / (24 * xpx))^2 + ((cy - py) / h)^2
+      hit_obs * 150 + hit_ref * 0.15 + hit_dot * 300 + hit_lab * 600 + cross_power * 4 + dist + if (cy < py) 0.15 else 0
     }, numeric(1))
     best <- which.min(score)
     out_x[i] <- cand$x[best]
     out_y[i] <- cand$y[best]
     placed <- rbind(placed, data.frame(x = out_x[i], y = out_y[i], w = w))
   }
-  data.frame(x = out_x, y = out_y)
+  structure(data.frame(x = out_x, y = out_y), box = list(w = out_w, h = h))
 }
 
 # The p-curve's values (pcurve()$PlotData) in the same plot system as every other chart.
-metaUI_pcurve_plot <- function(data, colours) {
+metaUI_pcurve_plot <- function(data, colours, width = 700, height = 400) {
   d <- data.frame(p = data[[1]], observed = data[[2]], power = data[[3]], flat = data[[4]])
   top <- min(110, max(d$observed, d$power, d$flat) * 1.16 + 4)
   step <- top * .05
-  spots <- metaUI_pcurve_label_spots(d, top)
+  spots <- metaUI_pcurve_label_spots(d, top, width, height)
   ends <- c(observed = d$observed[5], power = d$power[5], flat = d$flat[5])
   placed <- ends
   for (name in names(sort(ends))[-1]) placed[name] <- max(ends[name], max(placed[ends <= ends[name] & names(ends) != name]) + step * 1.1)
