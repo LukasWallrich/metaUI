@@ -211,7 +211,7 @@ html.metaui-js .irs--shiny .irs-grid { top: 16px; }
 .metaui-actions #resetFilters:hover, .metaui-actions #resetFilters:focus { background: var(--metaui-tint); border-color: var(--metaui-accent); color: var(--metaui-hover); }
 .metaui-actions #go.metaui-needs-run + #resetFilters { color: var(--metaui-accent); }
 .metaui-reset-link { border: 0; padding: 0; background: none; color: var(--metaui-accent); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
-html.shiny-busy:not(.metaui-background) .metaui-actions #go { opacity: .75; }
+html.shiny-busy .metaui-actions #go { opacity: .75; }
 /* Above the button, inside the bar, so it never covers a filter. */
 .metaui-apply-state { grid-column: 1 / -1; font-size: .875rem; line-height: 1.3; color: var(--metaui-attention); }
 .metaui-apply-state:has(> .shiny-text-output:empty) { display: none; }
@@ -219,8 +219,7 @@ html.shiny-busy:not(.metaui-background) .metaui-actions #go { opacity: .75; }
 #apply_state_box.metaui-updating { display: block; color: var(--metaui-slate); }
 #apply_state_box.metaui-updating > .shiny-text-output { display: none; }
 .metaui-actions #go.metaui-updating { cursor: progress; }
-html.metaui-fitting .shiny-notification:has(.shiny-progress-notification),
-html.metaui-background .shiny-notification:has(.shiny-progress-notification) { display: none; }
+html.metaui-fitting .shiny-notification:has(.shiny-progress-notification) { display: none; }
 #executeUpload { margin-bottom: 10px; }
 .metaui-share { margin: 10px 0 0; }
 #link_notice { font-size: .875rem; color: var(--metaui-slate); }
@@ -847,12 +846,8 @@ a:focus-visible, .btn:focus-visible, summary:focus-visible, .nav-tabs > li > a:f
 }
 @media (prefers-reduced-motion: reduce) { .btn, .metaui-help > summary::before, .metaui-selection-details > summary::before, .metaui-ref-toggle { transition: none; } }
 
-/* Tabs not yet drawn for this selection: laid out off-screen while they render in the
-   background, and covered by one message if the visitor opens them before they are ready. */
+/* Tabs not yet drawn for this selection: covered by one message while they render on demand. */
 .tab-content { position: relative; }
-/* No height and clipped, so the page does not grow while a long tab draws; its width (set in
-   metaui.js) still sizes the plots inside it. */
-.tab-content > .tab-pane.metaui-preloading:not(.active) { display: block; position: absolute; top: 0; left: -10000px; height: 0; overflow: hidden; visibility: hidden; }
 .tab-pane.metaui-pane-loading { position: relative; min-height: 200px; }
 .tab-pane.metaui-pane-loading > :not(.metaui-pane-status),
 .tab-pane.metaui-pane-loading > :not(.metaui-pane-status) * { visibility: hidden !important; pointer-events: none !important; }

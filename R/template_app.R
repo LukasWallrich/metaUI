@@ -478,6 +478,7 @@ generate_server <- function(metaUI__df, opts = list()) {
 
 glue_string <- ('
     function(input, output, session) {
+  if (exists("metaUI_manage_jit", mode = "function")) metaUI_manage_jit()
 
   metaui_plotly_font <- "\\"metaUI Sans\\", Arial, sans-serif"
   plot_colours <- metaUI_plot_colours(accent = "<<if (is.null(opts$design)) "#1d5c48" else opts$design$accent>>",

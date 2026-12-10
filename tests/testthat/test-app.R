@@ -341,3 +341,29 @@ test_that("opening results and startup stay slim without eagerly loading model o
     expect_equal(nrow(selected_export()), nrow(d))
   })
 })
+
+test_that("generated apps precompile hot kernels, drop template srcrefs, guard JIT, and load tabs on demand", {
+  skip_on_cran()
+  old_keep <- options(keep.source = TRUE); on.exit(options(old_keep), add = TRUE)
+  jit_before <- compiler::enableJIT(-1)
+  models_file <- tempfile(fileext = ".R"); on.exit(unlink(models_file), add = TRUE)
+  writeLines(c(
+    'models_to_run <- metaui_model("Commented", aggregated = TRUE, fit = {',
+    '  # keep author comment',
+    '  metafor::rma(yi = metaUI__effect_size, vi = metaUI__variance, data = df)',
+    '}, extract = "rma")'
+  ), models_file)
+  path <- build_fixture_app(prepared(), "JIT and tabs", models = models_file, options = list(opening_results = FALSE))
+  env <- local_app(path)
+  expect_null(attr(env$server, "srcref"))
+  expect_true(any(grepl("^<bytecode:", utils::capture.output(print(env$metaUI_rve_ce)))))
+  expect_match(env$models_to_run$code[1], "# keep author comment", fixed = TRUE)
+  expect_identical(compiler::enableJIT(-1), jit_before)
+  shiny::testServer(env$server, {
+    do.call(session$setInputs, default_inputs(env)); session$setInputs(go = 1)
+    expect_identical(compiler::enableJIT(-1), jit_before)
+  })
+  js <- paste(readLines(file.path(path, "www", "metaui.js")), collapse = "\n")
+  expect_false(grepl("metaui-preloading|backgroundOrder", js))
+  expect_true(grepl("Preparing ", js, fixed = TRUE) && grepl("metaui-pane-loading", js, fixed = TRUE))
+})

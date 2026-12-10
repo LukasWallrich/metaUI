@@ -1,3 +1,8 @@
+# metaUI 0.2.0.9042
+
+- Generated apps no longer preload hidden result tabs in the background after Summary finishes. Each tab renders on demand when opened (keeping the `"Preparing <Tab>…"` status message), avoiding speculative Sample, Forest, Moderation, Heterogeneity, and Publication bias renders on shared single-process hosts and static webR exports.
+- Generated apps source template code with `keep.source = FALSE` (sourcing `models.R` with `keep.source = TRUE` so author comments and helpers survive reproduction export), byte-compile the small per-study numeric kernels once at startup on native R, and disable R's runtime JIT while a native Shiny server is running (restoring the previous JIT level via `shiny::onStop()`). This eliminates the synchronous ~3–5 s stall and ~25–45 MiB memory bump when the second visitor triggers JIT compilation of `server()`.
+
 # metaUI 0.2.0.9041
 
 - Generated apps start much lighter and retain less memory per session without changing any estimates. `opening_results.rds` and session caches now hash selection keys, drop raw `rma.mv` objects once their variance components and leave-one-out blocks are extracted, keep only core analysis columns in built-in study-level aggregates, and no longer clone the full source dataset onto every filtered selection. Startup checks verify dependencies without eagerly loading `Matrix`, `metafor`, or `ggplot2` before the first request. On the diversity reference app (2,638 effects), `opening_results.rds` shrank from 8.2 MiB to 105 KiB on disk (~33 MiB to <1 MiB in memory) and RSS before the first request dropped from ~402 MiB to ~141 MiB, with bit-identical results across all workbook sheets.
