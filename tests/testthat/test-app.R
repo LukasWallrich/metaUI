@@ -331,7 +331,12 @@ test_that("opening results and startup stay slim without eagerly loading model o
   expect_false(metaUI:::models_use_package(c("# puniform::foo", "x <- ("), "puniform"))
   expect_false(metaUI:::models_use_package("metaUI_puni_star_fit(df)", "puniform"))
   if (requireNamespace("renv", quietly = TRUE)) {
-    scanned <- unique(renv::dependencies(path, progress = FALSE)$Package)
+    # Loading/running renv can reset LC_COLLATE away from testthat's "C" locale.
+    scanned <- local({
+      old_collate <- Sys.getlocale("LC_COLLATE")
+      on.exit(suppressWarnings(Sys.setlocale("LC_COLLATE", old_collate)), add = TRUE)
+      unique(renv::dependencies(path, progress = FALSE)$Package)
+    })
     expect_false("puniform" %in% scanned)
     expect_false("plotly" %in% scanned)
   }
