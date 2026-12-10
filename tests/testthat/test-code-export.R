@@ -111,6 +111,9 @@ test_that("code helpers write exact numbers and collect packages and functions t
   expect_identical(metaUI:::metaUI_code_packages(quoted), c("metafor", "puniform"))  # author code may eval() it
   expect_identical(metaUI:::metaUI_code_packages(c("requireNamespace('puniform')", "library(\n  weightr\n)", "function(x = requireNamespace('meta')) x")), c("meta", "puniform", "weightr"))
   expect_identical(metaUI:::metaUI_code_packages("`::`(puniform, puni_star)"), "puniform")
+  expect_identical(metaUI:::metaUI_code_packages("base::quote(puniform::puni_star(1))", skip_quoted = TRUE), character())
+  expect_identical(metaUI:::metaUI_code_packages(c("library(help = puniform)", "require(quietly = TRUE)")), character())
+  expect_false(metaUI:::models_use_package("library(help = puniform)", "puniform"))
   expect_setequal(metaUI:::metaUI_code_names(quote(vapply(list(a = quote(pcurve_fit(df))), fmt, character(1)))), c("vapply", "list", "fmt", "character"))
   expect_true("helper" %in% metaUI:::metaUI_code_names(quote(function(x, f = helper) x[, 1])))
   defs <- metaUI:::metaUI_code_definitions(system.file("template_code", c("helpers.R", "analysis.R", "dmetar_contributions.R"), package = "metaUI"))

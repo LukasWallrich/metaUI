@@ -105,7 +105,14 @@ metaUI_code_packages <- function(code, skip_quoted = FALSE) {
   code <- code[!is.na(code) & nzchar(code)]
   if (!length(code)) return(character())
   collect <- function(expr) {
-    if (is.call(expr) && skip_quoted && identical(expr[[1L]], as.name("quote"))) return(character())
+    if (is.call(expr) && skip_quoted) {
+      fun <- expr[[1L]]
+      is_base_quote <- identical(fun, as.name("quote")) ||
+        (is.call(fun) && is.symbol(fun[[1L]]) && as.character(fun[[1L]]) %in% c("::", ":::") &&
+         length(fun) >= 3L && is.symbol(fun[[2L]]) && identical(as.character(fun[[2L]]), "base") &&
+         is.symbol(fun[[3L]]) && identical(as.character(fun[[3L]]), "quote"))
+      if (is_base_quote) return(character())
+    }
     found <- character()
     if (is.call(expr)) {
       fun <- expr[[1L]]
@@ -119,10 +126,12 @@ metaUI_code_packages <- function(code, skip_quoted = FALSE) {
                  length(fun) >= 3L && is.symbol(fun[[3L]])) as.character(fun[[3L]]) else ""
       if (call_name %in% c("library", "require", "requireNamespace")) {
         args <- as.list(expr)[-1L]
-        idx <- if ("package" %in% names(args)) match("package", names(args)) else 1L
-        if (length(args) >= idx && !identical(args[[idx]], quote(expr = ))) {
+        arg_names <- names(args)
+        idx <- if ("package" %in% arg_names) match("package", arg_names) else
+          if (length(args) && (is.null(arg_names) || !nzchar(arg_names[1L]))) 1L else NA_integer_
+        if (!is.na(idx) && length(args) >= idx && !identical(args[[idx]], quote(expr = ))) {
           arg_pkg <- args[[idx]]
-          char_only <- "character.only" %in% names(args) &&
+          char_only <- "character.only" %in% arg_names &&
             !identical(args[["character.only"]], quote(expr = )) && isTRUE(args[["character.only"]])
           if (call_name == "requireNamespace") {
             if (is.character(arg_pkg) && length(arg_pkg) == 1L) found <- c(found, arg_pkg)
