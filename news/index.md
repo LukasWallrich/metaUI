@@ -1,5 +1,18 @@
 # Changelog
 
+## metaUI 0.2.0.9044
+
+- Numeric moderation plots now render as lightweight inline interactive
+  SVG (`metaUI_moderation_svg_html()`) with hover tooltips, uniform
+  y-axis decimal formatting, crisp bottom x-axis lines and ticks, and
+  automatic light/dark palette support. Generated apps no longer depend
+  on or load `plotly`, saving ~30–40 MiB of server memory and ~6 MB in
+  static webR exports.
+- Numeric distribution histograms on the **Sample** tab now render with
+  base graphics (`metaUI_hist_base()`, 24 bins, full-width x-axis line
+  and ticks, and `"Effects"` y-axis label), avoiding eager `ggplot2`
+  rendering when visitors open **Sample**.
+
 ## metaUI 0.2.0.9043
 
 - Forest plot PDF downloads now draw directly with base graphics
