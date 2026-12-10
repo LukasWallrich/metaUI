@@ -381,7 +381,7 @@ test_that("options$primary_note labels a package primary model without duplicati
       pdf_txt <- paste(pdftools::pdf_text(pdf_path), collapse = "\n")
       expect_match(pdf_txt, "Random-Effects Multilevel Model \\(as in paper\\)")
       pages_sz <- pdftools::pdf_pagesize(pdf_path)
-      expect_equal(sort(c(pages_sz$width[1L], pages_sz$height[1L])), c(595.28, 841.89), tolerance = 1)
+      expect_true(all(abs(sort(c(pages_sz$width[1L], pages_sz$height[1L])) - c(595.28, 841.89)) <= 1))
     }
     png_raw <- readBin(png_path, "raw", n = 8L)
     expect_identical(paste(sprintf("%02x", as.integer(png_raw)), collapse = ""), "89504e470d0a1a0a")
@@ -854,7 +854,7 @@ test_that("base-R Forest PDF uses A4 portrait/landscape adaptively, splits overs
   expect_equal(c(info_short$width_in, info_short$height_in), c(a4_short, a4_long), tolerance = 1e-6)
   if (requireNamespace("pdftools", quietly = TRUE)) {
     sz <- pdftools::pdf_pagesize(p_short)
-    expect_equal(c(sz$width[1L], sz$height[1L]), c(595.28, 841.89), tolerance = 1)
+    expect_true(all(abs(c(sz$width[1L], sz$height[1L]) - c(595.28, 841.89)) <= 1))
     txt <- paste(pdftools::pdf_text(p_short), collapse = "\n")
     expect_match(txt, "Alpha \\(2020\\)")
     expect_match(txt, "Outcome A")
@@ -875,22 +875,41 @@ test_that("base-R Forest PDF uses A4 portrait/landscape adaptively, splits overs
   expect_gt(info_long$pages, 1L)
   if (requireNamespace("pdftools", quietly = TRUE)) {
     sz <- pdftools::pdf_pagesize(p_long)
-    expect_equal(c(sz$width[1L], sz$height[1L]), c(841.89, 595.28), tolerance = 1)
+    expect_true(all(abs(c(sz$width[1L], sz$height[1L]) - c(841.89, 595.28)) <= 1))
     txts <- pdftools::pdf_text(p_long)
     expect_match(txts[2L], "Mega Study \\(2024\\) \\(continued\\)")
     expect_match(paste(txts, collapse = "\n"), "TAIL99", fixed = TRUE)
     expect_match(txts[1L], "truncated at -1 or 1", fixed = TRUE)
   }
 
-  # 3. Ratio scale (OR), summary-only rows, and plain PDF fallback without Cairo (0 warnings).
+  # 3. Ratio scale (OR), equal finite bounds, infinite CI bound, multiline label, numeric study == effect ID,
+  #    and plain PDF fallback overriding user pdf.options(paper = "letter", onefile = FALSE).
   p_or <- tempfile(fileext = ".pdf"); on.exit(unlink(p_or), add = TRUE)
-  r_or <- mk_rows(c("Clin (2022)", "Clin (2022)"), c("30-day mortality", "90-day mortality"), scale = "OR")
+  r_or <- mk_rows(c("Clin (2022)", "Clin (2022)"), c("30-day\nmortality", "90-day mortality"), scale = "OR")
+  r_or$es[1:2] <- c(20.09, 5); r_or$LCL[1:2] <- c(0, 5); r_or$UCL[1:2] <- c(Inf, 5)
+  old_pdf_opts <- grDevices::pdf.options(paper = "letter", onefile = FALSE)
+  on.exit(do.call(grDevices::pdf.options, old_pdf_opts), add = TRUE)
   expect_no_warning(expect_message(
-    info_or <- metaUI:::metaUI_forest_pdf_write(p_or, r_or, "Clin (2022)", "OR", use_cairo = FALSE),
+    info_or <- metaUI:::metaUI_forest_pdf_write(p_or, r_or, "Clin (2022)", "OR", max_rows = 1, use_cairo = FALSE),
     "plain PDF device"
   ))
   expect_false(info_or$cairo)
+  expect_identical(info_or$pages, 2L)
   expect_identical(rawToChar(readBin(p_or, "raw", n = 5L)), "%PDF-")
+  if (requireNamespace("pdftools", quietly = TRUE)) {
+    sz_or <- pdftools::pdf_pagesize(p_or)
+    expect_identical(nrow(sz_or), 2L)
+    expect_true(all(abs(c(sz_or$width[1L], sz_or$height[1L]) - c(595.28, 841.89)) <= 1))
+    txt_or <- paste(pdftools::pdf_text(p_or), collapse = "\n")
+    expect_match(txt_or, "20\\.09", perl = TRUE)
+    expect_match(txt_or, "30[-\u2212]day mortality", perl = TRUE)
+  }
+
+  r_num <- data.frame(label = "4: 4", kind = "Selected effect", study = "4", effect_id = "4",
+    fit_es = 0.2, fit_LCL = 0.0, fit_UCL = 0.4, es = 0.2, LCL = 0.0, UCL = 0.4, stringsAsFactors = FALSE)
+  attr(r_num, "author_es_label") <- FALSE
+  built_num <- metaUI:::metaUI_forest_pdf_build(r_num, "4")
+  expect_match(built_num$groups[[1L]]$rows$label[1L], "Effect 4", fixed = TRUE)
 
   p_empty <- tempfile(fileext = ".pdf"); on.exit(unlink(p_empty), add = TRUE)
   r_sum_only <- r_short[r_short$kind == "Model summary", , drop = FALSE]

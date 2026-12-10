@@ -3211,6 +3211,8 @@ metaUI_forest_plot <- function(rows, scale, colours = metaUI_plot_colours(), lab
 # Only middle-elides when a token or remainder exceeds the line budget, preserving the distinguishing tail.
 metaUI_wrap_label_in <- function(txt, max_in, cex, font = 1L, max_lines = 2L, ellipsis = "\u2026") {
   if (length(txt) != 1L || is.na(txt) || !nzchar(txt)) return("")
+  txt <- gsub("[[:space:]]+", " ", trimws(txt))
+  if (!nzchar(txt)) return("")
   if (!is.finite(max_in) || max_in <= 0) return(txt)
   str_w <- function(s) {
     w <- graphics::strwidth(s, units = "inches", cex = cex, font = font)
@@ -3295,9 +3297,9 @@ metaUI_forest_pdf_build <- function(rows, order = NULL, primary_model = NULL, pr
       is_auth <- if (is.logical(author_lbl_attr) && length(author_lbl_attr) == 1L && !is.na(author_lbl_attr)) {
         author_lbl_attr
       } else (nzchar(eff_sub[1L]) && !grepl("^[0-9]+$", eff_sub[1L]))
-      lbl <- if (is_auth && nzchar(eff_sub[1L]) && !identical(eff_sub[1L], st)) {
+      lbl <- if (is_auth && nzchar(eff_sub[1L]) && (has_pref[1L] || !identical(eff_sub[1L], st))) {
         paste0(st, emdash, eff_sub[1L])
-      } else if (!is_auth && nzchar(eff_sub[1L]) && !identical(eff_sub[1L], "1") && !identical(eff_sub[1L], st)) {
+      } else if (!is_auth && nzchar(eff_sub[1L]) && !identical(eff_sub[1L], "1")) {
         paste0(st, emdash, "Effect ", eff_sub[1L])
       } else {
         st
@@ -3333,7 +3335,12 @@ metaUI_forest_pdf_write <- function(file, rows, order = NULL, scale, colours = m
                                     family = "", axis_title = NULL, primary_model = NULL, primary_note = NULL,
                                     truncated_caption = FALSE, max_rows = 60L, use_cairo = TRUE) {
   ratio <- scale %in% c("OR", "RR")
-  tx <- if (ratio) function(x) ifelse(is.finite(x) & x > 0, log(x), NA_real_) else function(x) x
+  tx <- if (ratio) function(x) {
+    out <- rep(NA_real_, length(x))
+    ok <- is.finite(x) & x > 0
+    out[ok] <- log(x[ok])
+    out
+  } else function(x) x
 
   # Choose A4 orientation up front from label lengths before opening the PDF device.
   preview_built <- metaUI_forest_pdf_build(rows, order, primary_model = primary_model, primary_note = primary_note)
@@ -3368,7 +3375,7 @@ metaUI_forest_pdf_write <- function(file, rows, order = NULL, scale, colours = m
   if (!cairo) {
     if (grDevices::dev.cur() != before) grDevices::dev.off()
     message("Forest plot PDF: cairo could not be loaded, so the plain PDF device is used; some letters in study names may be missing.")
-    grDevices::pdf(file, width = page_w, height = page_h)
+    grDevices::pdf(file, width = page_w, height = page_h, paper = "special", onefile = TRUE)
   }
   pdf_dev <- grDevices::dev.cur()
   on.exit(if (pdf_dev %in% grDevices::dev.list()) grDevices::dev.off(pdf_dev), add = TRUE)
@@ -3381,7 +3388,12 @@ metaUI_forest_pdf_write <- function(file, rows, order = NULL, scale, colours = m
   vals_ok <- vals_all[is.finite(vals_all) & (!ratio | vals_all > 0)]
   limits <- if (length(vals_ok)) range(vals_ok) else if (ratio) c(0.5, 2) else c(-1, 1)
   xlim <- tx(limits)
-  if (!all(is.finite(xlim)) || diff(xlim) == 0) xlim <- if (ratio) c(log(0.5), log(2)) else c(-1, 1)
+  if (!all(is.finite(xlim))) {
+    xlim <- if (ratio) c(log(0.5), log(2)) else c(-1, 1)
+  } else if (diff(xlim) == 0) {
+    xlim <- xlim + c(-0.5, 0.5)
+    limits <- if (ratio) exp(xlim) else xlim
+  }
   xpad <- diff(xlim) * 0.04
   xlim_pad <- c(xlim[1L] - xpad, xlim[2L] + xpad)
 
@@ -3411,10 +3423,11 @@ metaUI_forest_pdf_write <- function(file, rows, order = NULL, scale, colours = m
   max_units <- max(10L, as.integer(floor(avail_h_in / line_h_in)))
   sum_units <- if (n_sum > 0L) n_sum + 0.6 else 0
   body_budget <- max(4, max_units - sum_units)
-  row_cap <- if (is.numeric(max_rows) && length(max_rows) == 1L && is.finite(max_rows) && max_rows >= 1) as.integer(floor(max_rows)) else Inf
+  row_cap <- if (is.numeric(max_rows) && length(max_rows) == 1L && is.finite(max_rows) && max_rows >= 1) floor(max_rows) else Inf
   indent_in <- 0.16
 
   wrap_vec <- function(labels, is_indented) {
+    labels <- gsub("[[:space:]]+", " ", trimws(ifelse(is.na(labels), "", as.character(labels))))
     avail <- if (is_indented) label_col_in - indent_in - 0.08 else label_col_in - 0.08
     ws <- graphics::strwidth(labels, units = "inches", cex = cex_txt, font = 1L)
     out <- as.list(labels)
@@ -3513,6 +3526,10 @@ metaUI_forest_pdf_write <- function(file, rows, order = NULL, scale, colours = m
     ticks <- if (ratio) exp(pretty(xlim, 4)) else pretty(xlim, 4)
     ticks_x <- tx(ticks)
   }
+  if (length(ticks) > 7L) {
+    keep_t <- unique(as.integer(round(seq(1, length(ticks), length.out = 6L))))
+    ticks <- ticks[keep_t]; ticks_x <- ticks_x[keep_t]
+  }
   tick_labs <- {
     x <- sub("^-(0(\\.0+)?)$", "\\1", format(ticks, trim = TRUE, drop0trailing = TRUE))
     if (cairo) gsub("-", "\u2212", x, fixed = TRUE) else x
@@ -3607,8 +3624,7 @@ metaUI_forest_pdf_write <- function(file, rows, order = NULL, scale, colours = m
         if (any(ok_ci)) graphics::segments(tx(lcl_v[ok_ci]), yy[ok_ci], tx(ucl_v[ok_ci]), yy[ok_ci], col = colours$ink, lwd = 0.75)
         ok_es <- is.finite(tx(es_v))
         if (any(ok_es)) graphics::points(tx(es_v[ok_es]), yy[ok_es], pch = 16, cex = 0.52, col = colours$ink)
-        val_txt <- ifelse(is.finite(es_v) & is.finite(lcl_v) & is.finite(ucl_v),
-          paste0(fmt(es_v), " [", fmt(lcl_v), ", ", fmt(ucl_v), "]"), "")
+        val_txt <- ifelse(is.finite(es_v), paste0(fmt(es_v), " [", fmt(lcl_v), ", ", fmt(ucl_v), "]"), "")
         graphics::text(xlim_pad[2L] + 0.10 * x_per_in, yy, labels = val_txt, adj = c(0, 0.5),
                        cex = cex_txt * 0.96, col = colours$ink, font = 1L)
       }
