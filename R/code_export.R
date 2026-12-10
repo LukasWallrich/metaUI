@@ -98,25 +98,60 @@ metaUI_code_closure <- function(roots, defs, exclude = character()) {
   defs[names(defs) %in% included]
 }
 
-# Packages named in code (pkg::f or library(pkg)); comments are ignored. With
-# skip_quoted, so is code inside quote(): metaUI's own code quotes the default
-# estimators as data. Author code may evaluate quoted code, so it keeps them.
+# Packages named in code (pkg::f, pkg:::f, library(pkg), require(pkg), requireNamespace("pkg"));
+# comments and string literals are ignored. With skip_quoted, so is code inside quote(): metaUI's
+# own code quotes the default estimators as data. Author code may evaluate quoted code, so it keeps them.
 metaUI_code_packages <- function(code, skip_quoted = FALSE) {
-  used <- unlist(lapply(code, function(x) {
-    tokens <- utils::getParseData(parse(text = x, keep.source = TRUE))
-    if (skip_quoted) {
-      # The call expression of each quote(): grandparent of its function-name token.
-      quoted <- tokens$parent[match(tokens$parent[tokens$token == "SYMBOL_FUNCTION_CALL" & tokens$text == "quote"], tokens$id)]
-      inside <- tokens$id %in% quoted
-      repeat { more <- inside | tokens$parent %in% tokens$id[inside]; if (identical(more, inside)) break; inside <- more }
-      tokens <- tokens[!inside, ]
+  code <- code[!is.na(code) & nzchar(code)]
+  if (!length(code)) return(character())
+  collect <- function(expr) {
+    if (is.call(expr) && skip_quoted) {
+      fun <- expr[[1L]]
+      is_base_quote <- identical(fun, as.name("quote")) ||
+        (is.call(fun) && is.symbol(fun[[1L]]) && as.character(fun[[1L]]) %in% c("::", ":::") &&
+         length(fun) >= 3L && is.symbol(fun[[2L]]) && identical(as.character(fun[[2L]]), "base") &&
+         is.symbol(fun[[3L]]) && identical(as.character(fun[[3L]]), "quote"))
+      if (is_base_quote) return(character())
     }
-    calls <- which(tokens$token == "SYMBOL_FUNCTION_CALL" & tokens$text %in% c("library", "require"))
-    attached <- vapply(calls, function(i) {
-      after <- tokens[tokens$line1 == tokens$line1[i] & tokens$col1 > tokens$col2[i] & tokens$token %in% c("SYMBOL", "STR_CONST"), ]
-      if (nrow(after)) gsub("[\"']", "", after$text[1]) else ""
-    }, character(1))
-    c(tokens$text[tokens$token == "SYMBOL_PACKAGE"], attached)
+    found <- character()
+    if (is.call(expr)) {
+      fun <- expr[[1L]]
+      if (is.symbol(fun) && as.character(fun) %in% c("::", ":::") && length(expr) >= 2L) {
+        ns <- expr[[2L]]
+        if ((is.symbol(ns) || is.character(ns)) && length(as.character(ns)) == 1L)
+          found <- c(found, as.character(ns))
+      }
+      call_name <- if (is.symbol(fun)) as.character(fun)
+        else if (is.call(fun) && is.symbol(fun[[1L]]) && as.character(fun[[1L]]) %in% c("::", ":::") &&
+                 length(fun) >= 3L && is.symbol(fun[[3L]])) as.character(fun[[3L]]) else ""
+      if (call_name %in% c("library", "require", "requireNamespace")) {
+        matched <- tryCatch(match.call(get(call_name, envir = baseenv()), expr), error = function(e) NULL)
+        if (!is.null(matched)) {
+          args <- as.list(matched)[-1L]
+          if ("package" %in% names(args) && !identical(args[["package"]], quote(expr = ))) {
+            arg_pkg <- args[["package"]]
+            char_only <- "character.only" %in% names(args) &&
+              !identical(args[["character.only"]], quote(expr = )) && isTRUE(args[["character.only"]])
+            if (call_name == "requireNamespace") {
+              if (is.character(arg_pkg) && length(arg_pkg) == 1L) found <- c(found, arg_pkg)
+            } else if (char_only) {
+              if (is.character(arg_pkg) && length(arg_pkg) == 1L) found <- c(found, arg_pkg)
+            } else if ((is.symbol(arg_pkg) || is.character(arg_pkg)) && length(as.character(arg_pkg)) == 1L) {
+              found <- c(found, as.character(arg_pkg))
+            }
+          }
+        }
+      }
+    }
+    if (!is.call(expr) && !is.expression(expr) && !is.pairlist(expr)) return(found)
+    for (i in seq_along(expr)) {
+      if (!identical(expr[[i]], quote(expr = ))) found <- c(found, collect(expr[[i]]))
+    }
+    found
+  }
+  used <- unlist(lapply(code, function(x) {
+    parsed <- parse(text = x, keep.source = FALSE)
+    collect(parsed)
   }))
   base <- c("base", "stats", "utils", "methods", "graphics", "grDevices", "tools", "parallel", "grid")
   sort(setdiff(unique(used[nzchar(used)]), base))

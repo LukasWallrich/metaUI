@@ -1,3 +1,9 @@
+# metaUI 0.2.0.9045
+
+- Fixed a quoting bug in `generate_global.R()` that emitted one copy of `global.R` per dependency package (28 copies on default apps), reducing cold boot on the 2,638-effect diversity app from ~23 s / 212 MiB to ~1.8 s / 121 MiB.
+- Bound `baseenv()` on the `ml = y ~ 1` formula returned by `metaUI_rve_ce()`, preventing RVE fits from capturing ~11.8 MiB of local arrays in `opening_results.rds` (shrinking it from 1.81 MiB to ~117 KiB) and in session fit caches.
+- Default P-uniform* fits now use a vectorized pure-R ML implementation (`metaUI_puni_star_fit()` / `metaUI_puni_star_ll()`), and `metaUI_puni_star_interval()` uses the same vectorized log-likelihood instead of calling unexported `puniform` internals. Estimates, 95% profile-likelihood intervals, and likelihood-ratio tests match `puniform::puni_star(..., method = "ML", boot = FALSE)` bit-for-bit (`0.000e+00`), while metaUI's 90% profile-likelihood intervals match the previous implementation using the same vectorized likelihood; on the 646-study diversity dataset, P-uniform* runs ~29× faster (~5.9 s → ~0.20 s). Generated apps no longer depend on `puniform` unless author model code calls it directly.
+
 # metaUI 0.2.0.9044
 
 - Numeric moderation plots now render as lightweight inline interactive SVG (`metaUI_moderation_svg_html()`) with hover tooltips, uniform y-axis decimal formatting, crisp bottom x-axis lines and ticks, and automatic light/dark palette support. Generated apps no longer depend on or load `plotly`, saving ~30–40 MiB of server memory and ~6 MB in static webR exports.

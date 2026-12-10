@@ -315,6 +315,40 @@ test_that("opening results and startup stay slim without eagerly loading model o
   expect_null(saved$fit$value[["fit_data"]])
   expect_null(saved$fit$value$fits[[1]])
   expect_false("extra_note" %in% names(saved$fit$value$df_agg))
+  expect_lt(length(serialize(saved, NULL)), 150000L)
+  # generate_global.R() must return a single scalar string (no glue vector recycling across packages).
+  expect_length(metaUI:::generate_global.R("Correlation (r)"), 1L)
+  global_lines <- readLines(file.path(path, "global.R"))
+  expect_identical(sum(grepl("^\\s*metaUI_missing_pkgs <- c\\(", global_lines)), 1L)
+  expect_lt(length(global_lines), 200L)
+  # Default apps no longer require puniform unless author model code calls it directly.
+  deps_default <- utils::read.csv(file.path(path, "dependencies.csv"), stringsAsFactors = FALSE)$package
+  expect_false("puniform" %in% deps_default)
+  expect_true("puniform" %in% metaUI:::app_dependencies(puniform = TRUE))
+  expect_true(metaUI:::models_use_package("puniform::puni_star(yi = 1, vi = 1)", "puniform"))
+  expect_true(metaUI:::models_use_package("`::`(puniform, puni_star)", "puniform"))
+  expect_true(metaUI:::models_use_package("function(x = requireNamespace('puniform')) x", "puniform"))
+  expect_false(metaUI:::models_use_package(c("# puniform::foo", "x <- ("), "puniform"))
+  expect_false(metaUI:::models_use_package("metaUI_puni_star_fit(df)", "puniform"))
+  if (requireNamespace("renv", quietly = TRUE)) {
+    # Loading/running renv can reset LC_COLLATE away from testthat's "C" locale.
+    scanned <- local({
+      old_collate <- Sys.getlocale("LC_COLLATE")
+      on.exit(suppressWarnings(Sys.setlocale("LC_COLLATE", old_collate)), add = TRUE)
+      unique(renv::dependencies(path, progress = FALSE)$Package)
+    })
+    expect_false("puniform" %in% scanned)
+    expect_false("plotly" %in% scanned)
+  }
+  # Author puniform usage in any executable model field (including k) adds puniform to dependencies.csv.
+  if (requireNamespace("puniform", quietly = TRUE)) {
+    k_mod <- metaui_model("K uses puniform", aggregated = TRUE,
+      fit = metaUI_univariate(df$metaUI__effect_size, df$metaUI__se),
+      es = mod$b, LCL = mod$ci.lb, UCL = mod$ci.ub, k = { requireNamespace("puniform"); mod$k })
+    k_app <- build_fixture_app(d, "K dep check", models = k_mod, options = list(opening_results = FALSE))
+    k_deps <- utils::read.csv(file.path(k_app, "dependencies.csv"), stringsAsFactors = FALSE)$package
+    expect_true("puniform" %in% k_deps)
+  }
   # Sourcing global.R in a fresh R session loads opening_results.rds without loading Matrix, metafor or ggplot2.
   probe <- tempfile(fileext = ".R"); on.exit(unlink(probe), add = TRUE)
   writeLines(c(
@@ -358,6 +392,8 @@ test_that("generated apps precompile hot kernels, drop template srcrefs, guard J
   env <- local_app(path)
   expect_null(attr(env$server, "srcref"))
   expect_true(any(grepl("^<bytecode:", utils::capture.output(print(env$metaUI_rve_ce)))))
+  expect_true(any(grepl("^<bytecode:", utils::capture.output(print(env$metaUI_puni_star_ll)))))
+  expect_true(any(grepl("^<bytecode:", utils::capture.output(print(env$metaUI_puni_star_fit)))))
   expect_match(env$models_to_run$code[1], "# keep author comment", fixed = TRUE)
   expect_identical(compiler::enableJIT(-1), jit_before)
   shiny::testServer(env$server, {

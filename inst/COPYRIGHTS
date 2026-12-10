@@ -80,6 +80,14 @@ Source: https://github.com/cran/meta/blob/8.5-0/R/trimfill.R
 The adaptation is rewritten around metafor's model fits and is distributed
 under metaUI's GPL-3-or-later licence.
 
+metaUI_puni_star_fit, metaUI_puni_star_ll, and metaUI_puni_star_interval in
+R/analysis.R and inst/template_code/analysis.R adapt the ML estimation and
+profile-likelihood confidence intervals from puniform 0.2.8
+puni_star(..., method = "ML"), copyright Robbie C.M. van Aert, GPL (>= 2).
+Source: https://github.com/RobbievanAert/puniform
+The adaptation vectorizes the truncated-normal log-likelihood in pure R and is
+distributed under metaUI's GPL-3-or-later licence.
+
 tests/testthat/fixtures/webr-hybrid-chain.R: copied error-handling code from
 webR's patched Shiny 1.13.0.8000.
 Source: https://github.com/r-wasm/shiny/tree/v1.13.0.8000

@@ -217,8 +217,7 @@ metaUI_summary_codes <- c(metaUI_code_multilevel, metaUI_code_rve, metaUI_code_r
 
 metaUI_default_code <- vapply(list(
   "Trim-and-fill" = quote(metaUI_trimfill(df)),
-  "P-uniform star" = quote(puniform::puni_star(yi = df$metaUI__effect_size, vi = df$metaUI__variance,
-    alpha = .05, side = "right", method = "ML", boot = FALSE)),
+  "P-uniform star" = quote(metaUI_puni_star_fit(df)),
   "Hedges-Vevea Selection Model" = quote(weightr::weightfunct(df$metaUI__effect_size, df$metaUI__variance,
     steps = c(0.025, 1), fe = FALSE)),
   "P-Curve (first value)" = quote(metaUI_pcurve_fit(df, "first")),
@@ -226,6 +225,14 @@ metaUI_default_code <- vapply(list(
   "Precision Effect Test" = quote(lm(metaUI__effect_size ~ sqrt(metaUI__variance), data = df, weights = 1 / metaUI__variance)),
   "Precision Effect Estimate using Standard Error" = quote(lm(metaUI__effect_size ~ metaUI__variance, data = df, weights = 1 / metaUI__variance))
 ), metaUI_format_code, character(1))
+
+# Legacy built-in model expressions still recognised by metaUI_model_role() when authors supply them.
+# Stored as character data without a literal :: call so renv/shinylive dependency scanners do not
+# pull optional packages into default static exports.
+metaUI_legacy_default_code <- c(
+  "P-uniform star" = paste0("puniform",
+    "::puni_star(yi = df$metaUI__effect_size, vi = df$metaUI__variance, alpha = 0.05, side = \"right\", method = \"ML\", boot = FALSE)")
+)
 
 # ML/REML with unmodified Hartung-Knapp intervals (no ad hoc correction).
 # Retries once with damped Fisher scoring if default control fails to converge.
@@ -1703,23 +1710,146 @@ metaUI_trimfill <- function(df, control = list(), n.iter.max = 50L) {
   fit
 }
 
+# Vectorized truncated-normal log-likelihood of ML p-uniform* (van Aert & van Assen, 2023),
+# matching puniform 0.2.8 ml_star() / ml_star_tau() without per-study mapply() overhead.
+metaUI_puni_star_ll <- function(d, tau, yi, vi, ycv, sig_t = NULL, sig_f = NULL) {
+  n <- length(yi)
+  if (!n) return(0)
+  if (is.null(sig_t) && is.null(sig_f)) {
+    sig <- yi > ycv
+    if (anyNA(sig)) return(NA_real_)
+    sig_t <- which(sig)
+    sig_f <- which(!sig)
+  }
+  sd <- sqrt(vi + tau^2)
+  log_dens <- stats::dnorm(yi, mean = d, sd = sd, log = TRUE)
+  log_norm <- numeric(n)
+  if (length(sig_t)) log_norm[sig_t] <- stats::pnorm(ycv[sig_t], mean = d, sd = sd[sig_t], lower.tail = FALSE, log.p = TRUE)
+  if (length(sig_f)) log_norm[sig_f] <- stats::pnorm(ycv[sig_f], mean = d, sd = sd[sig_f], lower.tail = TRUE, log.p = TRUE)
+  sum(log_dens - log_norm)
+}
+
+# ML p-uniform* adapted from puniform 0.2.8 puni_star(..., method = "ML", boot = FALSE)
+# (Robbie C.M. van Aert, GPL >= 2), using the vectorized log-likelihood above.
+metaUI_puni_star_fit <- function(df, alpha = 0.05, side = "right") {
+  # Adapted from puniform 0.2.8 puni_star(..., method = "ML") by Robbie C.M. van Aert (GPL >= 2;
+  # https://github.com/RobbievanAert/puniform), vectorized in pure R under metaUI's GPL-3-or-later licence.
+  if (!is.character(side) || length(side) != 1L || !side %in% c("right", "left"))
+    stop("side must be \"right\" or \"left\".", call. = FALSE)
+  if (!is.numeric(alpha) || length(alpha) != 1L || !is.finite(alpha) || alpha <= 0 || alpha >= 1)
+    stop("alpha must be a finite number in (0, 1).", call. = FALSE)
+  yi <- as.numeric(df$metaUI__effect_size)
+  vi <- as.numeric(df$metaUI__variance)
+  if (length(yi) != length(vi) || length(yi) < 2L)
+    stop("P-uniform* requires at least two studies.", call. = FALSE)
+  if (any(!is.finite(yi)) || any(!is.finite(vi)) || any(vi <= 0))
+    stop("P-uniform* requires finite effects and positive variances.", call. = FALSE)
+  zval <- yi / sqrt(vi)
+  pval <- if (side == "right") stats::pnorm(zval, lower.tail = FALSE) else stats::pnorm(zval)
+  zcv <- stats::qnorm(alpha / 2, lower.tail = FALSE)
+  if (side == "left") yi <- -yi
+  ycv <- zcv * sqrt(vi)
+  sig <- yi > ycv
+  sig_t <- which(sig)
+  sig_f <- which(!sig)
+  ksig <- sum(pval < alpha / 2)
+  fn_par <- function(par) metaUI_puni_star_ll(par[1], par[2], yi, vi, ycv, sig_t, sig_f)
+  fn_tau <- function(tau, d) metaUI_puni_star_ll(d, tau, yi, vi, ycv, sig_t, sig_f)
+  fn_est <- function(d, tau) metaUI_puni_star_ll(d, tau, yi, vi, ycv, sig_t, sig_f)
+  out <- stats::optim(par = c(mean(yi), stats::sd(yi)), fn = fn_par, lower = c(-Inf, 0),
+    method = "L-BFGS-B", control = list(fnscale = -1, maxit = 300))
+  est <- out$par[1]
+  tau.est <- out$par[2]
+  if (out$convergence != 0) {
+    warning("Convergence code is non-zero indicating convergence issues. Try changing the control parameters 'fnscale' and 'maxit' to reach convergence.", call. = FALSE)
+  }
+  ll <- out$value
+  if (is.na(est) && is.na(tau.est)) {
+    lb <- ub <- tau.lb <- tau.ub <- NA_real_
+  } else {
+    chi95 <- stats::qchisq(0.95, df = 1)
+    prof_est <- function(d) {
+      ll0 <- stats::optimize(fn_tau, interval = c(0, 2), d = d, maximum = TRUE)$objective
+      -2 * (ll0 - ll) - chi95
+    }
+    lb <- tryCatch(stats::uniroot(prof_est, interval = c(est - 3, est))$root, error = function(e) NA_real_)
+    ub <- tryCatch(stats::uniroot(prof_est, interval = c(est, est + 3))$root, error = function(e) NA_real_)
+    prof_tau <- function(tau) {
+      ll0 <- stats::optimize(fn_est, interval = c(-2, 2), tau = tau, maximum = TRUE)$objective
+      -2 * (ll0 - ll) - chi95
+    }
+    tau.lb <- if (isTRUE(prof_tau(0) < 0)) 0 else
+      tryCatch(stats::uniroot(prof_tau, interval = c(max(0, tau.est - 3), tau.est))$root, error = function(e) NA_real_)
+    tau.ub <- tryCatch(stats::uniroot(prof_tau, interval = c(tau.est, tau.est + 1))$root, error = function(e) NA_real_)
+  }
+  ll0_d <- stats::optimize(fn_tau, interval = c(0, 2), d = 0, maximum = TRUE)$objective
+  L.0 <- -2 * (ll0_d - ll)
+  pval.0 <- stats::pchisq(L.0, df = 1, lower.tail = FALSE)
+  ll0_t <- stats::optimize(fn_est, interval = c(-2, 2), tau = 0, maximum = TRUE)$objective
+  L.het <- -2 * (ll0_t - ll)
+  pval.het <- 0.5 * stats::pchisq(L.het, df = 1, lower.tail = FALSE)
+  if (side == "left") {
+    est <- -est
+    tmp <- ub
+    ub <- -lb
+    lb <- -tmp
+  }
+  structure(list(
+    method = "ML", k = length(yi), ksig = ksig,
+    est = est, ci.lb = lb, ci.ub = ub,
+    L.0 = L.0, pval.0 = pval.0,
+    tau2 = tau.est^2, tau2.lb = tau.lb^2, tau2.ub = tau.ub^2,
+    L.het = L.het, pval.het = pval.het, pval.boot = NA,
+    L.pb = NA, pval.pb = NA, optim.info = out
+  ), metaUI_puni_star_alpha = alpha, metaUI_puni_star_side = side,
+  class = c("metaUI_puni_star", "puni_staroutput"))
+}
+
 # P-uniform* reports only a 95% profile-likelihood interval. This repeats its profile
-# (the same likelihood and significance threshold, alpha = .05 two-sided) at another level.
+# (using the fit's significance threshold and side by default, or alpha = .05 two-sided) at another level.
 # Cached on its last call so paired LCL90 = ...[1] / UCL90 = ...[2] extractions avoid repeating
 # the profile-likelihood optimization twice for the same fit.
-metaUI_puni_star_interval <- function(mod, df, level = .90, alpha = .05) {
-  yi <- df$metaUI__effect_size; vi <- df$metaUI__variance
-  key <- list(est = mod$est, tau2 = mod$tau2, yi = yi, vi = vi, level = level, alpha = alpha)
+metaUI_puni_star_interval <- function(mod, df, level = .90, alpha = NULL) {
+  if (!is.numeric(level) || length(level) != 1L || !is.finite(level) || level <= 0 || level >= 1)
+    stop("level must be a finite number in (0, 1).", call. = FALSE)
+  if (is.null(alpha)) alpha <- attr(mod, "metaUI_puni_star_alpha")
+  if (is.null(alpha)) alpha <- .05
+  if (!is.numeric(alpha) || length(alpha) != 1L || !is.finite(alpha) || alpha <= 0 || alpha >= 1)
+    stop("alpha must be a finite number in (0, 1).", call. = FALSE)
+  yi <- as.numeric(df$metaUI__effect_size); vi <- as.numeric(df$metaUI__variance)
+  side <- attr(mod, "metaUI_puni_star_side")
+  if (is.null(side)) side <- "right"
+  if (!is.character(side) || length(side) != 1L || !side %in% c("right", "left"))
+    stop("side must be \"right\" or \"left\".", call. = FALSE)
+  key <- list(est = mod$est, tau2 = mod$tau2, yi = yi, vi = vi, level = level, alpha = alpha, side = side)
   cached <- getOption("metaUI.puni_star_cache")
   if (is.list(cached) && identical(cached$key, key)) return(cached$value)
-  ml_star <- utils::getFromNamespace("ml_star", "puniform")
-  ml_star_tau <- utils::getFromNamespace("ml_star_tau", "puniform")
+  if (!is.finite(mod$est) || length(yi) < 2L || length(yi) != length(vi) ||
+      any(!is.finite(yi)) || any(!is.finite(vi)) || any(vi <= 0)) {
+    val <- c(NA_real_, NA_real_)
+    options(metaUI.puni_star_cache = list(key = key, value = val))
+    return(val)
+  }
+  if (side == "left") yi <- -yi
+  est_fit <- if (side == "left") -mod$est else mod$est
   ycv <- stats::qnorm(alpha / 2, lower.tail = FALSE) * sqrt(vi)
-  ll <- stats::optim(c(mean(yi), stats::sd(yi)), ml_star, yi = yi, vi = vi, ycv = ycv, lower = c(-Inf, 0),
+  sig <- yi > ycv
+  if (anyNA(sig)) {
+    val <- c(NA_real_, NA_real_)
+    options(metaUI.puni_star_cache = list(key = key, value = val))
+    return(val)
+  }
+  sig_t <- which(sig)
+  sig_f <- which(!sig)
+  fn_par <- function(par) metaUI_puni_star_ll(par[1], par[2], yi, vi, ycv, sig_t, sig_f)
+  fn_tau <- function(tau, d) metaUI_puni_star_ll(d, tau, yi, vi, ycv, sig_t, sig_f)
+  ll <- stats::optim(c(mean(yi), stats::sd(yi)), fn_par, lower = c(-Inf, 0),
     method = "L-BFGS-B", control = list(fnscale = -1, maxit = 300))$value
-  profile <- function(d) -2 * (stats::optimize(ml_star_tau, c(0, 2), d = d, yi = yi, vi = vi, ycv = ycv, maximum = TRUE)$objective - ll) -
-    stats::qchisq(level, 1)
-  val <- c(stats::uniroot(profile, c(mod$est - 3, mod$est))$root, stats::uniroot(profile, c(mod$est, mod$est + 3))$root)
+  chi_cv <- stats::qchisq(level, 1)
+  profile <- function(d) -2 * (stats::optimize(fn_tau, c(0, 2), d = d, maximum = TRUE)$objective - ll) - chi_cv
+  lb <- tryCatch(stats::uniroot(profile, c(est_fit - 3, est_fit))$root, error = function(e) NA_real_)
+  ub <- tryCatch(stats::uniroot(profile, c(est_fit, est_fit + 3))$root, error = function(e) NA_real_)
+  val <- if (side == "left") c(-ub, -lb) else c(lb, ub)
   options(metaUI.puni_star_cache = list(key = key, value = val))
   val
 }
@@ -1861,7 +1991,7 @@ metaUI_rve_ce <- function(y, v, study, rho = .6, X = matrix(1, length(y), 1, dim
     mod_info = list(rho = rho, I.2 = max(0, (Qe - df_q) / Qe * 100), tau.sq = tau2, term1 = term1, term2 = term2),
     mod_label = c("RVE: Correlated Effects Model", "with Small-Sample Corrections"),
     mod_notice = "Note: If df < 4, do not trust the results", modelweights = "CORR", user_weighting = FALSE,
-    small = TRUE, ml = y ~ 1, labels = colnames(X)), class = c("metaUI_rve", "robu"))
+    small = TRUE, ml = stats::as.formula("y ~ 1", env = baseenv()), labels = colnames(X)), class = c("metaUI_rve", "robu"))
 }
 
 # Whether every row in a models table is an unchanged built-in specification.
@@ -2020,9 +2150,53 @@ metaUI_fit_rows <- function(df, models, correlation = .6, aggregation = "unweigh
 # app only while the files that determine it are unchanged, and the R and model package
 # versions match the build machine; ui.R also sets the default filters, but the fit's cache
 # key already checks those, so only the shown HTML depends on it.
+metaUI_expr_uses_package <- function(expr, pkg) {
+  if (is.call(expr)) {
+    fun <- expr[[1L]]
+    if (is.symbol(fun) && as.character(fun) %in% c("::", ":::") && length(expr) >= 2L) {
+      ns <- expr[[2L]]
+      if ((is.symbol(ns) || is.character(ns)) && identical(as.character(ns), pkg)) return(TRUE)
+    }
+    call_name <- if (is.symbol(fun)) as.character(fun)
+      else if (is.call(fun) && is.symbol(fun[[1L]]) && as.character(fun[[1L]]) %in% c("::", ":::") &&
+               length(fun) >= 3L && is.symbol(fun[[3L]])) as.character(fun[[3L]]) else ""
+    if (call_name %in% c("library", "require", "requireNamespace")) {
+      matched <- tryCatch(match.call(get(call_name, envir = baseenv()), expr), error = function(e) NULL)
+      if (!is.null(matched)) {
+        args <- as.list(matched)[-1L]
+        if ("package" %in% names(args) && !identical(args[["package"]], quote(expr = ))) {
+          arg_pkg <- args[["package"]]
+          char_only <- "character.only" %in% names(args) &&
+            !identical(args[["character.only"]], quote(expr = )) && isTRUE(args[["character.only"]])
+          if (call_name == "requireNamespace") {
+            if (is.character(arg_pkg) && length(arg_pkg) == 1L && identical(arg_pkg, pkg)) return(TRUE)
+          } else if (!char_only && (is.symbol(arg_pkg) || is.character(arg_pkg)) &&
+                     length(as.character(arg_pkg)) == 1L && identical(as.character(arg_pkg), pkg)) {
+            return(TRUE)
+          } else if (char_only && is.character(arg_pkg) &&
+                     length(arg_pkg) == 1L && identical(arg_pkg, pkg)) {
+            return(TRUE)
+          }
+        }
+      }
+    }
+  }
+  if (!is.call(expr) && !is.expression(expr) && !is.pairlist(expr)) return(FALSE)
+  for (i in seq_along(expr)) {
+    if (!identical(expr[[i]], quote(expr = )) && metaUI_expr_uses_package(expr[[i]], pkg)) return(TRUE)
+  }
+  FALSE
+}
+
 metaUI_opening_files <- function(dir = ".") {
   files <- c(setdiff(list.files(dir, pattern = "[.]R$"), "ui.R"), "dataset.rds")
-  packages <- c("metafor", "Matrix", "clubSandwich", "robumeta", "puniform", "weightr", "poibin")
+  author_files <- setdiff(files, c("dataset.rds", "global.R", "server.R", "analysis.R", "bayesian.R",
+    "code_export.R", "computations.R", "dmetar_contributions.R", "selection_links.R"))
+  uses_puniform <- any(vapply(author_files, function(f) {
+    parsed <- tryCatch(parse(file.path(dir, f), keep.source = FALSE), error = function(e) NULL)
+    !is.null(parsed) && metaUI_expr_uses_package(parsed, "puniform")
+  }, logical(1)))
+  packages <- c("metafor", "Matrix", "clubSandwich", "robumeta", if (uses_puniform) "puniform", "weightr", "poibin")
   versions <- vapply(packages, function(p) tryCatch(as.character(utils::packageVersion(p)), error = function(e) NA_character_), character(1))
   c(unname(tools::md5sum(file.path(dir, files))), paste(R.version$major, R.version$minor, sep = "."), paste(packages, versions))
 }
@@ -2212,7 +2386,8 @@ metaUI_gls_note <- function(diag) {
 metaUI_model_role <- function(spec, fallback = spec$name) {
   normalise <- function(x) gsub("\\s+", "", x)
   defaults <- c("Random-Effects Multilevel Model" = metaUI_code_multilevel,
-                "Robust Variance Estimation" = metaUI_code_rve, "Random-Effects Model" = metaUI_code_random, metaUI_default_code)
+                "Robust Variance Estimation" = metaUI_code_rve, "Random-Effects Model" = metaUI_code_random,
+                metaUI_default_code, metaUI_legacy_default_code)
   hit <- names(defaults)[normalise(defaults) == normalise(spec$code)]
   if (length(hit)) hit[1] else fallback
 }

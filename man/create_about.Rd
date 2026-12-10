@@ -11,7 +11,8 @@ create_about(
   osf_link = "",
   contact = "",
   list_packages = TRUE,
-  meta = FALSE
+  meta = FALSE,
+  puniform = FALSE
 )
 }
 \arguments{
@@ -32,6 +33,8 @@ used in the default configuration. To display different packages (e.g., because 
 a character vector with all packages to display.}
 
 \item{meta}{Does author model code use meta? If so, the default list includes it.}
+
+\item{puniform}{Does author model code use puniform directly? If so, the default list includes it.}
 }
 \value{
 HTML code for the \code{About} panel of the Shiny app
