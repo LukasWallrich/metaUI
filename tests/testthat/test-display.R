@@ -941,13 +941,34 @@ test_that("inline SVG numeric moderation plot and base-R sample histograms repla
   expect_match(svg_light, 'Correlation <tspan font-style="italic">r</tspan>', fixed = TRUE)
   expect_false(grepl("NaN|NA", svg_light))
 
-  # Dark palette, ratio scale (OR), and empty/missing fitted grid degrade cleanly.
+  # Decimal-comma locale (OutDec = ",") must still emit dot-decimal SVG geometry and accurate y-tick precision.
+  old_dec <- options(OutDec = ","); on.exit(options(old_dec), add = TRUE)
+  svg_comma <- metaUI:::metaUI_moderation_svg_html(d, "metaUI__filter_Year", fit_grid,
+    colours = metaUI:::metaUI_plot_colours(), axis_title = "Correlation r")
+  options(old_dec)
+  expect_false(grepl('(x|y|x1|x2|y1|y2|cx|cy|r)="[^"]*,[^"]*"', svg_comma))
+  expect_match(svg_comma, ">0\\.0</text>", perl = TRUE)
+
+  # Missing middle CI bounds must split the ribbon into two polygons rather than bridging across the gap.
+  g_gap <- data.frame(mod = c(2015, 2016, 2017, 2018, 2019), pred = c(.1, .2, .3, .4, .5),
+    ci.lb = c(0, .1, NA, .3, .4), ci.ub = c(.2, .3, NA, .5, .6))
+  svg_gap <- metaUI:::metaUI_moderation_svg_html(d, "metaUI__filter_Year", g_gap, axis_title = "Hedges' g")
+  expect_identical(length(gregexpr("<polygon ", svg_gap, fixed = TRUE)[[1L]]), 2L)
+  expect_identical(length(gregexpr("<polyline ", svg_gap, fixed = TRUE)[[1L]]), 1L)
+
+  # Dark palette on a real OR fixture (log-scale plot, back-transformed hover) and empty/missing fitted grid.
   dark <- metaUI:::metaUI_plot_colours(accent = "#6cc4a1", ink = "#e3e7ea", grid = "#2c333a",
     background = "#191c20", slate = "#a1acb6")
-  svg_dark <- metaUI:::metaUI_moderation_svg_html(d, "metaUI__filter_Year", fit_grid,
+  x_or <- data.frame(study = LETTERS[1:6], id = 1L, or = log(c(0.6, 0.9, 1.2, 1.8, 2.5, 3.0)),
+    vi = rep(0.05, 6), year = 2017:2022)
+  d_or <- suppressMessages(prepare_data(x_or, "study", "or", variance = "vi", es_id = "id",
+    es_type = "OR", filters = c(Year = "year"), direction = "unspecified"))
+  or_grid <- data.frame(mod = c(2017, 2022), pred = log(c(0.8, 2.5)), ci.lb = log(c(0.5, 1.5)), ci.ub = log(c(1.3, 4.0)))
+  svg_dark <- metaUI:::metaUI_moderation_svg_html(d_or, "metaUI__filter_Year", or_grid,
     colours = dark, axis_title = "Odds ratio", ratio_scale = TRUE)
   expect_match(svg_dark, "background:#191c20", fixed = TRUE)
-  expect_match(svg_dark, "<svg viewBox=", fixed = TRUE)
+  expect_match(svg_dark, "<title>F: 3.00</title>", fixed = TRUE)
+  expect_match(svg_dark, ">1</text>", fixed = TRUE)
 
   svg_nofit <- metaUI:::metaUI_moderation_svg_html(d, "metaUI__filter_Year", NULL,
     colours = metaUI:::metaUI_plot_colours(), axis_title = "Hedges' g")
@@ -955,15 +976,17 @@ test_that("inline SVG numeric moderation plot and base-R sample histograms repla
   expect_no_match(svg_nofit, "<polygon", fixed = TRUE)
   expect_identical(metaUI:::metaUI_moderation_svg_html(d[0, , drop = FALSE], "metaUI__filter_Year", NULL), "")
 
-  # Base-R histogram handles normal, constant, large-count, and empty inputs cleanly.
+  # Base-R histogram handles normal, large-integer, constant (incl. 1e16), and empty inputs cleanly.
   png_path <- tempfile(fileext = ".png"); on.exit(unlink(png_path), add = TRUE)
   grDevices::png(png_path, width = 360, height = 240, bg = "transparent")
-  on.exit(if (grDevices::dev.cur() > 1L) grDevices::dev.off(), add = TRUE)
+  png_dev <- grDevices::dev.cur()
+  on.exit(if (png_dev %in% grDevices::dev.list()) grDevices::dev.off(png_dev), add = TRUE)
   h <- metaUI:::metaUI_hist_base(d$metaUI__filter_Year, metaUI:::metaUI_plot_colours())
   expect_identical(length(h$counts), 24L)
-  expect_no_warning(metaUI:::metaUI_hist_base(rep(2020, 5), metaUI:::metaUI_plot_colours()))
+  expect_no_warning(metaUI:::metaUI_hist_base(c(-2000000000L, 2000000000L), metaUI:::metaUI_plot_colours()))
+  expect_no_warning(metaUI:::metaUI_hist_base(rep(1e16, 2), metaUI:::metaUI_plot_colours()))
   expect_no_warning(metaUI:::metaUI_hist_base(c(NA_real_, Inf), metaUI:::metaUI_plot_colours()))
-  grDevices::dev.off()
+  grDevices::dev.off(png_dev)
   expect_true(file.exists(png_path) && file.info(png_path)$size > 0)
 
   # Generated app drops plotly dependency and renders SVG moderation plot + base histogram.

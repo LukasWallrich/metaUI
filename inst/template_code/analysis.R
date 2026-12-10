@@ -1447,8 +1447,7 @@ metaUI_moderation_svg_html <- function(df, moderator, fitted, colours = metaUI_p
   has_fit <- is.data.frame(fitted) && nrow(fitted) > 0L && all(c("mod", "pred", "ci.lb", "ci.ub") %in% names(fitted))
   if (has_fit) {
     if (!ratio_scale) fitted[c("pred", "ci.lb", "ci.ub")] <- lapply(fitted[c("pred", "ci.lb", "ci.ub")], metaUI_show, df)
-    f_ok <- is.finite(fitted$mod) & is.finite(fitted$pred) & is.finite(fitted$ci.lb) & is.finite(fitted$ci.ub)
-    fitted <- fitted[f_ok, , drop = FALSE]
+    fitted <- fitted[is.finite(fitted$mod), , drop = FALSE]
     if (nrow(fitted)) fitted <- fitted[order(fitted$mod), , drop = FALSE]
   } else {
     fitted <- data.frame(mod = numeric(), pred = numeric(), ci.lb = numeric(), ci.ub = numeric())
@@ -1456,7 +1455,7 @@ metaUI_moderation_svg_html <- function(df, moderator, fitted, colours = metaUI_p
 
   shown <- if (ratio_scale) df$metaUI__effect_size else metaUI_show(df$metaUI__effect_size, df)
   hover_val <- metaUI_show(df$metaUI__effect_size, df)
-  hover_fmt <- metaUI_minus(formatC(hover_val, format = "f", digits = 2L))
+  hover_fmt <- metaUI_minus(formatC(hover_val, format = "f", digits = 2L, decimal.mark = "."))
   hover <- paste0(as.character(df$metaUI__study_id), ": ", hover_fmt)
 
   # Deterministic horizontal jitter for whole-number moderators (e.g., Year), restoring .Random.seed.
@@ -1476,10 +1475,12 @@ metaUI_moderation_svg_html <- function(df, moderator, fitted, colours = metaUI_p
   pr <- range(prec, na.rm = TRUE)
   r_pt <- if (is.finite(diff(pr)) && diff(pr) > 0) 2.2 + 2.4 * (prec - pr[1L]) / diff(pr) else rep(3.2, length(prec))
 
-  x_span <- range(x_plot, fitted$mod, na.rm = TRUE)
-  x_span <- if (diff(x_span) > 0) x_span + c(-1, 1) * diff(x_span) * 0.03 else x_span + c(-0.5, 0.5)
-  y_span <- range(shown, fitted$ci.lb, fitted$ci.ub, 0, na.rm = TRUE)
-  y_span <- if (diff(y_span) > 0) y_span + c(-1, 1) * diff(y_span) * 0.04 else y_span + c(-0.5, 0.5)
+  x_vals_all <- c(x_plot, fitted$mod)
+  x_span <- range(x_vals_all[is.finite(x_vals_all)])
+  x_span <- if (diff(x_span) > 0) x_span + c(-1, 1) * diff(x_span) * 0.03 else x_span + c(-1, 1) * max(0.5, abs(x_span[1L]) * 1e-6)
+  y_vals_all <- c(shown, fitted$pred, fitted$ci.lb, fitted$ci.ub, 0)
+  y_span <- range(y_vals_all[is.finite(y_vals_all)])
+  y_span <- if (diff(y_span) > 0) y_span + c(-1, 1) * diff(y_span) * 0.04 else y_span + c(-1, 1) * max(0.5, abs(y_span[1L]) * 1e-6)
 
   fmt_uniform <- function(v) {
     if (!length(v)) return(character())
@@ -1487,20 +1488,24 @@ metaUI_moderation_svg_html <- function(df, moderator, fitted, colours = metaUI_p
       return(metaUI_minus(format(v, trim = TRUE, drop0trailing = TRUE)))
     }
     if (all(abs(v - round(v)) < 1e-9)) {
-      s <- formatC(round(v), format = "f", digits = 0L)
+      s <- formatC(round(v), format = "f", digits = 0L, decimal.mark = ".")
     } else {
-      raw <- format(v, trim = TRUE, drop0trailing = TRUE, scientific = FALSE)
+      raw <- format(v, trim = TRUE, drop0trailing = TRUE, scientific = FALSE, decimal.mark = ".")
       decs <- ifelse(grepl(".", raw, fixed = TRUE), nchar(sub("^[^.]*\\.", "", raw)), 0L)
-      s <- formatC(v, format = "f", digits = min(4L, max(decs)))
+      s <- formatC(v, format = "f", digits = min(4L, max(decs)), decimal.mark = ".")
     }
     metaUI_minus(s)
   }
+  svg_num <- function(x) sub("\\.?0+$", "", formatC(x, format = "f", digits = 2L, decimal.mark = "."))
 
-  x_ticks <- pretty(range(mod_vals, na.rm = TRUE), 8)
+  x_ticks <- pretty(range(mod_vals, na.rm = TRUE), 6)
   x_ticks <- x_ticks[x_ticks >= x_span[1L] & x_ticks <= x_span[2L]]
-  if (!length(x_ticks)) x_ticks <- pretty(x_span, 5)
-  if (length(x_ticks) > 9L) x_ticks <- x_ticks[unique(as.integer(round(seq(1, length(x_ticks), length.out = 8L))))]
-  x_labs <- metaUI_minus(format(x_ticks, trim = TRUE, drop0trailing = TRUE))
+  if (!length(x_ticks)) {
+    x_ticks <- pretty(x_span, 5)
+    x_ticks <- x_ticks[x_ticks >= x_span[1L] & x_ticks <= x_span[2L]]
+  }
+  if (length(x_ticks) > 7L) x_ticks <- x_ticks[unique(as.integer(round(seq(1, length(x_ticks), length.out = 6L))))]
+  x_labs <- metaUI_minus(format(x_ticks, trim = TRUE, drop0trailing = TRUE, decimal.mark = "."))
 
   if (ratio_scale) {
     yt <- metaUI_ratio_ticks(y_span, 7)
@@ -1509,77 +1514,103 @@ metaUI_moderation_svg_html <- function(df, moderator, fitted, colours = metaUI_p
     yt <- yt[keep_y]; y_ticks <- y_ticks[keep_y]
     if (!length(y_ticks)) {
       y_ticks <- pretty(y_span, 5)
+      y_ticks <- y_ticks[y_ticks >= y_span[1L] & y_ticks <= y_span[2L]]
       yt <- exp(y_ticks)
     }
-    if (length(y_ticks) > 8L) {
-      idx_y <- unique(as.integer(round(seq(1, length(y_ticks), length.out = 7L))))
+    if (length(y_ticks) > 7L) {
+      idx_y <- unique(as.integer(round(seq(1, length(y_ticks), length.out = 6L))))
       yt <- yt[idx_y]; y_ticks <- y_ticks[idx_y]
     }
     y_labs <- metaUI_tick_labels(yt)
   } else {
-    y_ticks <- pretty(y_span, 8)
+    y_ticks <- pretty(y_span, 7)
     y_ticks <- y_ticks[y_ticks >= y_span[1L] & y_ticks <= y_span[2L]]
-    if (!length(y_ticks)) y_ticks <- pretty(y_span, 5)
-    if (length(y_ticks) > 8L) y_ticks <- y_ticks[unique(as.integer(round(seq(1, length(y_ticks), length.out = 7L))))]
+    if (!length(y_ticks)) {
+      y_ticks <- pretty(y_span, 5)
+      y_ticks <- y_ticks[y_ticks >= y_span[1L] & y_ticks <= y_span[2L]]
+    }
+    if (length(y_ticks) > 7L) y_ticks <- y_ticks[unique(as.integer(round(seq(1, length(y_ticks), length.out = 6L))))]
     y_labs <- fmt_uniform(y_ticks)
   }
 
-  W <- 760; H <- 400
-  ml <- max(58, 26 + 7 * max(nchar(y_labs), 3L))
-  mr <- 16; mt <- 14; mb <- 48
+  W <- 540; H <- 340
+  ml <- max(58, 28 + 7.5 * max(nchar(y_labs), 3L))
+  mr <- 14; mt <- 14; mb <- 48
   pw <- W - ml - mr; ph <- H - mt - mb
-  sx <- function(x) round(ml + (x - x_span[1L]) / diff(x_span) * pw, 2)
-  sy <- function(y) round(mt + ph - (y - y_span[1L]) / diff(y_span) * ph, 2)
+  sx <- function(x) svg_num(ml + (x - x_span[1L]) / diff(x_span) * pw)
+  sy <- function(y) svg_num(mt + ph - (y - y_span[1L]) / diff(y_span) * ph)
+  sy_off <- function(y, dy) svg_num(mt + ph - (y - y_span[1L]) / diff(y_span) * ph + dy)
 
-  y_grid <- if (length(y_ticks)) paste0('<line x1="', ml, '" x2="', W - mr, '" y1="', sy(y_ticks), '" y2="', sy(y_ticks),
+  y_grid <- if (length(y_ticks)) paste0('<line x1="', svg_num(ml), '" x2="', svg_num(W - mr), '" y1="', sy(y_ticks), '" y2="', sy(y_ticks),
                    '" stroke="', colours$grid, '" stroke-width="1"/>', collapse = "") else ""
   zero_line <- if (0 >= y_span[1L] && 0 <= y_span[2L])
-    paste0('<line x1="', ml, '" x2="', W - mr, '" y1="', sy(0), '" y2="', sy(0),
+    paste0('<line x1="', svg_num(ml), '" x2="', svg_num(W - mr), '" y1="', sy(0), '" y2="', sy(0),
            '" stroke="', colours$slate, '" stroke-width="1" opacity="0.7"/>') else ""
-  x_axis_line <- paste0('<line x1="', ml, '" x2="', W - mr, '" y1="', H - mb, '" y2="', H - mb,
+  x_axis_line <- paste0('<line x1="', svg_num(ml), '" x2="', svg_num(W - mr), '" y1="', svg_num(H - mb), '" y2="', svg_num(H - mb),
                         '" stroke="', colours$slate, '" stroke-width="1"/>')
   x_tick_marks <- if (length(x_ticks)) paste0('<line x1="', sx(x_ticks), '" x2="', sx(x_ticks),
-                        '" y1="', H - mb, '" y2="', H - mb + 5,
+                        '" y1="', svg_num(H - mb), '" y2="', svg_num(H - mb + 5),
                         '" stroke="', colours$slate, '" stroke-width="1"/>', collapse = "") else ""
 
+  # Split ribbon and regression line on non-finite gaps so missing CIs never bridge across invalid regions.
   ribbon <- ""
   fit_line <- ""
   if (nrow(fitted) >= 2L) {
-    rx <- c(sx(fitted$mod), rev(sx(fitted$mod)))
-    ry <- c(sy(fitted$ci.ub), rev(sy(fitted$ci.lb)))
-    ribbon <- paste0('<polygon points="', paste(rx, ry, sep = ",", collapse = " "),
-                     '" fill="', colours$accent, '" fill-opacity="0.16" stroke="none"/>')
-    line_pts <- paste(sx(fitted$mod), sy(fitted$pred), sep = ",", collapse = " ")
-    fit_line <- paste0('<polyline points="', line_pts, '" fill="none" stroke="', colours$accent, '" stroke-width="2.2"/>')
+    ci_ok <- is.finite(fitted$ci.lb) & is.finite(fitted$ci.ub)
+    if (any(ci_ok)) {
+      r_ci <- rle(ci_ok)
+      ends <- cumsum(r_ci$lengths); starts <- ends - r_ci$lengths + 1L
+      segs <- character()
+      for (b in which(r_ci$values & r_ci$lengths >= 2L)) {
+        idx <- starts[b]:ends[b]
+        rx <- c(sx(fitted$mod[idx]), rev(sx(fitted$mod[idx])))
+        ry <- c(sy(fitted$ci.ub[idx]), rev(sy(fitted$ci.lb[idx])))
+        segs <- c(segs, paste0('<polygon points="', paste(rx, ry, sep = ",", collapse = " "),
+                               '" fill="', colours$accent, '" fill-opacity="0.16" stroke="none"/>'))
+      }
+      ribbon <- paste(segs, collapse = "")
+    }
+    pred_ok <- is.finite(fitted$pred)
+    if (any(pred_ok)) {
+      r_pr <- rle(pred_ok)
+      ends <- cumsum(r_pr$lengths); starts <- ends - r_pr$lengths + 1L
+      segs <- character()
+      for (b in which(r_pr$values & r_pr$lengths >= 2L)) {
+        idx <- starts[b]:ends[b]
+        line_pts <- paste(sx(fitted$mod[idx]), sy(fitted$pred[idx]), sep = ",", collapse = " ")
+        segs <- c(segs, paste0('<polyline points="', line_pts, '" fill="none" stroke="', colours$accent, '" stroke-width="2.2"/>'))
+      }
+      fit_line <- paste(segs, collapse = "")
+    }
   }
 
   esc_hover <- htmltools::htmlEscape(hover)
   circles <- paste0(
-    '<circle cx="', sx(x_plot), '" cy="', sy(shown), '" r="', round(r_pt, 2),
+    '<circle cx="', sx(x_plot), '" cy="', sy(shown), '" r="', svg_num(r_pt),
     '" fill="', colours$slate, '" fill-opacity="0.65" stroke="', colours$background,
     '" stroke-width="0.6"><title>', esc_hover, '</title></circle>',
     collapse = ""
   )
 
-  x_lab_svg <- if (length(x_ticks)) paste0('<text x="', sx(x_ticks), '" y="', H - mb + 19,
-                      '" text-anchor="middle" font-size="12" fill="', colours$slate, '">',
+  x_lab_svg <- if (length(x_ticks)) paste0('<text x="', sx(x_ticks), '" y="', svg_num(H - mb + 20),
+                      '" text-anchor="middle" font-size="13" fill="', colours$slate, '">',
                       htmltools::htmlEscape(x_labs), '</text>', collapse = "") else ""
-  y_lab_svg <- if (length(y_ticks)) paste0('<text x="', ml - 8, '" y="', sy(y_ticks) + 4,
-                      '" text-anchor="end" font-size="12" fill="', colours$slate, '">',
+  y_lab_svg <- if (length(y_ticks)) paste0('<text x="', svg_num(ml - 8), '" y="', sy_off(y_ticks, 4.5),
+                      '" text-anchor="end" font-size="13" fill="', colours$slate, '">',
                       htmltools::htmlEscape(y_labs), '</text>', collapse = "") else ""
   mod_label <- sub("^metaUI__filter_", "", moderator)
-  x_title <- paste0('<text x="', ml + pw / 2, '" y="', H - 8,
-                    '" text-anchor="middle" font-size="13" fill="', colours$ink, '">',
+  x_title <- paste0('<text x="', svg_num(ml + pw / 2), '" y="', svg_num(H - 6),
+                    '" text-anchor="middle" font-size="14" fill="', colours$ink, '">',
                     htmltools::htmlEscape(mod_label), '</text>')
   y_title_svg <- sub("(^|[[:space:]])([A-Za-z])$", "\\1<tspan font-style=\"italic\">\\2</tspan>",
                      htmltools::htmlEscape(axis_title))
-  y_title <- paste0('<text transform="rotate(-90 15 ', mt + ph / 2, ')" x="15" y="', mt + ph / 2,
-                    '" text-anchor="middle" font-size="13" fill="', colours$ink, '">',
+  y_title <- paste0('<text transform="rotate(-90 16 ', svg_num(mt + ph / 2), ')" x="16" y="', svg_num(mt + ph / 2),
+                    '" text-anchor="middle" font-size="14" fill="', colours$ink, '">',
                     y_title_svg, '</text>')
 
   paste0(
-    '<div class="metaui-svg-plot" style="width:100%;max-width:760px;">',
-    '<svg viewBox="0 0 ', W, ' ', H, '" width="100%" role="img" aria-label="',
+    '<div class="metaui-svg-plot" style="width:100%;max-width:680px;">',
+    '<svg viewBox="0 0 ', svg_num(W), ' ', svg_num(H), '" width="100%" role="img" aria-label="',
     htmltools::htmlEscape(paste(mod_label, "moderation scatter plot"), attribute = TRUE),
     '" style="display:block;background:', colours$background, ';font-family:\'metaUI Sans\',Arial,sans-serif;">',
     y_grid, zero_line, ribbon, circles, fit_line, x_axis_line, x_tick_marks, x_lab_svg, y_lab_svg, x_title, y_title,
@@ -1590,13 +1621,14 @@ metaUI_moderation_svg_html <- function(df, moderator, fitted, colours = metaUI_p
 # Lightweight base-R histogram for numeric distributions on the Sample tab (avoids loading ggplot2).
 # Draws 24 equal-width bins, horizontal gridlines, a full-width solid x-axis line with ticks, and "Effects" y-label.
 metaUI_hist_base <- function(values, colours = metaUI_plot_colours(), bg = NA) {
-  vals <- values[is.finite(values)]
+  vals <- as.numeric(values)
+  vals <- vals[is.finite(vals)]
   if (!length(vals)) {
     graphics::plot.new()
     return(invisible(NULL))
   }
   rng <- range(vals)
-  brks <- if (diff(rng) > 0) seq(rng[1L], rng[2L], length.out = 25L) else c(rng[1L] - 0.5, rng[1L] + 0.5)
+  brks <- if (diff(rng) > 0) seq(rng[1L], rng[2L], length.out = 25L) else rng[1L] + c(-1, 1) * max(0.5, abs(rng[1L]) * 1e-6)
   h <- graphics::hist(vals, breaks = brks, plot = FALSE)
   y_breaks <- unique(floor(pretty(c(0, max(h$counts)), 3L)))
   y_breaks <- y_breaks[y_breaks >= 0]
