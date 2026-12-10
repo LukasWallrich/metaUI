@@ -334,6 +334,8 @@ test_that("opening results and startup stay slim without eagerly loading model o
     replaced <- d[1:4, , drop = FALSE]
     state_values$uploaded_data <- replaced
     state_values$pending_upload_filters <- NULL
+    # Live filter previews (df_reactive / pending_rows) must not overwrite the applied export source before go runs.
+    expect_equal(nrow(df_reactive()), 4L)
     expect_identical(applied_source_df(), applied_src)
     expect_equal(nrow(data_list()$dataset), nrow(d))
     expect_equal(nrow(selected_export()), nrow(d))

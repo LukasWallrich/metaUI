@@ -530,6 +530,7 @@ glue_string <- ('
   # Apply reactive filtering of dataset when clicking on the button
   df_filtered <- eventReactive(input$go, {
     df <- df_reactive()
+    state_values$applied_source_data <- current_source_df()
     if (nrow(df)) state_values$ever_analyzed <- TRUE
     df
   })
@@ -621,7 +622,6 @@ glue_string <- ('
   df_reactive <- reactive({
     applied_filters <- capture_filters()
     df <- current_source_df()
-    state_values$applied_source_data <- df
 
 
     source_df <- df
