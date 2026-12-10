@@ -1,5 +1,22 @@
 # Changelog
 
+## metaUI 0.2.0.9042
+
+- Generated apps no longer preload hidden result tabs in the background
+  after Summary finishes. Each tab renders on demand when opened
+  (keeping the `"Preparing <Tab>…"` status message), avoiding
+  speculative Sample, Forest, Moderation, Heterogeneity, and Publication
+  bias renders on shared single-process hosts and static webR exports.
+- Generated apps source template code with `keep.source = FALSE`
+  (sourcing `models.R` with `keep.source = TRUE` so author comments and
+  helpers survive reproduction export), byte-compile the small per-study
+  numeric kernels once at startup on native R, and disable R’s runtime
+  JIT while a native Shiny server is running (restoring the previous JIT
+  level via
+  [`shiny::onStop()`](https://rdrr.io/pkg/shiny/man/onStop.html)). This
+  eliminates the synchronous ~3–5 s stall and ~25–45 MiB memory bump
+  when the second visitor triggers JIT compilation of `server()`.
+
 ## metaUI 0.2.0.9041
 
 - Generated apps start much lighter and retain less memory per session

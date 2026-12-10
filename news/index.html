@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">metaUI</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.2.0.9041</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.2.0.9042</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -36,6 +36,11 @@
       <small>Source: <a href="https://github.com/LukasWallrich/metaUI/blob/main/NEWS.md" class="external-link"><code>NEWS.md</code></a></small>
     </div>
 
+    <div class="section level2">
+<h2 class="pkg-version" data-toc-text="0.2.0.9042" id="metaui-0209042">metaUI 0.2.0.9042<a class="anchor" aria-label="anchor" href="#metaui-0209042"></a></h2>
+<ul><li>Generated apps no longer preload hidden result tabs in the background after Summary finishes. Each tab renders on demand when opened (keeping the <code>"Preparing &lt;Tab&gt;…"</code> status message), avoiding speculative Sample, Forest, Moderation, Heterogeneity, and Publication bias renders on shared single-process hosts and static webR exports.</li>
+<li>Generated apps source template code with <code>keep.source = FALSE</code> (sourcing <code>models.R</code> with <code>keep.source = TRUE</code> so author comments and helpers survive reproduction export), byte-compile the small per-study numeric kernels once at startup on native R, and disable R’s runtime JIT while a native Shiny server is running (restoring the previous JIT level via <code><a href="https://rdrr.io/pkg/shiny/man/onStop.html" class="external-link">shiny::onStop()</a></code>). This eliminates the synchronous ~3–5 s stall and ~25–45 MiB memory bump when the second visitor triggers JIT compilation of <code>server()</code>.</li>
+</ul></div>
     <div class="section level2">
 <h2 class="pkg-version" data-toc-text="0.2.0.9041" id="metaui-0209041">metaUI 0.2.0.9041<a class="anchor" aria-label="anchor" href="#metaui-0209041"></a></h2>
 <ul><li>Generated apps start much lighter and retain less memory per session without changing any estimates. <code>opening_results.rds</code> and session caches now hash selection keys, drop raw <code>rma.mv</code> objects once their variance components and leave-one-out blocks are extracted, keep only core analysis columns in built-in study-level aggregates, and no longer clone the full source dataset onto every filtered selection. Startup checks verify dependencies without eagerly loading <code>Matrix</code>, <code>metafor</code>, or <code>ggplot2</code> before the first request. On the diversity reference app (2,638 effects), <code>opening_results.rds</code> shrank from 8.2 MiB to 105 KiB on disk (~33 MiB to &lt;1 MiB in memory) and RSS before the first request dropped from ~402 MiB to ~141 MiB, with bit-identical results across all workbook sheets.</li>
