@@ -125,20 +125,20 @@ metaUI_code_packages <- function(code, skip_quoted = FALSE) {
         else if (is.call(fun) && is.symbol(fun[[1L]]) && as.character(fun[[1L]]) %in% c("::", ":::") &&
                  length(fun) >= 3L && is.symbol(fun[[3L]])) as.character(fun[[3L]]) else ""
       if (call_name %in% c("library", "require", "requireNamespace")) {
-        args <- as.list(expr)[-1L]
-        arg_names <- names(args)
-        idx <- if ("package" %in% arg_names) match("package", arg_names) else
-          if (length(args) && (is.null(arg_names) || !nzchar(arg_names[1L]))) 1L else NA_integer_
-        if (!is.na(idx) && length(args) >= idx && !identical(args[[idx]], quote(expr = ))) {
-          arg_pkg <- args[[idx]]
-          char_only <- "character.only" %in% arg_names &&
-            !identical(args[["character.only"]], quote(expr = )) && isTRUE(args[["character.only"]])
-          if (call_name == "requireNamespace") {
-            if (is.character(arg_pkg) && length(arg_pkg) == 1L) found <- c(found, arg_pkg)
-          } else if (char_only) {
-            if (is.character(arg_pkg) && length(arg_pkg) == 1L) found <- c(found, arg_pkg)
-          } else if ((is.symbol(arg_pkg) || is.character(arg_pkg)) && length(as.character(arg_pkg)) == 1L) {
-            found <- c(found, as.character(arg_pkg))
+        matched <- tryCatch(match.call(get(call_name, envir = baseenv()), expr), error = function(e) NULL)
+        if (!is.null(matched)) {
+          args <- as.list(matched)[-1L]
+          if ("package" %in% names(args) && !identical(args[["package"]], quote(expr = ))) {
+            arg_pkg <- args[["package"]]
+            char_only <- "character.only" %in% names(args) &&
+              !identical(args[["character.only"]], quote(expr = )) && isTRUE(args[["character.only"]])
+            if (call_name == "requireNamespace") {
+              if (is.character(arg_pkg) && length(arg_pkg) == 1L) found <- c(found, arg_pkg)
+            } else if (char_only) {
+              if (is.character(arg_pkg) && length(arg_pkg) == 1L) found <- c(found, arg_pkg)
+            } else if ((is.symbol(arg_pkg) || is.character(arg_pkg)) && length(as.character(arg_pkg)) == 1L) {
+              found <- c(found, as.character(arg_pkg))
+            }
           }
         }
       }
