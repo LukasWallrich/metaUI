@@ -575,11 +575,7 @@ generate_shiny <- function(dataset, dataset_name, eff_size_type_label = NA,
     citation = if (is.null(about_args$citation)) "" else as.character(about_args$citation), intro = if (is.null(opts$intro)) "" else as.character(opts$intro)), file.path(save_to_folder, "labels_and_options.R"))
   writeLines(ui, file.path(save_to_folder, "ui.R"))
   writeLines(server, file.path(save_to_folder, "server.R"))
-  writeLines(c(generate_global.R(eff_size_type_label, uses_meta), "",
-    "# Draw one small plot when the app starts, so that the first visitor's plots do not wait for",
-    "# the graphics packages to load and compile.",
-    "invisible(tryCatch(local({ p <- tempfile(fileext = \".png\"); on.exit(unlink(p), add = TRUE); shiny::plotPNG(function() print(ggplot2::ggplot(data.frame(x = 1:3), ggplot2::aes(x)) + ggplot2::geom_histogram(bins = 3)),",
-    "  p, width = 60, height = 40) }), error = function(e) NULL))"), file.path(save_to_folder, "global.R"))
+  writeLines(generate_global.R(eff_size_type_label, uses_meta), file.path(save_to_folder, "global.R"))
   saveRDS(dataset, file.path(save_to_folder, "dataset.rds"))
   opening_precompute(save_to_folder, enabled = opts$opening_results)
   metaUI_write_manifest(save_to_folder)
@@ -677,11 +673,16 @@ generate_global.R <- function(metaUI_eff_size_type_label, uses_meta = FALSE) {
   if (!grepl(\"emscripten\", R.version$os) && requireNamespace(blas_control, quietly = TRUE))
     try(getExportedValue(blas_control, \"blas_set_num_threads\")(1), silent = TRUE)
 
-  # Ensure required packages are installed
-  {purrr::map_chr(req_packages, ~ glue::glue('
-      if (!suppressMessages(requireNamespace(\"{.x}\", quietly = TRUE))) {{
-        stop(\"Missing dependency: {.x}. Install dependencies before launching; see dependencies.csv.\")
-        }}'))  %>% glue::glue_collapse(sep = '\n')}
+  # Ensure required packages are installed without eagerly loading every namespace at startup.
+  metaUI_missing_pkgs <- c({paste(sprintf('\"%s\"', req_packages), collapse = ", ")})
+  metaUI_missing_pkgs <- metaUI_missing_pkgs[!nzchar(vapply(metaUI_missing_pkgs, function(p) system.file(package = p), character(1)))]
+  if (length(metaUI_missing_pkgs))
+    stop(\"Missing dependency: \", metaUI_missing_pkgs[1L], \". Install dependencies before launching; see dependencies.csv.\", call. = FALSE)
+  rm(metaUI_missing_pkgs)
+  if (FALSE) {{
+    # Static dependency hints for shinylive and rsconnect discovery without eager loading.
+    {purrr::map_chr(req_packages, ~ glue::glue('requireNamespace(\"{.x}\", quietly = TRUE)')) %>% glue::glue_collapse(sep = '\n    ')}
+  }}
   {meta_check}
 
   # Ensure component files can be found

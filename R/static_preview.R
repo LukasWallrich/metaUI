@@ -196,8 +196,16 @@ opening_precompute <- function(app_dir, enabled = TRUE) {
     shiny::testServer(env$server, {
       do.call(session$setInputs, defaults)
       session$setInputs(go = 1)
-      captured$key <<- list(data = get("df_filtered")(), models = env$models_to_run,
-        correlation = env$correlation_dependent, aggregation = env$aggregation_method[1])
+      df_open <- get("df_filtered")()
+      open_all_cols <- !env$metaUI_models_builtin_only(env$models_to_run)
+      core_hash <- env$metaUI_df_hash(df_open, all_cols = FALSE)
+      captured$key <<- list(
+        data_hash = if (open_all_cols) env$metaUI_df_hash(df_open, all_cols = TRUE) else core_hash,
+        models = env$models_to_run,
+        correlation = env$correlation_dependent,
+        aggregation = env$aggregation_method[1]
+      )
+      captured$core_hash <<- core_hash
       captured$value <<- get("estimatesreactive")()
       captured$html <<- list(selection_overview = output$selection_overview,
         primary_estimate = output$primary_estimate$html, effectestimate = output$effectestimate)
@@ -217,8 +225,8 @@ opening_precompute <- function(app_dir, enabled = TRUE) {
     })
     captured$value$precomputed <- TRUE
     list(files = env$metaUI_opening_files("."), ui = unname(tools::md5sum("ui.R")),
-      fit = list(key = captured$key, value = captured$value), html = captured$html, moderators = captured$moderators,
-      comparison = captured$comparison)
+      fit = list(key = captured$key, value = captured$value, core_hash = captured$core_hash),
+      html = captured$html, moderators = captured$moderators, comparison = captured$comparison)
   }), error = function(e) {
     message("Default results not precomputed; the app will fit them when first opened: ", conditionMessage(e))
     NULL

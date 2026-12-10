@@ -178,10 +178,10 @@ test_that("the computation comparison reuses fitted rows, keeps one table per se
     env$metaUI_fit_rows <- function(...) { count$on <- TRUE; on.exit(count$on <- FALSE); rows(...) }
     list(env = env, count = count)
   }
-  check <- function(app, cmp, df) {
+  check <- function(app, cmp, df, source_df = app$env$metaUI__df) {
     env <- app$env; choices <- env$metaUI_computations(env$metaUI__df)
     fresh <- do.call(rbind, lapply(seq_along(choices), function(i) data.frame(computation = names(choices)[i],
-      env$metaUI_fit_models(env$metaUI_select_computation(df, unname(choices[i]), contract = attr(df, "metaUI_source_data")),
+      env$metaUI_fit_models(env$metaUI_select_computation(df, unname(choices[i]), contract = source_df),
         env$models_to_run[1:2, ], env$correlation_dependent, env$aggregation_method[1], env$prediction_level)$table, row.names = NULL)))
     keep <- setdiff(names(cmp), c("fit_seconds", "cache_hit"))
     expect_identical(cmp[keep], fresh[keep])
@@ -197,7 +197,7 @@ test_that("the computation comparison reuses fitted rows, keeps one table per se
       app$count$n <- 0L; go <<- go + 1L; session$setInputs(..., go = go); estimatesfiltered()
       cmp <- computations_comparison()
       expect_identical(c(app$count$n, cmp$cache_hit), c(fits, hits), info = paste("go", go))
-      check(app, cmp, df_filtered())
+      check(app, cmp, df_filtered(), applied_source_df())
     }
     do.call(session$setInputs, default_inputs(app$env))
     # The build saved the default selection's table, so neither calculation is fitted.
@@ -225,7 +225,7 @@ test_that("the computation comparison reuses fitted rows, keeps one table per se
       off$count$n <- 0L; go <<- go + 1L; session$setInputs(..., go = go); estimatesfiltered()
       cmp <- computations_comparison()
       expect_identical(c(off$count$n, cmp$cache_hit), c(fits, hits), info = paste("go", go))
-      check(off, cmp, df_filtered())
+      check(off, cmp, df_filtered(), applied_source_df())
     }
     do.call(session$setInputs, default_inputs(off$env))
     run(fits = 0L, hits = rep(TRUE, 4))
@@ -243,7 +243,7 @@ test_that("the computation comparison reuses fitted rows, keeps one table per se
     fresh$count$n <- 0L; do.call(session$setInputs, default_inputs(fresh$env)); session$setInputs(go = 1); estimatesfiltered()
     cmp <- computations_comparison()
     expect_identical(c(fresh$count$n, cmp$cache_hit), c(2L, TRUE, TRUE, FALSE, FALSE))
-    check(fresh, cmp, df_filtered())
+    check(fresh, cmp, df_filtered(), applied_source_df())
   })
 })
 
@@ -302,4 +302,42 @@ test_that("the build's comparison table is saved only for built-in models and us
   models$es[models$code == models$code[1]] <- "as.numeric(mod$b)"
   custom <- build_fixture_app(d, "Custom extraction", models = models)
   expect_null(readRDS(file.path(custom, "opening_results.rds"))$comparison)
+})
+
+test_that("opening results and startup stay slim without eagerly loading model or graphics packages", {
+  skip_on_cran()
+  x <- fixture(); x$year <- 2001:2016; x$extra_note <- paste("extra", seq_len(nrow(x)))
+  d <- prepared(x, filters = c(Year = "year"))
+  path <- build_fixture_app(d, "Slim boot")
+  saved <- readRDS(file.path(path, "opening_results.rds"))
+  expect_null(saved$fit$key[["data"]])
+  expect_true(is.character(saved$fit$key[["data_hash"]]) && nzchar(saved$fit$key[["data_hash"]]))
+  expect_null(saved$fit$value[["fit_data"]])
+  expect_null(saved$fit$value$fits[[1]])
+  expect_false("extra_note" %in% names(saved$fit$value$df_agg))
+  # Sourcing global.R in a fresh R session loads opening_results.rds without loading Matrix, metafor or ggplot2.
+  probe <- tempfile(fileext = ".R"); on.exit(unlink(probe), add = TRUE)
+  writeLines(c(
+    sprintf("setwd(%s)", deparse(path)),
+    "source('global.R', local = FALSE)",
+    "ns <- loadedNamespaces()",
+    "cat(paste(c(!is.null(metaUI_opening), 'Matrix' %in% ns, 'metafor' %in% ns, 'ggplot2' %in% ns, 'plotly' %in% ns), collapse = ','))"
+  ), probe)
+  out <- system2(file.path(R.home("bin"), "Rscript"), probe, stdout = TRUE, stderr = FALSE)
+  expect_identical(trimws(paste(out, collapse = "")), "TRUE,FALSE,FALSE,FALSE,FALSE")
+  # If a new upload arrives and filter restoration times out before go runs, exports still match the applied analysis.
+  env <- local_app(path)
+  shiny::testServer(env$server, {
+    do.call(session$setInputs, default_inputs(env)); session$setInputs(go = 1, sesoi = NA_real_)
+    applied_src <- applied_source_df()
+    expect_equal(nrow(data_list()$dataset), nrow(d))
+    replaced <- d[1:4, , drop = FALSE]
+    state_values$uploaded_data <- replaced
+    state_values$pending_upload_filters <- NULL
+    # Live filter previews (df_reactive / pending_rows) must not overwrite the applied export source before go runs.
+    expect_equal(nrow(df_reactive()), 4L)
+    expect_identical(applied_source_df(), applied_src)
+    expect_equal(nrow(data_list()$dataset), nrow(d))
+    expect_equal(nrow(selected_export()), nrow(d))
+  })
 })

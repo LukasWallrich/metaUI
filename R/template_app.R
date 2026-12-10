@@ -530,6 +530,7 @@ glue_string <- ('
   # Apply reactive filtering of dataset when clicking on the button
   df_filtered <- eventReactive(input$go, {
     df <- df_reactive()
+    state_values$applied_source_data <- current_source_df()
     if (nrow(df)) state_values$ever_analyzed <- TRUE
     df
   })
@@ -615,9 +616,12 @@ glue_string <- ('
   })
   </FILTER>
 
+  current_source_df <- function() if (is.null(state_values$uploaded_data)) metaUI__df else state_values$uploaded_data
+  applied_source_df <- function() if (is.null(state_values$applied_source_data)) metaUI__df else state_values$applied_source_data
+
   df_reactive <- reactive({
     applied_filters <- capture_filters()
-    df <- if (is.null(state_values$uploaded_data)) metaUI__df else state_values$uploaded_data
+    df <- current_source_df()
 
 
     source_df <- df
@@ -645,7 +649,6 @@ glue_string <- ('
     counts$outliers_z_scores <- before - nrow(df)
     if (length(metaUI_computation_specs(metaUI__df))) df <- metaUI_select_computation(df,
       if (is.null(input$computation)) "primary" else input$computation, contract = source_df)
-    attr(df, "metaUI_source_data") <- source_df
     attr(df, "metaUI_author_es_label") <- metaUI_has_author_es_label(source_df)
     attr(df, "metaUI_applied_filters") <- applied_filters
     attr(df, "metaUI_upload_info") <- state_values$upload_info # label results with the data they used
@@ -735,6 +738,7 @@ glue_string <- ('
   # Data for forest plot and table ------------------------------------------
   # Starts with the default analysis precomputed at build (metaUI_opening), if still valid.
   fit_cached <- metaUI_fit_cache(<<opts$fit_cache_entries>>, seed = metaUI_opening$fit)
+  models_slim_agg <- metaUI_models_builtin_only(models_to_run)
   # Shared cache for single- or subset-model fits used by non-Summary tabs (Moderation,
   # Forest plot, Publication bias, Outlier diagnostics) and background Summary seeding.
   subset_fit_cache <- metaUI_fit_cache(<<opts$fit_cache_entries>>)
@@ -807,7 +811,8 @@ glue_string <- ('
       fits = lapply(parts, `[[`, "fit"),
       components = lapply(parts, `[[`, "component"),
       loo = lapply(parts, `[[`, "loo"),
-      fit_data = df,
+      fit_data = NULL,
+      fit_data_hash = metaUI_df_hash(df),
       precomputed = FALSE
     )
   }
@@ -863,7 +868,7 @@ glue_string <- ('
   }
 
   bg_finish_assembled <- function(df, parts, seconds, agg = NULL, ctx = NULL) {
-    if (is.null(ctx)) ctx <- metaUI_fit_prepare(df, correlation_dependent, aggregation_method[1])
+    if (is.null(ctx)) ctx <- metaUI_fit_prepare(df, correlation_dependent, aggregation_method[1], slim_agg = models_slim_agg)
     res <- metaUI_fit_assemble(ctx, parts, models_to_run, agg = agg)
     res$table$cache_hit <- FALSE
     res$cache_hit <- FALSE
@@ -975,7 +980,7 @@ glue_string <- ('
     step_outcome <- tryCatch({
       t0 <- proc.time()[["elapsed"]]
       if (is.null(bg_state$ctx)) {
-        bg_state$ctx <- metaUI_fit_prepare(df, correlation_dependent, aggregation_method[1])
+        bg_state$ctx <- metaUI_fit_prepare(df, correlation_dependent, aggregation_method[1], slim_agg = models_slim_agg)
       }
       # Check subset_fit_cache before each tick so models fitted by other tabs mid-job are reused.
       seeded_any <- FALSE
@@ -1148,7 +1153,7 @@ glue_string <- ('
       if (isTRUE(session$isClosed())) return(NULL)
       # Only count in-process fallback fitting and assembly; subprocess time is already in prior_seconds.
       started <- proc.time()[["elapsed"]]
-      if (is.null(ctx)) ctx <- metaUI_fit_prepare(df, correlation_dependent, aggregation_method[1])
+      if (is.null(ctx)) ctx <- metaUI_fit_prepare(df, correlation_dependent, aggregation_method[1], slim_agg = models_slim_agg)
       for (j in seq_len(nrow(models_to_run))) {
         if (is.null(parts[[j]])) {
           seeded <- bg_seed_from_subset(df, j)
@@ -1336,7 +1341,7 @@ glue_string <- ('
     on.exit(if (!is.null(prog_state$prog)) prog_state$prog$close(), add = TRUE)
     if (isTRUE(session$isClosed())) return(NULL)
     started <- proc.time()[["elapsed"]]
-    if (is.null(ctx)) ctx <- metaUI_fit_prepare(df, correlation_dependent, aggregation_method[1])
+    if (is.null(ctx)) ctx <- metaUI_fit_prepare(df, correlation_dependent, aggregation_method[1], slim_agg = models_slim_agg)
     for (j in seq_len(nrow(models_to_run))) {
       if (is.null(parts[[j]])) {
         seeded <- bg_seed_from_subset(df, j)
@@ -1402,23 +1407,31 @@ glue_string <- ('
   comparison_shared_key <- length(metaUI_computation_specs(metaUI__df)) > 0L &&
     length(metaUI_bg_builtin_indices(comparison_models)) == nrow(comparison_models)
   comparison_key <- function(df) {
-    if (comparison_shared_key) {
-      df <- metaUI_select_computation(df, "primary", contract = attr(df, "metaUI_source_data"))
-      applied <- attr(df, "metaUI_applied_filters")
-      if (!is.null(applied)) applied$selection[applied$id == "computation"] <- "primary"
-      attr(df, "metaUI_applied_filters") <- applied
+    dh <- if (is.character(df) && length(df) == 1L) df else {
+      if (comparison_shared_key) {
+        df <- metaUI_select_computation(df, "primary", contract = applied_source_df())
+        applied <- attr(df, "metaUI_applied_filters")
+        if (!is.null(applied)) applied$selection[applied$id == "computation"] <- "primary"
+        attr(df, "metaUI_applied_filters") <- applied
+      }
+      metaUI_df_hash(df, all_cols = !comparison_shared_key)
     }
-    list(data = df, models = comparison_models, correlation = correlation_dependent, aggregation = aggregation_method[1])
+    list(data_hash = dh, models = comparison_models, correlation = correlation_dependent, aggregation = aggregation_method[1])
   }
   # The default selection\'s table, computed at build (opening_precompute()) when every comparison model is
   # built-in, and so deterministic. It answers only the opening analysis\'s own selection, and does so even
   # with fit_cache_entries = 0, as that analysis does. Static (webR) apps have no opening results.
   comparison_seed <- metaUI_opening$comparison
+  opening_core_hash <- if (is.list(metaUI_opening$fit)) {
+    if (is.character(metaUI_opening$fit[["core_hash"]]) && length(metaUI_opening$fit[["core_hash"]]) == 1L) metaUI_opening$fit[["core_hash"]]
+    else if (is.list(metaUI_opening$fit$key) && is.data.frame(metaUI_opening$fit$key[["data"]])) metaUI_df_hash(metaUI_opening$fit$key[["data"]], all_cols = FALSE)
+    else NULL
+  } else NULL
   if (comparison_shared_key && is.list(comparison_seed) && is.data.frame(comparison_seed$table) && nrow(comparison_seed$table) &&
       identical(comparison_seed$table_hash, rlang::hash(comparison_seed$table)) &&
-      is.data.frame(metaUI_opening$fit$key$data) && identical(comparison_seed$models, comparison_models) &&
+      !is.null(opening_core_hash) && identical(comparison_seed$models, comparison_models) &&
       identical(comparison_seed$correlation, correlation_dependent) && identical(comparison_seed$aggregation, aggregation_method[1]))
-    comparison_store$entries <- list(list(key = comparison_key(metaUI_opening$fit$key$data), table = comparison_seed$table))
+    comparison_store$entries <- list(list(key = comparison_key(opening_core_hash), table = comparison_seed$table))
   # For opening_precompute(): the default selection\'s table, saved without its key, which the server rebuilds
   # from the opening analysis\'s data. Tables with a failed fit are not saved, since a failure may come from
   # the build machine (memory, say); visitors then fit them.
@@ -1447,7 +1460,7 @@ glue_string <- ('
     choices <- metaUI_computations(metaUI__df)
     peekers <- list(attr(fit_cached, "peek_model"), attr(subset_fit_cache, "peek_model"))
     table <- do.call(rbind, lapply(seq_along(choices), function(i) {
-      result <- metaUI_fit_rows(metaUI_select_computation(df, unname(choices[i]), contract = attr(df, "metaUI_source_data")), comparison_models,
+      result <- metaUI_fit_rows(metaUI_select_computation(df, unname(choices[i]), contract = applied_source_df()), comparison_models,
         correlation_dependent, aggregation_method[1], prediction_level, peekers = peekers)
       data.frame(computation = names(choices)[i], result, row.names = NULL)
     }))
@@ -2201,7 +2214,7 @@ glue_string <- ('
       src_models <- models_to_run[idx, , drop = FALSE]
       bg_sub <- bg_peek_subset(df, idx)
       results <- if (!is.null(bg_sub)) bg_sub else if (nrow(src_models)) subset_fit_cache(df, src_models, correlation_dependent, aggregation_method[1], prediction_level)
-        else list(table = data.frame(Model = character(), status = character(), stringsAsFactors = FALSE), components = list(), fits = list(), fit_data = df, precomputed = FALSE)
+        else list(table = data.frame(Model = character(), status = character(), stringsAsFactors = FALSE), components = list(), fits = list(), fit_data = NULL, fit_data_hash = metaUI_df_hash(df), precomputed = FALSE)
     }
     req(results)
     primary <- primary_index(results$table)
@@ -2209,7 +2222,7 @@ glue_string <- ('
     summary_row <- which(src_models$code %in% c(metaUI_code_multilevel, metaUI_code_random) & !src_models$aggregated)[1]
     code <- if (is.na(summary_row)) metaUI_code_multilevel else src_models$code[summary_row]
     name <- if (is.na(summary_row)) "Random-Effects Multilevel Model" else src_models$name[summary_row]
-    if (length(primary) && identical(results$fit_data, df) && results$table$status[primary[1]] == "ok" && !is.null(results$components[[primary[1]]]))
+    if (length(primary) && identical(results$fit_data_hash, metaUI_df_hash(df)) && results$table$status[primary[1]] == "ok" && !is.null(results$components[[primary[1]]]))
       return(list(model = primary_model, primary = TRUE, fit = results$components[[primary[1]]]))
     list(model = name, primary = !is.na(summary_row) && identical(primary_model, name),
       fit = tryCatch(metaUI_reuse_fit(results, src_models, code, df, function() if (identical(code, metaUI_code_random))
@@ -2740,7 +2753,7 @@ glue_string <- ('
       src_models <- models_to_run[idx, , drop = FALSE]
       bg_sub <- bg_peek_subset(df, idx)
       results <- if (!is.null(bg_sub)) bg_sub else if (nrow(src_models)) subset_fit_cache(df, src_models, correlation_dependent, aggregation_method[1], prediction_level)
-        else list(table = data.frame(Model = character(), status = character(), stringsAsFactors = FALSE), loo = list(), fits = list(), fit_data = df, precomputed = FALSE)
+        else list(table = data.frame(Model = character(), status = character(), stringsAsFactors = FALSE), loo = list(), fits = list(), fit_data = NULL, fit_data_hash = metaUI_df_hash(df), precomputed = FALSE)
     }
     req(results)
     table <- results$table
@@ -2976,7 +2989,7 @@ glue_string <- ('
 
     list(
       instructions = metaUI_workbook_instructions(metaUI__df),
-      dataset = metaUI_workbook_dataset(attr(df_filtered(), "metaUI_source_data"), metaUI__df),
+      dataset = metaUI_workbook_dataset(applied_source_df(), metaUI__df),
       summary = if (nrow(df_filtered())) metaUI_truncation_label(as.data.frame(estimates_table_sync()), value_bounds) else data.frame(status = "unsupported", reason = "No eligible rows selected"),
       filters = filter_selections,
       computations = if (length(metaUI_computation_specs(metaUI__df)) && nrow(df_filtered())) metaUI_truncation_label(computations_comparison(), value_bounds) else data.frame(computation = "As supplied"),
@@ -2999,7 +3012,7 @@ glue_string <- ('
   selected_export <- reactive({
     req(is.null(state_values$pending_upload_filters))
     df <- df_filtered()
-    metaUI_selected_data(df, attr(df, "metaUI_source_data"), metaUI__df)
+    metaUI_selected_data(df, applied_source_df(), metaUI__df)
   })
 
   output$executeSelectedXlsx <- downloadHandler(
@@ -3059,7 +3072,7 @@ glue_string <- ('
     req(is.null(state_values$pending_upload_filters))
     df <- df_filtered()
     metaUI_reproduction_code(format, applied = attr(df, "metaUI_applied_filters"), filters = filters,
-      source = metaUI_workbook_dataset(attr(df, "metaUI_source_data"), metaUI__df), built = metaUI__df, models = models_to_run,
+      source = metaUI_workbook_dataset(applied_source_df(), metaUI__df), built = metaUI__df, models = models_to_run,
       estimates = if (nrow(df)) estimates_table_sync() else NULL,
       settings = list(dataset_name = dataset_name, workbook = workbook_name(), primary_model = primary_model, primary_note = primary_note,
         correlation = correlation_dependent, aggregation = aggregation_method[1], prediction_level = prediction_level,
