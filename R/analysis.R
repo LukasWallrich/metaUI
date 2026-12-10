@@ -3599,10 +3599,20 @@ metaUI_forest_pdf_write <- function(file, rows, order = NULL, scale, colours = m
       graphics::segments(null_x, panel_bot, null_x, panel_top, col = colours$slate, lwd = 0.9)
     }
 
+    clip_bound <- function(v) {
+      x <- tx(v)
+      x[!is.na(v) & ((ratio & v == 0) | (!ratio & is.infinite(v) & v < 0))] <- xlim_pad[1L]
+      x[!is.na(v) & is.infinite(v) & v > 0] <- xlim_pad[2L]
+      pmin(xlim_pad[2L], pmax(xlim_pad[1L], x))
+    }
+
     if (n_sum > 0L) {
       graphics::segments(left_edge, sep_y, right_edge, sep_y, col = colours$slate, lwd = 0.8)
       for (s_i in seq_len(n_sum)) {
-        sx <- tx(c(built$summaries$LCL[s_i], built$summaries$es[s_i], built$summaries$UCL[s_i], built$summaries$es[s_i]))
+        s_es <- tx(built$summaries$es[s_i])
+        s_lo <- clip_bound(built$summaries$LCL[s_i])
+        s_hi <- clip_bound(built$summaries$UCL[s_i])
+        sx <- c(s_lo, s_es, s_hi, s_es)
         sy <- sum_y[s_i] + c(0, 0.32, 0, -0.32)
         if (all(is.finite(sx))) graphics::polygon(sx, sy, col = colours$accent, border = NA)
       }
@@ -3620,8 +3630,9 @@ metaUI_forest_pdf_write <- function(file, rows, order = NULL, scale, colours = m
         lcl_v <- vapply(items[eff_idx], `[[`, numeric(1), "LCL")
         ucl_v <- vapply(items[eff_idx], `[[`, numeric(1), "UCL")
         yy <- it_y_mid[eff_idx]
-        ok_ci <- is.finite(tx(lcl_v)) & is.finite(tx(ucl_v))
-        if (any(ok_ci)) graphics::segments(tx(lcl_v[ok_ci]), yy[ok_ci], tx(ucl_v[ok_ci]), yy[ok_ci], col = colours$ink, lwd = 0.75)
+        lcl_x <- clip_bound(lcl_v); ucl_x <- clip_bound(ucl_v)
+        ok_ci <- is.finite(lcl_x) & is.finite(ucl_x)
+        if (any(ok_ci)) graphics::segments(lcl_x[ok_ci], yy[ok_ci], ucl_x[ok_ci], yy[ok_ci], col = colours$ink, lwd = 0.75)
         ok_es <- is.finite(tx(es_v))
         if (any(ok_es)) graphics::points(tx(es_v[ok_es]), yy[ok_es], pch = 16, cex = 0.52, col = colours$ink)
         val_txt <- ifelse(is.finite(es_v), paste0(fmt(es_v), " [", fmt(lcl_v), ", ", fmt(ucl_v), "]"), "")

@@ -879,6 +879,7 @@ test_that("base-R Forest PDF uses A4 portrait/landscape adaptively, splits overs
     txts <- pdftools::pdf_text(p_long)
     expect_match(txts[2L], "Mega Study \\(2024\\) \\(continued\\)")
     expect_match(paste(txts, collapse = "\n"), "TAIL99", fixed = TRUE)
+    expect_no_match(paste(txts, collapse = "\n"), paste0(strrep("UnbrokenIdentifierSegment", 10), "_TAIL99"), fixed = TRUE)
     expect_match(txts[1L], "truncated at -1 or 1", fixed = TRUE)
   }
 
