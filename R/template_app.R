@@ -2358,23 +2358,19 @@ glue_string <- ('
     if (nzchar(note)) p(class = "metaui-note metaui-warning-text", note)
   })
   output$forest_pdf <- downloadHandler(filename = function() download_name("forest-plot.pdf"), content = function(file) {
-    pages <- metaUI_forest_chunks(forest_shown(), forest_screen_order(), <<opts$max_forest_plot_rows>>)
-    capacity <- max(vapply(pages, nrow, integer(1)))
-    # Cairo embeds the letters of any study name; the plain PDF device lacks some (\\u0131, say).
-    # A Mac without XQuartz reports cairo but cannot load it (a warning, and no device opens);
-    # the plain device then stands in, and the log says that some letters may be missing.
-    before <- grDevices::dev.cur()
-    cairo <- isTRUE(capabilities("cairo")) && isTRUE(tryCatch({
-      grDevices::cairo_pdf(file, width = 10, height = forest_height(capacity) / 96, onefile = TRUE)
-      grDevices::dev.cur() != before
-    }, warning = function(w) FALSE, error = function(e) FALSE))
-    if (!cairo) {
-      if (grDevices::dev.cur() != before) grDevices::dev.off()
-      message("Forest plot PDF: cairo could not be loaded, so the plain PDF device is used; some letters in study names may be missing.")
-      grDevices::pdf(file, width = 10, height = forest_height(capacity) / 96)
-    }
-    on.exit(grDevices::dev.off())
-    for (rows in pages) print(forest_plot_for(rows, family = "", capacity = capacity))
+    metaUI_forest_pdf_write(
+      file = file,
+      rows = forest_shown(),
+      order = forest_screen_order(),
+      scale = df_filtered()$metaUI__display_scale[1],
+      colours = plot_colours,
+      family = "",
+      axis_title = metaUI_eff_size_type_label,
+      primary_model = primary_model,
+      primary_note = primary_note,
+      truncated_caption = isTRUE(attr(forest_shown(), "truncated")) || isTRUE(attr(forest_studies(), "truncated")),
+      max_rows = <<opts$max_forest_plot_rows>>
+    )
   })
   output$forest_png <- downloadHandler(filename = function() download_name("forest-plot.png"), content = function(file) {
     order <- forest_screen_order()

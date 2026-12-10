@@ -360,7 +360,7 @@ test_that("options$primary_note labels a package primary model without duplicati
     env$primary_note <- old_note
     expect_match(qmd, "\\\\<draft\\\\> \\\\\\*note\\\\\\* \\\\# heading", perl = TRUE)
     expect_no_match(qmd, "\n# heading", fixed = TRUE)
-    # Downloadable forest plot handlers (PDF and PNG) both invoke forest_plot_for() with the primary note.
+    # Downloadable forest plot PNG uses forest_plot_for(); PDF uses base-R A4 layout with the primary note.
     captured_labels <- list()
     orig_plot_for <- get("forest_plot_for", envir = session$env)
     assign("forest_plot_for", function(...) {
@@ -371,12 +371,18 @@ test_that("options$primary_note labels a package primary model without duplicati
     on.exit(assign("forest_plot_for", orig_plot_for, envir = session$env), add = TRUE)
     pdf_path <- output$forest_pdf
     png_path <- output$forest_png
-    expect_length(captured_labels, 2L)
-    expect_true(all(vapply(captured_labels, function(lbls) any(grepl("Random-Effects Multilevel Model \\(as in paper\\)", lbls)), logical(1))))
+    expect_length(captured_labels, 1L)
+    expect_true(any(grepl("Random-Effects Multilevel Model \\(as in paper\\)", captured_labels[[1L]])))
     expect_true(file.exists(pdf_path) && file.info(pdf_path)$size > 0)
     expect_true(file.exists(png_path) && file.info(png_path)$size > 0)
     pdf_raw <- readBin(pdf_path, "raw", n = 5L)
     expect_identical(rawToChar(pdf_raw), "%PDF-")
+    if (requireNamespace("pdftools", quietly = TRUE)) {
+      pdf_txt <- paste(pdftools::pdf_text(pdf_path), collapse = "\n")
+      expect_match(pdf_txt, "Random-Effects Multilevel Model \\(as in paper\\)")
+      pages_sz <- pdftools::pdf_pagesize(pdf_path)
+      expect_equal(sort(c(pages_sz$width[1L], pages_sz$height[1L])), c(595.28, 841.89), tolerance = 1)
+    }
     png_raw <- readBin(png_path, "raw", n = 8L)
     expect_identical(paste(sprintf("%02x", as.integer(png_raw)), collapse = ""), "89504e470d0a1a0a")
   })
@@ -811,4 +817,83 @@ test_that("P-curve reports 50% and 33% binomial tests, bias switch toggles first
     session$setInputs(zcurve_bootstrap = 2)
     expect_identical(as.character(output$zcurve_statistics$html), stats_boot)
   })
+})
+
+test_that("base-R Forest PDF uses A4 portrait/landscape adaptively, splits oversized studies, and falls back without Cairo", {
+  mk_rows <- function(studies, eff_labels, scale = "SMD") {
+    n <- length(studies)
+    vals <- seq(-0.4, 0.8, length.out = n)
+    if (scale %in% c("OR", "RR")) vals <- exp(vals)
+    lcl <- if (scale %in% c("OR", "RR")) vals * 0.7 else vals - 0.2
+    ucl <- if (scale %in% c("OR", "RR")) vals * 1.4 else vals + 0.2
+    eff <- data.frame(
+      label = paste0(studies, ": ", eff_labels), kind = "Selected effect",
+      study = studies, effect_id = as.character(seq_len(n)),
+      fit_es = vals, fit_LCL = lcl, fit_UCL = ucl, es = vals, LCL = lcl, UCL = ucl,
+      stringsAsFactors = FALSE
+    )
+    sm <- data.frame(
+      label = "Random-Effects Multilevel Model", kind = "Model summary",
+      study = NA_character_, effect_id = NA_character_,
+      fit_es = mean(vals), fit_LCL = mean(lcl), fit_UCL = mean(ucl),
+      es = mean(vals), LCL = mean(lcl), UCL = mean(ucl),
+      stringsAsFactors = FALSE
+    )
+    out <- rbind(eff, sm)
+    attr(out, "author_es_label") <- TRUE
+    out
+  }
+  a4_short <- 210 / 25.4; a4_long <- 297 / 25.4
+
+  # 1. Short labels -> A4 portrait (NOT Letter).
+  p_short <- tempfile(fileext = ".pdf"); on.exit(unlink(p_short), add = TRUE)
+  r_short <- mk_rows(c("Alpha (2020)", "Alpha (2020)", "Beta (2021)"), c("Outcome A", "Outcome B", "Main effect"))
+  info_short <- metaUI:::metaUI_forest_pdf_write(p_short, r_short, c("Alpha (2020)", "Beta (2021)"), "SMD",
+    axis_title = "Hedges' g", primary_model = "Random-Effects Multilevel Model", primary_note = "primary")
+  expect_false(info_short$landscape)
+  expect_equal(c(info_short$width_in, info_short$height_in), c(a4_short, a4_long), tolerance = 1e-6)
+  if (requireNamespace("pdftools", quietly = TRUE)) {
+    sz <- pdftools::pdf_pagesize(p_short)
+    expect_equal(c(sz$width[1L], sz$height[1L]), c(595.28, 841.89), tolerance = 1)
+    txt <- paste(pdftools::pdf_text(p_short), collapse = "\n")
+    expect_match(txt, "Alpha \\(2020\\)")
+    expect_match(txt, "Outcome A")
+    expect_match(txt, "Random-Effects Multilevel Model \\(primary\\)")
+  }
+
+  # 2. Long labels (>48 chars p90) + mega-study -> A4 landscape + (continued) split + unbroken token elision.
+  p_long <- tempfile(fileext = ".pdf"); on.exit(unlink(p_long), add = TRUE)
+  long_lbls <- c(
+    paste0("Long study outcome dimension with detailed methodological specification number ", sprintf("%02d", 1:54)),
+    paste0(strrep("UnbrokenIdentifierSegment", 10), "_TAIL99")
+  )
+  r_long <- mk_rows(rep("Mega Study (2024)", 55L), long_lbls)
+  info_long <- metaUI:::metaUI_forest_pdf_write(p_long, r_long, "Mega Study (2024)", "r",
+    axis_title = "Correlation r", truncated_caption = TRUE)
+  expect_true(info_long$landscape)
+  expect_equal(c(info_long$width_in, info_long$height_in), c(a4_long, a4_short), tolerance = 1e-6)
+  expect_gt(info_long$pages, 1L)
+  if (requireNamespace("pdftools", quietly = TRUE)) {
+    sz <- pdftools::pdf_pagesize(p_long)
+    expect_equal(c(sz$width[1L], sz$height[1L]), c(841.89, 595.28), tolerance = 1)
+    txts <- pdftools::pdf_text(p_long)
+    expect_match(txts[2L], "Mega Study \\(2024\\) \\(continued\\)")
+    expect_match(paste(txts, collapse = "\n"), "TAIL99", fixed = TRUE)
+    expect_match(txts[1L], "truncated at -1 or 1", fixed = TRUE)
+  }
+
+  # 3. Ratio scale (OR), summary-only rows, and plain PDF fallback without Cairo (0 warnings).
+  p_or <- tempfile(fileext = ".pdf"); on.exit(unlink(p_or), add = TRUE)
+  r_or <- mk_rows(c("Clin (2022)", "Clin (2022)"), c("30-day mortality", "90-day mortality"), scale = "OR")
+  expect_no_warning(expect_message(
+    info_or <- metaUI:::metaUI_forest_pdf_write(p_or, r_or, "Clin (2022)", "OR", use_cairo = FALSE),
+    "plain PDF device"
+  ))
+  expect_false(info_or$cairo)
+  expect_identical(rawToChar(readBin(p_or, "raw", n = 5L)), "%PDF-")
+
+  p_empty <- tempfile(fileext = ".pdf"); on.exit(unlink(p_empty), add = TRUE)
+  r_sum_only <- r_short[r_short$kind == "Model summary", , drop = FALSE]
+  expect_no_warning(info_empty <- metaUI:::metaUI_forest_pdf_write(p_empty, r_sum_only, character(), "SMD"))
+  expect_identical(info_empty$pages, 1L)
 })
