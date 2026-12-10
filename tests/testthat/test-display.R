@@ -378,7 +378,7 @@ test_that("options$primary_note labels a package primary model without duplicati
     pdf_raw <- readBin(pdf_path, "raw", n = 5L)
     expect_identical(rawToChar(pdf_raw), "%PDF-")
     if (requireNamespace("pdftools", quietly = TRUE)) {
-      pdf_txt <- paste(pdftools::pdf_text(pdf_path), collapse = "\n")
+      pdf_txt <- gsub("\u2212", "-", paste(pdftools::pdf_text(pdf_path), collapse = "\n"), fixed = TRUE)
       expect_match(pdf_txt, "Random-Effects Multilevel Model \\(as in paper\\)")
       pages_sz <- pdftools::pdf_pagesize(pdf_path)
       expect_true(all(abs(sort(c(pages_sz$width[1L], pages_sz$height[1L])) - c(595.28, 841.89)) <= 1))
@@ -855,7 +855,7 @@ test_that("base-R Forest PDF uses A4 portrait/landscape adaptively, splits overs
   if (requireNamespace("pdftools", quietly = TRUE)) {
     sz <- pdftools::pdf_pagesize(p_short)
     expect_true(all(abs(c(sz$width[1L], sz$height[1L]) - c(595.28, 841.89)) <= 1))
-    txt <- paste(pdftools::pdf_text(p_short), collapse = "\n")
+    txt <- gsub("\u2212", "-", paste(pdftools::pdf_text(p_short), collapse = "\n"), fixed = TRUE)
     expect_match(txt, "Alpha \\(2020\\)")
     expect_match(txt, "Outcome A")
     expect_match(txt, "Random-Effects Multilevel Model \\(primary\\)")
@@ -876,7 +876,7 @@ test_that("base-R Forest PDF uses A4 portrait/landscape adaptively, splits overs
   if (requireNamespace("pdftools", quietly = TRUE)) {
     sz <- pdftools::pdf_pagesize(p_long)
     expect_true(all(abs(c(sz$width[1L], sz$height[1L]) - c(841.89, 595.28)) <= 1))
-    txts <- pdftools::pdf_text(p_long)
+    txts <- gsub("\u2212", "-", pdftools::pdf_text(p_long), fixed = TRUE)
     expect_match(txts[2L], "Mega Study \\(2024\\) \\(continued\\)")
     expect_match(paste(txts, collapse = "\n"), "TAIL99", fixed = TRUE)
     expect_no_match(paste(txts, collapse = "\n"), paste0(strrep("UnbrokenIdentifierSegment", 10), "_TAIL99"), fixed = TRUE)
