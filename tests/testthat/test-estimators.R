@@ -269,6 +269,19 @@ test_that("the session cache and fit reuse return a fit only for identical data,
   expect_identical(metaUI:::metaUI_reuse_fit(result, models, metaUI:::metaUI_code_multilevel, d, function() stop("unexpected refit")), result$components[[1]])
   other <- d; other$metaUI__effect_size[1] <- .4
   expect_identical(metaUI:::metaUI_reuse_fit(result, models, metaUI:::metaUI_code_multilevel, other, function() "fallback"), "fallback")
+  # Custom extractors reading mod$data columns keep the full data frame, and slim aggregates keep metaUI__es_z for P-curve.
+  d_coh <- d; d_coh$cohort <- rep(1:4, length.out = nrow(d_coh))
+  custom_k <- metaui_default_models()[1, ]; custom_k$k <- "length(unique(mod$data$cohort))"
+  expect_identical(metaUI:::metaUI_fit_models(d_coh, custom_k)$table$k, 4)
+  pdf(NULL); on.exit(dev.off(), add = TRUE)
+  pc_x <- data.frame(study = sprintf("S%02d", 1:20), id = 1L, yi = seq(.45, 1, length.out = 20), vi = .04, N = 100)
+  pc_d <- suppressMessages(prepare_data(pc_x, "study", "yi", variance = "vi", es_id = "id", sample_size = "N", direction = "positive"))
+  pc_m <- tibble::tibble(name = "P-Curve (first value)", aggregated = TRUE, es = "mod$dEstimate",
+    LCL = NA_character_, UCL = NA_character_, k = "mod$kAnalyzed",
+    code = unname(metaUI:::metaUI_default_code["P-Curve (first value)"]))
+  pc_res <- metaUI:::metaUI_fit_models(pc_d, pc_m, aggregation = "first")
+  expect_identical(pc_res$table$status, "ok")
+  expect_true("metaUI__es_z" %in% names(pc_res$df_agg))
 })
 
 test_that("rows reused from session fits equal a fresh metaUI_fit_models() table, missing values and order included", {

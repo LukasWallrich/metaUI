@@ -197,7 +197,7 @@ test_that("the computation comparison reuses fitted rows, keeps one table per se
       app$count$n <- 0L; go <<- go + 1L; session$setInputs(..., go = go); estimatesfiltered()
       cmp <- computations_comparison()
       expect_identical(c(app$count$n, cmp$cache_hit), c(fits, hits), info = paste("go", go))
-      check(app, cmp, df_filtered(), current_source_df())
+      check(app, cmp, df_filtered(), applied_source_df())
     }
     do.call(session$setInputs, default_inputs(app$env))
     # The build saved the default selection's table, so neither calculation is fitted.
@@ -225,7 +225,7 @@ test_that("the computation comparison reuses fitted rows, keeps one table per se
       off$count$n <- 0L; go <<- go + 1L; session$setInputs(..., go = go); estimatesfiltered()
       cmp <- computations_comparison()
       expect_identical(c(off$count$n, cmp$cache_hit), c(fits, hits), info = paste("go", go))
-      check(off, cmp, df_filtered(), current_source_df())
+      check(off, cmp, df_filtered(), applied_source_df())
     }
     do.call(session$setInputs, default_inputs(off$env))
     run(fits = 0L, hits = rep(TRUE, 4))
@@ -243,7 +243,7 @@ test_that("the computation comparison reuses fitted rows, keeps one table per se
     fresh$count$n <- 0L; do.call(session$setInputs, default_inputs(fresh$env)); session$setInputs(go = 1); estimatesfiltered()
     cmp <- computations_comparison()
     expect_identical(c(fresh$count$n, cmp$cache_hit), c(2L, TRUE, TRUE, FALSE, FALSE))
-    check(fresh, cmp, df_filtered(), current_source_df())
+    check(fresh, cmp, df_filtered(), applied_source_df())
   })
 })
 
@@ -325,4 +325,17 @@ test_that("opening results and startup stay slim without eagerly loading model o
   ), probe)
   out <- system2(file.path(R.home("bin"), "Rscript"), probe, stdout = TRUE, stderr = FALSE)
   expect_identical(trimws(paste(out, collapse = "")), "TRUE,FALSE,FALSE,FALSE,FALSE")
+  # If a new upload arrives and filter restoration times out before go runs, exports still match the applied analysis.
+  env <- local_app(path)
+  shiny::testServer(env$server, {
+    do.call(session$setInputs, default_inputs(env)); session$setInputs(go = 1, sesoi = NA_real_)
+    applied_src <- applied_source_df()
+    expect_equal(nrow(data_list()$dataset), nrow(d))
+    replaced <- d[1:4, , drop = FALSE]
+    state_values$uploaded_data <- replaced
+    state_values$pending_upload_filters <- NULL
+    expect_identical(applied_source_df(), applied_src)
+    expect_equal(nrow(data_list()$dataset), nrow(d))
+    expect_equal(nrow(selected_export()), nrow(d))
+  })
 })

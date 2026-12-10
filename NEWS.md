@@ -1,6 +1,6 @@
 # metaUI 0.2.0.9041
 
-- Generated apps start much lighter and retain less memory per session without changing any estimates. `opening_results.rds` and session caches now hash selection keys, drop raw `rma.mv` objects once their variance components and leave-one-out blocks are extracted, keep only core analysis columns in built-in study-level aggregates, and no longer clone the full source dataset onto every filtered selection. Startup checks verify dependencies without eagerly loading `Matrix`, `metafor`, `ggplot2`, or `plotly` until a visitor triggers a refit or plot. On the diversity reference app (2,638 effects), `opening_results.rds` shrank from 8.6 MB to 105 KB and cold boot dropped from 371 MiB to 121 MiB, with bit-identical results across all workbook sheets.
+- Generated apps start much lighter and retain less memory per session without changing any estimates. `opening_results.rds` and session caches now hash selection keys, drop raw `rma.mv` objects once their variance components and leave-one-out blocks are extracted, keep only core analysis columns in built-in study-level aggregates, and no longer clone the full source dataset onto every filtered selection. Startup checks verify dependencies without eagerly loading `Matrix`, `metafor`, or `ggplot2` before the first request. On the diversity reference app (2,638 effects), `opening_results.rds` shrank from 8.6 MB to 105 KB and memory before the first request dropped from 371 MiB to 121 MiB, with bit-identical results across all workbook sheets.
 
 # metaUI 0.2.0.9040
 

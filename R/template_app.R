@@ -616,10 +616,12 @@ glue_string <- ('
   </FILTER>
 
   current_source_df <- function() if (is.null(state_values$uploaded_data)) metaUI__df else state_values$uploaded_data
+  applied_source_df <- function() if (is.null(state_values$applied_source_data)) metaUI__df else state_values$applied_source_data
 
   df_reactive <- reactive({
     applied_filters <- capture_filters()
     df <- current_source_df()
+    state_values$applied_source_data <- df
 
 
     source_df <- df
@@ -1407,7 +1409,7 @@ glue_string <- ('
   comparison_key <- function(df) {
     dh <- if (is.character(df) && length(df) == 1L) df else {
       if (comparison_shared_key) {
-        df <- metaUI_select_computation(df, "primary", contract = current_source_df())
+        df <- metaUI_select_computation(df, "primary", contract = applied_source_df())
         applied <- attr(df, "metaUI_applied_filters")
         if (!is.null(applied)) applied$selection[applied$id == "computation"] <- "primary"
         attr(df, "metaUI_applied_filters") <- applied
@@ -1458,7 +1460,7 @@ glue_string <- ('
     choices <- metaUI_computations(metaUI__df)
     peekers <- list(attr(fit_cached, "peek_model"), attr(subset_fit_cache, "peek_model"))
     table <- do.call(rbind, lapply(seq_along(choices), function(i) {
-      result <- metaUI_fit_rows(metaUI_select_computation(df, unname(choices[i]), contract = current_source_df()), comparison_models,
+      result <- metaUI_fit_rows(metaUI_select_computation(df, unname(choices[i]), contract = applied_source_df()), comparison_models,
         correlation_dependent, aggregation_method[1], prediction_level, peekers = peekers)
       data.frame(computation = names(choices)[i], result, row.names = NULL)
     }))
@@ -2987,7 +2989,7 @@ glue_string <- ('
 
     list(
       instructions = metaUI_workbook_instructions(metaUI__df),
-      dataset = metaUI_workbook_dataset(current_source_df(), metaUI__df),
+      dataset = metaUI_workbook_dataset(applied_source_df(), metaUI__df),
       summary = if (nrow(df_filtered())) metaUI_truncation_label(as.data.frame(estimates_table_sync()), value_bounds) else data.frame(status = "unsupported", reason = "No eligible rows selected"),
       filters = filter_selections,
       computations = if (length(metaUI_computation_specs(metaUI__df)) && nrow(df_filtered())) metaUI_truncation_label(computations_comparison(), value_bounds) else data.frame(computation = "As supplied"),
@@ -3010,7 +3012,7 @@ glue_string <- ('
   selected_export <- reactive({
     req(is.null(state_values$pending_upload_filters))
     df <- df_filtered()
-    metaUI_selected_data(df, current_source_df(), metaUI__df)
+    metaUI_selected_data(df, applied_source_df(), metaUI__df)
   })
 
   output$executeSelectedXlsx <- downloadHandler(
@@ -3070,7 +3072,7 @@ glue_string <- ('
     req(is.null(state_values$pending_upload_filters))
     df <- df_filtered()
     metaUI_reproduction_code(format, applied = attr(df, "metaUI_applied_filters"), filters = filters,
-      source = metaUI_workbook_dataset(current_source_df(), metaUI__df), built = metaUI__df, models = models_to_run,
+      source = metaUI_workbook_dataset(applied_source_df(), metaUI__df), built = metaUI__df, models = models_to_run,
       estimates = if (nrow(df)) estimates_table_sync() else NULL,
       settings = list(dataset_name = dataset_name, workbook = workbook_name(), primary_model = primary_model, primary_note = primary_note,
         correlation = correlation_dependent, aggregation = aggregation_method[1], prediction_level = prediction_level,

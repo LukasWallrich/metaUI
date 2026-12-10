@@ -1500,9 +1500,9 @@ metaUI_puni_star_interval <- function(mod, df, level = .90, alpha = .05) {
 # from the same study correlate at the app's within-study correlation (metaUI_fit_models attaches
 # it), .6 if none, as for RVE and the study-level averages.
 metaUI_multilevel_fit <- function(df, rho = attr(df, "metaUI_correlation")) {
-  d_slim <- df[c("metaUI__study_id", "metaUI__effect_id")]
+  fit_df <- if (isTRUE(attr(df, "metaUI_slim_fit"))) df[c("metaUI__study_id", "metaUI__effect_id")] else df
   metafor::rma.mv(df$metaUI__effect_size, V = metaUI_che_vcov(df, rho),
-    random = ~ 1 | metaUI__study_id/metaUI__effect_id, data = d_slim,
+    random = ~ 1 | metaUI__study_id/metaUI__effect_id, data = fit_df,
     test = "t", dfs = "contain", method = "REML", sparse = nrow(df) > 250)
 }
 metaUI_che_vcov <- function(df, rho = attr(df, "metaUI_correlation")) {
@@ -1876,7 +1876,7 @@ metaUI_aggregate <- function(df, correlation = .6, method = "unweighted", slim =
   first_idx <- vapply(groups, `[[`, integer(1), 1L)
   if (isTRUE(slim)) {
     keep_cols <- intersect(c("metaUI__study_id", "metaUI__effect_id", "metaUI__effect_size",
-      "metaUI__variance", "metaUI__se", "metaUI__es_type", "metaUI__display_scale",
+      "metaUI__variance", "metaUI__se", "metaUI__es_z", "metaUI__es_type", "metaUI__display_scale",
       "metaUI__direction", "metaUI__pvalue", "metaUI__N", "metaUI__es_label",
       "metaUI__article_label"), names(df))
     out <- as.data.frame(df[first_idx, keep_cols, drop = FALSE], stringsAsFactors = FALSE)
@@ -2084,6 +2084,7 @@ metaUI_fit_one_model <- function(spec, ctx, correlation = .6, prediction_level =
     reason <- tryCatch({
       env <- new.env(parent = parent_env)
       env$df <- x
+      if (!spec$aggregated && metaUI_models_builtin_only(spec)) attr(env$df, "metaUI_slim_fit") <- TRUE
       attr(env$df, "metaUI_correlation") <- correlation
       # Reflect the inputs only for explicitly directional, right-sided models.
       reflected <- metaUI_model_role(spec) %in% c("P-uniform star", "Hedges-Vevea Selection Model") && x$metaUI__direction[1] == "negative"
@@ -2493,7 +2494,7 @@ metaUI_bg_spawn <- function(df, models, correlation = .6, aggregation = "unweigh
     '      if (file.exists(fn)) source(fn, local = work_env)',
     '    }',
     '    if (file.exists(cancel_path)) return(invisible(NULL))',
-    '    ctx <- work_env$metaUI_fit_prepare(job$df, job$correlation, job$aggregation, slim_agg = TRUE)',
+    '    ctx <- work_env$metaUI_fit_prepare(job$df, job$correlation, job$aggregation, slim_agg = work_env$metaUI_models_builtin_only(job$models))',
     '    todo <- setdiff(job$order_idx, job$done_idx)',
     '    for (i in todo) {',
     '      if (file.exists(cancel_path)) return(invisible(NULL))',
