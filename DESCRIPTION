@@ -55,6 +55,7 @@ Suggests:
     puniform,
     ragg,
     readxl,
+    renv,
     RhpcBLASctl,
     rmarkdown,
     robumeta,
