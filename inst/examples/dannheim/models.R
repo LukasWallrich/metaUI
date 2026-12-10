@@ -30,14 +30,7 @@ models_to_run <- dplyr::bind_rows(
     UCL90 = predict(mod, level = 90)$ci.ub),
 
   metaui_model("P-uniform star", aggregated = TRUE,
-    fit = puniform::puni_star(
-      yi = df$metaUI__effect_size,
-      vi = df$metaUI__variance,
-      alpha = 0.05,
-      side = "right",
-      method = "ML",
-      boot = FALSE
-    ),
+    fit = metaUI_puni_star_fit(df),
     es = mod$est, LCL = mod$ci.lb, UCL = mod$ci.ub, k = mod$k,
     LCL90 = metaUI_puni_star_interval(mod, df)[1],
     UCL90 = metaUI_puni_star_interval(mod, df)[2]),

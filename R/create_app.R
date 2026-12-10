@@ -6,12 +6,14 @@ declared_imports <- function() {
 }
 
 # Inspect trusted author code, including helpers in an author model file.
-models_use_meta <- function(code) {
+models_use_package <- function(code, pkg) {
+  code <- code[!is.na(code) & nzchar(code)]
+  if (!length(code)) return(FALSE)
   parsed <- tryCatch(parse(text = code, keep.source = TRUE), error = function(e) NULL)
   if (is.null(parsed))
-    return(any(grepl("\\bmeta\\s*::|(?:library|require|requireNamespace)\\s*\\(\\s*['\"]?meta(?:['\"]|\\s*[,\\)])", code, perl = TRUE)))
+    return(any(grepl(paste0("\\b", pkg, "\\s*::|(?:library|require|requireNamespace)\\s*\\(\\s*['\"]?", pkg, "(?:['\"]|\\s*[,\\)])"), code, perl = TRUE)))
   tokens <- utils::getParseData(parsed)
-  if (any(tokens$token == "SYMBOL_PACKAGE" & tokens$text == "meta")) return(TRUE)
+  if (any(tokens$token == "SYMBOL_PACKAGE" & tokens$text == pkg)) return(TRUE)
   uses <- function(expr) {
     if (!is.call(expr) && !is.expression(expr)) return(FALSE)
     if (is.call(expr)) {
@@ -19,8 +21,8 @@ models_use_meta <- function(code) {
       if (is.call(fun) && identical(fun[[1]], as.name("::"))) fun <- fun[[3]]
       if (is.symbol(fun) && as.character(fun) %in% c("library", "require", "requireNamespace")) {
         args <- as.list(expr)[-1L]
-        pkg <- if ("package" %in% names(args)) args$package else if (length(args)) args[[1]] else NULL
-        if ((is.symbol(pkg) || is.character(pkg)) && identical(as.character(pkg), "meta")) return(TRUE)
+        arg_pkg <- if ("package" %in% names(args)) args$package else if (length(args)) args[[1]] else NULL
+        if ((is.symbol(arg_pkg) || is.character(arg_pkg)) && identical(as.character(arg_pkg), pkg)) return(TRUE)
       }
     }
     any(vapply(as.list(expr), function(x) {
@@ -30,20 +32,22 @@ models_use_meta <- function(code) {
   uses(parsed)
 }
 
+models_use_meta <- function(code) models_use_package(code, "meta")
+
 # Used only inside generated apps and the model fits they run; listed in Suggests.
-# meta is added only when author model code uses it.
-metaUI_app_suggests <- c("clubSandwich", "DT", "ggplot2", "puniform", "readxl",
+# meta and puniform are added only when author model code uses them directly.
+metaUI_app_suggests <- c("clubSandwich", "DT", "ggplot2", "readxl",
   "robumeta", "shinycssloaders", "shinyjs", "weightr", "writexl", "zcurve")
 
-app_dependencies <- function(meta = FALSE) {
-  sort(unique(c(declared_imports(), metaUI_app_suggests, if (meta) "meta")))
+app_dependencies <- function(meta = FALSE, puniform = FALSE) {
+  sort(unique(c(declared_imports(), metaUI_app_suggests, if (meta) "meta", if (puniform) "puniform")))
 }
 
 # Oldest versions that generated apps work with, as DESCRIPTION declares them.
 metaUI_app_minimums <- c(ggplot2 = "3.5.0", meta = "7.0.0")
 
-missing_app_packages <- function(meta = FALSE) {
-  pkgs <- app_dependencies(meta)
+missing_app_packages <- function(meta = FALSE, puniform = FALSE) {
+  pkgs <- app_dependencies(meta, puniform = puniform)
   missing <- pkgs[!vapply(pkgs, requireNamespace, logical(1), quietly = TRUE)]
   old <- intersect(setdiff(pkgs, missing), names(metaUI_app_minimums))
   old <- old[vapply(old, function(p) utils::packageVersion(p) < metaUI_app_minimums[[p]], logical(1))]
@@ -52,8 +56,8 @@ missing_app_packages <- function(meta = FALSE) {
 
 metaUI_app_ready <- function() !length(missing_app_packages())
 
-check_app_packages <- function(meta = FALSE) {
-  missing <- missing_app_packages(meta)
+check_app_packages <- function(meta = FALSE, puniform = FALSE) {
+  missing <- missing_app_packages(meta, puniform = puniform)
   minimums <- metaUI_app_minimums[intersect(missing, names(metaUI_app_minimums))]
   if (length(missing)) stop("Generated apps need packages that are not installed",
     if (length(minimums)) paste0(" or older than they need (", paste0(names(minimums), " >= ", minimums, collapse = ", "), ")"), ": ",
@@ -96,6 +100,7 @@ metaUI_exclusions_html <- function(report) {
 #' used in the default configuration. To display different packages (e.g., because you added/removed models), pass
 #' a character vector with all packages to display.
 #' @param meta Does author model code use meta? If so, the default list includes it.
+#' @param puniform Does author model code use puniform directly? If so, the default list includes it.
 #'
 #' @returns HTML code for the `About` panel of the Shiny app
 #'
@@ -103,7 +108,7 @@ metaUI_exclusions_html <- function(report) {
 
 
 create_about <- function(dataset_name, date = format(Sys.Date(), "%d %b %Y"), citation = "", osf_link = "", contact = "", list_packages = TRUE,
-                         meta = FALSE) {
+                         meta = FALSE, puniform = FALSE) {
   to_text <- function(x, default = "") {
     if (is.null(x) || !length(x) || is.na(x[1])) default else as.character(x[1])
   }
@@ -121,7 +126,7 @@ create_about <- function(dataset_name, date = format(Sys.Date(), "%d %b %Y"), ci
 
   show_packages <- FALSE
   if (isTRUE(list_packages)) {
-    req_packages <- app_dependencies(meta)
+    req_packages <- app_dependencies(meta, puniform = puniform)
     show_packages <- length(req_packages) > 0L
   } else if (is.character(list_packages)) {
     req_packages <- list_packages[!is.na(list_packages) & nzchar(list_packages)]
@@ -206,7 +211,7 @@ create_about <- function(dataset_name, date = format(Sys.Date(), "%d %b %Y"), ci
 #'   - `correlation_dependent` Numeric, at least 0 and below 1. The assumed correlation between the sampling errors of effects from the same study, used to compute the sampling variance of study-level averages, in the multilevel (CHE) model and for the RVE weights. Defaults to .6.
 #'   - `aggregation_method` Character. How multiple effects from the same study are combined for study-level models (bias analyses, the opt-in Bayesian model) and combined forest-plot rows: `"unweighted"` (default; unweighted study-level mean with correlated sampling variance, Borenstein et al., 2009, matching `metafor::aggregate.escalc(..., weighted = FALSE)`), `"gls"` (inverse-covariance GLS average, matching `metafor::aggregate.escalc(..., weighted = TRUE)`; assumes zero within-study heterogeneity and warns when negative weights arise), or `"first"` (first selected effect per study).
 #' @inheritParams create_about
-#' @inheritDotParams create_about -dataset_name -meta
+#' @inheritDotParams create_about -dataset_name -meta -puniform
 #'
 #' @details
 #' Use `generate_shiny(static_folder = ...)` to generate and publish static files
@@ -371,10 +376,12 @@ generate_shiny <- function(dataset, dataset_name, eff_size_type_label = NA,
   }
   metaUI_check_models(models_to_run, if (is.character(models)) models)
 
-  uses_meta <- models_use_meta(c(models_to_run$code,
-    if (is.character(models)) readLines(models, warn = FALSE)))
+  model_code_all <- c(models_to_run$code, models_to_run$es, models_to_run$LCL, models_to_run$UCL,
+    models_to_run$LCL90, models_to_run$UCL90, if (is.character(models)) readLines(models, warn = FALSE))
+  uses_meta <- models_use_package(model_code_all, "meta")
+  uses_puniform <- models_use_package(model_code_all, "puniform")
   about <- do.call(create_about, c(list(dataset_name = dataset_name,
-    meta = uses_meta), about_args))
+    meta = uses_meta, puniform = uses_puniform), about_args))
   bayesian <- metaUI_bayesian_options(bayesian, dataset$metaUI__es_type[1])
   # The plain random-effects model treats effects as independent; it cannot take nested data.
   if (any(models_to_run$code %in% metaUI_code_random & (models_to_run$aggregated %in% FALSE)) && anyDuplicated(dataset$metaUI__study_id))
@@ -388,7 +395,7 @@ generate_shiny <- function(dataset, dataset_name, eff_size_type_label = NA,
     models_to_run <- dplyr::bind_rows(models_to_run, metaUI_bayesian_spec(bayesian))
   }
   opts$bayesian <- bayesian
-  check_app_packages(uses_meta)
+  check_app_packages(uses_meta, puniform = uses_puniform)
   if (!is.null(primary_model) && (!is.character(primary_model) || length(primary_model) != 1L ||
       is.na(primary_model) || sum(models_to_run$name == primary_model) != 1L))
     stop("primary_model must name exactly one model in models_to_run: ", paste(models_to_run$name, collapse = "; "))
@@ -558,7 +565,7 @@ generate_shiny <- function(dataset, dataset_name, eff_size_type_label = NA,
   file.copy(system.file("template_code", "analysis.R", package = "metaUI"),
             file.path(save_to_folder, "analysis.R"), overwrite = TRUE)
   jsonlite::write_json(report, file.path(save_to_folder, "validation.json"), auto_unbox = TRUE, pretty = TRUE, na = "null")
-  dependencies <- app_dependencies(uses_meta)
+  dependencies <- app_dependencies(uses_meta, puniform = uses_puniform)
   versions <- data.frame(package = dependencies,
     version = vapply(dependencies, function(x) as.character(utils::packageVersion(x)), character(1)))
   utils::write.csv(versions, file.path(save_to_folder, "dependencies.csv"), row.names = FALSE)
@@ -575,7 +582,7 @@ generate_shiny <- function(dataset, dataset_name, eff_size_type_label = NA,
     citation = if (is.null(about_args$citation)) "" else as.character(about_args$citation), intro = if (is.null(opts$intro)) "" else as.character(opts$intro)), file.path(save_to_folder, "labels_and_options.R"))
   writeLines(ui, file.path(save_to_folder, "ui.R"))
   writeLines(server, file.path(save_to_folder, "server.R"))
-  writeLines(generate_global.R(eff_size_type_label, uses_meta), file.path(save_to_folder, "global.R"))
+  writeLines(generate_global.R(eff_size_type_label, uses_meta, uses_puniform), file.path(save_to_folder, "global.R"))
   saveRDS(dataset, file.path(save_to_folder, "dataset.rds"))
   opening_precompute(save_to_folder, enabled = opts$opening_results)
   metaUI_write_manifest(save_to_folder)
@@ -651,15 +658,16 @@ metaUI_check_destination <- function(folder, overwrite = FALSE, flag = "overwrit
 #'
 #' @noRd
 
-generate_global.R <- function(metaUI_eff_size_type_label, uses_meta = FALSE) {
-  req_packages <- app_dependencies(uses_meta)
-
+generate_global.R <- function(metaUI_eff_size_type_label, uses_meta = FALSE, uses_puniform = FALSE) {
+  req_packages <- app_dependencies(uses_meta, puniform = uses_puniform)
+  pkg_list_code <- paste(sprintf('"%s"', req_packages), collapse = ", ")
+  req_hints <- paste(sprintf('    requireNamespace("%s", quietly = TRUE)', req_packages), collapse = "\n")
 
   minimums <- metaUI_app_minimums[c("ggplot2", if (uses_meta) "meta")]
   meta_check <- paste0("if (utils::packageVersion('", names(minimums), "') < '", minimums, "') stop('", names(minimums), " >= ", minimums,
     " is required; install dependencies before launch.')", collapse = "\n")
   label_code <- paste(deparse(as.character(metaUI_eff_size_type_label)), collapse = "\n")
-  glue::glue("
+  out <- glue::glue("
 
   # To launch the app manually, use shiny::shinyAppDir(YOURPATH) or the Run App button in RStudio
 
@@ -674,14 +682,14 @@ generate_global.R <- function(metaUI_eff_size_type_label, uses_meta = FALSE) {
     try(getExportedValue(blas_control, \"blas_set_num_threads\")(1), silent = TRUE)
 
   # Ensure required packages are installed without eagerly loading every namespace at startup.
-  metaUI_missing_pkgs <- c({paste(sprintf('\"%s\"', req_packages), collapse = ", ")})
+  metaUI_missing_pkgs <- c({pkg_list_code})
   metaUI_missing_pkgs <- metaUI_missing_pkgs[!nzchar(vapply(metaUI_missing_pkgs, function(p) system.file(package = p), character(1)))]
   if (length(metaUI_missing_pkgs))
     stop(\"Missing dependency: \", metaUI_missing_pkgs[1L], \". Install dependencies before launching; see dependencies.csv.\", call. = FALSE)
   rm(metaUI_missing_pkgs)
   if (FALSE) {{
     # Static dependency hints for shinylive and rsconnect discovery without eager loading.
-    {purrr::map_chr(req_packages, ~ glue::glue('requireNamespace(\"{.x}\", quietly = TRUE)')) %>% glue::glue_collapse(sep = '\n    ')}
+{req_hints}
   }}
   {meta_check}
 
@@ -736,7 +744,8 @@ generate_global.R <- function(metaUI_eff_size_type_label, uses_meta = FALSE) {
   ui <- source(file.path(f, 'ui.R'), local = TRUE, keep.source = FALSE)  %>% purrr::pluck('value')
   if (!grepl(\"emscripten\", R.version$os)) {{
     for (metaUI_fn in c(\"metaUI_rve_ce\", \"metaUI_che_vcov_sparse\", \"metaUI_cr2_contrast_df\",
-        \"metaUI_aggregate\", \"metaUI_loo_blocks\", \"metaUI_loo_estimates\", \"metaUI_bayesian_grid\")) {{
+        \"metaUI_aggregate\", \"metaUI_loo_blocks\", \"metaUI_loo_estimates\", \"metaUI_bayesian_grid\",
+        \"metaUI_puni_star_ll\", \"metaUI_puni_star_fit\")) {{
       if (exists(metaUI_fn, inherits = FALSE) && is.function(get(metaUI_fn, inherits = FALSE)))
         assign(metaUI_fn, compiler::cmpfun(get(metaUI_fn, inherits = FALSE)))
     }}
@@ -762,6 +771,8 @@ generate_global.R <- function(metaUI_eff_size_type_label, uses_meta = FALSE) {
   metaUI__df <- readRDS(file.path(f, 'dataset.rds'))
   metaUI_dataset_key <- unname(tools::md5sum(file.path(f, 'dataset.rds')))
 ")
+  stopifnot(length(out) == 1L)
+  out
 }
 
 

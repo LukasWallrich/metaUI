@@ -125,6 +125,8 @@ test_that("the study-by-study RVE gives robumeta::robu()'s estimates without eff
   big_fit <- metaUI:::metaUI_rve_ce(big$yi, big$vi, big$study, .6)
   expect_lt(peak_mb() - base, 40)
   expect_true(is.finite(big_fit$reg_table$dfs) && big_fit$reg_table$dfs > 100)
+  expect_identical(environment(big_fit$ml), baseenv())
+  expect_lt(length(serialize(big_fit, NULL)), 50000L)
   # The app's fit: same object parts, read the same way, and printable with robumeta's method.
   d <- prepared(fixture())
   fit <- metaUI:::metaUI_rve_fit(d)
@@ -146,6 +148,45 @@ test_that("directional models need a declared direction and match puniform and w
   minus <- fit(prepared(x, direction = "negative"), renamed)$table
   expect_equal(minus$status, plus$status)
   expect_equal(c(minus$es, minus$LCL), c(-plus$es, -plus$UCL), tolerance = 1e-8)
+})
+
+test_that("vectorized ML p-uniform* matches puniform::puni_star across sides, alpha, and edge cases", {
+  skip_if_not_installed("puniform")
+  fields <- c("est", "ci.lb", "ci.ub", "L.0", "pval.0", "tau2", "tau2.lb", "tau2.ub", "L.het", "pval.het", "ksig", "k")
+  check_case <- function(yi, vi, side = "right", alpha = 0.05) {
+    df <- data.frame(metaUI__effect_size = yi, metaUI__variance = vi)
+    ref <- suppressWarnings(puniform::puni_star(yi = yi, vi = vi, alpha = alpha, side = side, method = "ML", boot = FALSE))
+    got <- suppressWarnings(metaUI:::metaUI_puni_star_fit(df, alpha = alpha, side = side))
+    expect_s3_class(got, "puni_staroutput")
+    expect_lt(length(serialize(got, NULL)), 20000L)
+    for (f in fields) {
+      if (is.na(ref[[f]])) expect_true(is.na(got[[f]]), info = f)
+      else expect_equal(got[[f]], ref[[f]], tolerance = 1e-10, info = f)
+    }
+    if (is.finite(ref$ci.lb) && is.finite(ref$ci.ub)) {
+      expect_equal(metaUI:::metaUI_puni_star_interval(got, df, level = .95, alpha = alpha),
+        c(ref$ci.lb, ref$ci.ub), tolerance = 1e-6)
+    }
+    got
+  }
+  set.seed(42)
+  yi_het <- rnorm(20, 0.4, 0.25); vi_het <- runif(20, 0.01, 0.08)
+  check_case(yi_het, vi_het, side = "right", alpha = 0.05)
+  check_case(-yi_het, vi_het, side = "left", alpha = 0.05)
+  check_case(yi_het, vi_het, side = "right", alpha = 0.10)
+  check_case(rnorm(12, 0.5, 0.01), rep(0.05, 12), side = "right", alpha = 0.05) # tau2 = 0 boundary
+  check_case(rep(-0.1, 10) + rnorm(10, 0, 0.05), rep(0.05, 10))                  # 0 significant studies
+  check_case(rep(1.2, 10) + rnorm(10, 0, 0.05), rep(0.02, 10))                   # all significant studies
+  check_case(rep(0.3, 10), rep(0.04, 10))                                        # constant yi (NA upper CI)
+  # Legacy puniform::puni_star() specs still resolve to the built-in P-uniform star role.
+  legacy_spec <- metaui_model("Legacy P-uniform", aggregated = TRUE,
+    fit = puniform::puni_star(yi = df$metaUI__effect_size, vi = df$metaUI__variance, alpha = .05, side = "right", method = "ML", boot = FALSE),
+    es = mod$est, LCL = mod$ci.lb, UCL = mod$ci.ub, k = mod$k)
+  expect_identical(metaUI:::metaUI_model_role(legacy_spec), "P-uniform star")
+  # Edge guards for metaUI_puni_star_fit() and metaUI_puni_star_interval().
+  expect_error(metaUI:::metaUI_puni_star_fit(data.frame(metaUI__effect_size = 0.2, metaUI__variance = 0.04)), "at least two")
+  expect_identical(metaUI:::metaUI_puni_star_interval(list(est = NA_real_, tau2 = 0),
+    data.frame(metaUI__effect_size = c(0.2, 0.3), metaUI__variance = c(0.04, 0.05))), c(NA_real_, NA_real_))
 })
 
 test_that("PET-PEESE matches WLS and reports PEESE only when PET's intercept shows an effect", {

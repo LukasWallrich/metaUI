@@ -47,6 +47,7 @@ test_that("exported R code reproduces filtered, alternative and empty selections
   app_dir <- file.path(root, "app")
   suppressMessages(generate_shiny(d, "Export: fixture", models = models, primary_model = "Fixed effect (author helper)",
     options = list(aggregation_method = "gls", correlation_dependent = .3, opening_results = FALSE), save_to_folder = app_dir, launch_app = FALSE))
+  expect_true("puniform" %in% utils::read.csv(file.path(app_dir, "dependencies.csv"), stringsAsFactors = FALSE)$package)
   env <- local_app(app_dir); runs <- file.path(root, c("filtered", "empty")); for (r in runs) dir.create(r)
   shiny::testServer(env$server, {
     session$setInputs(outliers_z_scores = c(-1.8, 2.2), metaUI__filter_Year = c(2003, 2014),

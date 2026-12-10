@@ -1,7 +1,7 @@
 Type: Package
 Package: metaUI
 Title: Create 'Shiny' Apps for the Exploration of Meta-Analytic Datasets
-Version: 0.2.0.9044
+Version: 0.2.0.9045
 Authors@R: c(
     person("Lukas", "Wallrich", , "lukas.wallrich@gmail.com", role = c("aut", "cre", "cph"),
            comment = c(ORCID = "0000-0003-2121-5177")),
@@ -10,7 +10,9 @@ Authors@R: c(
     person("Mathias", "Harrer", , "mathias.h.harrer@gmail.com", role = c("ctb", "cph"),
            comment = c(ORCID = "0000-0001-7016-2687", "Author of included p-curve code and related helper functions (from dmetar package)")),
     person("Guido", "Schwarzer", role = c("ctb", "cph"),
-           comment = "Author of the trim-and-fill code adapted from the meta package")
+           comment = "Author of the trim-and-fill code adapted from the meta package"),
+    person("Robbie C.M.", "van Aert", role = c("ctb", "cph"),
+           comment = "Author of the ML p-uniform* code adapted from the puniform package")
   )
 Description: Readers of meta-analyses are often interested in how
     analytical choices influence results, or what the effects are for

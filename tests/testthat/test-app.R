@@ -315,6 +315,18 @@ test_that("opening results and startup stay slim without eagerly loading model o
   expect_null(saved$fit$value[["fit_data"]])
   expect_null(saved$fit$value$fits[[1]])
   expect_false("extra_note" %in% names(saved$fit$value$df_agg))
+  expect_lt(length(serialize(saved, NULL)), 150000L)
+  # generate_global.R() must return a single scalar string (no glue vector recycling across packages).
+  expect_length(metaUI:::generate_global.R("Correlation (r)"), 1L)
+  global_lines <- readLines(file.path(path, "global.R"))
+  expect_identical(sum(grepl("^\\s*metaUI_missing_pkgs <- c\\(", global_lines)), 1L)
+  expect_lt(length(global_lines), 200L)
+  # Default apps no longer require puniform unless author model code calls it directly.
+  deps_default <- utils::read.csv(file.path(path, "dependencies.csv"), stringsAsFactors = FALSE)$package
+  expect_false("puniform" %in% deps_default)
+  expect_true("puniform" %in% metaUI:::app_dependencies(puniform = TRUE))
+  expect_true(metaUI:::models_use_package("puniform::puni_star(yi = 1, vi = 1)", "puniform"))
+  expect_false(metaUI:::models_use_package("metaUI_puni_star_fit(df)", "puniform"))
   # Sourcing global.R in a fresh R session loads opening_results.rds without loading Matrix, metafor or ggplot2.
   probe <- tempfile(fileext = ".R"); on.exit(unlink(probe), add = TRUE)
   writeLines(c(
@@ -358,6 +370,8 @@ test_that("generated apps precompile hot kernels, drop template srcrefs, guard J
   env <- local_app(path)
   expect_null(attr(env$server, "srcref"))
   expect_true(any(grepl("^<bytecode:", utils::capture.output(print(env$metaUI_rve_ce)))))
+  expect_true(any(grepl("^<bytecode:", utils::capture.output(print(env$metaUI_puni_star_ll)))))
+  expect_true(any(grepl("^<bytecode:", utils::capture.output(print(env$metaUI_puni_star_fit)))))
   expect_match(env$models_to_run$code[1], "# keep author comment", fixed = TRUE)
   expect_identical(compiler::enableJIT(-1), jit_before)
   shiny::testServer(env$server, {
