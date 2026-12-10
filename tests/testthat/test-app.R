@@ -326,7 +326,24 @@ test_that("opening results and startup stay slim without eagerly loading model o
   expect_false("puniform" %in% deps_default)
   expect_true("puniform" %in% metaUI:::app_dependencies(puniform = TRUE))
   expect_true(metaUI:::models_use_package("puniform::puni_star(yi = 1, vi = 1)", "puniform"))
+  expect_true(metaUI:::models_use_package("`::`(puniform, puni_star)", "puniform"))
+  expect_true(metaUI:::models_use_package("function(x = requireNamespace('puniform')) x", "puniform"))
+  expect_false(metaUI:::models_use_package(c("# puniform::foo", "x <- ("), "puniform"))
   expect_false(metaUI:::models_use_package("metaUI_puni_star_fit(df)", "puniform"))
+  if (requireNamespace("renv", quietly = TRUE)) {
+    scanned <- unique(getExportedValue("renv", "dependencies")(path, progress = FALSE)$Package)
+    expect_false("puniform" %in% scanned)
+    expect_false("plotly" %in% scanned)
+  }
+  # Author puniform usage in any executable model field (including k) adds puniform to dependencies.csv.
+  if (requireNamespace("puniform", quietly = TRUE)) {
+    k_mod <- metaui_model("K uses puniform", aggregated = TRUE,
+      fit = metaUI_univariate(df$metaUI__effect_size, df$metaUI__se),
+      es = mod$b, LCL = mod$ci.lb, UCL = mod$ci.ub, k = { requireNamespace("puniform"); mod$k })
+    k_app <- build_fixture_app(d, "K dep check", models = k_mod, options = list(opening_results = FALSE))
+    k_deps <- utils::read.csv(file.path(k_app, "dependencies.csv"), stringsAsFactors = FALSE)$package
+    expect_true("puniform" %in% k_deps)
+  }
   # Sourcing global.R in a fresh R session loads opening_results.rds without loading Matrix, metafor or ggplot2.
   probe <- tempfile(fileext = ".R"); on.exit(unlink(probe), add = TRUE)
   writeLines(c(

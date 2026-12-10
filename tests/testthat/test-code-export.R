@@ -30,7 +30,7 @@ expect_reproduces <- function(result, app) {
 }
 
 test_that("exported R code reproduces filtered, alternative and empty selections under GLS aggregation", {
-  skip_on_cran(); skip_without_app_packages()
+  skip_on_cran(); skip_without_app_packages(); skip_if_not_installed("puniform")
   root <- tempfile(); dir.create(root); on.exit(unlink(root, recursive = TRUE))
   models <- file.path(root, "author-models.R")
   writeLines(c("fixed_level <- 95",
@@ -109,9 +109,14 @@ test_that("code helpers write exact numbers and collect packages and functions t
   quoted <- "x <- quote(puniform::puni_star(1)); y <- metafor::rma(1)"
   expect_identical(metaUI:::metaUI_code_packages(quoted, skip_quoted = TRUE), "metafor")
   expect_identical(metaUI:::metaUI_code_packages(quoted), c("metafor", "puniform"))  # author code may eval() it
+  expect_identical(metaUI:::metaUI_code_packages(c("requireNamespace('puniform')", "library(\n  weightr\n)", "function(x = requireNamespace('meta')) x")), c("meta", "puniform", "weightr"))
+  expect_identical(metaUI:::metaUI_code_packages("`::`(puniform, puni_star)"), "puniform")
   expect_setequal(metaUI:::metaUI_code_names(quote(vapply(list(a = quote(pcurve_fit(df))), fmt, character(1)))), c("vapply", "list", "fmt", "character"))
   expect_true("helper" %in% metaUI:::metaUI_code_names(quote(function(x, f = helper) x[, 1])))
   defs <- metaUI:::metaUI_code_definitions(system.file("template_code", c("helpers.R", "analysis.R", "dmetar_contributions.R"), package = "metaUI"))
   expect_false("pcurve" %in% names(metaUI:::metaUI_code_closure("metaUI_fit_models", defs)))
   expect_true("pcurve" %in% names(metaUI:::metaUI_code_closure(c("metaUI_fit_models", "metaUI_pcurve_fit"), defs)))
+  puni_closure <- metaUI:::metaUI_code_closure("metaUI_puni_star_fit", defs)
+  expect_true(all(c("metaUI_puni_star_fit", "metaUI_puni_star_ll") %in% names(puni_closure)))
+  expect_match(puni_closure$metaUI_puni_star_fit$text, "Robbie C\\.M\\. van Aert")
 })

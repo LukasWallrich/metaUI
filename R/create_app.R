@@ -9,27 +9,12 @@ declared_imports <- function() {
 models_use_package <- function(code, pkg) {
   code <- code[!is.na(code) & nzchar(code)]
   if (!length(code)) return(FALSE)
-  parsed <- tryCatch(parse(text = code, keep.source = TRUE), error = function(e) NULL)
-  if (is.null(parsed))
-    return(any(grepl(paste0("\\b", pkg, "\\s*::|(?:library|require|requireNamespace)\\s*\\(\\s*['\"]?", pkg, "(?:['\"]|\\s*[,\\)])"), code, perl = TRUE)))
-  tokens <- utils::getParseData(parsed)
-  if (any(tokens$token == "SYMBOL_PACKAGE" & tokens$text == pkg)) return(TRUE)
-  uses <- function(expr) {
-    if (!is.call(expr) && !is.expression(expr)) return(FALSE)
-    if (is.call(expr)) {
-      fun <- expr[[1]]
-      if (is.call(fun) && identical(fun[[1]], as.name("::"))) fun <- fun[[3]]
-      if (is.symbol(fun) && as.character(fun) %in% c("library", "require", "requireNamespace")) {
-        args <- as.list(expr)[-1L]
-        arg_pkg <- if ("package" %in% names(args)) args$package else if (length(args)) args[[1]] else NULL
-        if ((is.symbol(arg_pkg) || is.character(arg_pkg)) && identical(as.character(arg_pkg), pkg)) return(TRUE)
-      }
-    }
-    any(vapply(as.list(expr), function(x) {
-      if (identical(x, quote(expr = ))) FALSE else uses(x)
-    }, logical(1)))
+  parsed <- tryCatch(parse(text = code, keep.source = FALSE), error = function(e) NULL)
+  if (is.null(parsed)) {
+    stripped <- sub("#.*$", "", code)
+    return(any(grepl(paste0("(?<![A-Za-z0-9_.])`?", pkg, "`?\\s*::|(?:library|require|requireNamespace)\\s*\\(\\s*['\"]?", pkg, "(?:['\"]|\\s*[,\\)])"), stripped, perl = TRUE)))
   }
-  uses(parsed)
+  metaUI_expr_uses_package(parsed, pkg)
 }
 
 models_use_meta <- function(code) models_use_package(code, "meta")
@@ -377,7 +362,7 @@ generate_shiny <- function(dataset, dataset_name, eff_size_type_label = NA,
   metaUI_check_models(models_to_run, if (is.character(models)) models)
 
   model_code_all <- c(models_to_run$code, models_to_run$es, models_to_run$LCL, models_to_run$UCL,
-    models_to_run$LCL90, models_to_run$UCL90, if (is.character(models)) readLines(models, warn = FALSE))
+    models_to_run$k, models_to_run$LCL90, models_to_run$UCL90, if (is.character(models)) readLines(models, warn = FALSE))
   uses_meta <- models_use_package(model_code_all, "meta")
   uses_puniform <- models_use_package(model_code_all, "puniform")
   about <- do.call(create_about, c(list(dataset_name = dataset_name,

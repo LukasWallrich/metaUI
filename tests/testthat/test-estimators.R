@@ -140,10 +140,13 @@ test_that("directional models need a declared direction and match puniform and w
   x <- fixture(); x$yi <- x$yi + .45
   d <- prepared(x, direction = "positive"); a <- metaUI:::metaUI_aggregate(d)
   plus <- fit(d, m[4:5, ])$table
-  ref_p <- puniform::puni_star(yi = a$metaUI__effect_size, vi = a$metaUI__variance, alpha = .05, side = "right", method = "ML", boot = FALSE)
   ref_s <- suppressWarnings(weightr::weightfunct(a$metaUI__effect_size, a$metaUI__variance, steps = c(.025, 1), fe = FALSE))
-  expect_equal(plus$fit_es, c(ref_p$est, ref_s$output_adj$par[2]), tolerance = 1e-8)
-  expect_equal(metaUI:::metaUI_puni_star_interval(ref_p, a, .95), c(ref_p$ci.lb, ref_p$ci.ub), tolerance = 1e-3)
+  expect_equal(plus$fit_es[2], ref_s$output_adj$par[2], tolerance = 1e-8)
+  if (requireNamespace("puniform", quietly = TRUE)) {
+    ref_p <- puniform::puni_star(yi = a$metaUI__effect_size, vi = a$metaUI__variance, alpha = .05, side = "right", method = "ML", boot = FALSE)
+    expect_equal(plus$fit_es[1], ref_p$est, tolerance = 1e-8)
+    expect_equal(metaUI:::metaUI_puni_star_interval(ref_p, a, .95), c(ref_p$ci.lb, ref_p$ci.ub), tolerance = 1e-3)
+  }
   x$yi <- -x$yi; renamed <- m[4:5, ]; renamed$name <- c("My p-uniform", "My selection model")
   minus <- fit(prepared(x, direction = "negative"), renamed)$table
   expect_equal(minus$status, plus$status)
@@ -185,6 +188,15 @@ test_that("vectorized ML p-uniform* matches puniform::puni_star across sides, al
   expect_identical(metaUI:::metaUI_model_role(legacy_spec), "P-uniform star")
   # Edge guards for metaUI_puni_star_fit() and metaUI_puni_star_interval().
   expect_error(metaUI:::metaUI_puni_star_fit(data.frame(metaUI__effect_size = 0.2, metaUI__variance = 0.04)), "at least two")
+  df_small <- data.frame(metaUI__effect_size = (1:6) / 10, metaUI__variance = rep(0.04, 6))
+  fit_a10 <- suppressWarnings(metaUI:::metaUI_puni_star_fit(df_small, alpha = 0.10))
+  # Default interval extraction must inherit the fit's alpha = 0.10 rather than silently profiling 0.05.
+  expect_equal(metaUI:::metaUI_puni_star_interval(fit_a10, df_small),
+    metaUI:::metaUI_puni_star_interval(fit_a10, df_small, level = .90, alpha = 0.10), tolerance = 1e-12)
+  expect_gt(abs(metaUI:::metaUI_puni_star_interval(fit_a10, df_small)[1] -
+    metaUI:::metaUI_puni_star_interval(fit_a10, df_small, level = .90, alpha = 0.05)[1]), 0.05)
+  expect_error(metaUI:::metaUI_puni_star_interval(fit_a10, df_small, alpha = NA_real_), "alpha")
+  expect_error(metaUI:::metaUI_puni_star_interval(fit_a10, df_small, level = NA_real_), "level")
   expect_identical(metaUI:::metaUI_puni_star_interval(list(est = NA_real_, tau2 = 0),
     data.frame(metaUI__effect_size = c(0.2, 0.3), metaUI__variance = c(0.04, 0.05))), c(NA_real_, NA_real_))
 })
