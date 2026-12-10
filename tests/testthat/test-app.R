@@ -367,6 +367,22 @@ test_that("generated apps precompile hot kernels, drop template srcrefs, guard J
     expect_match(script, "author_fit <- function", fixed = TRUE)
     expect_match(script, "# keep author comment", fixed = TRUE)
   })
+  # Under a running Shiny server, metaUI_manage_jit() disables JIT and registers an app-level onStop restorer.
+  stop_cb <- NULL; stop_session <- "unset"
+  testthat::with_mocked_bindings(
+    isRunning = function() TRUE,
+    onStop = function(fun, session = NULL) { stop_cb <<- fun; stop_session <<- session },
+    .package = "shiny",
+    {
+      on.exit(compiler::enableJIT(jit_before), add = TRUE)
+      env$metaUI_manage_jit()
+      expect_identical(compiler::enableJIT(-1), 0L)
+      expect_null(stop_session)
+      expect_true(is.function(stop_cb))
+      stop_cb()
+      expect_identical(compiler::enableJIT(-1), jit_before)
+    }
+  )
   js <- paste(readLines(file.path(path, "www", "metaui.js")), collapse = "\n")
   expect_false(grepl("metaui-preloading|backgroundOrder", js))
   expect_true(grepl("Preparing ", js, fixed = TRUE) && grepl("metaui-pane-loading", js, fixed = TRUE) && grepl("hide.bs.tab", js, fixed = TRUE))
