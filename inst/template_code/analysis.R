@@ -1485,7 +1485,7 @@ metaUI_moderation_svg_html <- function(df, moderator, fitted, colours = metaUI_p
   fmt_uniform <- function(v) {
     if (!length(v)) return(character())
     if (max(abs(v), na.rm = TRUE) >= 1e6 || (any(v != 0) && min(abs(v[v != 0]), na.rm = TRUE) < 1e-4)) {
-      return(metaUI_minus(format(v, trim = TRUE, drop0trailing = TRUE)))
+      return(metaUI_minus(format(v, trim = TRUE, drop0trailing = TRUE, decimal.mark = ".")))
     }
     if (all(abs(v - round(v)) < 1e-9)) {
       s <- formatC(round(v), format = "f", digits = 0L, decimal.mark = ".")
@@ -1521,7 +1521,7 @@ metaUI_moderation_svg_html <- function(df, moderator, fitted, colours = metaUI_p
       idx_y <- unique(as.integer(round(seq(1, length(y_ticks), length.out = 6L))))
       yt <- yt[idx_y]; y_ticks <- y_ticks[idx_y]
     }
-    y_labs <- metaUI_tick_labels(yt)
+    y_labs <- metaUI_minus(format(yt, trim = TRUE, drop0trailing = TRUE, decimal.mark = "."))
   } else {
     y_ticks <- pretty(y_span, 7)
     y_ticks <- y_ticks[y_ticks >= y_span[1L] & y_ticks <= y_span[2L]]
@@ -1639,10 +1639,13 @@ metaUI_hist_base <- function(values, colours = metaUI_plot_colours(), bg = NA) {
   mar_l <- max(3.6, 2.2 + 0.5 * y_chars)
   mtext_line <- mar_l - 1.05
 
+  dev_name <- names(grDevices::dev.cur())[1L]
+  win_gdi <- identical(.Platform$OS.type, "windows") && isTRUE(dev_name %in% c("windows", "png", "bmp", "jpeg", "tiff"))
+  hist_family <- if (!win_gdi && nzchar(colours$family)) colours$family else ""
   op <- graphics::par(
     mar = c(2.4, mar_l, 0.7, 0.6), bg = bg, fg = colours$ink,
     col.axis = colours$slate, col.lab = colours$ink,
-    family = if (nzchar(colours$family)) colours$family else "",
+    family = hist_family,
     las = 1, cex = 0.85, mgp = c(2.4, 0.55, 0)
   )
   on.exit(graphics::par(op), add = TRUE)

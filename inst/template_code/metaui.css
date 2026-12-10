@@ -1075,5 +1075,6 @@ table.metaui-outliers td.num { white-space: nowrap; }
 .metaui-computation-note .metaui-note { margin-bottom: 0; }
 
 /* Inline SVG numeric moderation scatter plot */
-.metaui-svg-plot circle { transition: fill-opacity .12s ease, stroke-width .12s ease; }
+.metaui-svg-plot svg { width: 100%; height: auto; aspect-ratio: 540 / 340; }
+@media (prefers-reduced-motion: no-preference) { .metaui-svg-plot circle { transition: fill-opacity .12s ease, stroke-width .12s ease; } }
 .metaui-svg-plot circle:hover { fill-opacity: .95; stroke-width: 1.4; }
