@@ -1150,12 +1150,18 @@ metaUI_moderator_fit <- function(df, moderator, primary = NULL, correlation = .6
       if (inherits(model, "rma.mv") && model$k == nrow(df) && NCOL(model$X) > 1L) working <- "primary" else model <- NULL
     }
   }
-  if (is.null(model)) for (i in seq_along(controls)) {
-    call <- metaUI_default_moderator_call
-    call$mods <- mods
-    if (!is.null(controls[[i]])) call$control <- controls[[i]]
-    model <- tryCatch(eval(call, env), error = function(e) if (i == length(controls)) stop(e) else NULL)
-    if (!is.null(model)) break
+  if (is.null(model)) {
+    env_def <- new.env(parent = environment(metaUI_moderator_fit))
+    keep_m <- unique(c("metaUI__effect_size", "metaUI__variance", "metaUI__study_id", "metaUI__effect_id", moderator))
+    env_def$df <- df[intersect(keep_m, names(df))]
+    attr(env_def$df, "metaUI_correlation") <- correlation
+    for (i in seq_along(controls)) {
+      call <- metaUI_default_moderator_call
+      call$mods <- mods
+      if (!is.null(controls[[i]])) call$control <- controls[[i]]
+      model <- tryCatch(eval(call, env_def), error = function(e) if (i == length(controls)) stop(e) else NULL)
+      if (!is.null(model)) break
+    }
   }
   # Level estimates and intervals: CR2 with Satterthwaite df. The overall test is clubSandwich's HTZ
   # test, computed by metaUI_moderator_omnibus() because clubSandwich's own route builds a
@@ -1494,8 +1500,9 @@ metaUI_puni_star_interval <- function(mod, df, level = .90, alpha = .05) {
 # from the same study correlate at the app's within-study correlation (metaUI_fit_models attaches
 # it), .6 if none, as for RVE and the study-level averages.
 metaUI_multilevel_fit <- function(df, rho = attr(df, "metaUI_correlation")) {
+  d_slim <- df[c("metaUI__study_id", "metaUI__effect_id")]
   metafor::rma.mv(df$metaUI__effect_size, V = metaUI_che_vcov(df, rho),
-    random = ~ 1 | metaUI__study_id/metaUI__effect_id, data = df,
+    random = ~ 1 | metaUI__study_id/metaUI__effect_id, data = d_slim,
     test = "t", dfs = "contain", method = "REML", sparse = nrow(df) > 250)
 }
 metaUI_che_vcov <- function(df, rho = attr(df, "metaUI_correlation")) {
@@ -1625,19 +1632,63 @@ metaUI_rve_ce <- function(y, v, study, rho = .6, X = matrix(1, length(y), 1, dim
     small = TRUE, ml = y ~ 1, labels = colnames(X)), class = c("metaUI_rve", "robu"))
 }
 
-# One cache per server session. Exact keys include all data attributes and model
-# code/configuration; no hash collisions, cross-user state, or unbounded history.
+# Whether every row in a models table is an unchanged built-in specification.
+metaUI_models_builtin_only <- function(models) {
+  is.data.frame(models) && nrow(models) > 0L &&
+    length(metaUI_bg_builtin_indices(models)) == nrow(models)
+}
+
+# Compact hash of a prepared selection for session cache keys, avoiding retaining full
+# multi-megabyte data frame copies inside cache entries or opening_results.rds.
+# Built-in models read only the core metaUI__* columns; custom models hash every column.
+metaUI_df_hash <- function(df, all_cols = FALSE) {
+  if (is.character(df) && length(df) == 1L) return(df)
+  if (isTRUE(all_cols)) {
+    attr(df, "metaUI_source_data") <- NULL
+    return(rlang::hash(list(all_cols = TRUE, df = df)))
+  }
+  core_cols <- intersect(c("metaUI__study_id", "metaUI__effect_id", "metaUI__effect_size",
+    "metaUI__variance", "metaUI__se", "metaUI__es_type", "metaUI__display_scale",
+    "metaUI__direction", "metaUI__pvalue", "metaUI__N", "metaUI__es_label",
+    "metaUI__article_label"), names(df))
+  rlang::hash(list(
+    all_cols = FALSE,
+    nrow = nrow(df),
+    cols = unclass(df)[core_cols],
+    comp = attr(df, "metaUI_computation"),
+    applied = attr(df, "metaUI_applied_filters"),
+    upload = attr(df, "metaUI_upload_info"),
+    corr = attr(df, "metaUI_correlation"),
+    runtime_rows = attr(df, "metaUI_runtime_rows"),
+    validation = attr(df, "metaUI_validation")
+  ))
+}
+
+# One cache per server session. Keys hash the selection data (all columns when custom models
+# are present) alongside exact model specifications and settings; no cross-user state.
 metaUI_fit_cache <- function(max_entries = 3L, limit = 3L, seed = NULL) {
   if (length(max_entries) != 1L || !is.numeric(max_entries) || !is.finite(max_entries) ||
       max_entries < 0 || max_entries > limit || max_entries != as.integer(max_entries))
     stop("fit_cache_entries must be an integer from 0 to ", limit, ".")
+  make_key <- function(df, models, correlation, aggregation) {
+    all_cols <- !metaUI_models_builtin_only(models)
+    list(data_hash = metaUI_df_hash(df, all_cols = all_cols), models = models,
+      correlation = correlation, aggregation = aggregation)
+  }
+  normalize_seed <- function(s) {
+    if (is.null(s)) return(NULL)
+    if (is.list(s$key) && is.null(s$key[["data_hash"]]) && is.data.frame(s$key[["data"]])) {
+      s$key <- make_key(s$key[["data"]], s$key$models, s$key$correlation, s$key$aggregation)
+    }
+    s
+  }
   # The build's fit of the default selection (seed) answers even when the session keeps no fits of its own:
   # every visitor opens on it anyway. Apps that must fit afresh are built with opening_results = FALSE.
-  entries <- if (is.null(seed)) list() else list(seed)
+  entries <- if (is.null(seed)) list() else list(normalize_seed(seed))
   # The prediction level is fixed for an app, so it is not part of the key.
   cached <- function(df, models, correlation = .6, aggregation = "unweighted", prediction_level = 95, progress = NULL) {
     started <- proc.time()[["elapsed"]]
-    key <- list(data = df, models = models, correlation = correlation, aggregation = aggregation)
+    key <- make_key(df, models, correlation, aggregation)
     match <- which(vapply(entries, function(x) identical(x$key, key), logical(1)))
     hit <- length(match) > 0L
     if (hit) {
@@ -1655,18 +1706,27 @@ metaUI_fit_cache <- function(max_entries = 3L, limit = 3L, seed = NULL) {
   }
   attr(cached, "clear") <- function() entries <<- list()
   attr(cached, "peek") <- function(df, models, correlation = .6, aggregation = "unweighted") {
-    key <- list(data = df, models = models, correlation = correlation, aggregation = aggregation)
+    key <- make_key(df, models, correlation, aggregation)
     match <- which(vapply(entries, function(x) identical(x$key, key), logical(1)))
     if (length(match) > 0L) entries[[match[1]]]$value else NULL
   }
   attr(cached, "peek_model") <- function(df, model_spec, correlation = .6, aggregation = "unweighted") {
     target <- as.list(model_spec)
+    dh_core <- NULL; dh_all <- NULL
     for (entry in entries) {
-      if (!identical(entry$key$data, df) ||
-          !identical(entry$key$correlation, correlation) ||
+      if (!identical(entry$key$correlation, correlation) ||
           !identical(entry$key$aggregation, aggregation)) next
       em <- entry$key$models
       if (!is.data.frame(em) || !nrow(em)) next
+      all_cols <- !metaUI_models_builtin_only(em)
+      dh <- if (all_cols) {
+        if (is.null(dh_all)) dh_all <- metaUI_df_hash(df, all_cols = TRUE)
+        dh_all
+      } else {
+        if (is.null(dh_core)) dh_core <- metaUI_df_hash(df, all_cols = FALSE)
+        dh_core
+      }
+      if (!identical(entry$key$data_hash, dh)) next
       idx <- which(vapply(seq_len(nrow(em)), function(k) {
         identical(as.list(em[k, , drop = FALSE]), target)
       }, logical(1)))
@@ -1688,7 +1748,7 @@ metaUI_fit_cache <- function(max_entries = 3L, limit = 3L, seed = NULL) {
   }
   attr(cached, "put") <- function(df, models, correlation = .6, aggregation = "unweighted", value) {
     if (max_entries <= 0L) return(invisible(FALSE))
-    key <- list(data = df, models = models, correlation = correlation, aggregation = aggregation)
+    key <- make_key(df, models, correlation, aggregation)
     match <- which(vapply(entries, function(x) identical(x$key, key), logical(1)))
     if (length(match) > 0L) entries <<- entries[-match]
     entries <<- utils::head(c(list(list(key = key, value = value)), entries), max_entries)
@@ -1746,9 +1806,18 @@ metaUI_opening_load <- function(dir = ".") {
 }
 
 metaUI_reuse_fit <- function(results, models, code, df, fallback) {
-  if (!identical(results$fit_data, df)) return(fallback())
+  same_data <- if (!is.null(results[["fit_data_hash"]])) {
+    identical(results[["fit_data_hash"]], metaUI_df_hash(df))
+  } else {
+    identical(results[["fit_data"]], df)
+  }
+  if (!same_data) return(fallback())
   idx <- which(models$code == code & !models$aggregated)
-  for (i in idx) if (!is.null(results$fits[[i]]) && results$table$status[i] == "ok" && !results$table$reflected[i]) return(results$fits[[i]])
+  for (i in idx) {
+    if (results$table$status[i] != "ok" || results$table$reflected[i]) next
+    if (!is.null(results$components[[i]])) return(results$components[[i]])
+    if (!is.null(results$fits[[i]])) return(results$fits[[i]])
+  }
   fallback()
 }
 
@@ -1796,7 +1865,7 @@ metaUI_heterogeneity <- function(mod, df) {
 # metafor::aggregate.escalc(..., struct = "CS", weighted = TRUE). Assumes zero within-study
 # true-effect heterogeneity; records negative-weight and out-of-range diagnostics as an attribute.
 # "first": first selected effect from each study.
-metaUI_aggregate <- function(df, correlation = .6, method = "unweighted") {
+metaUI_aggregate <- function(df, correlation = .6, method = "unweighted", slim = FALSE) {
   if (!is.numeric(correlation) || length(correlation) != 1L || !is.finite(correlation) ||
       correlation < 0 || correlation >= 1) stop("Aggregation correlation must be in [0, 1).")
   if (!is.character(method) || length(method) != 1L || is.na(method) ||
@@ -1805,7 +1874,16 @@ metaUI_aggregate <- function(df, correlation = .6, method = "unweighted") {
   if (!nrow(df)) return(df)
   groups <- split(seq_len(nrow(df)), as.character(df$metaUI__study_id))
   first_idx <- vapply(groups, `[[`, integer(1), 1L)
-  out <- df[first_idx, , drop = FALSE]
+  if (isTRUE(slim)) {
+    keep_cols <- intersect(c("metaUI__study_id", "metaUI__effect_id", "metaUI__effect_size",
+      "metaUI__variance", "metaUI__se", "metaUI__es_type", "metaUI__display_scale",
+      "metaUI__direction", "metaUI__pvalue", "metaUI__N", "metaUI__es_label",
+      "metaUI__article_label"), names(df))
+    out <- as.data.frame(df[first_idx, keep_cols, drop = FALSE], stringsAsFactors = FALSE)
+    attr(out, "metaUI_source_data") <- NULL
+  } else {
+    out <- df[first_idx, , drop = FALSE]
+  }
   rownames(out) <- NULL
   if (method == "first") return(out)
   yi_all <- df$metaUI__effect_size
@@ -1931,13 +2009,13 @@ metaUI_model_reason <- function(spec, df) {
 # Shared data preparation for fitting a set of models (either all at once or incrementally).
 # Study-level aggregations are computed lazily on first demand so unaggregated fits avoid
 # unnecessary aggregation work.
-metaUI_fit_prepare <- function(df, correlation = .6, aggregation = "unweighted") {
+metaUI_fit_prepare <- function(df, correlation = .6, aggregation = "unweighted", slim_agg = FALSE) {
   metaUI_validate_prepared(df)
   if (!nrow(df)) stop("No eligible rows remain after filtering.")
   cache <- new.env(parent = emptyenv())
   get_df_agg <- function() {
     if (!exists("df_agg", envir = cache, inherits = FALSE)) {
-      cache$df_agg <- metaUI_aggregate(df, correlation, aggregation)
+      cache$df_agg <- metaUI_aggregate(df, correlation, aggregation, slim = slim_agg)
     }
     cache$df_agg
   }
@@ -1954,7 +2032,7 @@ metaUI_fit_prepare <- function(df, correlation = .6, aggregation = "unweighted")
         cache$bias_agg <- get_df_agg()
       } else {
         bdf <- get_bias_df()
-        cache$bias_agg <- if (nrow(bdf)) metaUI_aggregate(bdf, correlation, aggregation) else bdf
+        cache$bias_agg <- if (nrow(bdf)) metaUI_aggregate(bdf, correlation, aggregation, slim = slim_agg) else bdf
       }
     }
     cache$bias_agg
@@ -2054,12 +2132,15 @@ metaUI_fit_one_model <- function(spec, ctx, correlation = .6, prediction_level =
       }
       se <- tryCatch(as.numeric(if (inherits(env$mod, "rma")) env$mod$se else if (inherits(env$mod, "robu")) env$mod$reg_table$SE else NA)[1], error = function(e) NA_real_)
       if (inherits(env$mod, "robu") && NROW(env$mod$reg_table) == 1L) tau <- tryCatch(sqrt(as.numeric(env$mod$mod_info$tau.sq)[1]), error = function(e) NA_real_)
-      if (bayesian || (!spec$aggregated && !reflected && spec$code %in% metaUI_summary_codes)) fit_obj <- env$mod
       if (!spec$aggregated && !reflected && inherits(env$mod, "rma.mv") && identical(unname(env$mod$s.names), c("metaUI__study_id", "metaUI__study_id/metaUI__effect_id")))
         comp_obj <- list(sigma2 = env$mod$sigma2, QE = env$mod$QE, QEp = env$mod$QEp,
           typical = if (NROW(env$mod$V) == nrow(x)) metaUI_typical_variance(env$mod$V, x$metaUI__study_id))
       if (!spec$aggregated && identical(spec$code, metaUI_code_random) && inherits(env$mod, "rma.uni"))
         comp_obj <- list(sigma2 = env$mod$tau2, QE = env$mod$QE, QEp = env$mod$QEp)
+      # Keep the raw fit object only when needed downstream (Bayesian sensitivity, or unaggregated
+      # summary models without extracted variance components). Dropping rma.mv once its components
+      # and LOO blocks are extracted keeps Matrix/metafor objects out of caches and opening_results.rds.
+      if (bayesian || (is.null(comp_obj) && !spec$aggregated && !reflected && spec$code %in% metaUI_summary_codes)) fit_obj <- env$mod
       if (!reflected && inherits(env$mod, c("rma.uni", "rma.mv"))) loo_obj <- tryCatch(metaUI_loo_blocks(env$mod, x, result[c("es", "LCL", "UCL")]),
         error = function(e) list(reason = conditionMessage(e)))
       ""
@@ -2113,13 +2194,14 @@ metaUI_fit_assemble <- function(ctx, parts, models = NULL, agg = NULL) {
     loo = lapply(parts, `[[`, "loo"),
     # Each model's own row, before binding coerces column types across models (metaUI_fit_rows()).
     rows = lapply(parts, `[[`, "row"),
-    fit_data = ctx$df
+    fit_data = NULL,
+    fit_data_hash = metaUI_df_hash(ctx$df)
   )
 }
 
 metaUI_fit_models <- function(df, models, correlation = .6, aggregation = "unweighted", prediction_level = 95, progress = NULL) {
   caller_env <- parent.env(environment())
-  ctx <- metaUI_fit_prepare(df, correlation, aggregation)
+  ctx <- metaUI_fit_prepare(df, correlation, aggregation, slim_agg = metaUI_models_builtin_only(models))
   parts <- lapply(seq_len(nrow(models)), function(i) {
     spec <- models[i, , drop = FALSE]
     if (is.function(progress)) progress(i, nrow(models), spec$name)
@@ -2411,7 +2493,7 @@ metaUI_bg_spawn <- function(df, models, correlation = .6, aggregation = "unweigh
     '      if (file.exists(fn)) source(fn, local = work_env)',
     '    }',
     '    if (file.exists(cancel_path)) return(invisible(NULL))',
-    '    ctx <- work_env$metaUI_fit_prepare(job$df, job$correlation, job$aggregation)',
+    '    ctx <- work_env$metaUI_fit_prepare(job$df, job$correlation, job$aggregation, slim_agg = TRUE)',
     '    todo <- setdiff(job$order_idx, job$done_idx)',
     '    for (i in todo) {',
     '      if (file.exists(cancel_path)) return(invisible(NULL))',

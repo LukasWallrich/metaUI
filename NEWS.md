@@ -1,3 +1,7 @@
+# metaUI 0.2.0.9041
+
+- Generated apps start much lighter and retain less memory per session without changing any estimates. `opening_results.rds` and session caches now hash selection keys, drop raw `rma.mv` objects once their variance components and leave-one-out blocks are extracted, keep only core analysis columns in built-in study-level aggregates, and no longer clone the full source dataset onto every filtered selection. Startup checks verify dependencies without eagerly loading `Matrix`, `metafor`, `ggplot2`, or `plotly` until a visitor triggers a refit or plot. On the diversity reference app (2,638 effects), `opening_results.rds` shrank from 8.6 MB to 105 KB and cold boot dropped from 371 MiB to 121 MiB, with bit-identical results across all workbook sheets.
+
 # metaUI 0.2.0.9040
 
 - Moderator tests on supported inverse-variance multilevel fits compute CR2 small-sample degrees of freedom study by study. In the diversity app, filtered Country moderation peaked at 617 MiB, down from 938 MiB, and Year peaked at 656 MiB, down from 1,082 MiB in isolated native R runs. Point estimates, standard errors and the overall tests matched exactly. Regression tests compare estimable degrees of freedom with clubSandwich to a relative tolerance of 1e-8 and confidence limits to 1e-10. Other CR2 fits, including models with custom weights (`W`), use clubSandwich’s calculation.
