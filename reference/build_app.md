@@ -65,7 +65,7 @@ file.copy(
 # \donttest{
 build_app(file.path(root, "tiny.json"))
 #> direction = "unspecified" in prepare_data(), so P-uniform star, Hedges-Vevea Selection Model, and P-curve are omitted and PET-PEESE uses a two-sided intercept test. If your hypothesis predicts a direction, set direction = "positive" or "negative".
-#> Built the app in /tmp/Rtmpu3nCYL/metaui-build-1d176c5b52fb/tiny-app (12 effects from 6 studies).
+#> Built the app in /tmp/RtmpAvMFPd/metaui-build-1a642b19c476/tiny-app (12 effects from 6 studies).
 #> 
 #> Before publishing, check:
 #> - Direction is set to "unspecified", so P-uniform star, Hedges-Vevea Selection Model
@@ -91,7 +91,7 @@ build_app(file.path(root, "tiny.json"))
 #> - Studies have no references for visitors to open. Map DOIs with url in prepare_data(),
 #>   then add study_info = fetch_study_metadata(data) to generate_shiny().
 #> 
-#> See these notes in the app with metaUI::preview_app("/tmp/Rtmpu3nCYL/metaui-build-1d176c5b52fb/tiny-app").
+#> See these notes in the app with metaUI::preview_app("/tmp/RtmpAvMFPd/metaui-build-1a642b19c476/tiny-app").
 # }
 unlink(root, recursive = TRUE)
 ```

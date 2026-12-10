@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">metaUI</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.2.0.9042</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.2.0.9043</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -36,6 +36,10 @@
       <small>Source: <a href="https://github.com/LukasWallrich/metaUI/blob/main/NEWS.md" class="external-link"><code>NEWS.md</code></a></small>
     </div>
 
+    <div class="section level2">
+<h2 class="pkg-version" data-toc-text="0.2.0.9043" id="metaui-0209043">metaUI 0.2.0.9043<a class="anchor" aria-label="anchor" href="#metaui-0209043"></a></h2>
+<ul><li>Forest plot PDF downloads now draw directly with base graphics (<code>metaUI_forest_pdf_write()</code>) onto ISO A4 pages — portrait (210 × 297 mm) for short labels and landscape (297 × 210 mm) when 90th-percentile effect labels exceed 48 characters — using Cairo PDF with a plain PDF fallback. Multi-effect studies show a bold study header with indented, word-wrapped effect labels (middle-eliding only when even two lines cannot fit, keeping distinguishing endings visible), split oversized studies cleanly with <code>(continued)</code>, and stop vertical gridlines and the x-axis right beneath the final row on short pages. On the 2,638-effect diversity dataset (88 A4 landscape pages), PDF generation drops from ~19.8 s / +148 MiB (<code>ggplot2</code>) to ~2.8 s / +7 MiB.</li>
+</ul></div>
     <div class="section level2">
 <h2 class="pkg-version" data-toc-text="0.2.0.9042" id="metaui-0209042">metaUI 0.2.0.9042<a class="anchor" aria-label="anchor" href="#metaui-0209042"></a></h2>
 <ul><li>Generated apps no longer preload hidden result tabs in the background after Summary finishes. Each tab renders on demand when opened (keeping the <code>"Preparing &lt;Tab&gt;…"</code> status message), avoiding speculative Sample, Forest, Moderation, Heterogeneity, and Publication bias renders on shared single-process hosts and static webR exports.</li>
