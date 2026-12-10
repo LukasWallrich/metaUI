@@ -792,6 +792,10 @@
     if (active) ready.add(active);
   });
   // The message goes up before the tab appears, and the wait starts once Shiny has seen it shown.
+  $(document).on('hide.bs.tab', '#metaui_results .nav-tabs a', function () {
+    var pane = document.querySelector(this.getAttribute('href'));
+    if (pane && pane.metauiCancelWait) pane.metauiCancelWait();
+  });
   $(document).on('show.bs.tab', '#metaui_results .nav-tabs a', function () {
     var pane = document.querySelector(this.getAttribute('href'));
     if (!pane || ready.has(pane) || !pane.querySelector('.shiny-bound-output') || pane.classList.contains('metaui-pane-loading')) return;
@@ -805,13 +809,15 @@
     var forAnalysis = analysis, status = pane.querySelector(':scope > .metaui-pane-status'), giveUp, cancel;
     var end = function (completed) {
       clearTimeout(giveUp);
-      cancel();
+      if (cancel) cancel();
       pane.metauiWaiting = false;
+      pane.metauiCancelWait = null;
       pane.classList.remove('metaui-pane-loading');
       if (status) status.textContent = '';
-      if (completed && forAnalysis === analysis) ready.add(pane);
+      if (completed && forAnalysis === analysis && pane.classList.contains('active')) ready.add(pane);
     };
     pane.metauiWaiting = true;
+    pane.metauiCancelWait = function () { end(false); };
     cancel = whenSettled(function () { end(true); }, pane);
     giveUp = setTimeout(function () { end(false); }, GIVE_UP);
   });

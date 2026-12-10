@@ -344,13 +344,14 @@ test_that("opening results and startup stay slim without eagerly loading model o
 
 test_that("generated apps precompile hot kernels, drop template srcrefs, guard JIT, and load tabs on demand", {
   skip_on_cran()
-  old_keep <- options(keep.source = TRUE); on.exit(options(old_keep), add = TRUE)
+  old_keep <- options(keep.source = FALSE); on.exit(options(old_keep), add = TRUE)
   jit_before <- compiler::enableJIT(-1)
   models_file <- tempfile(fileext = ".R"); on.exit(unlink(models_file), add = TRUE)
   writeLines(c(
+    'author_fit <- function(df) metafor::rma(yi = metaUI__effect_size, vi = metaUI__variance, data = df)',
     'models_to_run <- metaui_model("Commented", aggregated = TRUE, fit = {',
     '  # keep author comment',
-    '  metafor::rma(yi = metaUI__effect_size, vi = metaUI__variance, data = df)',
+    '  author_fit(df)',
     '}, extract = "rma")'
   ), models_file)
   path <- build_fixture_app(prepared(), "JIT and tabs", models = models_file, options = list(opening_results = FALSE))
@@ -360,10 +361,13 @@ test_that("generated apps precompile hot kernels, drop template srcrefs, guard J
   expect_match(env$models_to_run$code[1], "# keep author comment", fixed = TRUE)
   expect_identical(compiler::enableJIT(-1), jit_before)
   shiny::testServer(env$server, {
-    do.call(session$setInputs, default_inputs(env)); session$setInputs(go = 1)
+    do.call(session$setInputs, default_inputs(env)); session$setInputs(go = 1, sesoi = NA_real_)
     expect_identical(compiler::enableJIT(-1), jit_before)
+    script <- reproduction_code("R")
+    expect_match(script, "author_fit <- function", fixed = TRUE)
+    expect_match(script, "# keep author comment", fixed = TRUE)
   })
   js <- paste(readLines(file.path(path, "www", "metaui.js")), collapse = "\n")
   expect_false(grepl("metaui-preloading|backgroundOrder", js))
-  expect_true(grepl("Preparing ", js, fixed = TRUE) && grepl("metaui-pane-loading", js, fixed = TRUE))
+  expect_true(grepl("Preparing ", js, fixed = TRUE) && grepl("metaui-pane-loading", js, fixed = TRUE) && grepl("hide.bs.tab", js, fixed = TRUE))
 })
