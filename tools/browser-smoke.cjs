@@ -95,12 +95,13 @@ function reproduce(script, workbook, selected) {
   assert(estText.includes('Random-Effects Multilevel Model') && !estText.includes('P-uniform star'));
   await page.locator('#go').click();
   await page.waitForFunction(()=>/Reused|Precomputed/.test(document.querySelector('#calculation_status')?.textContent));
-  // Tabs are drawn in the background, so a visitor who waits opens them finished.
-  await page.waitForFunction(()=>document.querySelector('#sample_overview table'),null,{timeout:120000});
-  await page.waitForFunction(()=>!document.querySelector('.metaui-preloading')&&!document.documentElement.classList.contains('metaui-background'),null,{timeout:120000});
+  // Hidden tabs render on demand rather than preloading in the background.
+  assert.equal(await page.locator('#sample_overview table').count(), 0);
+  assert.equal(await page.locator('.metaui-preloading').count(), 0);
+  assert.equal(await page.evaluate(()=>document.documentElement.classList.contains('metaui-background')), false);
   await page.getByRole('tab',{name:'Sample',exact:true}).click();
-  assert.equal(await page.locator('.metaui-pane-loading').count(),0);
-  await page.locator('#sample_overview table').waitFor();
+  await page.locator('#sample_overview table').waitFor({timeout:60000});
+  await page.waitForFunction(()=>!document.querySelector('.metaui-pane-loading'),null,{timeout:60000});
   assert((await page.locator('#sample_overview').innerText()).includes('16'));
   // One row per effect or per study.
   await page.waitForFunction(()=>/of 16 effects/.test(document.querySelector('#sample_table .dataTables_info')?.textContent||''),null,{timeout:60000});
@@ -220,7 +221,7 @@ function reproduce(script, workbook, selected) {
   // Reset restores the built year range, deliberately excluding the new 1900 row.
   assert((await page.locator('#selection_status').innerText()).includes('Excluded 1'));
   assert.deepEqual(errors,[]);
-  // Tabs drawn in the background may report that this small selection is too small for some methods.
+  // Opened tabs may report that this small selection is too small for some methods.
   const failed = await page.locator('.shiny-output-error:not(.shiny-output-error-validation)').evaluateAll(els=>els.map(el=>el.id+': '+el.textContent.trim().slice(0,200)));
   assert.deepEqual(failed,[],'outputs failed');
   const validation = await page.locator('.shiny-output-error-validation').evaluateAll(els=>els.filter(el=>el.textContent.trim()).map(el=>el.textContent));

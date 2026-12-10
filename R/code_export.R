@@ -139,7 +139,7 @@ metaUI_reproduction_code <- function(format = c("R", "qmd"), applied, filters, s
   models_text <- if (file.exists(models_file)) paste(readLines(models_file, warn = FALSE), collapse = "\n") else ""
   unchanged <- nzchar(models_text) && isTRUE(tryCatch({
     check <- new.env(parent = env)
-    eval(parse(text = models_text), check)
+    eval(parse(text = models_text, keep.source = TRUE), check)
     identical(check$models_to_run, models)
   }, error = function(e) FALSE))
   models_note <- if (unchanged) "Copied unchanged from the app's models.R." else

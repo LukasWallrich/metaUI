@@ -686,13 +686,11 @@
   $(document).on('shiny:inputchanged', function () { clearTimeout(timer); timer = setTimeout(mark, 60); });
 })(jQuery);
 
-/* Shiny draws a tab only while it is visible. After each analysis, the other tabs are drawn
-   one at a time off-screen, so that opening them is instant. A tab opened before it is ready
-   shows one message, never empty headings or the previous selection's results. */
+/* Shiny draws a tab only when the visitor opens it. A tab opened before it is ready for the
+   current analysis shows one message, never empty headings or the previous selection's results. */
 (function ($) {
   var ready = new WeakSet();
-  var analysis = 0, queue = [], running = null;
-  var TOO_SLOW = 20000;   // A background tab this slow stops the sequence: the visitor's next click would wait for it.
+  var analysis = 0;
   var GIVE_UP = 60000;    // An opened tab shows what it has after this long, without being counted as ready.
   var asked = 0, answers = {};
   // Outputs that have had a value or an error. One drawn inside another (a table inside a
@@ -728,13 +726,6 @@
       return pane;
     }).filter(Boolean);
   }
-  // Computation comparisons refit every model and can take minutes, so they wait for the visitor. The others
-  // follow the order of the tabs, which is the order visitors usually open them in.
-  function backgroundOrder() {
-    return panes().filter(function (pane) {
-      return pane.querySelector('.shiny-bound-output') && !pane.querySelector('#computation_comparison');
-    });
-  }
   var listening = false;
   function listen() {
     if (listening || !window.Shiny || !Shiny.addCustomMessageHandler) return;
@@ -768,57 +759,17 @@
     setTimeout(function () { if (!cancelled) Shiny.setInputValue('metaui_drawn', id, { priority: 'event' }); }, 10);
     return stop;
   }
-  function finishBackground(job, completed, enteringPane) {
-    if (running !== job) return;
-    running = null;
-    clearTimeout(job.watchdog);
-    job.cancel();
-    job.pane.classList.remove('metaui-preloading');
-    job.pane.style.width = '';
-    if (completed && job.analysis === analysis) ready.add(job.pane);
-    if (!job.pane.classList.contains('active') && job.pane !== enteringPane) $(job.pane).trigger('hidden');
-    if (completed) setTimeout(next, 50);
-    else { queue = []; document.documentElement.classList.remove('metaui-background'); }
-  }
-  function next() {
-    if (running) return;
-    var pane = queue.shift();
-    if (!pane) { document.documentElement.classList.remove('metaui-background'); return; }
-    if (ready.has(pane) || pane.classList.contains('active')) return next();
-    var active = document.querySelector('#metaui_results .tab-pane.active');
-    var job = { pane: pane, analysis: analysis };
-    running = job;
-    document.documentElement.classList.add('metaui-background');
-    pane.style.width = active ? active.offsetWidth + 'px' : '';
-    pane.classList.add('metaui-preloading');
-    $(pane).trigger('shown');
-    job.cancel = whenSettled(function () { finishBackground(job, true); }, pane);
-    job.watchdog = setTimeout(function () { finishBackground(job, false); }, TOO_SLOW);
-  }
   var filtersDirty = false;
   $(document).on('input change changed.bs.select', '#filters, #z_score_filter, #computation', function () {
     filtersDirty = true;
   });
-  function stopBackground(enteringPane) {
-    if (running) finishBackground(running, false, enteringPane);
-    else { queue = []; document.documentElement.classList.remove('metaui-background'); }
-  }
-  // Visitor-initiated actions inside the results area (e.g., leave-one-out refits or moderator switches)
-  // cancel pending background preloading so their progress feedback is never suppressed.
-  $(document).on('click', '#loo_refit, #loo_all', function () { stopBackground(); });
-  $(document).on('change', '#moderator', function () { stopBackground(); });
   function newAnalysis() {
-    // Re-suspend any hidden tab that was mid-preload so Shiny never runs hidden tabs on input$go.
-    stopBackground();
     analysis += 1;
     filtersDirty = false;
     ready = new WeakSet();
-    queue = [];
-    // The visitor's own analysis shows as busy, even while a background tab finishes.
-    document.documentElement.classList.remove('metaui-background');
   }
   // Clicking Update with changed filters puts every tab out of date at once; a no-op click
-  // when filters have not changed must not discard already-preloaded tabs (since Shiny skips
+  // when filters have not changed must not discard already-drawn tabs (since Shiny skips
   // re-sending an unchanged selection_overview value).
   $(document).on('click', '#go', function () {
     var banner = document.getElementById('metaui_stale_banner');
@@ -837,20 +788,16 @@
     if (event.target.removeAttribute) event.target.removeAttribute('data-metaui-opening');
     if (event.name !== 'selection_overview') return;
     newAnalysis();
-    var forAnalysis = analysis;
     var active = document.querySelector('#metaui_results .tab-pane.active');
     if (active) ready.add(active);
-    // Only preload hidden tabs after Summary has already fitted; when the visitor updates from
-    // another tab (e.g. Moderation or Sample), leave full Summary model fits on demand so they
-    // never block further exploration on the current tab.
-    if (active && active.querySelector('#primary_estimate')) {
-      whenSettled(function () { if (forAnalysis === analysis) { queue = backgroundOrder(); next(); } });
-    }
   });
   // The message goes up before the tab appears, and the wait starts once Shiny has seen it shown.
+  $(document).on('hide.bs.tab', '#metaui_results .nav-tabs a', function () {
+    var pane = document.querySelector(this.getAttribute('href'));
+    if (pane && pane.metauiCancelWait) pane.metauiCancelWait();
+  });
   $(document).on('show.bs.tab', '#metaui_results .nav-tabs a', function () {
     var pane = document.querySelector(this.getAttribute('href'));
-    stopBackground(pane);
     if (!pane || ready.has(pane) || !pane.querySelector('.shiny-bound-output') || pane.classList.contains('metaui-pane-loading')) return;
     var status = pane.querySelector(':scope > .metaui-pane-status');
     pane.classList.add('metaui-pane-loading');
@@ -862,13 +809,15 @@
     var forAnalysis = analysis, status = pane.querySelector(':scope > .metaui-pane-status'), giveUp, cancel;
     var end = function (completed) {
       clearTimeout(giveUp);
-      cancel();
+      if (cancel) cancel();
       pane.metauiWaiting = false;
+      pane.metauiCancelWait = null;
       pane.classList.remove('metaui-pane-loading');
       if (status) status.textContent = '';
-      if (completed && forAnalysis === analysis) ready.add(pane);
+      if (completed && forAnalysis === analysis && pane.classList.contains('active')) ready.add(pane);
     };
     pane.metauiWaiting = true;
+    pane.metauiCancelWait = function () { end(false); };
     cancel = whenSettled(function () { end(true); }, pane);
     giveUp = setTimeout(function () { end(false); }, GIVE_UP);
   });
@@ -1090,7 +1039,6 @@
     dirty = false;
   }
   function syncProgress() {
-    if (!active && document.documentElement.classList.contains('metaui-background')) return;
     var note = findFitNotification();
     if (!note) {
       if (active && !currentDone && !document.documentElement.classList.contains('shiny-busy')) restore();

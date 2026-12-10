@@ -712,27 +712,52 @@ generate_global.R <- function(metaUI_eff_size_type_label, uses_meta = FALSE) {
     f <- getCurrentFileLocation()
   }}
 
-  # Source and set elements of app
+  # Source and set elements of app (drop srcrefs on template code to avoid retaining parse
+  # metadata; keep default keep.source for models.R so author comments in metaui_model() remain).
   library(shiny)
-  source(file.path(f, 'helpers.R'), local = TRUE)
-  source(file.path(f, 'analysis.R'), local = TRUE)
-  source(file.path(f, 'computations.R'), local = TRUE)
-  source(file.path(f, 'selection_links.R'), local = TRUE)
-  source(file.path(f, 'code_export.R'), local = TRUE)
+  source(file.path(f, 'helpers.R'), local = TRUE, keep.source = FALSE)
+  source(file.path(f, 'analysis.R'), local = TRUE, keep.source = FALSE)
+  source(file.path(f, 'computations.R'), local = TRUE, keep.source = FALSE)
+  source(file.path(f, 'selection_links.R'), local = TRUE, keep.source = FALSE)
+  source(file.path(f, 'code_export.R'), local = TRUE, keep.source = FALSE)
   metaUI_app_dir <- normalizePath(f) # code export copies models.R and analysis code from here
   # The default analysis, fitted when the app was built; ignored once the app's files change.
   metaUI_opening <- metaUI_opening_load(f)
-  source(file.path(f, 'bayesian.R'), local = TRUE)
-  source(file.path(f, 'models.R'), local = TRUE)
-  source(file.path(f, 'labels_and_options.R'), local = TRUE)
+  source(file.path(f, 'bayesian.R'), local = TRUE, keep.source = FALSE)
+  source(file.path(f, 'models.R'), local = TRUE, keep.source = TRUE)
+  source(file.path(f, 'labels_and_options.R'), local = TRUE, keep.source = FALSE)
   # Optional study details written at build time (see metaUI::fetch_study_metadata()); never fetched here.
   metaUI_study_info <- if (file.exists(file.path(f, 'study_info.rds'))) readRDS(file.path(f, 'study_info.rds')) else NULL
   metaUI_study_text <- metaUI_study_details_load(f, metaUI_study_info) # formatted at build while still current
   metaUI_study_details_html <- metaUI_study_text$details
   metaUI_study_reference_text <- metaUI_study_text$reference
-  source(file.path(f, 'dmetar_contributions.R'), local = TRUE)
-  server <- source(file.path(f, 'server.R'), local = TRUE) %>% purrr::pluck('value')
-  ui <- source(file.path(f, 'ui.R'), local = TRUE)  %>% purrr::pluck('value')
+  source(file.path(f, 'dmetar_contributions.R'), local = TRUE, keep.source = FALSE)
+  server <- source(file.path(f, 'server.R'), local = TRUE, keep.source = FALSE) %>% purrr::pluck('value')
+  ui <- source(file.path(f, 'ui.R'), local = TRUE, keep.source = FALSE)  %>% purrr::pluck('value')
+  if (!grepl(\"emscripten\", R.version$os)) {{
+    for (metaUI_fn in c(\"metaUI_rve_ce\", \"metaUI_che_vcov_sparse\", \"metaUI_cr2_contrast_df\",
+        \"metaUI_aggregate\", \"metaUI_loo_blocks\", \"metaUI_loo_estimates\", \"metaUI_bayesian_grid\")) {{
+      if (exists(metaUI_fn, inherits = FALSE) && is.function(get(metaUI_fn, inherits = FALSE)))
+        assign(metaUI_fn, compiler::cmpfun(get(metaUI_fn, inherits = FALSE)))
+    }}
+    rm(metaUI_fn)
+  }}
+  # Disable R's runtime JIT once a native Shiny server starts: otherwise the second visitor triggers
+  # a synchronous JIT compile of the large server() closure (~3-5 s stall and ~25-45 MiB retained).
+  # Installed packages and the hot kernels above are already byte-compiled; restore on app stop.
+  metaUI_manage_jit <- local({{
+    managed <- FALSE
+    function() {{
+      if (managed || !isTRUE(shiny::isRunning()) || grepl(\"emscripten\", R.version$os)) return(invisible(NULL))
+      managed <<- TRUE
+      prev <- compiler::enableJIT(0)
+      shiny::onStop(function() {{
+        compiler::enableJIT(prev)
+        managed <<- FALSE
+      }}, session = NULL)
+      invisible(NULL)
+    }}
+  }})
   metaUI_eff_size_type_label <- {label_code}
   metaUI__df <- readRDS(file.path(f, 'dataset.rds'))
   metaUI_dataset_key <- unname(tools::md5sum(file.path(f, 'dataset.rds')))
