@@ -3207,6 +3207,489 @@ metaUI_forest_plot <- function(rows, scale, colours = metaUI_plot_colours(), lab
       panel.grid.major.y = ggplot2::element_blank(), axis.ticks = ggplot2::element_blank())
 }
 
+# Word-wrap a label to fit within max_in inches on the active graphics device.
+# Only middle-elides when a token or remainder exceeds the line budget, preserving the distinguishing tail.
+metaUI_wrap_label_in <- function(txt, max_in, cex, font = 1L, max_lines = 2L, ellipsis = "\u2026") {
+  if (length(txt) != 1L || is.na(txt) || !nzchar(txt)) return("")
+  txt <- gsub("[[:space:]]+", " ", trimws(txt))
+  if (!nzchar(txt)) return("")
+  if (!is.finite(max_in) || max_in <= 0) return(txt)
+  str_w <- function(s) {
+    w <- graphics::strwidth(s, units = "inches", cex = cex, font = font)
+    if (is.finite(w)) w else 0
+  }
+  if (str_w(txt) <= max_in) return(txt)
+
+  elide_one <- function(s) {
+    if (!nzchar(s) || str_w(s) <= max_in) return(s)
+    nc <- nchar(s)
+    sep <- paste0(" ", ellipsis, " ")
+    lo <- 2L; hi <- max(2L, nc - 1L)
+    best <- ellipsis
+    while (lo <= hi) {
+      mid <- (lo + hi) %/% 2L
+      n_left <- max(1L, as.integer(mid * 0.35))
+      n_right <- max(1L, mid - n_left)
+      cand <- paste0(trimws(substr(s, 1L, n_left)), sep, trimws(substr(s, max(1L, nc - n_right + 1L), nc)))
+      if (str_w(cand) <= max_in) {
+        best <- cand
+        lo <- mid + 1L
+      } else {
+        hi <- mid - 1L
+      }
+    }
+    best
+  }
+
+  if (max_lines <= 1L) return(elide_one(txt))
+
+  words <- strsplit(txt, " ", fixed = TRUE)[[1L]]
+  lines <- character()
+  cur <- ""
+  for (wd in words) {
+    cand <- if (nzchar(cur)) paste(cur, wd) else wd
+    if (str_w(cand) <= max_in) {
+      cur <- cand
+    } else if (!nzchar(cur)) {
+      cur <- wd
+    } else {
+      lines <- c(lines, cur)
+      cur <- wd
+    }
+  }
+  if (nzchar(cur)) lines <- c(lines, cur)
+  if (length(lines) <= max_lines) {
+    return(vapply(lines, elide_one, character(1), USE.NAMES = FALSE))
+  }
+  head_lines <- vapply(lines[seq_len(max_lines - 1L)], elide_one, character(1), USE.NAMES = FALSE)
+  tail_txt <- paste(lines[seq.int(max_lines, length(lines))], collapse = " ")
+  c(head_lines, elide_one(tail_txt))
+}
+
+# Group forest rows into model summaries + study blocks (bold header row for multi-effect studies,
+# single row for single-effect studies) so PDF exports avoid repeating study names on every line.
+metaUI_forest_pdf_build <- function(rows, order = NULL, primary_model = NULL, primary_note = NULL, emdash = " \u2014 ") {
+  author_lbl_attr <- attr(rows, "author_es_label")
+  summaries <- rows[rows$kind == "Model summary", , drop = FALSE]
+  if (!is.null(primary_model) && !is.null(primary_note) && length(primary_note) == 1L &&
+      !is.na(primary_note) && nzchar(primary_note)) {
+    hit <- as.character(summaries$label) == primary_model
+    summaries$label[hit] <- paste0(summaries$label[hit], " (", primary_note, ")")
+  }
+  effects <- rows[rows$kind == "Selected effect", , drop = FALSE]
+  if (!nrow(effects)) return(list(summaries = summaries, groups = list()))
+  study_key <- if (is.null(effects$study) || all(is.na(effects$study))) as.character(effects$label) else as.character(effects$study)
+  if (is.null(order)) order <- unique(study_key)
+  study_split <- split(seq_len(nrow(effects)), factor(study_key, levels = order))
+  study_split <- study_split[lengths(study_split) > 0L]
+
+  groups <- lapply(names(study_split), function(st) {
+    idx <- study_split[[st]]
+    sub_df <- effects[idx, , drop = FALSE]
+    n <- nrow(sub_df)
+    raw_lbl <- as.character(sub_df$label)
+    prefix <- paste0(st, ": ")
+    has_pref <- startsWith(raw_lbl, prefix)
+    eff_sub <- ifelse(has_pref, trimws(substring(raw_lbl, nchar(prefix) + 1L)), raw_lbl)
+    eff_ids <- if ("effect_id" %in% names(sub_df)) as.character(sub_df$effect_id) else rep(NA_character_, n)
+
+    if (n == 1L) {
+      is_auth <- if (is.logical(author_lbl_attr) && length(author_lbl_attr) == 1L && !is.na(author_lbl_attr)) {
+        author_lbl_attr
+      } else (nzchar(eff_sub[1L]) && !grepl("^[0-9]+$", eff_sub[1L]))
+      lbl <- if (is_auth && nzchar(eff_sub[1L]) && (has_pref[1L] || !identical(eff_sub[1L], st))) {
+        paste0(st, emdash, eff_sub[1L])
+      } else if (!is_auth && nzchar(eff_sub[1L]) && !identical(eff_sub[1L], "1")) {
+        paste0(st, emdash, "Effect ", eff_sub[1L])
+      } else {
+        st
+      }
+      list(study = st, multi = FALSE, rows = data.frame(
+        type = "effect", label = lbl, es = sub_df$es, LCL = sub_df$LCL, UCL = sub_df$UCL,
+        indent = FALSE, stringsAsFactors = FALSE
+      ))
+    } else {
+      is_auth <- if (is.logical(author_lbl_attr) && length(author_lbl_attr) == 1L && !is.na(author_lbl_attr)) {
+        author_lbl_attr
+      } else any(nzchar(eff_sub) & !grepl("^[0-9]+$", eff_sub))
+      eff_labels <- if (is_auth) {
+        ifelse(nzchar(eff_sub), eff_sub, ifelse(!is.na(eff_ids) & nzchar(eff_ids), paste0("Effect ", eff_ids), paste0("Effect ", seq_len(n))))
+      } else {
+        num_lbl <- ifelse(nzchar(eff_sub), eff_sub, ifelse(!is.na(eff_ids) & nzchar(eff_ids), eff_ids, as.character(seq_len(n))))
+        paste0("Effect ", num_lbl)
+      }
+      list(study = st, multi = TRUE, rows = data.frame(
+        type = "effect", label = eff_labels, es = sub_df$es, LCL = sub_df$LCL, UCL = sub_df$UCL,
+        indent = TRUE, stringsAsFactors = FALSE
+      ))
+    }
+  })
+
+  list(summaries = summaries, groups = groups)
+}
+
+# Write the multi-page forest plot PDF directly with base graphics (Cairo PDF with plain PDF fallback).
+# Always uses ISO A4: portrait (210 x 297 mm) for compact labels, landscape (297 x 210 mm) when the
+# 90th-percentile effect label exceeds 48 characters. Gridlines and x-axis stop cleanly beneath the last row.
+metaUI_forest_pdf_write <- function(file, rows, order = NULL, scale, colours = metaUI_plot_colours(),
+                                    family = "", axis_title = NULL, primary_model = NULL, primary_note = NULL,
+                                    truncated_caption = FALSE, max_rows = 60L, use_cairo = TRUE) {
+  ratio <- scale %in% c("OR", "RR")
+  tx <- if (ratio) function(x) {
+    out <- rep(NA_real_, length(x))
+    ok <- is.finite(x) & x > 0
+    out[ok] <- log(x[ok])
+    out
+  } else function(x) x
+
+  # Choose A4 orientation up front from label lengths before opening the PDF device.
+  preview_built <- metaUI_forest_pdf_build(rows, order, primary_model = primary_model, primary_note = primary_note)
+  all_eff_lbls <- unlist(lapply(preview_built$groups, function(g) g$rows$label), use.names = FALSE)
+  p90_chars <- if (length(all_eff_lbls)) as.numeric(stats::quantile(nchar(all_eff_lbls), 0.90, names = FALSE)) else 30
+  landscape <- isTRUE(p90_chars > 48)
+
+  a4_short <- 210 / 25.4
+  a4_long <- 297 / 25.4
+  if (landscape) {
+    page_w <- a4_long; page_h <- a4_short
+    label_col_in <- 5.65
+    right_col_in <- 1.50
+    line_h_in <- 0.165
+    cex_txt <- 0.68
+  } else {
+    page_w <- a4_short; page_h <- a4_long
+    label_col_in <- 3.45
+    right_col_in <- 1.45
+    line_h_in <- 0.170
+    cex_txt <- 0.70
+  }
+  margin_l <- 0.35; margin_r <- 0.30; margin_t <- 0.44
+  margin_b <- if (isTRUE(truncated_caption)) 0.86 else 0.72
+
+  # Cairo embeds Unicode glyphs (study names, minus sign, em-dash, ellipsis); fall back to plain PDF cleanly.
+  before <- grDevices::dev.cur()
+  cairo <- isTRUE(use_cairo) && isTRUE(capabilities("cairo")) && isTRUE(tryCatch({
+    grDevices::cairo_pdf(file, width = page_w, height = page_h, onefile = TRUE)
+    grDevices::dev.cur() != before
+  }, warning = function(w) FALSE, error = function(e) FALSE))
+  if (!cairo) {
+    if (grDevices::dev.cur() != before) grDevices::dev.off()
+    message("Forest plot PDF: cairo could not be loaded, so the plain PDF device is used; some letters in study names may be missing.")
+    grDevices::pdf(file, width = page_w, height = page_h, paper = "special", onefile = TRUE)
+  }
+  pdf_dev <- grDevices::dev.cur()
+  on.exit(if (pdf_dev %in% grDevices::dev.list()) grDevices::dev.off(pdf_dev), add = TRUE)
+
+  ellipsis <- if (cairo) "\u2026" else "..."
+  emdash <- if (cairo) " \u2014 " else " - "
+  built <- if (cairo) preview_built else metaUI_forest_pdf_build(rows, order, primary_model = primary_model, primary_note = primary_note, emdash = emdash)
+
+  vals_all <- c(rows$LCL, rows$UCL, rows$es)
+  vals_ok <- vals_all[is.finite(vals_all) & (!ratio | vals_all > 0)]
+  limits <- if (length(vals_ok)) range(vals_ok) else if (ratio) c(0.5, 2) else c(-1, 1)
+  xlim <- tx(limits)
+  if (!all(is.finite(xlim))) {
+    xlim <- if (ratio) c(log(0.5), log(2)) else c(-1, 1)
+  } else if (diff(xlim) == 0) {
+    xlim <- xlim + c(-0.5, 0.5)
+    limits <- if (ratio) exp(xlim) else xlim
+  }
+  xpad <- diff(xlim) * 0.04
+  xlim_pad <- c(xlim[1L] - xpad, xlim[2L] + xpad)
+
+  digits <- metaUI_digits(rows$LCL, rows$UCL)
+  fmt <- function(x) {
+    s <- sub("^-(0(\\.0+)?)$", "\\1", formatC(x, format = "f", digits = digits))
+    if (cairo) gsub("-", "\u2212", s, fixed = TRUE) else s
+  }
+
+  graphics::par(family = if (nzchar(family)) family else "", cex = 1, ps = 10)
+  n_sum <- nrow(built$summaries)
+  sum_vals <- if (n_sum > 0L) ifelse(is.finite(built$summaries$es),
+    paste0(fmt(built$summaries$es), " [", fmt(built$summaries$LCL), ", ", fmt(built$summaries$UCL), "]"), "") else character()
+  eff_vals_sample <- unlist(lapply(built$groups, function(g) {
+    ifelse(is.finite(g$rows$es), paste0(fmt(g$rows$es), " [", fmt(g$rows$LCL), ", ", fmt(g$rows$UCL), "]"), "")
+  }), use.names = FALSE)
+  all_val_strs <- c(sum_vals, eff_vals_sample)
+  if (length(all_val_strs)) {
+    max_val_w <- max(graphics::strwidth(all_val_strs, units = "inches", cex = cex_txt, font = 2L), na.rm = TRUE)
+    if (is.finite(max_val_w)) {
+      max_right <- page_w - margin_l - label_col_in - 0.15 - margin_r - 2.0
+      right_col_in <- max(right_col_in, min(max_right, max_val_w + 0.16))
+    }
+  }
+
+  avail_h_in <- page_h - margin_t - margin_b
+  max_units <- max(10L, as.integer(floor(avail_h_in / line_h_in)))
+  sum_units <- if (n_sum > 0L) n_sum + 0.6 else 0
+  body_budget <- max(4, max_units - sum_units)
+  row_cap <- if (is.numeric(max_rows) && length(max_rows) == 1L && is.finite(max_rows) && max_rows >= 1) floor(max_rows) else Inf
+  indent_in <- 0.16
+
+  wrap_vec <- function(labels, is_indented) {
+    labels <- gsub("[[:space:]]+", " ", trimws(ifelse(is.na(labels), "", as.character(labels))))
+    avail <- if (is_indented) label_col_in - indent_in - 0.08 else label_col_in - 0.08
+    ws <- graphics::strwidth(labels, units = "inches", cex = cex_txt, font = 1L)
+    out <- as.list(labels)
+    need <- which(is.finite(ws) & ws > avail)
+    for (k in need) {
+      out[[k]] <- metaUI_wrap_label_in(labels[k], avail, cex = cex_txt, font = 1L, max_lines = 2L, ellipsis = ellipsis)
+    }
+    out
+  }
+  fit_single <- function(txt, font = 2L) metaUI_wrap_label_in(txt, label_col_in - 0.08, cex = cex_txt, font = font, max_lines = 1L, ellipsis = ellipsis)
+  sum_lbls <- if (n_sum > 0L) vapply(as.character(built$summaries$label), fit_single, character(1), USE.NAMES = FALSE) else character()
+
+  pages <- list()
+  cur_items <- list()
+  cur_used <- 0
+  cur_effects <- 0L
+  shade_idx <- 0L
+
+  flush_page <- function() {
+    if (length(cur_items)) {
+      pages[[length(pages) + 1L]] <<- cur_items
+      cur_items <<- list()
+      cur_used <<- 0
+      cur_effects <<- 0L
+    }
+  }
+
+  split_thresh <- body_budget * 0.55
+
+  for (g in built$groups) {
+    shade_idx <- shade_idx + 1L
+    is_shaded <- (shade_idx %% 2L == 0L)
+    wrapped <- wrap_vec(g$rows$label, g$multi)
+    row_h <- ifelse(lengths(wrapped) > 1L, 1.75, 1.0)
+    hdr_h <- if (g$multi) 1.05 else 0
+    total_h <- hdr_h + sum(row_h)
+    n_g <- nrow(g$rows)
+
+    if (total_h <= split_thresh && n_g <= row_cap) {
+      if (cur_used > 0 && (cur_used + total_h > body_budget || cur_effects + n_g > row_cap)) flush_page()
+      if (g$multi) {
+        cur_items[[length(cur_items) + 1L]] <- list(
+          type = "header", lines = fit_single(g$study), h = hdr_h, shaded = is_shaded, indent = FALSE
+        )
+        cur_used <- cur_used + hdr_h
+      }
+      for (j in seq_len(n_g)) {
+        cur_items[[length(cur_items) + 1L]] <- list(
+          type = "effect", lines = wrapped[[j]], h = row_h[j], shaded = is_shaded, indent = g$multi,
+          es = g$rows$es[j], LCL = g$rows$LCL[j], UCL = g$rows$UCL[j]
+        )
+        cur_used <- cur_used + row_h[j]
+        cur_effects <- cur_effects + 1L
+      }
+    } else {
+      min_rows <- min(4L, n_g, if (is.finite(row_cap)) row_cap else 4L)
+      min_start <- hdr_h + sum(row_h[seq_len(min_rows)])
+      if (cur_used > 0 && (cur_used + min_start > body_budget || cur_effects + min_rows > row_cap)) flush_page()
+      continued <- FALSE
+      j <- 1L
+      while (j <= n_g) {
+        hdr_txt <- fit_single(if (continued) paste0(g$study, " (continued)") else g$study)
+        if (cur_used > 0 && (cur_used + hdr_h + row_h[j] > body_budget || cur_effects + 1L > row_cap)) flush_page()
+        if (g$multi) {
+          cur_items[[length(cur_items) + 1L]] <- list(
+            type = "header", lines = hdr_txt, h = hdr_h, shaded = is_shaded, indent = FALSE
+          )
+          cur_used <- cur_used + hdr_h
+        }
+        added_here <- 0L
+        while (j <= n_g && ((cur_used + row_h[j] <= body_budget && cur_effects + 1L <= row_cap) || added_here == 0L)) {
+          cur_items[[length(cur_items) + 1L]] <- list(
+            type = "effect", lines = wrapped[[j]], h = row_h[j], shaded = is_shaded, indent = g$multi,
+            es = g$rows$es[j], LCL = g$rows$LCL[j], UCL = g$rows$UCL[j]
+          )
+          cur_used <- cur_used + row_h[j]
+          cur_effects <- cur_effects + 1L
+          added_here <- added_here + 1L
+          j <- j + 1L
+        }
+        if (j <= n_g) {
+          flush_page()
+          continued <- TRUE
+        }
+      }
+    }
+  }
+  flush_page()
+  if (!length(pages)) pages <- list(list())
+
+  ticks <- if (ratio) metaUI_ratio_ticks(xlim, 6) else pretty(limits, 5)
+  ticks_x <- tx(ticks)
+  in_range <- is.finite(ticks_x) & ticks_x >= xlim_pad[1L] & ticks_x <= xlim_pad[2L]
+  ticks <- ticks[in_range]; ticks_x <- ticks_x[in_range]
+  if (!length(ticks)) {
+    ticks <- if (ratio) exp(pretty(xlim, 4)) else pretty(xlim, 4)
+    ticks_x <- tx(ticks)
+  }
+  if (length(ticks) > 7L) {
+    keep_t <- unique(as.integer(round(seq(1, length(ticks), length.out = 6L))))
+    ticks <- ticks[keep_t]; ticks_x <- ticks_x[keep_t]
+  }
+  tick_labs <- {
+    x <- sub("^-(0(\\.0+)?)$", "\\1", format(ticks, trim = TRUE, drop0trailing = TRUE))
+    if (cairo) gsub("-", "\u2212", x, fixed = TRUE) else x
+  }
+  null_x <- tx(if (ratio) 1 else 0)
+  xlab <- if (is.null(axis_title)) paste0("Effect size (", scale, ")") else metaUI_label_expr(axis_title)
+
+  n_pages <- length(pages)
+  mai_left <- margin_l + label_col_in + 0.15
+  mai_right <- right_col_in + margin_r
+  footer_y <- -(margin_b / line_h_in) + 0.9
+
+  for (pg in seq_len(n_pages)) {
+    items <- pages[[pg]]
+    graphics::par(
+      mai = c(margin_b, mai_left, margin_t, mai_right),
+      bg = colours$background, fg = colours$ink, col.axis = colours$slate, col.lab = colours$ink,
+      family = if (nzchar(family)) family else "", ps = 10, las = 1, xpd = NA
+    )
+    graphics::plot.new()
+    graphics::plot.window(xlim = xlim_pad, ylim = c(0, max_units), xaxs = "i", yaxs = "i")
+
+    y_cursor <- max_units
+    sum_y <- numeric(n_sum)
+    for (s_i in seq_len(n_sum)) {
+      sum_y[s_i] <- y_cursor - 0.5
+      y_cursor <- y_cursor - 1.0
+    }
+    sep_y <- if (n_sum > 0L) y_cursor - 0.25 else NA_real_
+    if (n_sum > 0L) y_cursor <- y_cursor - 0.6
+
+    n_it <- length(items)
+    it_y_top <- numeric(n_it)
+    it_y_bot <- numeric(n_it)
+    it_y_mid <- numeric(n_it)
+    for (k in seq_len(n_it)) {
+      h <- items[[k]]$h
+      it_y_top[k] <- y_cursor
+      it_y_bot[k] <- y_cursor - h
+      it_y_mid[k] <- if (length(items[[k]]$lines) > 1L) y_cursor - 0.52 else y_cursor - 0.5 * h
+      y_cursor <- y_cursor - h
+    }
+    panel_top <- max_units
+    panel_bot <- max(0, y_cursor - 0.25)
+
+    pin_w <- graphics::par("pin")[1L]
+    x_per_in <- diff(xlim_pad) / pin_w
+    left_edge <- xlim_pad[1L] - (label_col_in + 0.15) * x_per_in
+    right_edge <- xlim_pad[2L] + right_col_in * x_per_in
+
+    if (n_it > 0L) {
+      shaded_vec <- vapply(items, function(it) isTRUE(it$shaded), logical(1))
+      if (any(shaded_vec)) {
+        r <- rle(shaded_vec)
+        ends <- cumsum(r$lengths); starts <- ends - r$lengths + 1L
+        for (b in which(r$values)) {
+          graphics::rect(left_edge, it_y_bot[ends[b]], right_edge, it_y_top[starts[b]],
+                         col = colours$shade, border = NA)
+        }
+      }
+    }
+
+    if (length(ticks_x)) {
+      graphics::segments(ticks_x, panel_bot, ticks_x, panel_top, col = colours$grid, lwd = 0.55)
+    }
+    if (is.finite(null_x) && null_x >= xlim_pad[1L] && null_x <= xlim_pad[2L]) {
+      graphics::segments(null_x, panel_bot, null_x, panel_top, col = colours$slate, lwd = 0.9)
+    }
+
+    clip_bound <- function(v) {
+      x <- tx(v)
+      x[!is.na(v) & ((ratio & v == 0) | (!ratio & is.infinite(v) & v < 0))] <- xlim_pad[1L]
+      x[!is.na(v) & is.infinite(v) & v > 0] <- xlim_pad[2L]
+      pmin(xlim_pad[2L], pmax(xlim_pad[1L], x))
+    }
+
+    if (n_sum > 0L) {
+      graphics::segments(left_edge, sep_y, right_edge, sep_y, col = colours$slate, lwd = 0.8)
+      for (s_i in seq_len(n_sum)) {
+        s_es <- tx(built$summaries$es[s_i])
+        s_lo <- clip_bound(built$summaries$LCL[s_i])
+        s_hi <- clip_bound(built$summaries$UCL[s_i])
+        sx <- c(s_lo, s_es, s_hi, s_es)
+        sy <- sum_y[s_i] + c(0, 0.32, 0, -0.32)
+        if (all(is.finite(sx))) graphics::polygon(sx, sy, col = colours$accent, border = NA)
+      }
+      graphics::text(left_edge + 0.04 * x_per_in, sum_y, labels = sum_lbls, adj = c(0, 0.5),
+                     cex = cex_txt, col = colours$ink, font = 2L)
+      graphics::text(xlim_pad[2L] + 0.10 * x_per_in, sum_y, labels = sum_vals, adj = c(0, 0.5),
+                     cex = cex_txt, col = colours$ink, font = 2L)
+    }
+
+    if (n_it > 0L) {
+      is_eff <- vapply(items, function(it) it$type == "effect", logical(1))
+      eff_idx <- which(is_eff)
+      if (length(eff_idx)) {
+        es_v <- vapply(items[eff_idx], `[[`, numeric(1), "es")
+        lcl_v <- vapply(items[eff_idx], `[[`, numeric(1), "LCL")
+        ucl_v <- vapply(items[eff_idx], `[[`, numeric(1), "UCL")
+        yy <- it_y_mid[eff_idx]
+        lcl_x <- clip_bound(lcl_v); ucl_x <- clip_bound(ucl_v)
+        ok_ci <- is.finite(lcl_x) & is.finite(ucl_x)
+        if (any(ok_ci)) graphics::segments(lcl_x[ok_ci], yy[ok_ci], ucl_x[ok_ci], yy[ok_ci], col = colours$ink, lwd = 0.75)
+        ok_es <- is.finite(tx(es_v))
+        if (any(ok_es)) graphics::points(tx(es_v[ok_es]), yy[ok_es], pch = 16, cex = 0.52, col = colours$ink)
+        val_txt <- ifelse(is.finite(es_v), paste0(fmt(es_v), " [", fmt(lcl_v), ", ", fmt(ucl_v), "]"), "")
+        graphics::text(xlim_pad[2L] + 0.10 * x_per_in, yy, labels = val_txt, adj = c(0, 0.5),
+                       cex = cex_txt * 0.96, col = colours$ink, font = 1L)
+      }
+
+      hdr_idx <- which(!is_eff)
+      if (length(hdr_idx)) {
+        hdr_labs <- vapply(items[hdr_idx], function(it) it$lines[1L], character(1))
+        graphics::text(left_edge + 0.04 * x_per_in, it_y_mid[hdr_idx], labels = hdr_labs,
+                       adj = c(0, 0.5), cex = cex_txt, col = colours$ink, font = 2L)
+      }
+      if (length(eff_idx)) {
+        n_ln <- vapply(items[eff_idx], function(it) length(it$lines), integer(1))
+        one_ln <- eff_idx[n_ln == 1L]
+        if (length(one_ln)) {
+          ind <- vapply(items[one_ln], function(it) isTRUE(it$indent), logical(1))
+          lx <- left_edge + (0.04 + ifelse(ind, indent_in, 0)) * x_per_in
+          labs1 <- vapply(items[one_ln], function(it) it$lines[1L], character(1))
+          graphics::text(lx, it_y_mid[one_ln], labels = labs1, adj = c(0, 0.5),
+                         cex = cex_txt * 0.97, col = colours$ink, font = 1L)
+        }
+        two_ln <- eff_idx[n_ln > 1L]
+        for (k in two_ln) {
+          lx <- left_edge + (0.04 + if (isTRUE(items[[k]]$indent)) indent_in else 0) * x_per_in
+          lns <- items[[k]]$lines
+          graphics::text(lx, it_y_top[k] - 0.50, labels = lns[1L], adj = c(0, 0.5),
+                         cex = cex_txt * 0.95, col = colours$ink, font = 1L)
+          graphics::text(lx, it_y_top[k] - 1.28, labels = lns[2L], adj = c(0, 0.5),
+                         cex = cex_txt * 0.95, col = colours$slate, font = 1L)
+        }
+      }
+    }
+
+    graphics::segments(xlim_pad[1L], panel_top, xlim_pad[2L], panel_top, col = colours$grid, lwd = 0.6)
+    graphics::text(ticks_x, panel_top + 0.55, labels = tick_labs, adj = c(0.5, 0),
+                   cex = cex_txt * 0.95, col = colours$slate)
+
+    graphics::segments(xlim_pad[1L], panel_bot, xlim_pad[2L], panel_bot, col = colours$slate, lwd = 0.8)
+    graphics::segments(ticks_x, panel_bot, ticks_x, panel_bot - 0.35, col = colours$slate, lwd = 0.7)
+    graphics::text(ticks_x, panel_bot - 0.55, labels = tick_labs, adj = c(0.5, 1),
+                   cex = cex_txt * 0.95, col = colours$slate)
+    graphics::text(mean(xlim_pad), panel_bot - 1.65, labels = xlab, adj = c(0.5, 1),
+                   cex = cex_txt * 1.05, col = colours$ink, font = 1L)
+
+    if (isTRUE(truncated_caption)) {
+      graphics::text(left_edge + 0.04 * x_per_in, footer_y,
+                     labels = "Interval limits beyond -1 or 1 are shown truncated at -1 or 1.",
+                     adj = c(0, 1), cex = cex_txt * 0.9, col = colours$slate)
+    }
+    graphics::text(right_edge, footer_y, labels = paste0("Page ", pg, " of ", n_pages),
+                   adj = c(1, 1), cex = cex_txt * 0.9, col = colours$slate)
+  }
+  invisible(list(pages = n_pages, landscape = landscape, width_in = page_w, height_in = page_h, cairo = cairo))
+}
+
 # Descriptive containment of each model's 90% interval, without refitting or assuming
 # custom-model coverage. A 90% CI inside the bounds is the conventional pair of one-sided
 # tests at .05 (TOST). Equality at a bound is deliberately inconclusive.
