@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">metaUI</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.2.0.9044</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.2.0.9045</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -36,6 +36,12 @@
       <small>Source: <a href="https://github.com/LukasWallrich/metaUI/blob/main/NEWS.md" class="external-link"><code>NEWS.md</code></a></small>
     </div>
 
+    <div class="section level2">
+<h2 class="pkg-version" data-toc-text="0.2.0.9045" id="metaui-0209045">metaUI 0.2.0.9045<a class="anchor" aria-label="anchor" href="#metaui-0209045"></a></h2>
+<ul><li>Fixed a quoting bug in <code>generate_global.R()</code> that emitted one copy of <code>global.R</code> per dependency package (28 copies on default apps), reducing cold boot on the 2,638-effect diversity app from ~23 s / 212 MiB to ~1.8 s / 121 MiB.</li>
+<li>Bound <code><a href="https://rdrr.io/r/base/environment.html" class="external-link">baseenv()</a></code> on the <code>ml = y ~ 1</code> formula returned by <code>metaUI_rve_ce()</code>, preventing RVE fits from capturing ~11.8 MiB of local arrays in <code>opening_results.rds</code> (shrinking it from 1.81 MiB to ~117 KiB) and in session fit caches.</li>
+<li>Default P-uniform* fits now use a vectorized pure-R ML implementation (<code>metaUI_puni_star_fit()</code> / <code>metaUI_puni_star_ll()</code>), and <code>metaUI_puni_star_interval()</code> uses the same vectorized log-likelihood instead of calling unexported <code>puniform</code> internals. Estimates, 95% profile-likelihood intervals, and likelihood-ratio tests match <code>puniform::puni_star(..., method = "ML", boot = FALSE)</code> bit-for-bit (<code>0.000e+00</code>), while metaUI’s 90% profile-likelihood intervals match the previous implementation using the same vectorized likelihood; on the 646-study diversity dataset, P-uniform* runs ~29× faster (~5.9 s → ~0.20 s). Generated apps no longer depend on <code>puniform</code> unless author model code calls it directly.</li>
+</ul></div>
     <div class="section level2">
 <h2 class="pkg-version" data-toc-text="0.2.0.9044" id="metaui-0209044">metaUI 0.2.0.9044<a class="anchor" aria-label="anchor" href="#metaui-0209044"></a></h2>
 <ul><li>Numeric moderation plots now render as lightweight inline interactive SVG (<code>metaUI_moderation_svg_html()</code>) with hover tooltips, uniform y-axis decimal formatting, crisp bottom x-axis lines and ticks, and automatic light/dark palette support. Generated apps no longer depend on or load <code>plotly</code>, saving ~30–40 MiB of server memory and ~6 MB in static webR exports.</li>

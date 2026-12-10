@@ -16,19 +16,22 @@
 - **Guido Schwarzer**. Contributor, copyright holder.  
   Author of the trim-and-fill code adapted from the meta package
 
+- **Robbie C.M. van Aert**. Contributor, copyright holder.  
+  Author of the ML p-uniform\* code adapted from the puniform package
+
 ## Citation
 
 Source:
 [`DESCRIPTION`](https://github.com/LukasWallrich/metaUI/blob/main/DESCRIPTION)
 
 Wallrich L, Röseler L (2026). *metaUI: Create 'Shiny' Apps for the
-Exploration of Meta-Analytic Datasets*. R package version 0.2.0.9044,
+Exploration of Meta-Analytic Datasets*. R package version 0.2.0.9045,
 <https://lukaswallrich.github.io/metaUI/>.
 
     @Manual{,
       title = {metaUI: Create 'Shiny' Apps for the Exploration of Meta-Analytic Datasets},
       author = {Lukas Wallrich and Lukas Röseler},
       year = {2026},
-      note = {R package version 0.2.0.9044},
+      note = {R package version 0.2.0.9045},
       url = {https://lukaswallrich.github.io/metaUI/},
     }

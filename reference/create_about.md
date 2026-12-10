@@ -13,7 +13,8 @@ create_about(
   osf_link = "",
   contact = "",
   list_packages = TRUE,
-  meta = FALSE
+  meta = FALSE,
+  puniform = FALSE
 )
 ```
 
@@ -54,6 +55,11 @@ create_about(
 - meta:
 
   Does author model code use meta? If so, the default list includes it.
+
+- puniform:
+
+  Does author model code use puniform directly? If so, the default list
+  includes it.
 
 ## Value
 
