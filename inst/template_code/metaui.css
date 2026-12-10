@@ -1073,3 +1073,7 @@ table.metaui-outliers td.num { white-space: nowrap; }
 /* The note under the effect-size computation choice, set apart from the filters below it. */
 .metaui-computation-note { margin-bottom: 16px; }
 .metaui-computation-note .metaui-note { margin-bottom: 0; }
+
+/* Inline SVG numeric moderation scatter plot */
+.metaui-svg-plot circle { transition: fill-opacity .12s ease, stroke-width .12s ease; }
+.metaui-svg-plot circle:hover { fill-opacity: .95; stroke-width: 1.4; }

@@ -917,3 +917,64 @@ test_that("base-R Forest PDF uses A4 portrait/landscape adaptively, splits overs
   expect_no_warning(info_empty <- metaUI:::metaUI_forest_pdf_write(p_empty, r_sum_only, character(), "SMD"))
   expect_identical(info_empty$pages, 1L)
 })
+
+test_that("inline SVG numeric moderation plot and base-R sample histograms replace plotly and ggplot2 cleanly", {
+  skip_on_cran()
+  x <- fixture()
+  x$study[1:2] <- 'Alpha <2020> & "Co"'
+  x$year <- rep(2015:2022, each = 2)
+  d <- prepared(x, filters = c(Year = "year"))
+  fit_mod <- metaUI:::metaUI_moderator_fit(d, "metaUI__filter_Year")
+  fit_grid <- metaUI:::metaUI_moderator_line(fit_mod$model, d$metaUI__filter_Year)$grid
+
+  # Deterministic jitter must preserve caller .Random.seed; uniform decimals & escaping must hold.
+  set.seed(42L)
+  seed_before <- get(".Random.seed", envir = .GlobalEnv)
+  svg_light <- metaUI:::metaUI_moderation_svg_html(d, "metaUI__filter_Year", fit_grid,
+    colours = metaUI:::metaUI_plot_colours(), axis_title = "Correlation r")
+  expect_identical(get(".Random.seed", envir = .GlobalEnv), seed_before)
+  expect_match(svg_light, "<svg viewBox=", fixed = TRUE)
+  expect_match(svg_light, "<polygon points=", fixed = TRUE)
+  expect_match(svg_light, "<polyline points=", fixed = TRUE)
+  expect_match(svg_light, "<circle ", fixed = TRUE)
+  expect_match(svg_light, 'Alpha &lt;2020&gt; &amp; "Co"', fixed = TRUE)
+  expect_match(svg_light, 'Correlation <tspan font-style="italic">r</tspan>', fixed = TRUE)
+  expect_false(grepl("NaN|NA", svg_light))
+
+  # Dark palette, ratio scale (OR), and empty/missing fitted grid degrade cleanly.
+  dark <- metaUI:::metaUI_plot_colours(accent = "#6cc4a1", ink = "#e3e7ea", grid = "#2c333a",
+    background = "#191c20", slate = "#a1acb6")
+  svg_dark <- metaUI:::metaUI_moderation_svg_html(d, "metaUI__filter_Year", fit_grid,
+    colours = dark, axis_title = "Odds ratio", ratio_scale = TRUE)
+  expect_match(svg_dark, "background:#191c20", fixed = TRUE)
+  expect_match(svg_dark, "<svg viewBox=", fixed = TRUE)
+
+  svg_nofit <- metaUI:::metaUI_moderation_svg_html(d, "metaUI__filter_Year", NULL,
+    colours = metaUI:::metaUI_plot_colours(), axis_title = "Hedges' g")
+  expect_match(svg_nofit, "<circle ", fixed = TRUE)
+  expect_no_match(svg_nofit, "<polygon", fixed = TRUE)
+  expect_identical(metaUI:::metaUI_moderation_svg_html(d[0, , drop = FALSE], "metaUI__filter_Year", NULL), "")
+
+  # Base-R histogram handles normal, constant, large-count, and empty inputs cleanly.
+  png_path <- tempfile(fileext = ".png"); on.exit(unlink(png_path), add = TRUE)
+  grDevices::png(png_path, width = 360, height = 240, bg = "transparent")
+  on.exit(if (grDevices::dev.cur() > 1L) grDevices::dev.off(), add = TRUE)
+  h <- metaUI:::metaUI_hist_base(d$metaUI__filter_Year, metaUI:::metaUI_plot_colours())
+  expect_identical(length(h$counts), 24L)
+  expect_no_warning(metaUI:::metaUI_hist_base(rep(2020, 5), metaUI:::metaUI_plot_colours()))
+  expect_no_warning(metaUI:::metaUI_hist_base(c(NA_real_, Inf), metaUI:::metaUI_plot_colours()))
+  grDevices::dev.off()
+  expect_true(file.exists(png_path) && file.info(png_path)$size > 0)
+
+  # Generated app drops plotly dependency and renders SVG moderation plot + base histogram.
+  path <- build_fixture_app(d, "SVG and Base Hist", options = list(opening_results = FALSE))
+  deps <- utils::read.csv(file.path(path, "dependencies.csv"), stringsAsFactors = FALSE)$package
+  expect_false("plotly" %in% deps)
+  env <- local_app(path)
+  shiny::testServer(env$server, {
+    do.call(session$setInputs, default_inputs(env)); session$setInputs(go = 1, moderator = "metaUI__filter_Year")
+    mod_html <- as.character(output$moderation_plot$html)
+    expect_match(mod_html, "<svg viewBox=", fixed = TRUE)
+    expect_match(mod_html, "<polygon points=", fixed = TRUE)
+  })
+})

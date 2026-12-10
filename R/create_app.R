@@ -32,7 +32,7 @@ models_use_meta <- function(code) {
 
 # Used only inside generated apps and the model fits they run; listed in Suggests.
 # meta is added only when author model code uses it.
-metaUI_app_suggests <- c("clubSandwich", "DT", "ggplot2", "plotly", "puniform", "readxl",
+metaUI_app_suggests <- c("clubSandwich", "DT", "ggplot2", "puniform", "readxl",
   "robumeta", "shinycssloaders", "shinyjs", "weightr", "writexl", "zcurve")
 
 app_dependencies <- function(meta = FALSE) {

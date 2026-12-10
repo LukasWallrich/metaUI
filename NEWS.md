@@ -1,3 +1,8 @@
+# metaUI 0.2.0.9044
+
+- Numeric moderation plots now render as lightweight inline interactive SVG (`metaUI_moderation_svg_html()`) with hover tooltips, uniform y-axis decimal formatting, crisp bottom x-axis lines and ticks, and automatic light/dark palette support. Generated apps no longer depend on or load `plotly`, saving ~30–40 MiB of server memory and ~6 MB in static webR exports.
+- Numeric distribution histograms on the **Sample** tab now render with base graphics (`metaUI_hist_base()`, 24 bins, full-width x-axis line and ticks, and `"Effects"` y-axis label), avoiding eager `ggplot2` rendering when visitors open **Sample**.
+
 # metaUI 0.2.0.9043
 
 - Forest plot PDF downloads now draw directly with base graphics (`metaUI_forest_pdf_write()`) onto ISO A4 pages — portrait (210 × 297 mm) for short labels and landscape (297 × 210 mm) when 90th-percentile effect labels exceed 48 characters — using Cairo PDF with a plain PDF fallback. Multi-effect studies show a bold study header with indented, word-wrapped effect labels (middle-eliding only when even two lines cannot fit, keeping distinguishing endings visible), split oversized studies cleanly with `(continued)`, and stop vertical gridlines and the x-axis right beneath the final row on short pages. On the 2,638-effect diversity dataset (88 A4 landscape pages), PDF generation drops from ~19.8 s / +148 MiB (`ggplot2`) to ~2.8 s / +7 MiB.

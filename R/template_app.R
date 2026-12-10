@@ -480,7 +480,6 @@ glue_string <- ('
     function(input, output, session) {
   if (exists("metaUI_manage_jit", mode = "function")) metaUI_manage_jit()
 
-  metaui_plotly_font <- "\\"metaUI Sans\\", Arial, sans-serif"
   plot_colours <- metaUI_plot_colours(accent = "<<if (is.null(opts$design)) "#1d5c48" else opts$design$accent>>",
     ink = "<<if (is.null(opts$design)) "#1a2530" else opts$design$text>>",
     grid = "<<if (is.null(opts$design)) "#e3e7ea" else design_mix(opts$design$text, opts$design$surface, .14)>>",
@@ -1796,11 +1795,7 @@ glue_string <- ('
   output$`summary_{f$id}_plot` <- renderPlot({{
     plot_colours <- plot_palette() # light or dark, as the browser asks; downloads stay light
     df <- df_filtered()
-    ggplot2::ggplot(df, ggplot2::aes(x = .data[[{metaUI_r_string(f$col)}]])) +
-      ggplot2::geom_histogram(na.rm = TRUE, bins = 24, fill = plot_colours$bars, colour = plot_colours$background, linewidth = .3) +
-      ggplot2::scale_y_continuous(limits = function(x) range(pretty(c(0, x), 3)), breaks = function(x) unique(floor(pretty(x, 3))), name = \'Effects\', expand = ggplot2::expansion(mult = 0)) +
-      metaUI_plot_theme(plot_colours) +
-      ggplot2::theme(axis.title.x = ggplot2::element_blank(), panel.grid.major.x = ggplot2::element_blank())
+    metaUI_hist_base(df[[{metaUI_r_string(f$col)}]], plot_colours)
   }}, bg = \'transparent\', alt = paste0(\'Histogram of \', {metaUI_r_string(stringr::str_remove(f$col, \'metaUI__filter_\'))}, \' in the selected effects; the table beside it gives the summary values.\'))
   ")
       } else {
@@ -1939,7 +1934,7 @@ glue_string <- ('
       is_whole <- length(mod_vals) > 0L && all(mod_vals == round(mod_vals))
       div(class = "metaui-moderation-grid",
         div(shiny::htmlOutput("moderation_text"), shiny::htmlOutput("moderation_table")),
-        div(shinycssloaders::withSpinner(plotly::plotlyOutput("moderation_plot", height = 340)),
+        div(shinycssloaders::withSpinner(shiny::htmlOutput("moderation_plot")),
           p(class = "metaui-note metaui-key", paste0("Dots show selected effects, sized by precision",
             if (is_whole) " and jittered horizontally to avoid overlap" else "",
             ". The line and shaded band show the fitted model and its 95% CI."))))
@@ -1947,42 +1942,13 @@ glue_string <- ('
     else div(class = "metaui-moderation-wide", shiny::htmlOutput("moderation_text"), shiny::htmlOutput("moderation_table"))
   })
 
-  output$moderation_plot <- plotly::renderPlotly({
+  output$moderation_plot <- renderUI({
     plot_colours <- plot_palette() # light or dark, as the browser asks; downloads stay light
     df <- df_filtered()
     req(is.numeric(df[[input$moderator]]))
-    df$mod <- df[[input$moderator]]
-    # The line and band are the moderator model tested above; dots follow precision.
     model <- moderator_model()
-    fitted <- model$grid
-    # Ratios stay on the log scale they are fitted on, with the axis labelled in ratios.
-    if (!ratio_scale) fitted[c("pred", "ci.lb", "ci.ub")] <- lapply(fitted[c("pred", "ci.lb", "ci.ub")], metaUI_show, df)
-    df$shown <- if (ratio_scale) df$metaUI__effect_size else metaUI_show(df$metaUI__effect_size, df)
-    df$hover <- paste0(df$metaUI__study_id, ": ", round(metaUI_show(df$metaUI__effect_size, df), 2))
-    p <- ggplot2::ggplot(data = df, ggplot2::aes(y = shown, x = mod)) +
-      ggplot2::geom_hline(yintercept = 0, colour = plot_colours$slate, linewidth = .3) +
-      ggplot2::geom_ribbon(data = fitted, ggplot2::aes(x = mod, ymin = ci.lb, ymax = ci.ub), inherit.aes = FALSE, fill = plot_colours$accent, alpha = .14) +
-      # Whole-number moderators (years, say) stack their dots: spread them a little, for sight only.
-      suppressWarnings(ggplot2::geom_point(ggplot2::aes(size = 1 / metaUI__se, text = hover), shape = 21, fill = plot_colours$slate, colour = plot_colours$background, stroke = .3, alpha = .65, na.rm = TRUE,
-        position = ggplot2::position_jitter(width = if (all(df$mod == round(df$mod), na.rm = TRUE)) .3 else 0, height = 0, seed = 1))) +
-      ggplot2::geom_line(data = fitted, ggplot2::aes(x = mod, y = pred), inherit.aes = FALSE, colour = plot_colours$accent, linewidth = .7) +
-      ggplot2::scale_size(range = c(1.8, 3.6), guide = "none") +
-      ggplot2::scale_x_continuous(breaks = { span <- range(df$mod, na.rm = TRUE); ticks <- pretty(span, 8); ticks[ticks >= span[1] & ticks <= span[2]] }) +
-      { span <- range(df$shown, fitted$ci.lb, fitted$ci.ub)
-        if (ratio_scale) { ticks <- metaUI_ratio_ticks(span, 7); ggplot2::scale_y_continuous(breaks = log(ticks), labels = metaUI_tick_labels(ticks)) }
-        else { ticks <- pretty(span, 8); ggplot2::scale_y_continuous(breaks = ticks[ticks >= span[1] & ticks <= span[2]]) } } +
-      ggplot2::xlab(input$moderator %>% stringr::str_remove("metaUI__filter_")) +
-      ggplot2::ylab(metaUI_eff_size_type_label) +
-      metaUI_plot_theme(plot_colours, family = "") +
-      ggplot2::theme(legend.position = "none")
-    built <- plotly::ggplotly(p, tooltip = "text")
-    built$x$layout$yaxis$ticktext <- metaUI_minus(built$x$layout$yaxis$ticktext)
-    built$x$layout$xaxis$ticktext <- metaUI_minus(built$x$layout$xaxis$ticktext)
-    built %>%
-      plotly::config(displayModeBar = FALSE) %>%
-      plotly::layout(xaxis = list(fixedrange = TRUE, showgrid = FALSE, tickfont = list(size = 13, color = plot_colours$slate), title = list(font = list(size = 13.5))),
-        yaxis = list(fixedrange = TRUE, tickfont = list(size = 13, color = plot_colours$slate), title = list(text = metaUI_label_html(metaUI_eff_size_type_label), font = list(size = 13.5)), nticks = 8), font = list(family = metaui_plotly_font), margin = list(t = 6),
-        paper_bgcolor = plot_colours$background, plot_bgcolor = plot_colours$background)
+    shiny::HTML(metaUI_moderation_svg_html(df, input$moderator, model$grid, plot_colours,
+      axis_title = metaUI_eff_size_type_label, ratio_scale = ratio_scale))
   })
 
 
