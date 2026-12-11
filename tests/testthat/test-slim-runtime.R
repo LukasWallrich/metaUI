@@ -2,28 +2,18 @@
 # apps with the authors' own models keep dplyr attached and every column. Fits of the published data
 # are shared across sessions in a bounded, app-local store. Plots are drawn with base graphics.
 
-slim_fixture <- function() {
-  x <- fixture()
-  x$study <- paste("Study", x$study)
-  x$grp <- factor(rep(c("b", "a"), 8), levels = c("b", "a"))
-  x$quality <- c(NA, seq(.2, 1, length.out = 15))
-  x$note <- factor(rep(c("kept", NA), 8), levels = c("kept", "other"))
-  x$alt <- x$yi * .9
-  prepared(x, filters = c(Group = "grp"), direction = "positive",
-    alternatives = list(Corrected = list(es_field = "alt", variance = "vi", es_type = "SMD", justification = "Illustrative")))
-}
-
 tidyverse <- c("dplyr", "glue", "purrr", "stringr", "tibble", "tidyr")
 
 # Runs R code in a fresh R process (the session's libraries, no metaUI attached) and returns its value.
-run_clean <- function(code) {
+# env: environment variables for the process, such as "LC_COLLATE=C".
+run_clean <- function(code, env = character()) {
   out <- tempfile(fileext = ".rds"); script <- tempfile(fileext = ".R")
   on.exit(unlink(c(out, script)), add = TRUE)
   writeLines(c("value <- local({", code, "})", sprintf("saveRDS(value, %s)", deparse(out))), script)
   old <- Sys.getenv(c("R_TESTS", "R_LIBS"), unset = NA)
   Sys.unsetenv("R_TESTS"); Sys.setenv(R_LIBS = paste(.libPaths(), collapse = .Platform$path.sep))
   on.exit({ for (n in names(old)) if (is.na(old[[n]])) Sys.unsetenv(n) else do.call(Sys.setenv, as.list(old[n])) }, add = TRUE)
-  log <- suppressWarnings(system2(file.path(R.home("bin"), "Rscript"), c("--vanilla", script), stdout = TRUE, stderr = TRUE))
+  log <- suppressWarnings(system2(file.path(R.home("bin"), "Rscript"), c("--vanilla", script), env = env, stdout = TRUE, stderr = TRUE))
   if (!file.exists(out)) stop("Clean R process failed:\n", paste(log, collapse = "\n"))
   readRDS(out)
 }
@@ -383,7 +373,6 @@ test_that("the p-curve plot shows the observed and expected shares with their la
 })
 
 test_that("plots never load ggplot2: only z-curve uses it", {
-  code <- deparse(body(metaUI:::metaUI_funnel))
   for (f in c("metaUI_funnel", "metaUI_pcurve_plot", "metaUI_forest_plot", "metaUI_forest_draw", "metaUI_forest_png_write", "metaUI_hist_base", "metaUI_plot_colours"))
     expect_false(any(grepl("ggplot2", deparse(get(f, asNamespace("metaUI"))), fixed = TRUE)), info = f)
   colours <- metaUI:::metaUI_plot_colours()
@@ -490,16 +479,11 @@ test_that("datasets with bit64::integer64 columns fall back to full mode, load b
   # with NA preserved in CSV and XLSX, known integer64 IDs match, and alternative effects 1:6 estimate 3.5.
   cat("\n# author comment\n", file = file.path(app64, "models.R"), append = TRUE)
   sp <- metaUI:::metaUI_slider_spec(d64$metaUI__filter_big_f)
-  child <- tempfile(fileext = ".R"); out_rds <- tempfile(fileext = ".rds")
-  on.exit(unlink(c(child, out_rds)), add = TRUE)
-  writeLines(c(
-    sprintf('.libPaths(%s)', paste(deparse(.libPaths()), collapse = "")),
+  got <- run_clean(c(
     sprintf('setwd(%s)', deparse(app64)),
-    'env <- new.env(parent = globalenv())',
-    'source("global.R", local = env)',
-    'srv_fn <- source("server.R", local = new.env(parent = env))$value',
+    'env <- new.env(parent = globalenv()); suppressMessages(sys.source("global.R", env))',
     'res <- list()',
-    'shiny::testServer(srv_fn, {',
+    'shiny::testServer(env$server, {',
     sprintf('  session$setInputs(go = 1, metaUI__filter_big_f = c(%s, %s), metaUI__filter_big_f_include_NA = TRUE, outliers_z_scores = c(-10, 10))',
       format(sp$min, digits = 17), format(sp$max, digits = 17)),
     '  df_sel <- df_filtered()',
@@ -518,11 +502,7 @@ test_that("datasets with bit64::integer64 columns fall back to full mode, load b
     '    csv_na = is.na(csv_back$big_f[6L]), xlsx_na = is.na(xlsx_back$big_f[6L]),',
     '    csv_ids = csv_back$effect_id, xlsx_ids = as.character(xlsx_back$effect_id))',
     '})',
-    sprintf('saveRDS(res, %s)', deparse(out_rds))
-  ), child)
-  st64 <- system2(metaUI:::metaUI_bg_rscript(), c("--vanilla", shQuote(child)), stdout = TRUE, stderr = TRUE)
-  expect_true(file.exists(out_rds), info = paste(st64, collapse = "\n"))
-  got <- readRDS(out_rds)
+    'res'))
   expect_false(isTRUE(got$slim))
   expect_identical(got$n_sel, 6L)
   expect_identical(got$matched_ids, 3L)
@@ -545,9 +525,7 @@ test_that("datasets with bit64::integer64 columns fall back to full mode, load b
   sp_max <- metaUI:::metaUI_slider_spec(d_max$metaUI__filter_big_f)
   expect_true(is.finite(sp_max$min) && is.finite(sp_max$max) && sp_max$min < sp_max$max && sp_max$max >= 9223372036854775808)
   env_max <- local_app(app_max)
-  srv_max <- source(file.path(app_max, "server.R"), local = new.env(parent = env_max))$value
-  old_wd <- setwd(app_max)
-  tryCatch(shiny::testServer(srv_max, {
+  shiny::testServer(env_max$server, {
     expect_no_warning(session$setInputs(go = 1, metaUI__filter_big_f = c(sp_max$min, sp_max$max),
       metaUI__filter_big_f_include_NA = TRUE, outliers_z_scores = c(-10, 10)))
     df_now <- df_filtered()
@@ -556,7 +534,7 @@ test_that("datasets with bit64::integer64 columns fall back to full mode, load b
     expect_identical(num_sum$Value[num_sum$Statistic == "Mean (SD)"], "9223372036854775002.0 (1.6)")
     expect_identical(num_sum$Value[num_sum$Statistic == "Min"], "9223372036854775000")
     expect_identical(num_sum$Value[num_sum$Statistic == "Max"], "9223372036854775004")
-  }), finally = setwd(old_wd))
+  })
   # Histogram of clustered large integer64 values preserves all 5 distinct values in separate bins without warnings.
   hist_png <- tempfile(fileext = ".png"); on.exit(unlink(hist_png), add = TRUE)
   grDevices::png(hist_png, width = 320, height = 180)
@@ -628,9 +606,7 @@ test_that("datasets with bit64::integer64 columns fall back to full mode, load b
   expect_true(sp_top$min < sp_top$max && sp_top$max >= 9223372036854775808)
   expect_true(sp_single$min < sp_single$max && sp_single$max >= 9223372036854775808)
   env_top <- local_app(app_top)
-  srv_top <- source(file.path(app_top, "server.R"), local = new.env(parent = env_top))$value
-  old_wd <- setwd(app_top)
-  tryCatch(shiny::testServer(srv_top, {
+  shiny::testServer(env_top$server, {
     expect_no_warning(session$setInputs(go = 1,
       metaUI__filter_big_f = c(sp_top$min, sp_top$max), metaUI__filter_big_f_include_NA = TRUE,
       metaUI__filter_other_f = c(sp_other$min, sp_other$max), metaUI__filter_other_f_include_NA = TRUE,
@@ -640,24 +616,15 @@ test_that("datasets with bit64::integer64 columns fall back to full mode, load b
     expect_identical(unname(missing_counts()[["metaUI__filter_big_f"]]), 1L)
     fit_top <- env_top$metaUI_fit_models(df_filtered(), env_top$models_to_run, 0.6, "unweighted", 95)$table
     expect_identical(fit_top$status, c("ok", "ok"))
-  }), finally = setwd(old_wd))
+  })
   # Rebuilding from saved dataset.rds in a fresh R process (bit64 initially unloaded, LC_COLLATE=C) emits valid UI bounds.
-  child_rds <- tempfile(fileext = ".R"); out_ui <- tempfile(fileext = ".rds"); rebuilt_dir <- tempfile("rebuilt64")
-  on.exit(unlink(c(child_rds, out_ui, rebuilt_dir), recursive = TRUE), add = TRUE)
+  rebuilt_dir <- tempfile("rebuilt64"); on.exit(unlink(rebuilt_dir, recursive = TRUE), add = TRUE)
   pkg_dir <- find.package("metaUI")
   load_cmd <- if (file.exists(file.path(pkg_dir, "Meta", "package.rds"))) 'library(metaUI)' else sprintf('pkgload::load_all(%s, quiet = TRUE)', deparse(pkg_dir))
-  writeLines(c(
-    sprintf('.libPaths(%s)', paste(deparse(.libPaths()), collapse = "")),
-    load_cmd,
+  rebuilt_ui <- run_clean(c(load_cmd,
     sprintf('ds <- readRDS(%s)', deparse(file.path(app64, "dataset.rds"))),
     sprintf('suppressMessages(generate_shiny(ds, "Rebuilt64", models = metaui_default_models()[1:2, ], options = list(opening_results = FALSE), save_to_folder = %s, launch_app = FALSE))', deparse(rebuilt_dir)),
-    sprintf('ui_txt <- paste(readLines(%s), collapse = "\\n")', deparse(file.path(rebuilt_dir, "ui.R"))),
-    sprintf('saveRDS(ui_txt, %s)', deparse(out_ui))
-  ), child_rds)
-  st_rds <- system2(metaUI:::metaUI_bg_rscript(), c("--vanilla", shQuote(child_rds)),
-    env = "LC_COLLATE=C", stdout = TRUE, stderr = TRUE)
-  expect_true(file.exists(out_ui), info = paste(st_rds, collapse = "\n"))
-  rebuilt_ui <- readRDS(out_ui)
+    sprintf('paste(readLines(%s), collapse = "\\n")', deparse(file.path(rebuilt_dir, "ui.R")))), env = "LC_COLLATE=C")
   expect_match(rebuilt_ui, "min = 9007199254740992", fixed = TRUE)
   expect_match(rebuilt_ui, "max = 9007199254741000", fixed = TRUE)
 })
@@ -670,11 +637,9 @@ test_that("slim background worker runs without dplyr, shared-cache hit wakes bg_
     options = list(opening_results = FALSE), slim = TRUE)
   env <- local_app(app)
   expect_true(env$metaUI_models_builtin_only(env$models_to_run))
-  # Behavioral check: when a shared cache hit arrives while bg_poll() is running, bg_part_tick() increments
+  # When a shared cache hit arrives while bg_poll() is running, bg_part_tick() increments
   # and fit_status_state() marks the fit done so a waiting Summary output wakes immediately.
-  srv_fn <- source(file.path(app, "server.R"), local = new.env(parent = env))$value
-  old_wd <- setwd(app)
-  tryCatch(shiny::testServer(srv_fn, {
+  shiny::testServer(env$server, {
     df_now <- env$metaUI__df
     res_fake <- env$metaUI_fit_models(df_now, env$models_to_run, 0.6, "unweighted", 95)
     attr(fit_cached, "put")(df_now, env$models_to_run, 0.6, "unweighted", res_fake)
@@ -688,7 +653,7 @@ test_that("slim background worker runs without dplyr, shared-cache hit wakes bg_
     expect_identical(isolate(fit_status_state())$status, "done")
     expect_true(isTRUE(isolate(fit_status_state())$cache_hit))
     expect_false(isTRUE(bg_state$active))
-  }), finally = setwd(old_wd))
+  })
   # Worker subprocess must complete built-in models (even when Bayesian row is present) without loading dplyr.
   no_dplyr_lib <- tempfile("nodplyr_lib")
   dir.create(file.path(no_dplyr_lib, "dplyr"), recursive = TRUE)
@@ -697,11 +662,8 @@ test_that("slim background worker runs without dplyr, shared-cache hit wakes bg_
   old_lp <- .libPaths()
   on.exit(.libPaths(old_lp), add = TRUE)
   shadow_lp <- c(no_dplyr_lib, old_lp)
-  chk_script <- tempfile(fileext = ".R"); on.exit(unlink(chk_script), add = TRUE)
-  writeLines(c(sprintf('.libPaths(%s)', paste(deparse(shadow_lp), collapse = "")), 'library("dplyr", character.only = TRUE)'), chk_script)
-  chk <- suppressWarnings(system2(env$metaUI_bg_rscript(), c("--vanilla", shQuote(chk_script)), stdout = TRUE, stderr = TRUE))
-  expect_true(!is.null(attr(chk, "status")) && attr(chk, "status") != 0L)
-  expect_true(any(grepl("not a valid installed package", chk, fixed = TRUE)))
+  expect_error(run_clean(c(sprintf('.libPaths(%s)', paste(deparse(shadow_lp), collapse = "")), 'library("dplyr", character.only = TRUE)')),
+    "not a valid installed package", fixed = TRUE)
   .libPaths(shadow_lp)
   proc <- env$metaUI_bg_spawn(env$metaUI__df, env$models_to_run, 0.6, "unweighted", 95,
     order_idx = seq_len(nrow(env$models_to_run)), app_dir = app)

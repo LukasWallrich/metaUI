@@ -1701,20 +1701,12 @@ metaUI_hist_base <- function(values, colours = metaUI_plot_colours(), bg = NA) {
     ref <- min(vals)
     d64 <- suppressWarnings(vals - ref)
     raw_num <- suppressWarnings(as.numeric(vals))
-    if (!anyNA(d64)) {
-      diffs <- suppressWarnings(as.numeric(d64))
-      raw_rng <- range(raw_num)
-      raw_brks <- if (diff(raw_rng) > 0) seq(raw_rng[1L], raw_rng[2L], length.out = 25L) else NULL
-      if ((any(abs(vals) > 9007199254740992) && max(diffs) < max(abs(raw_num)) * 1e-6) ||
-          (diff(range(diffs)) > 0 && (is.null(raw_brks) || any(diff(raw_brks) <= 0)))) {
-        vals <- diffs
-        offset_ref <- as.character(ref)
-      } else {
-        vals <- raw_num
-      }
-    } else {
-      vals <- raw_num
-    }
+    diffs <- if (!anyNA(d64)) suppressWarnings(as.numeric(d64))
+    raw_brks <- if (diff(range(raw_num)) > 0) seq(min(raw_num), max(raw_num), length.out = 25L)
+    offset <- !is.null(diffs) && ((any(abs(vals) > 9007199254740992) && max(diffs) < max(abs(raw_num)) * 1e-6) ||
+      (diff(range(diffs)) > 0 && (is.null(raw_brks) || any(diff(raw_brks) <= 0))))
+    if (offset) offset_ref <- as.character(ref)
+    vals <- if (offset) diffs else raw_num
   } else {
     vals <- suppressWarnings(as.numeric(vals))
   }
@@ -3384,23 +3376,14 @@ metaUI_restore_columns <- function(df, full) {
     rows <- src_rows
   } else {
     key_part <- function(v) {
-      if (inherits(v, "POSIXt")) {
-        out <- sprintf("t:%a", as.double(as.POSIXct(v)))
-        out[is.na(v)] <- "t:NA"
-        out
-      } else if (inherits(v, "integer64")) {
+      if (inherits(v, "integer64")) {
         raws <- matrix(as.character(writeBin(unclass(v), raw(), size = 8L)), nrow = 8L)
-        paste0("i64:", apply(raws, 2L, paste0, collapse = ""))
-      } else if (is.numeric(v)) {
-        out <- sprintf("n:%a", as.double(v))
-        out[is.na(v)] <- "n:NA"
-        out
-      } else {
-        s <- as.character(v)
-        out <- paste0("c:", nchar(s, type = "bytes"), ":", s)
-        out[is.na(s)] <- "c:NA"
-        out
+        return(paste0("i64:", apply(raws, 2L, paste0, collapse = "")))
       }
+      out <- if (inherits(v, "POSIXt")) sprintf("t:%a", as.double(as.POSIXct(v))) else if (is.numeric(v)) sprintf("n:%a", as.double(v)) else
+        paste0("c:", nchar(as.character(v), type = "bytes"), ":", as.character(v))
+      out[is.na(v)] <- "NA"
+      out
     }
     id <- function(x) paste0(key_part(x$metaUI__study_id), "|", key_part(x$metaUI__effect_id))
     rows <- match(id(df), id(full))

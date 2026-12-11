@@ -130,16 +130,10 @@ test_that("code helpers write exact numbers and collect packages and functions t
 test_that("a slim app exports the workbook, selected data and code of an app that analyses every column", {
   skip_on_cran(); skip_without_app_packages()
   root <- tempfile(); dir.create(root); on.exit(unlink(root, recursive = TRUE))
-  x <- fixture(); x$study <- paste("Study", x$study)
-  x$grp <- factor(rep(c("b", "a"), 8), levels = c("b", "a"))
-  x$quality <- c(NA, seq(.2, 1, length.out = 15)); x$note <- factor(rep(c("kept", NA), 8), levels = c("kept", "other"))
-  x$alt <- x$yi * .9
-  d <- prepared(x, filters = c(Group = "grp"), direction = "positive",
-    alternatives = list(Corrected = list(es_field = "alt", variance = "vi", es_type = "SMD", justification = "Illustrative")))
+  d <- slim_fixture()
   slim <- file.path(root, "slim")
   suppressMessages(generate_shiny(d, "Round trip", models = metaui_default_models()[1:2, ], options = list(opening_results = FALSE),
     save_to_folder = slim, launch_app = FALSE))
-  # The same app holding every column in the data it analyses, as apps with the authors' models do.
   full <- file.path(root, "full"); dir.create(full)
   file.copy(list.files(slim, full.names = TRUE), full, recursive = TRUE)
   # Editing models.R in place makes the copy analyse every column, as apps with the authors' models do.

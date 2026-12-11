@@ -4,6 +4,17 @@ fixture <- function() {
 }
 prepared <- function(x = fixture(), direction = "unspecified", ...) prepare_data(x, "study", "yi", variance = "vi", es_label = "label", es_id = "id", direction = direction, ...)
 fit <- function(x, models = metaui_default_models()[1:2, ]) metaUI:::metaUI_fit_models(x, models)
+# Mapped columns plus unmapped author columns (quality, note) and an alternative computation.
+slim_fixture <- function() {
+  x <- fixture()
+  x$study <- paste("Study", x$study)
+  x$grp <- factor(rep(c("b", "a"), 8), levels = c("b", "a"))
+  x$quality <- c(NA, seq(.2, 1, length.out = 15))
+  x$note <- factor(rep(c("kept", NA), 8), levels = c("kept", "other"))
+  x$alt <- x$yi * .9
+  prepared(x, filters = c(Group = "grp"), direction = "positive",
+    alternatives = list(Corrected = list(es_field = "alt", variance = "vi", es_type = "SMD", justification = "Illustrative")))
+}
 if (requireNamespace("RhpcBLASctl", quietly = TRUE)) RhpcBLASctl::blas_set_num_threads(1)
 skip_without_app_packages <- function() testthat::skip_if_not(metaUI:::metaUI_app_ready(), "generated-app packages are not installed")
 

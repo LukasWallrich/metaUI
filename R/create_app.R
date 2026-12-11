@@ -316,11 +316,11 @@ generate_shiny <- function(dataset, dataset_name, eff_size_type_label = NA,
   }
 
   if (!is.data.frame(dataset)) stop("Dataset must be a data.frame or tibble")
-  if (any(vapply(dataset, inherits, logical(1), "integer64"))) {
-    b64 <- "bit64"
-    if (!requireNamespace(b64, quietly = TRUE))
+  uses_bit64 <- any(vapply(dataset, inherits, logical(1), "integer64"))
+  if (uses_bit64) {
+    if (!requireNamespace("bit64", quietly = TRUE))
       stop("Dataset contains bit64::integer64 columns; install the 'bit64' package first.", call. = FALSE)
-    suppressPackageStartupMessages(loadNamespace(b64))
+    suppressPackageStartupMessages(loadNamespace("bit64"))
   }
   check_removed_example(dataset)
   metaUI_validate_prepared(dataset)
@@ -391,7 +391,6 @@ generate_shiny <- function(dataset, dataset_name, eff_size_type_label = NA,
   uses_meta <- models_use_package(model_code_all, "meta")
   uses_puniform <- models_use_package(model_code_all, "puniform")
   uses_robumeta <- models_use_package(model_code_all, "robumeta")
-  uses_bit64 <- any(vapply(dataset, inherits, logical(1), "integer64"))
   slim <- metaUI_slim_runtime(models_to_run, if (is.character(models)) models) && !uses_bit64
   about <- do.call(create_about, c(list(dataset_name = dataset_name,
     meta = uses_meta, puniform = uses_puniform, robumeta = uses_robumeta, slim = slim, bit64 = uses_bit64), about_args))
@@ -686,12 +685,11 @@ generate_global.R <- function(metaUI_eff_size_type_label, uses_meta = FALSE, use
   meta_check <- paste0("if (utils::packageVersion('", names(minimums), "') < '", minimums, "') stop('", names(minimums), " >= ", minimums,
     " is required; install dependencies before launch.')", collapse = "\n")
   label_code <- paste(deparse(as.character(metaUI_eff_size_type_label)), collapse = "\n")
-  shared_entries <- if (slim) as.integer(fit_cache_entries) else 0L
-  shared_code <- if (!slim || shared_entries == 0L) {
+  shared_code <- if (!slim || fit_cache_entries == 0) {
     "metaUI_shared_fits <- metaUI_shared_cache(0L, max_bytes = 64 * 1024^2)\n  metaUI_shared_moderators <- metaUI_shared_cache(0L, max_bytes = 16 * 1024^2)"
   } else {
     paste0(
-      "metaUI_shared_entries <- if (metaUI_slim_runtime) ", shared_entries, "L else 0L\n",
+      "metaUI_shared_entries <- if (metaUI_slim_runtime) ", as.integer(fit_cache_entries), "L else 0L\n",
       "  metaUI_shared_fits <- metaUI_shared_cache(metaUI_shared_entries, max_bytes = 64 * 1024^2)\n",
       "  metaUI_shared_moderators <- metaUI_shared_cache(metaUI_shared_entries * sum(startsWith(names(metaUI__df), 'metaUI__filter_')), max_bytes = 16 * 1024^2)\n",
       "  rm(metaUI_shared_entries)"
@@ -702,8 +700,6 @@ generate_global.R <- function(metaUI_eff_size_type_label, uses_meta = FALSE, use
       if (isTRUE(uses_bit64)) "\n  suppressPackageStartupMessages(library(bit64))" else "")
   slim_startup <- if (!slim) {
     "metaUI_slim_runtime <- FALSE"
-  } else if (is.null(models_digest)) {
-    "metaUI_slim_runtime <- TRUE"
   } else {
     paste0(
       "# Decide slim mode at startup so editing models.R in place keeps dplyr (if installed) and every data column.\n",
