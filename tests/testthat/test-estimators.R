@@ -140,8 +140,13 @@ test_that("directional models need a declared direction and match puniform and w
   x <- fixture(); x$yi <- x$yi + .45
   d <- prepared(x, direction = "positive"); a <- metaUI:::metaUI_aggregate(d)
   plus <- fit(d, m[4:5, ])$table
+  # On these eight studies weightr cannot compute every standard error ("NaNs produced"), so the
+  # selection model fails with no estimate; identified fits are compared in test-selection-egger-uni.R.
   ref_s <- suppressWarnings(weightr::weightfunct(a$metaUI__effect_size, a$metaUI__variance, steps = c(.025, 1), fe = FALSE))
-  expect_equal(plus$fit_es[2], ref_s$output_adj$par[2], tolerance = 1e-8)
+  expect_false(all(is.finite(c(ref_s$adj_se, ref_s$unadj_se))))
+  expect_identical(plus$status[2], "failed")
+  expect_match(plus$reason[2], "Hessian is not positive definite|not maximised")
+  expect_true(is.na(plus$fit_es[2]))
   if (requireNamespace("puniform", quietly = TRUE)) {
     ref_p <- puniform::puni_star(yi = a$metaUI__effect_size, vi = a$metaUI__variance, alpha = .05, side = "right", method = "ML", boot = FALSE)
     expect_equal(plus$fit_es[1], ref_p$est, tolerance = 1e-8)

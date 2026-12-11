@@ -1,6 +1,6 @@
 # Wrap in function so that it can be saved more easily
 
-labels_and_options <- function(dataset_name, correlation = .6, primary_model = NULL, primary_note = NULL, bayesian = FALSE, scale = "SMD", custom_models = FALSE, model_descriptions = character(), model_codes = character(), effects = NA, studies = NA, strip = "", citation = "", intro = "", random_default = FALSE, aggregation = "unweighted", prediction_level = 95, defaults = NULL, multi_effect = TRUE) {
+labels_and_options <- function(dataset_name, correlation = .6, primary_model = NULL, primary_note = NULL, bayesian = FALSE, scale = "SMD", custom_models = FALSE, model_descriptions = character(), model_codes = character(), effects = NA, studies = NA, strip = "", citation = "", intro = "", random_default = FALSE, aggregation = "unweighted", prediction_level = 95, defaults = NULL, multi_effect = TRUE, builtin_weightfunct = TRUE) {
   forest_combined_code <- if (multi_effect) {
     'paste0(" Combined rows show ", if (aggregation_method[1] == "first") "the first selected effect from each study." else if (aggregation_method[1] == "gls") "inverse-covariance GLS study-level averages; with correlated effects of unequal precision they can assign negative weights and lie outside a study&rsquo;s observed effects." else "unweighted study-level averages (Borenstein et al., 2009).")'
   } else '""'
@@ -33,7 +33,7 @@ labels_and_options <- function(dataset_name, correlation = .6, primary_model = N
       summary_table_main <- HTML("<h3>Effect size estimates</h3>")
        # Confidence level needs to be changed in all entries in models.R if you want to adjust it
       summary_table_notes <- HTML(paste0("<p>", ci_width, " confidence interval coverage depends on each model\\\'s assumptions.{if (bayesian) " Bayesian rows show 95% central credible intervals." else ""}</p>"))
-      model_help <- HTML("{metaUI_default_model_help(random_default, bayesian, defaults, primary_model, primary_note)}{metaUI_custom_model_help(custom_models, model_descriptions, primary_model, primary_note, model_codes)}")
+      model_help <- HTML("{metaUI_default_model_help(random_default, bayesian, defaults, primary_model, primary_note, builtin_weightfunct)}{metaUI_custom_model_help(custom_models, model_descriptions, primary_model, primary_note, model_codes)}")
 
       sample_overview_main <- HTML("<h3>Sample breakdown</h3>")
       sample_table <- HTML("<h3>Effects and studies</h3>")
@@ -76,7 +76,7 @@ labels_and_options <- function(dataset_name, correlation = .6, primary_model = N
 # Escaped for an HTML string inside a double-quoted R string in labels_and_options.R.
 # Methods' entries for the package's models that this app uses (`present`: their names; NULL for all of them).
 # With one effect per study, the standard random-effects model replaces the multilevel model and RVE.
-metaUI_default_model_help <- function(random_default = FALSE, bayesian = FALSE, present = NULL, primary_model = NULL, primary_note = NULL) {
+metaUI_default_model_help <- function(random_default = FALSE, bayesian = FALSE, present = NULL, primary_model = NULL, primary_note = NULL, builtin_weightfunct = TRUE) {
   if (is.null(present)) present <- c(if (random_default) "Random-Effects Model" else c("Random-Effects Multilevel Model", "Robust Variance Estimation"),
     "Trim-and-fill", "P-uniform star", "Precision Effect Test")
   entries <- c(
@@ -87,7 +87,9 @@ metaUI_default_model_help <- function(random_default = FALSE, bayesian = FALSE, 
     "Robust Variance Estimation" = paste0("<dt>Robust Variance Estimation</dt><dd>What is the average effect allowing for unknown correlations between effects from the same study? ",
       "<span class='metaui-spec'>Correlated-effects weights (using &rho; above) and the small-sample correction of Tipton (2015), computed one study at a time with the estimates of robumeta::robu.</span></dd>"),
     "Trim-and-fill" = "<dt>Trim-and-fill</dt><dd>What would the average be if the funnel plot were symmetric? Imputes mirror-image studies on the sparse side (chosen from Egger&rsquo;s test sign). Asymmetry can have causes other than publication bias. <span class='metaui-spec'>Duval-Tweedie L0 estimator with common-effect trimming; random-effects model (ML) with Hartung-Knapp intervals.</span></dd>",
-    "P-uniform star" = "<dt>P-uniform* and the Hedges-Vevea selection model</dt><dd>What would the average effect be under a model where significant results in the expected direction are more likely to be published? Requires a declared expected direction. <span class='metaui-spec'>P-uniform* (ML), matching puniform::puni_star; weightr::weightfunct with one step at one-sided <i>p</i> = .025 and random effects.</span></dd>",
+    "P-uniform star" = paste0("<dt>P-uniform* and the Hedges-Vevea selection model</dt><dd>What would the average effect be under a model where significant results in the expected direction are more likely to be published? Requires a declared expected direction. <span class='metaui-spec'>P-uniform* (ML), matching puniform::puni_star; the Vevea-Hedges step-function model with one step at one-sided <i>p</i> = .025 and random effects (ML), matching weightr::weightfunct",
+      if (isTRUE(builtin_weightfunct)) "; when fitted by metaUI_weightfunct_fit(), a fit whose optimisation fails, whose Hessian is not positive definite, or whose selection weight reaches its bound is not shown" else "",
+      ".</span></dd>"),
     "Precision Effect Test" = "<dt>Precision Effect Test (PET); PEESE</dt><dd>What average effect would a study with no sampling error show? <span class='metaui-spec'>Weighted regressions of study-level effects on standard error (PET) or variance (PEESE); the intercept is reported.</span> Conditional PET-PEESE (<a href='https://doi.org/10.1002/jrsm.1095'>Stanley &amp; Doucouliagos, 2014</a>; <a href='https://doi.org/10.1177/1948550617693062'>Stanley, 2017</a>) selects PEESE when PET&rsquo;s intercept differs from zero (<i>p</i> &lt; .10, one-sided if direction is stated, else two-sided), and PET otherwise. Performs poorly with few studies, uniformly small studies, or high heterogeneity.</dd>",
     "Bayesian" = "<dt>Bayesian normal-normal model</dt><dd>What is the average effect given the studies and a stated prior on heterogeneity? <span class='metaui-spec'>One combined effect per study; flat prior on the mean and half-normal prior on the between-study SD (scale on the Bayesian sensitivity tab). Posterior median and central 95% credible interval via 2,000-point numerical integration.</span></dd>")
   # P-uniform* shares its entry with the Hedges-Vevea model, and PET with PEESE.

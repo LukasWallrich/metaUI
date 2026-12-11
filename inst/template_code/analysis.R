@@ -234,7 +234,7 @@ metaUI_summary_codes <- c(metaUI_code_multilevel, metaUI_code_rve, metaUI_code_r
 metaUI_default_code <- vapply(list(
   "Trim-and-fill" = quote(metaUI_trimfill(df)),
   "P-uniform star" = quote(metaUI_puni_star_fit(df)),
-  "Hedges-Vevea Selection Model" = quote(weightr::weightfunct(df$metaUI__effect_size, df$metaUI__variance,
+  "Hedges-Vevea Selection Model" = quote(metaUI_weightfunct_fit(df$metaUI__effect_size, df$metaUI__variance,
     steps = c(0.025, 1), fe = FALSE)),
   "P-Curve (first value)" = quote(metaUI_pcurve_fit(df, "first")),
   "P-Curve (last value)" = quote(metaUI_pcurve_fit(df, "last")),
@@ -247,7 +247,9 @@ metaUI_default_code <- vapply(list(
 # pull optional packages into default static exports.
 metaUI_legacy_default_code <- c(
   "P-uniform star" = paste0("puniform",
-    "::puni_star(yi = df$metaUI__effect_size, vi = df$metaUI__variance, alpha = 0.05, side = \"right\", method = \"ML\", boot = FALSE)")
+    "::puni_star(yi = df$metaUI__effect_size, vi = df$metaUI__variance, alpha = 0.05, side = \"right\", method = \"ML\", boot = FALSE)"),
+  "Hedges-Vevea Selection Model" = paste0("weightr",
+    "::weightfunct(df$metaUI__effect_size, df$metaUI__variance, steps = c(0.025, 1), fe = FALSE)")
 )
 
 # ML/REML with unmodified Hartung-Knapp intervals (no ad hoc correction).
@@ -261,19 +263,153 @@ metaUI_univariate <- function(y, se, method = "ML", control = list()) {
   fit
 }
 
-# Egger's multiplicative-dispersion regression, matching meta's k.min = 3.
+# Egger's regression test as metafor::regtest(model = "lm") computes it (verified against metafor 5.2.1,
+# bit for bit): weighted least squares of the effects on their standard errors, weights 1 / SE^2, with a
+# multiplicative dispersion (`tau`, the residual standard error); meta's k.min = 3. Standard errors must
+# be positive and finite.
 metaUI_egger <- function(y, se) {
+  valid_num <- function(x) is.numeric(x) || (is.logical(x) && all(is.na(x)))
+  if (!valid_num(y) || !valid_num(se))
+    stop("Egger's test needs numeric effects and standard errors.", call. = FALSE)
+  if (length(y) != length(se))
+    stop("Effects and standard errors must have the same length.", call. = FALSE)
   keep <- !is.na(y) & !is.na(se)
   if (any(!keep)) warning(sum(!keep), " observation(s) dropped due to missing values")
-  y <- y[keep]; se <- se[keep]
+  y <- as.numeric(y[keep]); se <- as.numeric(se[keep])
+  if (any(!is.finite(y)) || any(!is.finite(se) | se <= 0))
+    stop("Egger's test needs finite effects and positive, finite standard errors.", call. = FALSE)
   if (length(y) < 3L) return(list(k = length(y), k.min = 3))
   if (length(unique(se)) == 1L)
     stop("Test for small-study effects not feasible as all studies have the same precision.", call. = FALSE)
-  base <- suppressWarnings(metafor::rma.uni(y, sei = se, method = "DL", test = "t"))
-  fit <- suppressWarnings(metafor::regtest(base, model = "lm", ret.fit = TRUE))
-  stats <- suppressWarnings(summary(fit$fit))
-  list(estimate = c(bias = unname(stats::coef(fit$fit)[2]), se.bias = stats$coefficients[2, 2]),
-       tau = stats$sigma, statistic = fit$zval, p.value = fit$pval)
+  vi <- se^2
+  X <- cbind(intrcpt = 1, sei = sqrt(vi))
+  rank_error <- function() stop("Model matrix no longer of full rank after addition of predictor. Cannot fit model.", call. = FALSE)
+  if (qr(X, tol = 1e-07)$rank < 2L) rank_error()
+  fit <- stats::lm.wfit(X, y, 1 / vi)
+  if (fit$rank < 2L) rank_error()
+  df <- fit$df.residual
+  resvar <- sum(fit$weights * fit$residuals^2) / df
+  se_coef <- sqrt(diag(chol2inv(fit$qr$qr[1:2, 1:2, drop = FALSE])) * resvar)
+  est <- fit$coefficients[fit$qr$pivot[1:2]]
+  t_value <- est[2] / se_coef[2]
+  list(estimate = c(bias = unname(est[2]), se.bias = se_coef[2]), tau = sqrt(resvar),
+       statistic = unname(t_value), p.value = 2 * stats::pt(abs(unname(t_value)), df, lower.tail = FALSE))
+}
+
+# The Vevea-Hedges (1995) step-function selection model without moderators, as weightr::weightfunct()
+# fits it (adapted from weightr 2.0.2, Coburn & Vevea, GPL-2 | GPL-3; verified bit for bit): one-sided
+# p-values 1 - pnorm(effect / sqrt(v)) fall in the intervals (steps[j - 1], steps[j]] (the first
+# p <= steps[1]), the unadjusted model is the ordinary ML random-effects (fe = FALSE) or common-effect
+# (fe = TRUE) model, and both models are maximised by optim(L-BFGS-B) from weightr's starting values and
+# bounds, with Wald standard errors from the numerical Hessian. weightr's dense Q test is left out.
+# Stricter than weightr, so that a failed fit never shows an interval: the call stops when either
+# optimisation does not converge (any optim code other than 0, such as 52, an abnormal line search),
+# when either Hessian is not positive definite or gives a non-finite standard error (weightr then
+# warns "NaNs produced", which metaUI also treats as a failed fit), and when a selection weight sits
+# at its lower bound of 0.01. Steps must lie in (0, 1].
+# The adjusted mean and its 95% Wald interval are `est`, `se`, `ci.lb` and `ci.ub`; weightr's
+# `output_adj`, `output_unadj`, `adj_est`, `adj_se`, `ci.lb_adj` and related parts are kept, with named
+# parameters (tau2, mean, w2, ...).
+# Reliability gates for metaUI_weightfunct_fit(), split out so they can be tested deterministically
+# on synthetic optim outputs independent of platform libm rounding.
+metaUI_weightfunct_wald_se <- function(out, label) {
+  if (!is.list(out) || !identical(as.integer(out$convergence), 0L))
+    stop("The ", label, " selection-model likelihood was not maximised (optim code ", out$convergence,
+      if (!is.null(out$message) && nzchar(out$message)) paste0(": ", out$message), "). Do not interpret its estimate or interval.", call. = FALSE)
+  h <- out$hessian
+  pd <- is.matrix(h) && nrow(h) == ncol(h) && all(is.finite(h)) && !inherits(tryCatch(chol(h), error = function(e) e), "error")
+  se <- if (pd) suppressWarnings(sqrt(diag(solve(h)))) else NA_real_
+  if (!pd || any(!is.finite(se)))
+    stop("Unreliable fit: the ", label, " selection model's Hessian is not positive definite, so its standard errors could not be computed. Do not interpret its estimate or interval.", call. = FALSE)
+  stats::setNames(se, names(out$par))
+}
+
+metaUI_weightfunct_check_bound <- function(par, weight_names, bound = 0.01, tol = 1e-8) {
+  weights <- par[weight_names]
+  if (any(!is.finite(weights)) || any(weights <= bound + tol))
+    stop("Unreliable fit: a selection weight sits at its lower bound (", bound, "), where Wald intervals are not valid. Do not interpret its estimate or interval.", call. = FALSE)
+  weights
+}
+
+metaUI_weightfunct_fit <- function(effect, v, steps = c(0.025, 1), fe = FALSE) {
+  if (!is.logical(fe) || length(fe) != 1L || is.na(fe)) stop("fe must be TRUE or FALSE.", call. = FALSE)
+  valid_num <- function(x) is.numeric(x) || (is.logical(x) && all(is.na(x)))
+  if (!valid_num(effect) || !valid_num(v))
+    stop("effect and v must be numeric.", call. = FALSE)
+  if (length(effect) != length(v))
+    stop("Your vector of effect sizes and your vector of sampling variances are not the same length. Please check your data.", call. = FALSE)
+  if (!is.numeric(steps) || !length(steps) || anyNA(steps)) stop("p-value steps must be numbers between 0 and 1.", call. = FALSE)
+  # As weightr: rows with a missing effect or variance are dropped.
+  missing <- is.na(effect) | is.na(v)
+  removed <- if (any(missing)) which(missing)
+  effect <- as.numeric(effect[!missing]); v <- as.numeric(v[!missing])
+  if (!length(effect)) stop("No effects with both an estimate and a sampling variance.", call. = FALSE)
+  if (identical(effect, v))
+    stop("Your vector of effect sizes is exactly the same as your vector of sampling variances. Please check your data.", call. = FALSE)
+  if (min(v) < 0) stop("Sampling variances cannot be negative. Please check your data.", call. = FALSE)
+  if (any(!is.finite(effect)) || any(!is.finite(v) | v <= 0))
+    stop("The selection model needs finite effects and positive, finite sampling variances.", call. = FALSE)
+  if (max(steps) != 1) steps <- c(steps, 1)
+  if (max(steps) > 1 || min(steps) <= 0) stop("p-value steps must be bounded by 0 and 1 (a cutpoint of 0 is not allowed).", call. = FALSE)
+  if (length(unique(steps)) != length(steps)) stop("Two or more p-value cutpoints are identical.", call. = FALSE)
+  steps <- sort(steps)
+  nsteps <- length(steps)
+  if (nsteps < 2L) stop("Give at least one p-value cutpoint below 1.", call. = FALSE)
+  k <- length(effect)
+  si <- sqrt(v)
+  p <- 1 - pnorm(effect / sqrt(v))
+  # Interval j holds steps[j - 1] < p <= steps[j]; the first interval p <= steps[1].
+  wt <- findInterval(p, steps[-nsteps], left.open = TRUE) + 1L
+  counts <- tabulate(wt, nsteps)
+  if (any(counts == 0L))
+    warning("At least one of the p-value intervals contains no effect sizes, leading to estimation problems. Consider re-specifying the cutpoints.", call. = FALSE)
+  if (any(counts > 0L & counts <= 3L))
+    warning("At least one of the p-value intervals contains three or fewer effect sizes, which may lead to estimation problems. Consider re-specifying the cutpoints.", call. = FALSE)
+  # Lower limits of the p-value intervals on the effect scale, as weightr computes them.
+  cut_bi <- lapply(steps[-nsteps], function(s) -si * qnorm(s))
+  first_var <- if (fe) 0L else 1L
+  neglike_unadj <- function(pars) {
+    eta <- if (fe) sqrt(v) else sqrt(v + pars[1])
+    mn <- pars[first_var + 1L]
+    1/2 * sum(((effect - mn) / eta)^2) + sum(log(eta))
+  }
+  neglike_adj <- function(pars) {
+    vc <- if (fe) 0 else pars[1]
+    mn <- pars[first_var + 1L]
+    w <- c(1, pars[first_var + 1L + seq_len(nsteps - 1L)])
+    a <- sum(log(w[wt]))
+    eta <- if (fe) sqrt(v) else sqrt(v + vc)
+    b <- 1/2 * sum(((effect - mn) / eta)^2)
+    c <- sum(log(eta))
+    swbij <- 0 + w[1] * (1 - pnorm((cut_bi[[1]] - mn) / eta))
+    if (nsteps > 2L) for (j in 2:(nsteps - 1L))
+      swbij <- swbij + w[j] * (pnorm((cut_bi[[j - 1L]] - mn) / eta) - pnorm((cut_bi[[j]] - mn) / eta))
+    swbij <- swbij + w[nsteps] * pnorm((cut_bi[[nsteps - 1L]] - mn) / eta)
+    -a + b + c + sum(log(swbij))
+  }
+  start <- c(mean(v) / 4, mean(effect), rep(0, nsteps - 1L))
+  weight_names <- paste0("w", seq_len(nsteps - 1L) + 1L)
+  if (fe) {
+    unadj <- stats::optim(par = c(mean = start[2]), fn = neglike_unadj, lower = -Inf, method = "L-BFGS-B", hessian = TRUE)
+    adj <- stats::optim(par = stats::setNames(start[-1], c("mean", weight_names)), fn = neglike_adj,
+      lower = c(-Inf, rep(0.01, nsteps - 1L)), method = "L-BFGS-B", hessian = TRUE)
+  } else {
+    unadj <- stats::optim(par = c(tau2 = start[1], mean = start[2]), fn = neglike_unadj, lower = c(0, -Inf), method = "L-BFGS-B", hessian = TRUE)
+    adj <- stats::optim(par = stats::setNames(start, c("tau2", "mean", weight_names)), fn = neglike_adj,
+      lower = c(0, -Inf, rep(0.01, nsteps - 1L)), method = "L-BFGS-B", hessian = TRUE)
+  }
+  unadj_se <- metaUI_weightfunct_wald_se(unadj, "unadjusted")
+  adj_se <- metaUI_weightfunct_wald_se(adj, "adjusted")
+  weights <- metaUI_weightfunct_check_bound(adj$par, weight_names)
+  z <- stats::qnorm(.975)
+  est <- unname(adj$par["mean"]); se <- unname(adj_se["mean"])
+  list(est = est, se = se, ci.lb = est - z * se, ci.ub = est + z * se,
+    tau2 = if (fe) 0 else unname(adj$par["tau2"]), weights = weights, k = k, steps = steps, fe = fe,
+    counts = counts, p = p, removed = removed,
+    output_unadj = unadj, output_adj = adj,
+    unadj_est = cbind(unadj$par), unadj_se = cbind(unadj_se), adj_est = cbind(adj$par), adj_se = cbind(adj_se),
+    ci.lb_unadj = cbind(unadj$par - z * unadj_se), ci.ub_unadj = cbind(unadj$par + z * unadj_se),
+    ci.lb_adj = cbind(adj$par - z * adj_se), ci.ub_adj = cbind(adj$par + z * adj_se))
 }
 
 # Summary-centred normal pseudo-CI; grey p < .05 contours centred on zero.
@@ -878,6 +1014,8 @@ metaUI_visitor_messages <- c(
   "Bayesian analysis requires at least two studies" = "Needs at least two studies.",
   "p-value intervals contains no effect sizes" = "No studies fall in one of the p-value ranges the model compares, so its estimate is unstable.",
   "p-value intervals contains three or fewer effect sizes" = "Few studies fall in one of the p-value ranges the model compares, so its estimate may be unstable.",
+  "selection weight sits at its lower bound" = "The estimated selection weight hit its lower bound, so its interval is unreliable.",
+  "selection-model likelihood was not maximised" = "The selection-model optimiser did not converge cleanly on this selection.",
   "Unreliable fit" = "The fit is unreliable: some of its standard errors could not be computed.",
   "NaNs produced" = "Some standard errors could not be computed, a sign that the fit is unreliable.",
   "Single-level factor(s) found in 'random'" = "There is only one study, so the variance between studies cannot be estimated and is set to 0.",
@@ -1839,7 +1977,7 @@ metaUI_puni_star_ll <- function(d, tau, yi, vi, ycv, sig_t = NULL, sig_f = NULL)
 # (Robbie C.M. van Aert, GPL >= 2), using the vectorized log-likelihood above.
 metaUI_puni_star_fit <- function(df, alpha = 0.05, side = "right") {
   # Adapted from puniform 0.2.8 puni_star(..., method = "ML") by Robbie C.M. van Aert (GPL >= 2;
-  # https://github.com/RobbievanAert/puniform), vectorized in pure R under metaUI's GPL-3-or-later licence.
+  # https://github.com/RobbievanAert/puniform), vectorized in pure R under metaUI's GPL-3 licence.
   if (!is.character(side) || length(side) != 1L || !side %in% c("right", "left"))
     stop("side must be \"right\" or \"left\".", call. = FALSE)
   if (!is.numeric(alpha) || length(alpha) != 1L || !is.finite(alpha) || alpha <= 0 || alpha >= 1)
@@ -2380,12 +2518,15 @@ metaUI_opening_files <- function(dir = ".") {
   files <- c(setdiff(list.files(dir, pattern = "[.]R$"), "ui.R"), "dataset.rds")
   author_files <- setdiff(files, c("dataset.rds", "global.R", "server.R", "analysis.R", "bayesian.R",
     "code_export.R", "computations.R", "dmetar_contributions.R", "selection_links.R"))
-  uses_pkg <- function(pkg) any(vapply(author_files, function(f) {
+  author_uses <- function(pkg) any(vapply(author_files, function(f) {
     parsed <- tryCatch(parse(file.path(dir, f), keep.source = FALSE), error = function(e) NULL)
     !is.null(parsed) && metaUI_expr_uses_package(parsed, pkg)
   }, logical(1)))
+  dep_path <- file.path(dir, "dependencies.csv")
+  declared <- if (file.exists(dep_path)) tryCatch(as.character(utils::read.csv(dep_path, stringsAsFactors = FALSE)$package), error = function(e) character()) else character()
+  uses_pkg <- function(pkg) pkg %in% declared || author_uses(pkg)
   packages <- c("metafor", "Matrix", "clubSandwich", if (uses_pkg("robumeta")) "robumeta",
-    if (uses_pkg("puniform")) "puniform", "weightr", "poibin")
+    if (uses_pkg("puniform")) "puniform", if (uses_pkg("weightr")) "weightr", "poibin")
   versions <- vapply(packages, function(p) tryCatch(as.character(utils::packageVersion(p)), error = function(e) NA_character_), character(1))
   c(unname(tools::md5sum(file.path(dir, files))), paste(R.version$major, R.version$minor, sep = "."), paste(packages, versions))
 }
@@ -2855,7 +2996,10 @@ metaUI_bg_builtin_indices <- function(models) {
   tf_ex <- rma_ex; tf_ex["k"] <- "mod$k - mod$k0"
   puni_ex <- c(es = "mod$est", LCL = "mod$ci.lb", UCL = "mod$ci.ub", k = "mod$k",
     LCL90 = "metaUI_puni_star_interval(mod, df)[1]", UCL90 = "metaUI_puni_star_interval(mod, df)[2]")
-  sel_ex <- c(es = "as.numeric(mod$output_adj$par[2])", LCL = "mod$ci.lb_adj[2]",
+  sel_ex <- c(es = "mod$est", LCL = "mod$ci.lb", UCL = "mod$ci.ub", k = "mod$k",
+    LCL90 = "mod$est - qnorm(0.95) * mod$se", UCL90 = "mod$est + qnorm(0.95) * mod$se")
+  # The extractions of the default rows before metaUI fitted the selection model itself (with weightr).
+  sel_legacy_ex <- c(es = "as.numeric(mod$output_adj$par[2])", LCL = "mod$ci.lb_adj[2]",
     UCL = "mod$ci.ub_adj[2]", k = "mod$k",
     LCL90 = "mod$output_adj$par[2] - qnorm(0.95) * (mod$ci.ub_adj[2] - mod$ci.lb_adj[2]) / (2 * qnorm(0.975))",
     UCL90 = "mod$output_adj$par[2] + qnorm(0.95) * (mod$ci.ub_adj[2] - mod$ci.lb_adj[2]) / (2 * qnorm(0.975))")
@@ -2870,7 +3014,7 @@ metaUI_bg_builtin_indices <- function(models) {
     "Robust Variance Estimation" = robu_ex,
     "Trim-and-fill" = tf_ex,
     "P-uniform star" = puni_ex,
-    "Hedges-Vevea Selection Model" = sel_ex,
+    "Hedges-Vevea Selection Model" = list(sel_ex, sel_legacy_ex),
     "Precision Effect Test" = lm_ex,
     "Precision Effect Estimate using Standard Error" = lm_ex,
     "P-Curve (first value)" = pcurve_ex,
@@ -2881,14 +3025,17 @@ metaUI_bg_builtin_indices <- function(models) {
     spec <- models[i, , drop = FALSE]
     role <- metaUI_model_role(spec, NA_character_)
     if (is.na(role) || !role %in% names(expected_by_role)) return(FALSE)
-    exp_ex <- expected_by_role[[role]]
-    for (f in fields) {
-      actual <- if (f %in% names(spec)) metaUI_bg_parse_expr(spec[[f]][1]) else NULL
-      expected <- metaUI_bg_parse_expr(exp_ex[[f]])
-      if (f %in% c("LCL90", "UCL90") && is.null(actual)) next
-      if (!identical(actual, expected)) return(FALSE)
-    }
-    TRUE
+    alternatives <- expected_by_role[[role]]
+    if (!is.list(alternatives)) alternatives <- list(alternatives)
+    any(vapply(alternatives, function(exp_ex) {
+      for (f in fields) {
+        actual <- if (f %in% names(spec)) metaUI_bg_parse_expr(spec[[f]][1]) else NULL
+        expected <- metaUI_bg_parse_expr(exp_ex[[f]])
+        if (f %in% c("LCL90", "UCL90") && is.null(actual)) next
+        if (!identical(actual, expected)) return(FALSE)
+      }
+      TRUE
+    }, logical(1)))
   }, logical(1))
   which(keep)
 }

@@ -15,6 +15,7 @@ create_about(
   puniform = FALSE,
   robumeta = FALSE,
   slim = FALSE,
+  weightr = FALSE,
   bit64 = FALSE
 )
 }
@@ -42,6 +43,9 @@ a character vector with all packages to display.}
 \item{robumeta}{Does author model code use robumeta directly? If so, the default list includes it.}
 
 \item{slim}{Does the app run without the tidyverse (only metaUI's models)? If so, the default list leaves those packages out.}
+
+\item{weightr}{Does author model code use weightr directly? If so, the default list includes it (as it does for any
+app that is not slim).}
 
 \item{bit64}{Does the dataset contain \code{bit64::integer64} columns? If so, the default list includes bit64.}
 }

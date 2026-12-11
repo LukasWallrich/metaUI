@@ -198,6 +198,13 @@ metaUI_reproduction_code <- function(format = c("R", "qmd"), applied, filters, s
   helper_files <- unique(vapply(helpers, function(x) x$file, character(1)))
   pcurve_note <- if ("pcurve" %in% names(helpers))
     " pcurve() is adapted from dmetar (Mathias Harrer, 2020, MIT licence; see COPYRIGHTS in the app folder)." else ""
+  # Estimators that metaUI computes itself, and the package version each was checked against.
+  reference_notes <- c(
+    metaUI_weightfunct_fit = paste0(" metaUI_weightfunct_fit() fits the Hedges-Vevea selection model as weightr::weightfunct() does",
+      " (adapted from weightr 2.0.2 by Kathleen M. Coburn and Jack L. Vevea, GPL-2 | GPL-3; modified for metaUI on 10 December 2026 and distributed under GPL-3; see https://www.gnu.org/licenses/gpl-3.0.txt), so weightr is not needed for this fit;",
+      " unlike weightr, it stops when an optimisation fails, a Hessian is not positive definite or a selection weight reaches its bound."),
+    metaUI_egger = " metaUI_egger() computes Egger's regression test as metafor::regtest(model = \"lm\") does (checked against metafor 5.2.1).")
+  pcurve_note <- paste0(pcurve_note, paste(reference_notes[intersect(names(reference_notes), names(helpers))], collapse = ""))
 
   upload <- settings$upload
   custom <- setdiff(models$name, c(settings$known_models, models$name[grepl("^metaUI_bayesian_fit\\(", models$code)]))
@@ -428,19 +435,31 @@ metaUI_reproduction_code <- function(format = c("R", "qmd"), applied, filters, s
   sections[[1]]$code <- unlist(lapply(sections[[1]]$code, function(x) if (identical(x, versions_placeholder)) c(version_code, groundhog_code) else x))
   title <- paste0("Reproduce a metaUI selection: ", gsub("[\r\n]+", " ", settings$dataset_name))
 
+  gpl3_lines <- if ("metaUI_weightfunct_fit" %in% names(helpers)) {
+    lic_path <- file.path(app_dir, "LICENSE")
+    if (!file.exists(lic_path)) lic_path <- file.path(R.home("share"), "licenses", "GPL-3")
+    if (file.exists(lic_path)) readLines(lic_path, warn = FALSE) else character()
+  } else character()
+
   if (format == "R") {
     comment <- function(text) unlist(lapply(text, function(x) c(strwrap(x, width = 78, prefix = "# "), "#")))
-    out <- c(paste("#", title), "#", comment(intro), "# Licence: the fitting functions are metaUI code (GPL-3-or-later); models.R is the authors' code.", "")
+    out <- c(paste("#", title), "#", comment(intro), "# Licence: the fitting functions are metaUI code (GPL-3; see LICENSE and COPYRIGHTS in the app folder, and https://www.gnu.org/licenses/gpl-3.0.txt); models.R is the authors' code.", "")
     for (s in sections) out <- c(out, paste0("# ", s$title, " ", strrep("-", max(4L, 74L - nchar(s$title)))),
       if (length(s$text)) utils::head(comment(s$text), -1L), s$code, "")
+    if (length(gpl3_lines))
+      out <- c(out, "# Licence (GNU GPL v3) -------------------------------------------------------", paste0("# ", gpl3_lines), "")
   } else {
     out <- c("---", paste0("title: ", jsonlite::toJSON(title, auto_unbox = TRUE)),
       paste0("date: ", jsonlite::toJSON(settings$exported, auto_unbox = TRUE)),
       "format:", "  html:", "    embed-resources: true", "    toc: true", "execute:", "  echo: true", "---", "",
-      paste0(intro, "\n"), "Licence: the fitting functions are metaUI code (GPL-3-or-later); models.R is the authors' code.", "")
+      paste0(intro, "\n"), "Licence: the fitting functions are metaUI code (GPL-3; see LICENSE and COPYRIGHTS in the app folder, and https://www.gnu.org/licenses/gpl-3.0.txt); models.R is the authors' code.", "")
     for (s in sections) out <- c(out, paste("##", s$title), "", paste0(s$text, "\n"),
       paste0("```{r ", s$label, "}"), if (identical(s$label, "functions")) c("#| code-fold: true", "#| code-summary: \"Show the fitting functions\""),
       s$code, "```", "")
+    if (length(gpl3_lines))
+      out <- c(out, "## Licence (GNU GPL v3)", "",
+        "<details><summary>Show the GNU General Public License v3</summary>", "",
+        "```text", gpl3_lines, "```", "", "</details>", "")
   }
   paste(out, collapse = "\n")
 }

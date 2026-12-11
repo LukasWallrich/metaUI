@@ -34,3 +34,48 @@ build_fixture_app <- function(d, name = "Fixture", ..., frame = parent.frame()) 
 default_inputs <- function(env) {
   inputs <- metaUI:::static_default_inputs(env); attr(inputs, "z_slider") <- NULL; inputs
 }
+
+# Runs exported reproduction code in a clean R process without metaUI; it must reproduce the app table.
+run_exports <- function(runs) {
+  out <- tempfile(fileext = ".rds"); on.exit(unlink(out))
+  lines <- c("results <- list()")
+  for (i in seq_along(runs)) {
+    r <- runs[[i]]
+    if (normalizePath(r$workbook) != normalizePath(file.path(r$dir, "analysis-metaUIdata.xlsx"), mustWork = FALSE))
+      file.copy(r$workbook, file.path(r$dir, "analysis-metaUIdata.xlsx"), overwrite = TRUE)
+    lines <- c(lines, sprintf(
+      "results[[%d]] <- local({ wd <- setwd(%s); on.exit(setwd(wd)); env <- new.env(parent = globalenv()); sys.source(%s, env); list(estimates = env$estimates, agreement = env$agreement, selected = nrow(env$selected), metaUI = 'metaUI' %%in%% loadedNamespaces()) })",
+      i, deparse(r$dir), deparse(r$script)))
+  }
+  runner <- tempfile(fileext = ".R"); on.exit(unlink(runner), add = TRUE)
+  writeLines(c(lines, sprintf("saveRDS(results, %s)", deparse(out))), runner)
+  old <- Sys.getenv(c("R_TESTS", "R_LIBS"), unset = NA)
+  Sys.unsetenv("R_TESTS"); Sys.setenv(R_LIBS = paste(.libPaths(), collapse = .Platform$path.sep))
+  on.exit({ for (n in names(old)) if (is.na(old[[n]])) Sys.unsetenv(n) else do.call(Sys.setenv, as.list(old[n])) }, add = TRUE)
+  log <- suppressWarnings(system2(file.path(R.home("bin"), "Rscript"), c("--vanilla", runner, "analysis-metaUIdata.xlsx"), stdout = TRUE, stderr = TRUE))
+  if (!file.exists(out)) stop("Exported code failed:\n", paste(log, collapse = "\n"))
+  lapply(readRDS(out), function(x) c(x, list(log = log)))
+}
+copy_download <- function(path, dir, name) { file.copy(path, file.path(dir, name), overwrite = TRUE); file.path(dir, name) }
+expect_reproduces <- function(result, app) {
+  expect_false(result$metaUI)
+  expect_true(all(result$agreement$agrees), info = paste(result$log, collapse = "\n"))
+  expect_false(any(grepl("^Warning|differs? from", result$log)), info = paste(result$log, collapse = "\n"))
+  x <- result$estimates[match(app$Model, result$estimates$Model), ]; ok <- app$status == "ok"
+  expect_identical(x$status, app$status)
+  for (field in c("es", "LCL", "UCL", "fit_es", "k")) expect_equal(x[[field]][ok], app[[field]][ok], tolerance = 1e-8)
+}
+
+# Runs R code in a fresh R process (the session's libraries, no metaUI attached) and returns its value.
+# env: environment variables for the process, such as "LC_COLLATE=C".
+run_clean <- function(code, env = character()) {
+  out <- tempfile(fileext = ".rds"); script <- tempfile(fileext = ".R")
+  on.exit(unlink(c(out, script)), add = TRUE)
+  writeLines(c("value <- local({", code, "})", sprintf("saveRDS(value, %s)", deparse(out))), script)
+  old <- Sys.getenv(c("R_TESTS", "R_LIBS"), unset = NA)
+  Sys.unsetenv("R_TESTS"); Sys.setenv(R_LIBS = paste(.libPaths(), collapse = .Platform$path.sep))
+  on.exit({ for (n in names(old)) if (is.na(old[[n]])) Sys.unsetenv(n) else do.call(Sys.setenv, as.list(old[n])) }, add = TRUE)
+  log <- suppressWarnings(system2(file.path(R.home("bin"), "Rscript"), c("--vanilla", script), env = env, stdout = TRUE, stderr = TRUE))
+  if (!file.exists(out)) stop("Clean R process failed:\n", paste(log, collapse = "\n"))
+  readRDS(out)
+}

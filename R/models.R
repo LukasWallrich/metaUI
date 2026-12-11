@@ -45,10 +45,9 @@ metaui_default_models <- function(one_effect_per_study = FALSE) {
       es = mod$est, LCL = mod$ci.lb, UCL = mod$ci.ub, k = mod$k,
       LCL90 = metaUI_puni_star_interval(mod, df)[1], UCL90 = metaUI_puni_star_interval(mod, df)[2]),
     metaui_model("Hedges-Vevea Selection Model", aggregated = TRUE,
-      fit = weightr::weightfunct(df$metaUI__effect_size, df$metaUI__variance, steps = c(0.025, 1), fe = FALSE),
-      es = as.numeric(mod$output_adj$par[2]), LCL = mod$ci.lb_adj[2], UCL = mod$ci.ub_adj[2], k = mod$k,
-      LCL90 = mod$output_adj$par[2] - qnorm(.95) * (mod$ci.ub_adj[2] - mod$ci.lb_adj[2]) / (2 * qnorm(.975)),
-      UCL90 = mod$output_adj$par[2] + qnorm(.95) * (mod$ci.ub_adj[2] - mod$ci.lb_adj[2]) / (2 * qnorm(.975))),
+      fit = metaUI_weightfunct_fit(df$metaUI__effect_size, df$metaUI__variance, steps = c(0.025, 1), fe = FALSE),
+      es = mod$est, LCL = mod$ci.lb, UCL = mod$ci.ub, k = mod$k,
+      LCL90 = mod$est - qnorm(.95) * mod$se, UCL90 = mod$est + qnorm(.95) * mod$se),
     # P-curve estimates are off by default. They are Cohen's d (SMD data only), signed by the
     # declared direction, not by another model. Fisher's z is about d/2, so a d estimate reads
     # as roughly double next to Fisher's z estimates. To add them:
