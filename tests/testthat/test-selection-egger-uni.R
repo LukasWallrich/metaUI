@@ -631,6 +631,17 @@ test_that("univariate solver handles extreme variance ratios, named newmods, str
   expect_equal(f1q$QE, 1075 / 17, tolerance = 1e-8)
   expect_equal(f1q$QEp, stats::pchisq(1075 / 17, df = 7, lower.tail = FALSE), tolerance = 1e-10)
   expect_true(length(f1q$vt) == 1L && is.finite(f1q$vt) && length(f1q$I2) == 1L && is.finite(f1q$I2))
+  # Block-Woodbury low-weight QR is invariant to moderator column order even with a high-weight indicator.
+  y_ord <- rep(0, 9); v_ord <- c(.0001, .1, .2, .45, .6, .8, 1, 2, 4)
+  dum <- c(1, rep(0, 8)); x_ord <- c(0, -4:-1, 1:4)
+  fo1 <- rma_fast(y_ord, v_ord, cbind(dummy = dum, x = x_ord), method = "REML")
+  fo2 <- rma_fast(y_ord, v_ord, cbind(x = x_ord, dummy = dum), method = "REML")
+  ro1 <- suppressWarnings(rma_ref(y_ord, v_ord, cbind(dummy = dum, x = x_ord), method = "REML"))
+  expect_equal(c(fo1$vt, fo1$se.tau2), c(ro1$vt, ro1$se.tau2), tolerance = 1e-8)
+  expect_equal(c(fo2$vt, fo2$se.tau2), c(ro1$vt, ro1$se.tau2), tolerance = 1e-8)
+  # Tiny sampling variances with normal effects converge even at strict control$threshold = 1e-12.
+  f_tiny <- rma_fast(c(0.1, 0.4, 0.2, 0.3), rep(5e-14, 4L), method = "REML", control = list(threshold = 1e-12, maxiter = 1000))
+  expect_equal(f_tiny$tau2, stats::var(c(0.1, 0.4, 0.2, 0.3)) - 5e-14, tolerance = 1e-10)
   # Factor inputs are rejected rather than coerced to level indices.
   expect_error(rma_fast(factor(c("0.1", "0.2", "0.3")), rep(.04, 3)), "numeric")
   expect_error(rma_fast(c(0.1, 0.2, 0.3), factor(c("0.04", "0.04", "0.04"))), "numeric")
@@ -649,8 +660,14 @@ test_that("univariate solver handles extreme variance ratios, named newmods, str
   expect_equal(stats::predict(f3, newmods = cbind(b = 2, a = 1))$pred, -6, tolerance = 1e-8)
   expect_equal(stats::predict(f3, newmods = cbind(b = 2, a = 1), transf = FALSE)$pred, -6, tolerance = 1e-8)
   expect_equal(stats::predict(f3, newmods = cbind(b = 2, a = 1), transf = function(x, add = 0) x + add, targs = 4)$pred, -2, tolerance = 1e-8)
-  expect_equal(stats::predict(f1, transf = metafor::transf.ztor.int, targs = list(tau2 = .2))$pred,
-    stats::predict(r1, transf = metafor::transf.ztor.int, targs = list(tau2 = .2))$pred, tolerance = 1e-8)
+  p_ztor <- stats::predict(f1, transf = metafor::transf.ztor.int, targs = list(tau2 = .2))
+  r_ztor <- stats::predict(r1, transf = metafor::transf.ztor.int, targs = list(tau2 = .2))
+  expect_equal(c(p_ztor$pred, p_ztor$ci.lb, p_ztor$ci.ub), c(r_ztor$pred, r_ztor$ci.lb, r_ztor$ci.ub), tolerance = 1e-8)
+  expect_null(p_ztor$pi.lb); expect_null(p_ztor$pi.ub)
+  p_ztor0 <- stats::predict(f1, transf = metafor::transf.ztor.int)
+  r_ztor0 <- stats::predict(r1, transf = metafor::transf.ztor.int)
+  expect_equal(p_ztor0$pred, r_ztor0$pred, tolerance = 1e-8)
+  expect_null(p_ztor0$pi.lb); expect_null(p_ztor0$pi.ub)
   expect_error(stats::predict(f3, newmods = cbind(c = 2, a = 1)), "uniquely match")
   expect_error(stats::predict(f3, newmods = cbind(a = 2, a = 1)), "uniquely match")
   # Strict input checks for selection model and Egger helper.

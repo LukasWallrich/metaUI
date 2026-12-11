@@ -385,34 +385,42 @@ metaUI_rma_uni_fast <- function(y, v, X = NULL, method = c("REML", "ML"), test =
     done_tr <- FALSE
     if (length(big_hi) > 0L && length(big_hi) <= max(20L, 4L * p)) {
       low <- setdiff(seq_len(k), big_hi)
-      ql <- if (length(low) > 0L) qr(sw[low] * Xs[low, , drop = FALSE], tol = 0) else NULL
-      if (!is.null(ql)) {
-        r_l <- sum(abs(diag(qr.R(ql))) > 1e-12 * max(abs(diag(qr.R(ql))), 0))
-        if (r_l > 0L) {
-          Ql <- qr.Q(ql)[, seq_len(r_l), drop = FALSE]
-          hl <- rowSums(Ql^2); wl <- w[low]; Xl <- Xs[low, , drop = FALSE]
-          trPL <- sum(wl * pmax(1 - hl, 0))
-          Mr <- crossprod(Ql, wl * Ql)
-          trPL2 <- sum((wl * pmax(1 - hl, 0))^2) + max(0, sum(Mr^2) - sum((wl * hl)^2))
-          if (r_l + length(big_hi) == p) {
-            res$trP <- trPL; res$trPP <- trPL2; done_tr <- TRUE
-          } else if (r_l == p) {
-            Rl <- qr.R(ql); piv_l <- ql$pivot
-            invM <- chol2inv(Rl); invM[piv_l, piv_l] <- invM
-            Xh <- Xs[big_hi, , drop = FALSE]; Xhi <- Xh %*% invM
-            SH <- Xhi %*% t(Xh); diag(SH) <- diag(SH) + (vs[big_hi] + t)
-            Rsh <- tryCatch(chol((SH + t(SH)) / 2), error = function(e) NULL)
-            if (!is.null(Rsh)) {
-              PHH <- chol2inv(Rsh)
-              G2 <- crossprod(Xl, (wl^2) * Xl)
-              C <- Xhi %*% G2 %*% t(Xhi)
-              sZ <- (wl * sqrt(wl)) * (Xl %*% t(Xhi))
-              RZ <- sZ - Ql %*% crossprod(Ql, sZ)
-              E <- crossprod(RZ)
-              PC <- PHH %*% C
-              res$trP <- trPL + sum(diag(PHH)) + sum(diag(PC))
-              res$trPP <- trPL2 + sum(PHH^2) + 2 * sum((PHH %*% PHH) * t(C)) + 2 * sum(PHH * E) + sum(PC * t(PC))
-              done_tr <- TRUE
+      if (length(low) > 0L) {
+        Al <- sw[low] * Xs[low, , drop = FALSE]
+        cn0 <- sqrt(colSums(Al^2))
+        nz <- which(cn0 > 0)
+        if (length(nz) > 0L) {
+          ql <- qr(sweep(Al[, nz, drop = FALSE], 2L, cn0[nz], "/"), LAPACK = TRUE)
+          Rl <- qr.R(ql)
+          r_l <- sum(abs(diag(Rl)) > 1e-12)
+          if (r_l > 0L) {
+            Ql <- qr.Q(ql)[, seq_len(r_l), drop = FALSE]
+            hl <- rowSums(Ql^2); wl <- w[low]; Xl <- Xs[low, , drop = FALSE]
+            trPL <- sum(wl * pmax(1 - hl, 0))
+            Mr <- crossprod(Ql, wl * Ql)
+            trPL2 <- sum((wl * pmax(1 - hl, 0))^2) + max(0, sum(Mr^2) - sum((wl * hl)^2))
+            if (r_l + length(big_hi) == p) {
+              res$trP <- trPL; res$trPP <- trPL2; done_tr <- TRUE
+            } else if (r_l == p && length(nz) == p) {
+              piv_l <- nz[ql$pivot]
+              dinv <- 1 / cn0[piv_l]
+              invM_piv <- outer(dinv, dinv) * chol2inv(Rl)
+              invM <- matrix(0, p, p); invM[piv_l, piv_l] <- invM_piv
+              Xh <- Xs[big_hi, , drop = FALSE]; Xhi <- Xh %*% invM
+              SH <- Xhi %*% t(Xh); diag(SH) <- diag(SH) + (vs[big_hi] + t)
+              Rsh <- tryCatch(chol((SH + t(SH)) / 2), error = function(e) NULL)
+              if (!is.null(Rsh)) {
+                PHH <- chol2inv(Rsh)
+                G2 <- crossprod(Xl, (wl^2) * Xl)
+                C <- Xhi %*% G2 %*% t(Xhi)
+                sZ <- (wl * sqrt(wl)) * (Xl %*% t(Xhi))
+                RZ <- sZ - Ql %*% crossprod(Ql, sZ)
+                E <- crossprod(RZ)
+                PC <- PHH %*% C
+                res$trP <- trPL + sum(diag(PHH)) + sum(diag(PC))
+                res$trPP <- trPL2 + sum(PHH^2) + 2 * sum((PHH %*% PHH) * t(C)) + 2 * sum(PHH * E) + sum(PC * t(PC))
+                done_tr <- TRUE
+              }
             }
           }
         }
@@ -498,8 +506,9 @@ metaUI_rma_uni_fast <- function(y, v, X = NULL, method = c("REML", "ML"), test =
       adj <- adj * damp
       if (t + adj < lo_eval) adj <- lo_eval - t
       if (t + adj > hi) adj <- hi - t
-      t <- t + adj; prev <- adj
-      if (abs(adj) <= con$threshold) return(list(t = t, iter = iter))
+      t_next <- t + adj
+      if (abs(adj) <= max(con$threshold, 1e-12 * abs(t_next)) || t_next == t) return(list(t = t_next, iter = iter))
+      t <- t_next; prev <- adj
     }
     stop("Fisher scoring algorithm did not converge. Try control = list(stepadj = 0.5, maxiter = 1000).", call. = FALSE)
   }
@@ -591,13 +600,27 @@ predict.metaUI_rma_uni <- function(object, newmods = NULL, intercept = TRUE, lev
     pi.lb = pred - crit * pi_se, pi.ub = pred + crit * pi_se)
   if (!is.null(transf) && !isFALSE(transf)) {
     transf <- match.fun(transf)
+    is_int_transf <- isNamespaceLoaded("metafor") && {
+      mns <- asNamespace("metafor")
+      dep <- deparse(transf)
+      int_nms <- c("transf.exp.int", "transf.ilogit.int", "transf.iprobit.int", "transf.ztor.int",
+        "transf.iarcsin.int", "transf.iahw.int", "transf.iabt.int", "transf.dtocles.int",
+        "transf.exp.mode", "transf.ilogit.mode", "transf.iprobit.mode", "transf.ztor.mode",
+        "transf.iarcsin.mode", "transf.iahw.mode", "transf.iabt.mode")
+      any(vapply(int_nms, function(nm) exists(nm, envir = mns, inherits = FALSE) &&
+        identical(deparse(get(nm, envir = mns, inherits = FALSE)), dep), logical(1)))
+    }
+    if (is_int_transf && is.null(targs)) targs <- list(tau2 = object$tau2)
     apply_tr <- function(v) vapply(v, function(x) if (is.null(targs)) transf(x) else transf(x, targs), numeric(1))
-    out[c("pred", "ci.lb", "ci.ub", "pi.lb", "pi.ub")] <- lapply(out[c("pred", "ci.lb", "ci.ub", "pi.lb", "pi.ub")], apply_tr)
+    cols <- if (is_int_transf) c("pred", "ci.lb", "ci.ub") else c("pred", "ci.lb", "ci.ub", "pi.lb", "pi.ub")
+    out[cols] <- lapply(out[cols], apply_tr)
     out$se <- rep(NA_real_, length(pred))
-    for (pair in list(c("ci.lb", "ci.ub"), c("pi.lb", "pi.ub"))) {
+    pairs <- if (is_int_transf) list(c("ci.lb", "ci.ub")) else list(c("ci.lb", "ci.ub"), c("pi.lb", "pi.ub"))
+    for (pair in pairs) {
       lower <- pmin(out[[pair[1]]], out[[pair[2]]]); upper <- pmax(out[[pair[1]]], out[[pair[2]]])
       out[[pair[1]]] <- lower; out[[pair[2]]] <- upper
     }
+    if (is_int_transf) { out$pi.lb <- NULL; out$pi.ub <- NULL }
   }
   out$level <- 1 - alpha
   out
