@@ -778,17 +778,8 @@ metaUI_che_face <- function(f, hi, lo = NULL) {
   cands[[which.max(vapply(cands, `[[`, numeric(1), "ll"))]]
 }
 
-# CHE multilevel model by REML without metafor, matching metafor::rma.mv(y, V = vcalc(v, study, obs = effect,
-# rho = rho), random = ~ 1 | study/effect, test = test, dfs = dfs, method = "REML") (checked against metafor 5.2.1).
-# X is the full design matrix (first column the intercept); NULL fits the average effect. Rows with a missing
-# value are dropped with a warning and redundant columns of X with another, as metafor does.
-# Effect ids must be distinct within each study, and rho in [0, 1). Variance components that the data cannot
-# identify are marked in sigma2_fixed: sigma^2_1 is fixed at 0 with one study or when X spans the study
-# indicators (a category per study, say); both components are marked fixed and split equally when only
-# sigma^2_1 + sigma^2_2 is identified (one effect per study, or a flat ridge where R (Z Z' - I) R = 0). The
-# rest maximise the restricted likelihood on internally centred and power-of-two-scaled data, from the origin,
-# each boundary face and several interior starts; the highest certified maximum wins. A fit that cannot be
-# certified is an error.
+# Design-based check for a flat ridge along sigma^2_1 + sigma^2_2 = const, i.e. R (Z Z' - I) R = 0
+# where R = I - Q Q' is the residual projector of Xs and Z holds the study indicators.
 metaUI_che_flat_ridge <- function(qrx, grp, n_s) {
   m2 <- sum(n_s * (n_s - 1))
   if (m2 <= 0) return(FALSE)
@@ -839,6 +830,17 @@ metaUI_che_certify <- function(st, th, fixed, fin = NULL) {
   TRUE
 }
 
+# CHE multilevel model by REML without metafor, matching metafor::rma.mv(y, V = vcalc(v, study, obs = effect,
+# rho = rho), random = ~ 1 | study/effect, test = test, dfs = dfs, method = "REML") (checked against metafor 5.2.1).
+# X is the full design matrix (first column the intercept); NULL fits the average effect. Rows with a missing
+# value are dropped with a warning and redundant columns of X with another, as metafor does.
+# Effect ids must be distinct within each study, and rho in [0, 1). Variance components that the data cannot
+# identify are marked in sigma2_fixed: sigma^2_1 is fixed at 0 with one study or when X spans the study
+# indicators (a category per study, say); both components are marked fixed and split equally when only
+# sigma^2_1 + sigma^2_2 is identified (one effect per study, or a flat ridge where R (Z Z' - I) R = 0). The
+# rest maximise the restricted likelihood on internally centred and power-of-two-scaled data, from the origin,
+# each boundary face and several interior starts; the highest certified maximum wins. A fit that cannot be
+# certified is an error.
 metaUI_che_reml <- function(y, v, study, effect, X = NULL, rho = .6, test = "t", dfs = "contain", level = 95, start = NULL) {
   if (!is.character(test) || length(test) != 1L || !test %in% c("t", "z"))
     stop("test must be \"t\" or \"z\" for the multilevel model.", call. = FALSE)
