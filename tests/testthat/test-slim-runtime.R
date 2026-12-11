@@ -466,21 +466,30 @@ test_that("metaUI_restore_columns preserves distinct IDs (epsilon, separator, PO
   expect_identical(metaUI:::metaUI_restore_columns(full_num[2L, 1:3, drop = FALSE], full_num)$author_tag, "eps1")
 })
 
-test_that("datasets with bit64::integer64 columns fall back to full mode cleanly without corrupting IDs", {
+test_that("datasets with bit64::integer64 columns fall back to full mode, load bit64, fit alternative effects, and preserve NA exports", {
   skip_on_cran(); skip_without_app_packages()
   skip_if_not_installed("bit64"); skip_if_not_installed("writexl"); skip_if_not_installed("readxl")
   raw64 <- tibble::tibble(
-    study = c("S1", "S1", "S2", "S2", "S3", "S3"),
+    study = paste0("S", 1:6),
     eff = bit64::as.integer64(c("42", "9007199254740992", "9007199254740993", "100", "200", "300")),
-    d = c(0.1, 0.2, 0.3, 0.4, 0.5, 0.6),
+    d = seq(0.1, 0.6, by = 0.1),
     vi = rep(0.05, 6L),
-    grp = c("keep", "drop", "keep", "drop", "drop", "drop"),
-    note = c("n42", "n53_0", "n53_1", "n100", "n200", "n300")
+    alt_es = bit64::as.integer64(1:6),
+    big_f = bit64::as.integer64(c("9007199254740992", "9007199254740993", "9007199254740994",
+      "9007199254740995", "9007199254740997", NA)),
+    note = c("n42", "n53_0", "n53_1", "n100", "n200", "n_na")
   )
-  d64 <- prepare_data(raw64, "study", "d", variance = "vi", es_id = "eff", filters = c(grp = "grp"), direction = "positive")
+  d64 <- prepare_data(raw64, "study", "d", variance = "vi", es_id = "eff", filters = c(big_f = "big_f"),
+    alternatives = list(Alt64 = list(es_field = "alt_es", variance = "vi", es_type = "SMD", justification = "Alt")),
+    direction = "positive")
   ad <- metaUI:::metaUI_app_data(d64, slim = TRUE)
   expect_identical(ad$data, ad$full)
   app64 <- build_fixture_app(d64, "Int64FullApp", models = metaui_default_models()[1:2, ], options = list(opening_results = FALSE))
+  expect_true("bit64" %in% utils::read.csv(file.path(app64, "dependencies.csv"))$package)
+  # Verify in a fresh R subprocess after editing models.R: bit64 loads, all 6 rows pass default slider range
+  # with NA preserved in CSV and XLSX, known integer64 IDs match, and alternative effects 1:6 estimate 3.5.
+  cat("\n# author comment\n", file = file.path(app64, "models.R"), append = TRUE)
+  sp <- metaUI:::metaUI_slider_spec(d64$metaUI__filter_big_f)
   child <- tempfile(fileext = ".R"); out_rds <- tempfile(fileext = ".rds")
   on.exit(unlink(c(child, out_rds)), add = TRUE)
   writeLines(c(
@@ -491,12 +500,23 @@ test_that("datasets with bit64::integer64 columns fall back to full mode cleanly
     'srv_fn <- source("server.R", local = new.env(parent = env))$value',
     'res <- list()',
     'shiny::testServer(srv_fn, {',
-    '  session$setInputs(go = 1, metaUI__filter_grp = "keep", outliers_z_scores = c(-10, 10))',
+    sprintf('  session$setInputs(go = 1, metaUI__filter_big_f = c(%s, %s), metaUI__filter_big_f_include_NA = TRUE, outliers_z_scores = c(-10, 10))',
+      format(sp$min, digits = 17), format(sp$max, digits = 17)),
+    '  df_sel <- df_filtered()',
+    '  alt_id <- unname(env$metaUI_computations(df_sel)[2L])',
+    '  df_alt <- env$metaUI_select_computation(df_sel, alt_id)',
+    '  fit_alt <- env$metaUI_fit_models(df_alt, env$models_to_run, 0.6, "unweighted", 95)$table',
     '  ex <- selected_export()',
-    '  xlsx_f <- tempfile(fileext = ".xlsx")',
+    '  csv_f <- tempfile(fileext = ".csv"); xlsx_f <- tempfile(fileext = ".xlsx")',
+    '  utils::write.csv(ex, csv_f, row.names = FALSE)',
     '  writexl::write_xlsx(list(selected_data = ex), xlsx_f)',
+    '  csv_back <- utils::read.csv(csv_f, colClasses = "character")',
     '  xlsx_back <- as.data.frame(readxl::read_xlsx(xlsx_f))',
-    '  res <<- list(slim = env$metaUI_slim_runtime, eff_class = class(ex$effect_id), xlsx_id = as.character(xlsx_back$effect_id), xlsx_note = as.character(xlsx_back$note))',
+    '  matched_ids <- sum(df_sel$metaUI__effect_id %in% bit64::as.integer64(c("42", "9007199254740993", "300")))',
+    '  res <<- list(slim = env$metaUI_slim_runtime, n_sel = nrow(df_sel), matched_ids = matched_ids,',
+    '    alt_status = fit_alt$status, alt_es = fit_alt$es,',
+    '    csv_na = is.na(csv_back$big_f[6L]), xlsx_na = is.na(xlsx_back$big_f[6L]),',
+    '    csv_id1 = csv_back$effect_id[1L], xlsx_id1 = as.character(xlsx_back$effect_id[1L]))',
     '})',
     sprintf('saveRDS(res, %s)', deparse(out_rds))
   ), child)
@@ -504,9 +524,14 @@ test_that("datasets with bit64::integer64 columns fall back to full mode cleanly
   expect_true(file.exists(out_rds), info = paste(st64, collapse = "\n"))
   got <- readRDS(out_rds)
   expect_false(isTRUE(got$slim))
-  expect_identical(got$eff_class, "integer64")
-  expect_identical(got$xlsx_id[1L], "42")
-  expect_identical(got$xlsx_note, c("n42", "n53_1"))
+  expect_identical(got$n_sel, 6L)
+  expect_identical(got$matched_ids, 3L)
+  expect_identical(got$alt_status, c("ok", "ok"))
+  expect_equal(got$alt_es, c(3.5, 3.5), tolerance = 1e-8)
+  expect_true(got$csv_na)
+  expect_true(got$xlsx_na)
+  expect_identical(got$csv_id1, "42")
+  expect_identical(got$xlsx_id1, "42")
 })
 
 test_that("slim background worker runs without dplyr, shared-cache hit wakes bg_poll, and slim arg does not fail", {

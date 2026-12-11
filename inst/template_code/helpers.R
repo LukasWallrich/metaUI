@@ -37,6 +37,8 @@ metaUI_slider_spec <- function(x, integer = NULL) {
   places <- max(0, ceiling(-log10(step)) + 1)
   min_value <- max(min_value, round(floor(lo / step + 1e-9) * step, places))
   max_value <- min(max_value, round(ceiling(hi / step - 1e-9) * step, places))
+  while (min_value > lo) min_value <- min_value - max(step, abs(min_value) * .Machine$double.eps * 2)
+  while (max_value < hi) max_value <- max_value + max(step, abs(max_value) * .Machine$double.eps * 2)
   positions <- round((max_value - min_value) / step)
   ticks <- c(Filter(function(t) positions %% t == 0, seq_len(max(1, ticks)))[-1], 1)
   ticks <- max(ticks)

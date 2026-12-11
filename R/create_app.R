@@ -29,9 +29,9 @@ metaUI_app_suggests <- c("clubSandwich", "DT", "ggplot2", "readxl",
 metaUI_tidyverse <- c("dplyr", "glue", "purrr", "stringr", "tibble", "tidyr")
 
 # slim = TRUE: an app whose models are all metaUI's own (see metaUI_slim_runtime()).
-app_dependencies <- function(meta = FALSE, puniform = FALSE, robumeta = FALSE, slim = FALSE) {
+app_dependencies <- function(meta = FALSE, puniform = FALSE, robumeta = FALSE, slim = FALSE, bit64 = FALSE) {
   runtime <- if (isTRUE(slim)) setdiff(declared_imports(), metaUI_tidyverse) else union(declared_imports(), metaUI_tidyverse)
-  sort(unique(c(runtime, metaUI_app_suggests, if (meta) "meta", if (puniform) "puniform", if (robumeta) "robumeta")))
+  sort(unique(c(runtime, metaUI_app_suggests, if (meta) "meta", if (puniform) "puniform", if (robumeta) "robumeta", if (bit64) "bit64")))
 }
 
 # Whether an app runs without the tidyverse and analyses only the mapped columns: true when every model
@@ -384,8 +384,8 @@ generate_shiny <- function(dataset, dataset_name, eff_size_type_label = NA,
   uses_meta <- models_use_package(model_code_all, "meta")
   uses_puniform <- models_use_package(model_code_all, "puniform")
   uses_robumeta <- models_use_package(model_code_all, "robumeta")
-  slim <- metaUI_slim_runtime(models_to_run, if (is.character(models)) models) &&
-    !any(vapply(dataset, inherits, logical(1), "integer64"))
+  uses_bit64 <- any(vapply(dataset, inherits, logical(1), "integer64"))
+  slim <- metaUI_slim_runtime(models_to_run, if (is.character(models)) models) && !uses_bit64
   about <- do.call(create_about, c(list(dataset_name = dataset_name,
     meta = uses_meta, puniform = uses_puniform, robumeta = uses_robumeta, slim = slim), about_args))
   bayesian <- metaUI_bayesian_options(bayesian, dataset$metaUI__es_type[1])
@@ -572,7 +572,7 @@ generate_shiny <- function(dataset, dataset_name, eff_size_type_label = NA,
   file.copy(system.file("template_code", "analysis.R", package = "metaUI"),
             file.path(save_to_folder, "analysis.R"), overwrite = TRUE)
   jsonlite::write_json(report, file.path(save_to_folder, "validation.json"), auto_unbox = TRUE, pretty = TRUE, na = "null")
-  dependencies <- app_dependencies(uses_meta, puniform = uses_puniform, robumeta = uses_robumeta, slim = slim)
+  dependencies <- app_dependencies(uses_meta, puniform = uses_puniform, robumeta = uses_robumeta, slim = slim, bit64 = uses_bit64)
   versions <- data.frame(package = dependencies,
     version = vapply(dependencies, function(x) as.character(utils::packageVersion(x)), character(1)))
   utils::write.csv(versions, file.path(save_to_folder, "dependencies.csv"), row.names = FALSE)
@@ -591,7 +591,7 @@ generate_shiny <- function(dataset, dataset_name, eff_size_type_label = NA,
   writeLines(server, file.path(save_to_folder, "server.R"))
   models_digest <- if (slim) rlang::hash(readLines(file.path(save_to_folder, "models.R"), warn = FALSE)) else NULL
   writeLines(generate_global.R(eff_size_type_label, uses_meta, uses_puniform, uses_robumeta, slim = slim,
-    fit_cache_entries = opts$fit_cache_entries, models_digest = models_digest), file.path(save_to_folder, "global.R"))
+    fit_cache_entries = opts$fit_cache_entries, models_digest = models_digest, uses_bit64 = uses_bit64), file.path(save_to_folder, "global.R"))
   saveRDS(dataset, file.path(save_to_folder, "dataset.rds"))
   opening_precompute(save_to_folder, enabled = opts$opening_results)
   metaUI_write_manifest(save_to_folder)
@@ -668,8 +668,8 @@ metaUI_check_destination <- function(folder, overwrite = FALSE, flag = "overwrit
 #' @noRd
 
 generate_global.R <- function(metaUI_eff_size_type_label, uses_meta = FALSE, uses_puniform = FALSE, uses_robumeta = FALSE,
-                              slim = FALSE, fit_cache_entries = 0L, models_digest = NULL) {
-  req_packages <- app_dependencies(uses_meta, puniform = uses_puniform, robumeta = uses_robumeta, slim = slim)
+                              slim = FALSE, fit_cache_entries = 0L, models_digest = NULL, uses_bit64 = FALSE) {
+  req_packages <- app_dependencies(uses_meta, puniform = uses_puniform, robumeta = uses_robumeta, slim = slim, bit64 = uses_bit64)
   pkg_list_code <- paste(sprintf('"%s"', req_packages), collapse = ", ")
   req_hints <- paste(sprintf('    requireNamespace("%s", quietly = TRUE)', req_packages), collapse = "\n")
 
@@ -689,7 +689,8 @@ generate_global.R <- function(metaUI_eff_size_type_label, uses_meta = FALSE, use
     )
   }
   attach_code <- if (slim) "# The app's own models need no tidyverse package; dplyr is attached below only if models.R is edited." else
-    "# Attached for the authors' models.R, which may use dplyr verbs and %>% without a prefix.\n  suppressPackageStartupMessages(library(dplyr))"
+    paste0("# Attached for the authors' models.R, which may use dplyr verbs and %>% without a prefix.\n  suppressPackageStartupMessages(library(dplyr))",
+      if (isTRUE(uses_bit64)) "\n  suppressPackageStartupMessages(library(bit64))" else "")
   slim_startup <- if (!slim) {
     "metaUI_slim_runtime <- FALSE"
   } else if (is.null(models_digest)) {

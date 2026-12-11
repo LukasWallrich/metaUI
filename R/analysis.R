@@ -1929,17 +1929,21 @@ metaUI_puni_star_interval <- function(mod, df, level = .90, alpha = NULL) {
 # it), .6 if none, as for RVE and the study-level averages.
 metaUI_multilevel_fit <- function(df, rho = attr(df, "metaUI_correlation")) {
   fit_df <- if (isTRUE(attr(df, "metaUI_slim_fit"))) df[c("metaUI__study_id", "metaUI__effect_id")] else df
+  if (inherits(fit_df$metaUI__study_id, "integer64")) fit_df$metaUI__study_id <- as.character(fit_df$metaUI__study_id)
+  if (inherits(fit_df$metaUI__effect_id, "integer64")) fit_df$metaUI__effect_id <- as.character(fit_df$metaUI__effect_id)
   metafor::rma.mv(df$metaUI__effect_size, V = metaUI_che_vcov(df, rho),
     random = ~ 1 | metaUI__study_id/metaUI__effect_id, data = fit_df,
     test = "t", dfs = "contain", method = "REML", sparse = nrow(df) > 250)
 }
 metaUI_che_vcov <- function(df, rho = attr(df, "metaUI_correlation")) {
   if (is.null(rho)) rho <- .6
+  study <- if (inherits(df$metaUI__study_id, "integer64")) as.character(df$metaUI__study_id) else df$metaUI__study_id
+  obs <- if (inherits(df$metaUI__effect_id, "integer64")) as.character(df$metaUI__effect_id) else df$metaUI__effect_id
   if (nrow(df) > 250) {
-    V <- metaUI_che_vcov_sparse(df$metaUI__variance, df$metaUI__study_id, df$metaUI__effect_id, rho)
+    V <- metaUI_che_vcov_sparse(df$metaUI__variance, study, obs, rho)
     if (!is.null(V)) return(V)
   }
-  metafor::vcalc(df$metaUI__variance, cluster = df$metaUI__study_id, obs = df$metaUI__effect_id,
+  metafor::vcalc(df$metaUI__variance, cluster = study, obs = obs,
     rho = rho, sparse = nrow(df) > 250)
 }
 # The sparse matrix of vcalc() above, built directly: v on the diagonal and rho * sqrt(v_i) * sqrt(v_j)
@@ -2564,6 +2568,8 @@ metaUI_model_reason <- function(spec, df) {
 # Study-level aggregations are computed lazily on first demand so unaggregated fits avoid
 # unnecessary aggregation work.
 metaUI_fit_prepare <- function(df, correlation = .6, aggregation = "unweighted", slim_agg = FALSE) {
+  for (col in intersect(c("metaUI__effect_size", "metaUI__variance", "metaUI__se", "metaUI__pvalue", "metaUI__N"), names(df)))
+    if (inherits(df[[col]], "integer64")) df[[col]] <- as.numeric(df[[col]])
   metaUI_validate_prepared(df)
   if (!nrow(df)) stop("No eligible rows remain after filtering.")
   cache <- new.env(parent = emptyenv())
@@ -3048,7 +3054,9 @@ metaUI_bg_spawn <- function(df, models, correlation = .6, aggregation = "unweigh
     '      if (file.exists(fn)) source(fn, local = work_env)',
     '    }',
     '    todo <- setdiff(job$order_idx, job$done_idx)',
-    '    slim_worker <- !length(todo) || isTRUE(work_env$metaUI_models_builtin_only(job$models[todo, , drop = FALSE]))',
+    '    has_int64 <- any(vapply(job$df, inherits, logical(1), "integer64"))',
+    '    if (has_int64) { b64_pkg <- "bit64"; if (requireNamespace(b64_pkg, quietly = TRUE)) suppressPackageStartupMessages(library(b64_pkg, character.only = TRUE)) }',
+    '    slim_worker <- !has_int64 && (!length(todo) || isTRUE(work_env$metaUI_models_builtin_only(job$models[todo, , drop = FALSE])))',
     '    if (!slim_worker) { dplyr_pkg <- "dplyr"; suppressPackageStartupMessages(library(dplyr_pkg, character.only = TRUE)) }',
     '    if (file.exists(cancel_path)) return(invisible(NULL))',
     '    ctx <- work_env$metaUI_fit_prepare(job$df, job$correlation, job$aggregation, slim_agg = slim_worker)',
