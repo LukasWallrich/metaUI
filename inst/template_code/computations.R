@@ -29,7 +29,7 @@ metaUI_select_computation <- function(df, id = "primary", contract = df) {
     spec <- Filter(function(x) x$id == id, metaUI_computation_specs(df))[[1]]
     y <- df[[spec$fit_effect]]; v <- df[[spec$fit_variance]]
   }
-  df$metaUI__effect_size <- y; df$metaUI__variance <- v; df$metaUI__se <- sqrt(v)
+  df$metaUI__effect_size <- as.numeric(y); df$metaUI__variance <- as.numeric(v); df$metaUI__se <- sqrt(df$metaUI__variance)
   attr(df, "metaUI_computation") <- id
   metaUI_validate_prepared(df)
   df

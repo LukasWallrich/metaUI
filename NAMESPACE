@@ -14,7 +14,6 @@ export(preview_app)
 export(se.from.p)
 import(poibin)
 import(shiny)
-import(stringr)
 importFrom(dplyr,"%>%")
 importFrom(graphics,
   abline,

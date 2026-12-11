@@ -121,7 +121,7 @@ test_that("custom models run through the server with primary headline, moderator
   # Author files and helpers added to models.R survive an in-place rebuild.
   writeLines("# hand edit", file.path(root, "author.R"))
   edited <- c("p <- 42", "my_fit <- function(df) metafor::rma(df$metaUI__effect_size, df$metaUI__variance)",
-    sub("^models_to_run <- dplyr::bind_rows\\($",
+    sub("^models_to_run <- rbind\\($",
       "models_to_run <- dplyr::bind_rows(metaui_model(\"Helper\", fit = my_fit(df), extract = \"rma\", interval_type = \"95% CI\"),", text))
   writeLines(edited, file.path(root, "models.R"))
   suppressMessages(generate_shiny(d, "Constructor", models = file.path(root, "models.R"), save_to_folder = root,

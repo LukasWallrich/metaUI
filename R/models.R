@@ -4,7 +4,7 @@
 #' multilevel model and robust variance estimation for the average effect, and trim-and-fill,
 #' p-uniform*, a selection model and PET-PEESE to explore publication bias. Each is a
 #' [metaui_model()] row, so authors can filter them by `name`, combine them with their own
-#' models through [dplyr::bind_rows()], and read their code by printing this function.
+#' models through [rbind()], and read their code by printing this function.
 #'
 #' @param one_effect_per_study If `TRUE`, the multilevel model and robust variance estimation
 #'   are replaced by one standard random-effects model (`metafor::rma.uni`, REML, Hartung-Knapp
@@ -19,7 +19,7 @@
 #' mine <- metaui_model("Random-effects model (REML)", extract = "rma",
 #'   fit = metafor::rma(yi = metaUI__effect_size, vi = metaUI__variance, data = df),
 #'   interval_type = "95% confidence interval (Wald)")
-#' models <- dplyr::bind_rows(mine, dplyr::filter(models, !aggregated))
+#' models <- rbind(mine, models[!models$aggregated, ])
 #' if (exists("app_data")) {
 #'   generate_shiny(app_data, dataset_name = "Your meta-analysis", models = models,
 #'     primary_model = "Random-effects model (REML)")
@@ -31,13 +31,13 @@ metaui_default_models <- function(one_effect_per_study = FALSE) {
     metaui_model("Random-Effects Model",
       fit = metaUI_univariate(df$metaUI__effect_size, df$metaUI__se, method = "REML"),
       extract = "rma")
-  } else dplyr::bind_rows(
+  } else rbind(
     metaui_model("Random-Effects Multilevel Model", fit = metaUI_multilevel_fit(df), extract = "rma"),
     metaui_model("Robust Variance Estimation", fit = metaUI_rve_fit(df), extract = "robu")
   )
   # The bias models use one row per study. Their 90% intervals serve only the equivalence
   # assessment (two one-sided tests at .05).
-  dplyr::bind_rows(average,
+  rbind(average,
     metaui_model("Trim-and-fill", aggregated = TRUE, fit = metaUI_trimfill(df),
       extract = "rma", k = mod$k - mod$k0),
     metaui_model("P-uniform star", aggregated = TRUE,

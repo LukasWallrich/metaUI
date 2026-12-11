@@ -170,7 +170,7 @@ my_fit <- function(df) {
   metafor::rma(df$metaUI__effect_size, df$metaUI__variance, method = "REML")
 }
 
-models_to_run <- dplyr::bind_rows(
+models_to_run <- rbind(
   metaui_model("My random-effects model",
     fit = my_fit(df),
     es = mod$b, LCL = mod$ci.lb, UCL = mod$ci.ub, k = mod$k,
@@ -182,7 +182,7 @@ models_to_run <- dplyr::bind_rows(
 ```
 
 To rebuild from an edited file, pass its path:
-`generate_shiny(my_data, ..., models = "app/models.R", save_to_folder = "app")`. A file
+`generate_shiny(my_data, ..., models = "app/models.R", save_to_folder = "app")`. If you edited a default app's `models.R` in place to use `dplyr` verbs or extra packages, rebuild through this route before deploying to a clean server or static export so `dependencies.csv` records those packages. A file
 is copied into the app as it is, with its helpers, so it may call `metaui_model()` but
 no other metaUI function and no `metaUI::` prefix; the build stops and says so
 otherwise. A file cannot be combined with `bayesian = list(enabled = TRUE)`; pass the

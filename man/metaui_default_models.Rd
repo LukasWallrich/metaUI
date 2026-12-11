@@ -20,7 +20,7 @@ The models that a generated app compares unless the authors choose others: a ran
 multilevel model and robust variance estimation for the average effect, and trim-and-fill,
 p-uniform*, a selection model and PET-PEESE to explore publication bias. Each is a
 \code{\link[=metaui_model]{metaui_model()}} row, so authors can filter them by \code{name}, combine them with their own
-models through \code{\link[dplyr:bind_rows]{dplyr::bind_rows()}}, and read their code by printing this function.
+models through \code{\link[=rbind]{rbind()}}, and read their code by printing this function.
 }
 \examples{
 models <- metaui_default_models()
@@ -29,7 +29,7 @@ models$name
 mine <- metaui_model("Random-effects model (REML)", extract = "rma",
   fit = metafor::rma(yi = metaUI__effect_size, vi = metaUI__variance, data = df),
   interval_type = "95\% confidence interval (Wald)")
-models <- dplyr::bind_rows(mine, dplyr::filter(models, !aggregated))
+models <- rbind(mine, models[!models$aggregated, ])
 if (exists("app_data")) {
   generate_shiny(app_data, dataset_name = "Your meta-analysis", models = models,
     primary_model = "Random-effects model (REML)")

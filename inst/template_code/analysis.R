@@ -1,7 +1,7 @@
 # This file is copied verbatim into generated apps. Keep it independent of metaUI.
 
 # Model specifications ---------------------------------------------------------
-# metaui_model() describes one model for the app; rows combine with dplyr::bind_rows().
+# metaui_model() describes one model for the app; rows combine with rbind() (or dplyr::bind_rows()).
 # Its fit and extraction code is captured unevaluated and stored as R text (canonical, or the
 # author's own text when it carries comments), which the engine below evaluates for each
 # selection and models.R shows again as code. Presets are expanded, so models.R shows every field.
@@ -110,7 +110,7 @@ metaUI_extract_presets <- list(
 #' Define a model for the app
 #'
 #' Describes one model that a generated app fits to each selection: how to fit it and how to
-#' read its estimate, 95% interval, count and 90% interval. Combine models with
+#' read its estimate, 95% interval, count and 90% interval. Combine models with [rbind()] or
 #' [dplyr::bind_rows()], for example with [metaui_default_models()], and pass them to
 #' [generate_shiny()]. The generated app's `models.R` lists its models as `metaui_model()`
 #' calls with every extraction field written out, which authors can edit; the function is copied into the app, so the app and its
@@ -145,7 +145,7 @@ metaUI_extract_presets <- list(
 #'   `"95% CI (cluster-robust)"`. The app shows it as written; without it, the app says that the
 #'   interval's type and coverage are unknown.
 #' @param description Optional sentence that the app's Methods section shows for the model.
-#' @return A one-row model table (class `metaui_models`) to combine with other models.
+#' @return A one-row model table (a data frame of class `metaui_models`) to combine with other models.
 #' @export
 #' @examples
 #' che_cr2 <- metaui_model("CHE Multilevel Model + CR2",
@@ -156,7 +156,7 @@ metaUI_extract_presets <- list(
 #'       test = "t", dfs = "contain", data = df, method = "REML"),
 #'     cluster = df$metaUI__study_id, clubSandwich = TRUE),
 #'   extract = "rma", interval_type = "95% CI (CR2 cluster-robust)")
-#' models <- dplyr::bind_rows(che_cr2, metaui_default_models())
+#' models <- rbind(che_cr2, metaui_default_models())
 #' models$name
 metaui_model <- function(name, fit, extract = NULL, es, LCL, UCL, k, LCL90, UCL90,
                          aggregated = FALSE, interval_type = NA, description = NA) {
@@ -199,10 +199,26 @@ metaui_model <- function(name, fit, extract = NULL, es, LCL, UCL, k, LCL90, UCL9
   refs <- Filter(Negate(is.null), lapply(rev(sys.calls()), attr, "srcref"))
   fit_code <- metaUI_fit_source(given$fit, refs)
   if (is.null(fit_code)) fit_code <- metaUI_format_code(given$fit)
-  out <- tibble::tibble(name = name, aggregated = aggregated, code = fit_code,
+  # A plain data frame, so that generated apps need no tidyverse package to build their model table.
+  out <- data.frame(name = name, aggregated = aggregated, code = fit_code,
     es = code("es"), LCL = code("LCL"), UCL = code("UCL"), k = code("k"), LCL90 = code("LCL90"), UCL90 = code("UCL90"),
-    interval_type = as.character(interval_type), description = as.character(description))
-  class(out) <- c("metaui_models", class(out))
+    interval_type = as.character(interval_type), description = as.character(description), stringsAsFactors = FALSE)
+  class(out) <- c("metaui_models", "data.frame")
+  out
+}
+
+# Data frames stacked by column name, as dplyr::bind_rows() stacks them: a column that a part lacks
+# is NA there, and columns keep the order in which they first appear.
+metaUI_bind_rows <- function(parts) {
+  parts <- Filter(Negate(is.null), parts)
+  if (!length(parts)) return(data.frame())
+  columns <- unique(unlist(lapply(parts, names), use.names = FALSE))
+  parts <- lapply(parts, function(x) {
+    for (col in setdiff(columns, names(x))) x[[col]] <- rep(NA, nrow(x))
+    x[columns]
+  })
+  out <- do.call(rbind, parts)
+  rownames(out) <- NULL
   out
 }
 
@@ -337,9 +353,15 @@ metaUI_digits <- function(lcl, ucl) {
   if (any(is.finite(width) & width < .05)) 3L else 2L
 }
 
+# Typography shared by the base-graphics plots (forest, funnel, p-curve): sizes in points as the
+# earlier ggplot2 theme set them (axis text 14 pt, titles 14.5 pt, labels about 14 pt).
+metaUI_pt <- function(points) points / 12
+
+# Draws the funnel plot on the current device with base graphics.
 # width: the plot's width on screen in pixels, which sets how much of the axis a label covers.
 # back: draw on the fitting scale, where the limits are straight, with the axis labelled in r
 # (TRUE or "ZCOR") or as ratios ("OR", "RR").
+# Returns, invisibly, what it drew: the points, the two centres, the axis ticks and the labels.
 metaUI_funnel <- function(fit, xlab, colours = metaUI_plot_colours(), width = NULL, back = FALSE) {
   scale <- metaUI_scale(if (isTRUE(back)) "ZCOR" else if (is.character(back)) back else "")
   back <- !identical(scale$back, identity)
@@ -355,8 +377,6 @@ metaUI_funnel <- function(fit, xlab, colours = metaUI_plot_colours(), width = NU
   ymax <- max(se) * 1.05; half <- z * ymax
   limits <- range(yi, centre - half, centre + half, -half, half)
   limits <- limits + c(-1, 1) * .04 * diff(limits)
-  region <- data.frame(x = c(limits[1], limits[1], -half, 0, limits[2], limits[2], half, 0),
-    y = c(0, ymax, ymax, 0, 0, ymax, ymax, 0), side = rep(1:2, each = 4))
   # Labels go where the data and lines leave room, for any selection.
   along <- seq(0, ymax, length.out = 80)
   obstacles <- data.frame(x = c(yi, rep(centre, 80), centre - z * along, centre + z * along), y = c(se, along, along, along))
@@ -374,10 +394,6 @@ metaUI_funnel <- function(fit, xlab, colours = metaUI_plot_colours(), width = NU
     left <- spot$x - spot$hjust * label_width
     obstacles <<- rbind(obstacles, expand.grid(x = seq(left, left + label_width, length.out = 8), y = spot$y + c(-1, 0, 1) * text_height / 2))
     spot
-  }
-  label <- function(spot, text, colour, parse = FALSE) {
-    if (is.null(spot)) return(NULL)
-    ggplot2::annotate("text", x = spot$x, y = spot$y, label = text, hjust = spot$hjust, parse = parse, size = 4.9, colour = colour, family = colours$family)
   }
   # Beside a limit line, the text clears the line at the box's lower edge, where the line is furthest out.
   beside <- function(y) c(centre + z * (y + text_height / 2) + gap, centre - z * (y + text_height / 2) - gap)
@@ -400,26 +416,48 @@ metaUI_funnel <- function(fit, xlab, colours = metaUI_plot_colours(), width = NU
   heights <- seq(.92, .2, by = -.06) * ymax
   limit <- place(data.frame(x = c(rbind(beside(heights)[seq_along(heights)], beside(heights)[length(heights) + seq_along(heights)])),
     y = rep(heights, each = 2), hjust = rep(c(0, 1), length(heights))), 10)
-  ggplot2::ggplot() +
-    ggplot2::geom_polygon(data = region, ggplot2::aes(.data$x, .data$y, group = .data$side), fill = colours$shade) +
-    ggplot2::annotate("segment", x = centre, xend = centre, y = 0, yend = ymax, linetype = 2, linewidth = .4, colour = colours$accent) +
-    ggplot2::annotate("path", x = centre + c(-half, 0, half), y = c(ymax, 0, ymax), linetype = 2, linewidth = .4, colour = colours$accent) +
-    ggplot2::geom_point(data = data.frame(yi = yi, se = se), ggplot2::aes(.data$yi, .data$se), colour = colours$slate, alpha = .6, size = 2) +
-    label(below, 'italic(p) < ".05"', colours$slate, parse = TRUE) +
-    label(limit, "95% limits", colours$accent) +
-    label(above, 'italic(p) >= ".05"', colours$slate, parse = TRUE) +
-    label(pooled, pooled_text, colours$accent) +
-    ggplot2::scale_y_reverse(breaks = metaUI_funnel_ticks(se), expand = c(0, 0)) +
-    (if (scale$ratio) {
-      ticks <- metaUI_ratio_ticks(limits, if (width >= 560) 8 else 5)
-      ggplot2::scale_x_continuous(limits = limits, expand = c(0, 0), breaks = log(ticks), labels = metaUI_tick_labels(ticks))
-    } else if (back) {
-      ticks <- thin(pretty(tanh(limits), 8), tanh(limits)); ticks <- ticks[abs(ticks) < 1]
-      ggplot2::scale_x_continuous(limits = limits, expand = c(0, 0), breaks = atanh(ticks), labels = metaUI_minus(format(ticks, trim = TRUE)))
-    } else ggplot2::scale_x_continuous(limits = limits, expand = c(0, 0), breaks = thin(pretty(limits, 8), limits), labels = function(x) metaUI_minus(format(x, trim = TRUE)))) +
-    ggplot2::labs(x = metaUI_label_expr(xlab), y = if (back) paste0("Standard error (", gsub("</?i>", "", scale$fit), ")") else "Standard error") +
-    metaUI_plot_theme(colours) +
-    ggplot2::theme(panel.grid.major.y = ggplot2::element_blank())
+  # Axis ticks: ratios and correlations are labelled on their own scale at positions on the fitting scale.
+  if (scale$ratio) {
+    shown <- metaUI_ratio_ticks(limits, if (width >= 560) 8 else 5)
+    at <- log(shown); tick_labels <- metaUI_tick_labels(shown)
+  } else if (back) {
+    shown <- thin(pretty(tanh(limits), 8), tanh(limits)); shown <- shown[abs(shown) < 1]
+    at <- atanh(shown); tick_labels <- metaUI_minus(format(shown, trim = TRUE))
+  } else {
+    at <- thin(pretty(limits, 8), limits); tick_labels <- metaUI_minus(format(at, trim = TRUE))
+  }
+  inside <- at >= limits[1] & at <= limits[2]
+  at <- at[inside]; tick_labels <- tick_labels[inside]
+  se_ticks <- metaUI_funnel_ticks(se)
+  ylab <- if (back) paste0("Standard error (", gsub("</?i>", "", scale$fit), ")") else "Standard error"
+
+  family <- metaUI_device_font(metaUI_plot_font(colours))
+  op <- graphics::par(mar = c(4.3, 4.9, 0.6, 1.1), bg = colours$background, fg = colours$slate, col.axis = colours$slate,
+    col.lab = colours$ink, family = family, las = 1, mgp = c(3, .55, 0), tcl = -.3, xaxs = "i", yaxs = "i", xpd = FALSE)
+  on.exit(graphics::par(op), add = TRUE)
+  graphics::plot.new()
+  graphics::plot.window(xlim = limits, ylim = c(ymax, 0))
+  # Grey p < .05 regions outside the contour centred on zero; the summary-centred limits are dashed.
+  graphics::polygon(c(limits[1], limits[1], -half, 0), c(0, ymax, ymax, 0), col = colours$shade, border = NA)
+  graphics::polygon(c(limits[2], limits[2], half, 0), c(0, ymax, ymax, 0), col = colours$shade, border = NA)
+  graphics::segments(centre, 0, centre, ymax, lty = 2, lwd = 1.1, col = colours$accent)
+  graphics::lines(centre + c(-half, 0, half), c(ymax, 0, ymax), lty = 2, lwd = 1.1, col = colours$accent)
+  graphics::points(yi, se, pch = 16, cex = 1.15, col = grDevices::adjustcolor(colours$slate, alpha.f = .6))
+  label <- function(spot, text, colour) if (!is.null(spot))
+    graphics::text(spot$x, spot$y, text, adj = c(spot$hjust, .5), cex = metaUI_pt(14), col = colour)
+  label(below, quote(italic(p) < ".05"), colours$slate)
+  label(limit, "95% limits", colours$accent)
+  label(above, quote(italic(p) >= ".05"), colours$slate)
+  label(pooled, pooled_text, colours$accent)
+  graphics::par(xpd = NA)
+  graphics::segments(limits[1], ymax, limits[2], ymax, col = colours$slate, lwd = .8)
+  graphics::axis(1, at = at, labels = tick_labels, lwd = 0, lwd.ticks = .8, col.ticks = colours$slate, cex.axis = metaUI_pt(14))
+  graphics::axis(2, at = se_ticks, labels = metaUI_minus(format(se_ticks, trim = TRUE)), lwd = 0, lwd.ticks = 0, cex.axis = metaUI_pt(14))
+  graphics::title(xlab = metaUI_label_expr(xlab), cex.lab = metaUI_pt(14.5), line = 2.7)
+  graphics::title(ylab = ylab, cex.lab = metaUI_pt(14.5), line = 3.7)
+  invisible(list(points = data.frame(x = yi, y = se), summary_centre = centre, null_centre = 0, limits = limits,
+    ticks = data.frame(at = at, label = tick_labels), se_ticks = se_ticks, xlab = xlab, ylab = ylab,
+    labels = list(pooled = pooled, limit = limit, below = below, above = above), pooled_text = pooled_text))
 }
 
 # Effect-size labels ending in a statistic's single letter ("Hedges g", "Correlation r") set it in italics.
@@ -437,34 +475,65 @@ metaUI_label_expr <- function(label) {
 # A value that rounds to zero loses its sign: "-0.000" says nothing "0.000" does not.
 metaUI_minus <- function(x) gsub("-", "\u2212", sub("^-(0(\\.0+)?)$", "\\1", x), fixed = TRUE)
 
-# Colours and font shared by every plot. The font applies on screen only: PDF devices
-# reject system font names, so downloads use their device default.
+# Colours and font shared by every plot. The font is resolved only when a plot is drawn
+# (metaUI_plot_font()), so that opening the app loads no font or graphics-device package.
+# PDF devices reject system font names, so downloads use their device default.
 metaUI_plot_colours <- function(accent = "#1d5c48", ink = "#1a2530", grid = "#e3e7ea", background = "#FFFFFF",
-                                slate = "#55626e", shade = "#eceff1", bars = "#b4bcc4", attention = "#8a4b00", family = metaUI_plot_family()) {
+                                slate = "#55626e", shade = "#eceff1", bars = "#b4bcc4", attention = "#8a4b00", family = NULL) {
   list(accent = accent, ink = ink, grid = grid, background = background, slate = slate,
        shade = shade, bars = bars, attention = attention, family = family)
 }
 
-# Plots use the interface font where the graphics device can load it (ragg, on a server);
-# elsewhere, including webR, Arial or the device default stands in.
-metaUI_plot_family <- function(font_dir = file.path("www", "fonts")) {
-  regular <- file.path(font_dir, "plot-regular.ttf")
-  if (!file.exists(regular) || !requireNamespace("systemfonts", quietly = TRUE) || !requireNamespace("ragg", quietly = TRUE)) return("Arial")
-  tryCatch({
-    systemfonts::register_font("metaUI Sans", plain = regular, bold = file.path(font_dir, "plot-bold.ttf"),
-      italic = file.path(font_dir, "plot-italic.ttf"), bolditalic = file.path(font_dir, "plot-bold.ttf"))
-    "metaUI Sans"
-  }, error = function(e) "Arial")
+# The font family of a plot: the palette's own, else the interface font (metaUI_plot_family()).
+metaUI_plot_font <- function(colours = NULL) {
+  if (!is.null(colours$family)) colours$family else metaUI_plot_family()
 }
 
+# Windows GDI devices (windows(), base png()/bmp()/jpeg()/tiff()) only recognise their short
+# windowsFonts() aliases ("sans", "serif", "mono", "") and warn on system family names such as
+# "Arial" or "metaUI Sans". Non-ragg devices cannot resolve the ragg-only "metaUI Sans" alias.
+metaUI_device_font <- function(family) {
+  if (is.null(family) || !nzchar(family)) return("")
+  dev_name <- names(grDevices::dev.cur())[1L]
+  if (identical(.Platform$OS.type, "windows") && isTRUE(dev_name %in% c("windows", "png", "bmp", "jpeg", "tiff")))
+    return(if (family %in% c("sans", "serif", "mono")) family else "")
+  if (identical(family, "metaUI Sans") && !isTRUE(grepl("^agg_|^svglite", dev_name))) return("")
+  family
+}
+
+# Plots use the interface font where the graphics device can load it (ragg, on a server);
+# elsewhere, including webR, Arial or the device default stands in. The packages are named
+# through variables, so that static exports do not bundle them, and loaded at the first plot.
+metaUI_plot_family <- local({
+  registered <- character()
+  function(font_dir = file.path("www", "fonts")) {
+    regular <- file.path(font_dir, "plot-regular.ttf")
+    if (!file.exists(regular)) return("Arial")
+    key <- normalizePath(regular, mustWork = FALSE)
+    if (!is.na(registered[key])) return(registered[[key]])
+    # Registered fonts are drawn only by ragg devices (which shiny's renderPlot() uses where installed);
+    # ragg itself is loaded by whichever device draws, not here.
+    fonts <- "systemfonts"; device <- "ragg"
+    family <- if (!nzchar(system.file(package = device)) || !requireNamespace(fonts, quietly = TRUE)) "Arial" else
+      tryCatch({
+        getExportedValue(fonts, "register_font")("metaUI Sans", plain = regular, bold = file.path(font_dir, "plot-bold.ttf"),
+          italic = file.path(font_dir, "plot-italic.ttf"), bolditalic = file.path(font_dir, "plot-bold.ttf"))
+        "metaUI Sans"
+      }, error = function(e) "Arial")
+    registered[[key]] <<- family
+    family
+  }
+})
+
 metaUI_base_par <- function(colours) {
-  list(family = colours$family, col = colours$ink, col.axis = colours$slate, col.lab = colours$ink, fg = colours$slate,
+  list(family = metaUI_device_font(metaUI_plot_font(colours)), col = colours$ink, col.axis = colours$slate, col.lab = colours$ink, fg = colours$slate,
        bg = colours$background, las = 1, mgp = c(2.7, .6, 0), tcl = -.25, cex = 1.08, cex.axis = 1, cex.lab = 1, font.lab = 1, bty = "n")
 }
 
 # The zcurve package draws fixed colours; recolour its own ggplot layers. Statistics are
 # untouched: its annotations move out of the plot, into the "statistics" attribute.
 metaUI_zcurve_plot <- function(fit, colours, narrow = FALSE) {
+  family <- metaUI_plot_font(colours)
   plot <- zcurve::plot.zcurve(fit, annotation = TRUE, plot_type = "ggplot", main = "")
   is_text <- vapply(plot$layers, function(layer) inherits(layer$geom, "GeomText"), logical(1))
   statistics <- unlist(lapply(plot$layers[is_text], function(layer) as.character(layer$data$label)))
@@ -503,10 +572,10 @@ metaUI_zcurve_plot <- function(fit, colours, narrow = FALSE) {
   # The threshold's labels sit above the panel, clear of any bar; on phones the statistic takes a line of its own.
   stat <- sprintf('italic(z) > "%s" * "," ~ italic(p) < "%s"', round(threshold, 2), sub("^0", "", format(fit$control$sig_level)))
   top <- if (narrow) -1.7 else -.4
-  plot <- plot + ggplot2::annotate("text", x = threshold + .12, y = Inf, vjust = top, hjust = 0, size = 4.9, colour = colours$accent, family = colours$family, parse = TRUE,
+  plot <- plot + ggplot2::annotate("text", x = threshold + .12, y = Inf, vjust = top, hjust = 0, size = 4.9, colour = colours$accent, family = family, parse = TRUE,
       label = if (narrow) '"significant"' else paste('"significant," ~', stat)) +
-    (if (narrow) ggplot2::annotate("text", x = threshold + .12, y = Inf, vjust = -.4, hjust = 0, size = 4.9, colour = colours$accent, family = colours$family, parse = TRUE, label = stat)) +
-    ggplot2::annotate("text", x = threshold - .12, y = Inf, vjust = top, hjust = 1, size = 4.9, colour = colours$slate, family = colours$family, parse = TRUE, label = '"not significant"') +
+    (if (narrow) ggplot2::annotate("text", x = threshold + .12, y = Inf, vjust = -.4, hjust = 0, size = 4.9, colour = colours$accent, family = family, parse = TRUE, label = stat)) +
+    ggplot2::annotate("text", x = threshold - .12, y = Inf, vjust = top, hjust = 1, size = 4.9, colour = colours$slate, family = family, parse = TRUE, label = '"not significant"') +
     metaUI_plot_theme(colours)
   # The curve's name sits beyond its end, in the right margin, clear of the data whatever
   # the selection; tests beyond the plot's end are counted beneath it.
@@ -515,7 +584,7 @@ metaUI_zcurve_plot <- function(fit, colours, narrow = FALSE) {
   end <- line[which.max(line$x), ]
   beyond <- sum(fit$data > right)
   plot <- plot +
-    ggplot2::annotate("text", x = Inf, y = end$y, hjust = -.05, size = 4.9, colour = colours$ink, family = colours$family, parse = TRUE, label = 'italic(z) * "-curve fit"') +
+    ggplot2::annotate("text", x = Inf, y = end$y, hjust = -.05, size = 4.9, colour = colours$ink, family = family, parse = TRUE, label = 'italic(z) * "-curve fit"') +
     ggplot2::theme(plot.margin = ggplot2::margin(if (narrow) 46 else 26, 66, 4, 4))
   plot$coordinates$clip <- "off"
   x_scale <- plot$scales$get_scales("x")
@@ -594,7 +663,9 @@ metaUI_pcurve_label_spots <- function(d, top, width = 700, height = 400) {
   structure(data.frame(x = out_x, y = out_y), box = list(w = out_w, h = h))
 }
 
-# The p-curve's values (pcurve()$PlotData) in the same plot system as every other chart.
+# The p-curve's values (pcurve()$PlotData), drawn on the current device with base graphics.
+# width and height: the plot's size in pixels, which places the value labels (metaUI_pcurve_label_spots()).
+# Returns, invisibly, the plotted values and the positions of their labels.
 metaUI_pcurve_plot <- function(data, colours, width = 700, height = 400) {
   d <- data.frame(p = data[[1]], observed = data[[2]], power = data[[3]], flat = data[[4]])
   top <- min(110, max(d$observed, d$power, d$flat) * 1.16 + 4)
@@ -603,34 +674,42 @@ metaUI_pcurve_plot <- function(data, colours, width = 700, height = 400) {
   ends <- c(observed = d$observed[5], power = d$power[5], flat = d$flat[5])
   placed <- ends
   for (name in names(sort(ends))[-1]) placed[name] <- max(ends[name], max(placed[ends <= ends[name] & names(ends) != name]) + step * 1.1)
-  text <- function(...) ggplot2::annotate("text", size = 4.4, family = colours$family, ...)
-  point_label <- function(...) {
-    args <- list("label", size = 4.2, family = colours$family, fill = colours$background,
-      label.padding = grid::unit(0.1, "lines"), ...)
-    if (utils::packageVersion("ggplot2") >= "4.0.0") args$border.colour <- NA else args$label.size <- 0
-    do.call(ggplot2::annotate, args)
-  }
-  ggplot2::ggplot(d, ggplot2::aes(x = .data$p)) +
-    ggplot2::geom_line(ggplot2::aes(y = .data$flat), colour = colours$slate, linetype = 3, linewidth = .5) +
-    ggplot2::geom_line(ggplot2::aes(y = .data$power), colour = colours$slate, linetype = 5, linewidth = .5) +
-    ggplot2::geom_line(ggplot2::aes(y = .data$observed), colour = colours$accent, linewidth = .8) +
-    ggplot2::geom_point(ggplot2::aes(y = .data$observed), colour = colours$accent, size = 1.8) +
-    # Values sit near their points, clear of the observed and reference lines.
-    point_label(x = spots$x, y = spots$y, label = paste0(round(d$observed), "%"), colour = colours$accent) +
-    text(x = .0511, y = placed[["observed"]], label = "Observed", hjust = 0, colour = colours$accent, fontface = "bold") +
-    text(x = .0511, y = placed[["power"]], label = "33% power", hjust = 0, colour = colours$slate) +
-    text(x = .0511, y = placed[["flat"]], label = "No effect", hjust = 0, colour = colours$slate) +
-    ggplot2::scale_x_continuous(breaks = d$p, labels = sub("^0", "", format(d$p, nsmall = 2)), name = NULL) +
-    ggplot2::scale_y_continuous(breaks = seq(0, 100, 25), labels = function(x) paste0(x, "%"), name = "Share of significant results", expand = c(0, 0)) +
-    # Two runs for the axis title, because plotmath leaves a gap after an italic letter.
-    ggplot2::annotate("text", x = .03, y = -Inf, vjust = 3.7, hjust = 1, label = "p", fontface = "italic", size = 5.1, colour = colours$ink, family = colours$family) +
-    ggplot2::annotate("text", x = .03, y = -Inf, vjust = 3.7, hjust = 0, label = "-value", size = 5.1, colour = colours$ink, family = colours$family) +
-    ggplot2::coord_cartesian(xlim = c(.0095, .0505), ylim = c(0, top), expand = FALSE, clip = "off") +
-    metaUI_plot_theme(colours) +
-    ggplot2::theme(plot.margin = ggplot2::margin(6, 92, 28, 4))
+  family <- metaUI_device_font(metaUI_plot_font(colours))
+  # The margins leave about 92 pixels on the right for the curves' names (at 72 dpi, a line is 14.4 pixels).
+  op <- graphics::par(mar = c(3.3, 4.9, 0.5, 6.4), bg = colours$background, fg = colours$slate, col.axis = colours$slate,
+    col.lab = colours$ink, family = family, las = 1, mgp = c(3, .55, 0), tcl = -.3, xaxs = "i", yaxs = "i", xpd = FALSE)
+  on.exit(graphics::par(op), add = TRUE)
+  graphics::plot.new()
+  graphics::plot.window(xlim = c(.0095, .0505), ylim = c(0, top))
+  y_ticks <- seq(0, 100, 25)
+  y_ticks <- y_ticks[y_ticks <= top]
+  graphics::abline(h = y_ticks, col = colours$grid, lwd = 1.1)
+  graphics::lines(d$p, d$flat, col = colours$slate, lty = 3, lwd = 1.9)
+  graphics::lines(d$p, d$power, col = colours$slate, lty = 5, lwd = 1.9)
+  graphics::lines(d$p, d$observed, col = colours$accent, lwd = 3)
+  graphics::points(d$p, d$observed, pch = 16, cex = 1.05, col = colours$accent)
+  graphics::par(xpd = NA)
+  # Values sit near their points, clear of the observed and reference lines, on the background colour.
+  values <- paste0(round(d$observed), "%")
+  cex_value <- metaUI_pt(12)
+  w <- graphics::strwidth(values, cex = cex_value) * 1.12
+  h <- graphics::strheight("0%", cex = cex_value) * 1.5
+  graphics::rect(spots$x - w / 2, spots$y - h / 2, spots$x + w / 2, spots$y + h / 2, col = colours$background, border = NA)
+  graphics::text(spots$x, spots$y, values, cex = cex_value, col = colours$accent)
+  graphics::text(.0511, placed[["observed"]], "Observed", adj = c(0, .5), cex = metaUI_pt(12.5), font = 2, col = colours$accent)
+  graphics::text(.0511, placed[["power"]], "33% power", adj = c(0, .5), cex = metaUI_pt(12.5), col = colours$slate)
+  graphics::text(.0511, placed[["flat"]], "No effect", adj = c(0, .5), cex = metaUI_pt(12.5), col = colours$slate)
+  graphics::segments(.0095, 0, .0505, 0, col = colours$slate, lwd = .8)
+  graphics::axis(1, at = d$p, labels = sub("^0", "", format(d$p, nsmall = 2)), lwd = 0, lwd.ticks = .8, col.ticks = colours$slate, cex.axis = metaUI_pt(14))
+  graphics::axis(2, at = y_ticks, labels = paste0(y_ticks, "%"), lwd = 0, lwd.ticks = 0, cex.axis = metaUI_pt(14))
+  graphics::title(xlab = quote(italic(p) * "-value"), cex.lab = metaUI_pt(14.5), line = 2.2)
+  graphics::title(ylab = "Share of significant results", cex.lab = metaUI_pt(14.5), line = 3.7)
+  invisible(list(values = d, labels = data.frame(x = spots$x, y = spots$y, label = values),
+    legend = data.frame(label = c("Observed", "33% power", "No effect"), y = unname(placed[c("observed", "power", "flat")])), top = top))
 }
 
-metaUI_plot_theme <- function(colours, family = colours$family) {
+# ggplot2 theme of the z-curve plot, which the zcurve package draws with ggplot2.
+metaUI_plot_theme <- function(colours, family = metaUI_plot_font(colours)) {
   ggplot2::theme_minimal(base_size = 13, base_family = family) +
     ggplot2::theme(text = ggplot2::element_text(colour = colours$ink),
       axis.text = ggplot2::element_text(colour = colours$slate, size = 14),
@@ -1628,7 +1707,21 @@ metaUI_moderation_svg_html <- function(df, moderator, fitted, colours = metaUI_p
 # Lightweight base-R histogram for numeric distributions on the Sample tab (avoids loading ggplot2).
 # Draws 24 equal-width bins, horizontal gridlines, a full-width solid x-axis line with ticks, and "Effects" y-label.
 metaUI_hist_base <- function(values, colours = metaUI_plot_colours(), bg = NA) {
-  vals <- as.numeric(values)
+  vals <- values[!is.na(values)]
+  offset_ref <- NULL
+  if (inherits(vals, "integer64") && length(vals)) {
+    ref <- min(vals)
+    d64 <- suppressWarnings(vals - ref)
+    raw_num <- suppressWarnings(as.numeric(vals))
+    diffs <- if (!anyNA(d64)) suppressWarnings(as.numeric(d64))
+    raw_brks <- if (diff(range(raw_num)) > 0) seq(min(raw_num), max(raw_num), length.out = 25L)
+    offset <- !is.null(diffs) && ((any(abs(vals) > 9007199254740992) && max(diffs) < max(abs(raw_num)) * 1e-6) ||
+      (diff(range(diffs)) > 0 && (is.null(raw_brks) || any(diff(raw_brks) <= 0))))
+    if (offset) offset_ref <- as.character(ref)
+    vals <- if (offset) diffs else raw_num
+  } else {
+    vals <- suppressWarnings(as.numeric(vals))
+  }
   vals <- vals[is.finite(vals)]
   if (!length(vals)) {
     graphics::plot.new()
@@ -1636,6 +1729,12 @@ metaUI_hist_base <- function(values, colours = metaUI_plot_colours(), bg = NA) {
   }
   rng <- range(vals)
   brks <- if (diff(rng) > 0) seq(rng[1L], rng[2L], length.out = 25L) else rng[1L] + c(-1, 1) * max(0.5, abs(rng[1L]) * 1e-6)
+  if (is.null(offset_ref) && diff(rng) > 0 && any(diff(brks) <= 0)) {
+    offset_ref <- sprintf("%.17g", rng[1L])
+    vals <- vals - rng[1L]
+    rng <- range(vals)
+    brks <- seq(rng[1L], rng[2L], length.out = 25L)
+  }
   h <- graphics::hist(vals, breaks = brks, plot = FALSE)
   y_breaks <- unique(floor(pretty(c(0, max(h$counts)), 3L)))
   y_breaks <- y_breaks[y_breaks >= 0]
@@ -1644,13 +1743,12 @@ metaUI_hist_base <- function(values, colours = metaUI_plot_colours(), bg = NA) {
 
   y_chars <- max(nchar(format(y_breaks, trim = TRUE, scientific = FALSE)), 1L)
   mar_l <- max(3.6, 2.2 + 0.5 * y_chars)
+  mar_b <- if (is.null(offset_ref)) 2.4 else 3.2
   mtext_line <- mar_l - 1.05
 
-  dev_name <- names(grDevices::dev.cur())[1L]
-  win_gdi <- identical(.Platform$OS.type, "windows") && isTRUE(dev_name %in% c("windows", "png", "bmp", "jpeg", "tiff"))
-  hist_family <- if (!win_gdi && nzchar(colours$family)) colours$family else ""
+  hist_family <- metaUI_device_font(metaUI_plot_font(colours))
   op <- graphics::par(
-    mar = c(2.4, mar_l, 0.7, 0.6), bg = bg, fg = colours$ink,
+    mar = c(mar_b, mar_l, 0.7, 0.6), bg = bg, fg = colours$ink,
     col.axis = colours$slate, col.lab = colours$ink,
     family = hist_family,
     las = 1, cex = 0.85, mgp = c(2.4, 0.55, 0)
@@ -1664,8 +1762,16 @@ metaUI_hist_base <- function(values, colours = metaUI_plot_colours(), bg = NA) {
   graphics::rect(h$breaks[-length(h$breaks)], 0, h$breaks[-1L], h$counts,
                  col = colours$bars, border = colours$background, lwd = 0.7)
   graphics::abline(h = 0, col = colours$slate, lwd = 0.95)
-  graphics::axis(1, col = NA, col.ticks = colours$slate, lwd.ticks = 0.85,
-                 tcl = -0.35, cex.axis = 0.95)
+  if (is.null(offset_ref)) {
+    graphics::axis(1, col = NA, col.ticks = colours$slate, lwd.ticks = 0.85,
+                   tcl = -0.35, cex.axis = 0.95)
+  } else {
+    at <- graphics::axTicks(1)
+    labs <- ifelse(at == 0, "0", paste0(ifelse(at > 0, "+", ""), metaUI_minus(format(at, trim = TRUE, scientific = FALSE))))
+    graphics::axis(1, at = at, labels = labs, col = NA, col.ticks = colours$slate, lwd.ticks = 0.85,
+                   tcl = -0.35, cex.axis = 0.95)
+    graphics::mtext(paste0("Offset from ", metaUI_minus(offset_ref)), side = 1, line = 2.0, cex = 0.8, col = colours$slate)
+  }
   graphics::axis(2, at = y_breaks, col = NA, col.ticks = NA, cex.axis = 0.95)
   graphics::mtext("Effects", side = 2, line = mtext_line, las = 0, cex = 0.92, col = colours$ink)
   invisible(h)
@@ -1802,13 +1908,16 @@ metaUI_puni_star_fit <- function(df, alpha = 0.05, side = "right") {
     L.het = L.het, pval.het = pval.het, pval.boot = NA,
     L.pb = NA, pval.pb = NA, optim.info = out
   ), metaUI_puni_star_alpha = alpha, metaUI_puni_star_side = side,
+  # Intervals at other levels (metaUI_puni_star_interval()) are kept with this fit only.
+  metaUI_interval_cache = new.env(parent = emptyenv()),
   class = c("metaUI_puni_star", "puni_staroutput"))
 }
 
 # P-uniform* reports only a 95% profile-likelihood interval. This repeats its profile
 # (using the fit's significance threshold and side by default, or alpha = .05 two-sided) at another level.
-# Cached on its last call so paired LCL90 = ...[1] / UCL90 = ...[2] extractions avoid repeating
-# the profile-likelihood optimization twice for the same fit.
+# The paired LCL90 = ...[1] / UCL90 = ...[2] extractions share one profile: the result is kept in the
+# fit's own cache (an environment that metaUI_puni_star_fit() attaches), keyed by the data it was
+# computed from, so that it never outlives the fit or reaches another visitor's data.
 metaUI_puni_star_interval <- function(mod, df, level = .90, alpha = NULL) {
   if (!is.numeric(level) || length(level) != 1L || !is.finite(level) || level <= 0 || level >= 1)
     stop("level must be a finite number in (0, 1).", call. = FALSE)
@@ -1821,24 +1930,21 @@ metaUI_puni_star_interval <- function(mod, df, level = .90, alpha = NULL) {
   if (is.null(side)) side <- "right"
   if (!is.character(side) || length(side) != 1L || !side %in% c("right", "left"))
     stop("side must be \"right\" or \"left\".", call. = FALSE)
+  cache <- attr(mod, "metaUI_interval_cache")
+  if (!is.environment(cache)) cache <- NULL
   key <- list(est = mod$est, tau2 = mod$tau2, yi = yi, vi = vi, level = level, alpha = alpha, side = side)
-  cached <- getOption("metaUI.puni_star_cache")
-  if (is.list(cached) && identical(cached$key, key)) return(cached$value)
-  if (!is.finite(mod$est) || length(yi) < 2L || length(yi) != length(vi) ||
-      any(!is.finite(yi)) || any(!is.finite(vi)) || any(vi <= 0)) {
-    val <- c(NA_real_, NA_real_)
-    options(metaUI.puni_star_cache = list(key = key, value = val))
-    return(val)
+  if (!is.null(cache) && identical(cache$key, key)) return(cache$value)
+  remember <- function(val) {
+    if (!is.null(cache)) { cache$key <- key; cache$value <- val }
+    val
   }
+  if (!is.finite(mod$est) || length(yi) < 2L || length(yi) != length(vi) ||
+      any(!is.finite(yi)) || any(!is.finite(vi)) || any(vi <= 0)) return(remember(c(NA_real_, NA_real_)))
   if (side == "left") yi <- -yi
   est_fit <- if (side == "left") -mod$est else mod$est
   ycv <- stats::qnorm(alpha / 2, lower.tail = FALSE) * sqrt(vi)
   sig <- yi > ycv
-  if (anyNA(sig)) {
-    val <- c(NA_real_, NA_real_)
-    options(metaUI.puni_star_cache = list(key = key, value = val))
-    return(val)
-  }
+  if (anyNA(sig)) return(remember(c(NA_real_, NA_real_)))
   sig_t <- which(sig)
   sig_f <- which(!sig)
   fn_par <- function(par) metaUI_puni_star_ll(par[1], par[2], yi, vi, ycv, sig_t, sig_f)
@@ -1849,9 +1955,7 @@ metaUI_puni_star_interval <- function(mod, df, level = .90, alpha = NULL) {
   profile <- function(d) -2 * (stats::optimize(fn_tau, c(0, 2), d = d, maximum = TRUE)$objective - ll) - chi_cv
   lb <- tryCatch(stats::uniroot(profile, c(est_fit - 3, est_fit))$root, error = function(e) NA_real_)
   ub <- tryCatch(stats::uniroot(profile, c(est_fit, est_fit + 3))$root, error = function(e) NA_real_)
-  val <- if (side == "left") c(-ub, -lb) else c(lb, ub)
-  options(metaUI.puni_star_cache = list(key = key, value = val))
-  val
+  remember(if (side == "left") c(-ub, -lb) else c(lb, ub))
 }
 
 # Containment degrees of freedom: t tests count studies rather than effects, so that many effects
@@ -1863,17 +1967,21 @@ metaUI_puni_star_interval <- function(mod, df, level = .90, alpha = NULL) {
 # it), .6 if none, as for RVE and the study-level averages.
 metaUI_multilevel_fit <- function(df, rho = attr(df, "metaUI_correlation")) {
   fit_df <- if (isTRUE(attr(df, "metaUI_slim_fit"))) df[c("metaUI__study_id", "metaUI__effect_id")] else df
+  if (inherits(fit_df$metaUI__study_id, "integer64")) fit_df$metaUI__study_id <- as.character(fit_df$metaUI__study_id)
+  if (inherits(fit_df$metaUI__effect_id, "integer64")) fit_df$metaUI__effect_id <- as.character(fit_df$metaUI__effect_id)
   metafor::rma.mv(df$metaUI__effect_size, V = metaUI_che_vcov(df, rho),
     random = ~ 1 | metaUI__study_id/metaUI__effect_id, data = fit_df,
     test = "t", dfs = "contain", method = "REML", sparse = nrow(df) > 250)
 }
 metaUI_che_vcov <- function(df, rho = attr(df, "metaUI_correlation")) {
   if (is.null(rho)) rho <- .6
+  study <- if (inherits(df$metaUI__study_id, "integer64")) as.character(df$metaUI__study_id) else df$metaUI__study_id
+  obs <- if (inherits(df$metaUI__effect_id, "integer64")) as.character(df$metaUI__effect_id) else df$metaUI__effect_id
   if (nrow(df) > 250) {
-    V <- metaUI_che_vcov_sparse(df$metaUI__variance, df$metaUI__study_id, df$metaUI__effect_id, rho)
+    V <- metaUI_che_vcov_sparse(df$metaUI__variance, study, obs, rho)
     if (!is.null(V)) return(V)
   }
-  metafor::vcalc(df$metaUI__variance, cluster = df$metaUI__study_id, obs = df$metaUI__effect_id,
+  metafor::vcalc(df$metaUI__variance, cluster = study, obs = obs,
     rho = rho, sparse = nrow(df) > 250)
 }
 # The sparse matrix of vcalc() above, built directly: v on the diagonal and rho * sqrt(v_i) * sqrt(v_j)
@@ -1994,10 +2102,32 @@ metaUI_rve_ce <- function(y, v, study, rho = .6, X = matrix(1, length(y), 1, dim
     small = TRUE, ml = stats::as.formula("y ~ 1", env = baseenv()), labels = colnames(X)), class = c("metaUI_rve", "robu"))
 }
 
+# Whether a single model row is an unchanged built-in Bayesian specification (metaUI_bayesian_spec()).
+metaUI_is_builtin_bayesian <- function(spec) {
+  if (!isTRUE(spec$aggregated[1])) return(FALSE)
+  parsed <- metaUI_bg_parse_expr(spec$code[1])
+  if (is.null(parsed) || !is.call(parsed$expr) || !identical(parsed$expr[[1L]], as.name("metaUI_bayesian_fit"))) return(FALSE)
+  args <- as.list(parsed$expr)[-1L]
+  if (!length(args) || !identical(args[[1L]], as.name("df"))) return(FALSE)
+  named <- args[-1L]
+  if (!length(named) || is.null(names(named)) || !all(names(named) %in% c("tau_scale", "max_studies")) || !"tau_scale" %in% names(named))
+    return(FALSE)
+  if (!all(vapply(named, function(v) is.numeric(v) && length(v) == 1L && is.finite(v), logical(1)))) return(FALSE)
+  bay_ex <- c(es = "mod$qposterior(mu.p = 0.5)", LCL = "mod$qposterior(mu.p = 0.025)", UCL = "mod$qposterior(mu.p = 0.975)",
+    k = "length(mod$y)", LCL90 = "mod$qposterior(mu.p = 0.05)", UCL90 = "mod$qposterior(mu.p = 0.95)")
+  for (f in names(bay_ex)) {
+    actual <- if (f %in% names(spec)) metaUI_bg_parse_expr(spec[[f]][1]) else NULL
+    if (f %in% c("LCL90", "UCL90") && is.null(actual)) next
+    if (!identical(actual, metaUI_bg_parse_expr(bay_ex[[f]]))) return(FALSE)
+  }
+  TRUE
+}
+
 # Whether every row in a models table is an unchanged built-in specification.
 metaUI_models_builtin_only <- function(models) {
-  is.data.frame(models) && nrow(models) > 0L &&
-    length(metaUI_bg_builtin_indices(models)) == nrow(models)
+  if (!is.data.frame(models) || !nrow(models)) return(FALSE)
+  rest <- setdiff(seq_len(nrow(models)), metaUI_bg_builtin_indices(models))
+  !length(rest) || all(vapply(rest, function(i) metaUI_is_builtin_bayesian(models[i, , drop = FALSE]), logical(1)))
 }
 
 # Compact hash of a prepared selection for session cache keys, avoiding retaining full
@@ -2007,6 +2137,7 @@ metaUI_df_hash <- function(df, all_cols = FALSE) {
   if (is.character(df) && length(df) == 1L) return(df)
   if (isTRUE(all_cols)) {
     attr(df, "metaUI_source_data") <- NULL
+    attr(df, "metaUI_source_rows") <- NULL
     return(rlang::hash(list(all_cols = TRUE, df = df)))
   }
   core_cols <- intersect(c("metaUI__study_id", "metaUI__effect_id", "metaUI__effect_size",
@@ -2026,9 +2157,50 @@ metaUI_df_hash <- function(df, all_cols = FALSE) {
   ))
 }
 
+# A least-recently-used store that the sessions of one app share, bounded by its number of entries and
+# by the memory its values take (utils::object.size()); a value larger than max_bytes is not kept.
+# Created in the app's global.R, so it belongs to that app and lasts only as long as its R process.
+# Keys are strings (hashes) built by the caller, who also decides what may enter: the app admits only
+# fits of its own published data, never uploads. max_entries = 0 keeps nothing.
+metaUI_shared_cache <- function(max_entries = 3L, max_bytes = 64 * 1024^2) {
+  if (length(max_entries) != 1L || !is.numeric(max_entries) || !is.finite(max_entries) || max_entries < 0)
+    stop("max_entries must be a nonnegative number.")
+  if (length(max_bytes) != 1L || !is.numeric(max_bytes) || is.na(max_bytes) || max_bytes < 0)
+    stop("max_bytes must be a nonnegative number.")
+  store <- new.env(parent = emptyenv())
+  store$entries <- list() # most recently used first; each list(key, value, bytes)
+  find <- function(key) which(vapply(store$entries, function(e) identical(e$key, key), logical(1)))
+  list(
+    get = function(key) {
+      if (is.null(key) || max_entries < 1) return(NULL)
+      i <- find(key)
+      if (!length(i)) return(NULL)
+      entry <- store$entries[[i[1]]]
+      store$entries <- c(list(entry), store$entries[-i[1]])
+      entry$value
+    },
+    put = function(key, value) {
+      if (is.null(key) || max_entries < 1) return(invisible(FALSE))
+      bytes <- as.numeric(utils::object.size(value))
+      if (!is.finite(bytes) || bytes > max_bytes) return(invisible(FALSE))
+      i <- find(key)
+      entries <- c(list(list(key = key, value = value, bytes = bytes)), if (length(i)) store$entries[-i] else store$entries)
+      entries <- utils::head(entries, max_entries)
+      # The oldest entries leave first until the rest fit within max_bytes.
+      store$entries <- entries[cumsum(vapply(entries, function(e) e$bytes, numeric(1))) <= max_bytes]
+      invisible(TRUE)
+    },
+    size = function() list(entries = length(store$entries), bytes = sum(vapply(store$entries, function(e) e$bytes, numeric(1)))),
+    keys = function() vapply(store$entries, function(e) e$key, character(1)),
+    clear = function() store$entries <- list()
+  )
+}
+
 # One cache per server session. Keys hash the selection data (all columns when custom models
-# are present) alongside exact model specifications and settings; no cross-user state.
-metaUI_fit_cache <- function(max_entries = 3L, limit = 3L, seed = NULL) {
+# are present) alongside exact model specifications and settings. `shared`, if given, is
+# list(store = metaUI_shared_cache(), key = function(df, models, correlation, aggregation)): a store
+# that the app's sessions share, and the key under which a fit may enter it (NULL: it may not).
+metaUI_fit_cache <- function(max_entries = 3L, limit = 3L, seed = NULL, shared = NULL) {
   if (length(max_entries) != 1L || !is.numeric(max_entries) || !is.finite(max_entries) ||
       max_entries < 0 || max_entries > limit || max_entries != as.integer(max_entries))
     stop("fit_cache_entries must be an integer from 0 to ", limit, ".")
@@ -2047,6 +2219,18 @@ metaUI_fit_cache <- function(max_entries = 3L, limit = 3L, seed = NULL) {
   # The build's fit of the default selection (seed) answers even when the session keeps no fits of its own:
   # every visitor opens on it anyway. Apps that must fit afresh are built with opening_results = FALSE.
   entries <- if (is.null(seed)) list() else list(normalize_seed(seed))
+  remember <- function(key, value) if (max_entries > 0L) {
+    match <- which(vapply(entries, function(x) identical(x$key, key), logical(1)))
+    if (length(match) > 0L) entries <<- entries[-match]
+    entries <<- utils::head(c(list(list(key = key, value = value)), entries), max_entries)
+  }
+  shared_key <- function(df, models, correlation, aggregation) if (!is.null(shared)) shared$key(df, models, correlation, aggregation)
+  # A fit another session made of the same published selection, kept by this session too once found.
+  from_shared <- function(skey, key) {
+    value <- if (!is.null(shared) && !is.null(skey)) shared$store$get(skey)
+    if (!is.null(value)) remember(key, value)
+    value
+  }
   # The prediction level is fixed for an app, so it is not part of the key.
   cached <- function(df, models, correlation = .6, aggregation = "unweighted", prediction_level = 95, progress = NULL) {
     started <- proc.time()[["elapsed"]]
@@ -2058,8 +2242,14 @@ metaUI_fit_cache <- function(max_entries = 3L, limit = 3L, seed = NULL) {
       entries <<- c(list(entry), entries[-match[1]])
       result <- entry$value
     } else {
-      result <- metaUI_fit_models(df, models, correlation, aggregation, prediction_level, progress = progress)
-      if (max_entries > 0L) entries <<- utils::head(c(list(list(key = key, value = result)), entries), max_entries)
+      skey <- shared_key(df, models, correlation, aggregation)
+      result <- from_shared(skey, key)
+      hit <- !is.null(result)
+      if (!hit) {
+        result <- metaUI_fit_models(df, models, correlation, aggregation, prediction_level, progress = progress)
+        remember(key, result)
+        if (!is.null(shared) && !is.null(skey)) shared$store$put(skey, result)
+      }
     }
     result$table$cache_hit <- hit
     result$cache_hit <- hit
@@ -2070,7 +2260,7 @@ metaUI_fit_cache <- function(max_entries = 3L, limit = 3L, seed = NULL) {
   attr(cached, "peek") <- function(df, models, correlation = .6, aggregation = "unweighted") {
     key <- make_key(df, models, correlation, aggregation)
     match <- which(vapply(entries, function(x) identical(x$key, key), logical(1)))
-    if (length(match) > 0L) entries[[match[1]]]$value else NULL
+    if (length(match) > 0L) entries[[match[1]]]$value else from_shared(shared_key(df, models, correlation, aggregation), key)
   }
   attr(cached, "peek_model") <- function(df, model_spec, correlation = .6, aggregation = "unweighted") {
     target <- as.list(model_spec)
@@ -2110,10 +2300,8 @@ metaUI_fit_cache <- function(max_entries = 3L, limit = 3L, seed = NULL) {
   }
   attr(cached, "put") <- function(df, models, correlation = .6, aggregation = "unweighted", value) {
     if (max_entries <= 0L) return(invisible(FALSE))
-    key <- make_key(df, models, correlation, aggregation)
-    match <- which(vapply(entries, function(x) identical(x$key, key), logical(1)))
-    if (length(match) > 0L) entries <<- entries[-match]
-    entries <<- utils::head(c(list(list(key = key, value = value)), entries), max_entries)
+    remember(make_key(df, models, correlation, aggregation), value)
+    if (!is.null(shared)) shared$store$put(shared_key(df, models, correlation, aggregation), value)
     invisible(TRUE)
   }
   cached
@@ -2139,7 +2327,7 @@ metaUI_fit_rows <- function(df, models, correlation = .6, aggregation = "unweigh
   }
   if (length(missing)) rows[missing] <- metaUI_fit_models(df, models[missing, , drop = FALSE], correlation, aggregation, prediction_level)$rows
   # As metaUI_fit_assemble() binds them.
-  table <- dplyr::bind_rows(rows)
+  table <- metaUI_bind_rows(rows)
   table$pet_peese_selected <- metaUI_pet_peese(table)
   table$role <- NULL
   table$cache_hit <- !seq_len(nrow(table)) %in% missing
@@ -2192,11 +2380,12 @@ metaUI_opening_files <- function(dir = ".") {
   files <- c(setdiff(list.files(dir, pattern = "[.]R$"), "ui.R"), "dataset.rds")
   author_files <- setdiff(files, c("dataset.rds", "global.R", "server.R", "analysis.R", "bayesian.R",
     "code_export.R", "computations.R", "dmetar_contributions.R", "selection_links.R"))
-  uses_puniform <- any(vapply(author_files, function(f) {
+  uses_pkg <- function(pkg) any(vapply(author_files, function(f) {
     parsed <- tryCatch(parse(file.path(dir, f), keep.source = FALSE), error = function(e) NULL)
-    !is.null(parsed) && metaUI_expr_uses_package(parsed, "puniform")
+    !is.null(parsed) && metaUI_expr_uses_package(parsed, pkg)
   }, logical(1)))
-  packages <- c("metafor", "Matrix", "clubSandwich", "robumeta", if (uses_puniform) "puniform", "weightr", "poibin")
+  packages <- c("metafor", "Matrix", "clubSandwich", if (uses_pkg("robumeta")) "robumeta",
+    if (uses_pkg("puniform")) "puniform", "weightr", "poibin")
   versions <- vapply(packages, function(p) tryCatch(as.character(utils::packageVersion(p)), error = function(e) NA_character_), character(1))
   c(unname(tools::md5sum(file.path(dir, files))), paste(R.version$major, R.version$minor, sep = "."), paste(packages, versions))
 }
@@ -2417,6 +2606,8 @@ metaUI_model_reason <- function(spec, df) {
 # Study-level aggregations are computed lazily on first demand so unaggregated fits avoid
 # unnecessary aggregation work.
 metaUI_fit_prepare <- function(df, correlation = .6, aggregation = "unweighted", slim_agg = FALSE) {
+  for (col in intersect(c("metaUI__effect_size", "metaUI__variance", "metaUI__se", "metaUI__pvalue", "metaUI__N"), names(df)))
+    if (inherits(df[[col]], "integer64")) df[[col]] <- as.numeric(df[[col]])
   metaUI_validate_prepared(df)
   if (!nrow(df)) stop("No eligible rows remain after filtering.")
   cache <- new.env(parent = emptyenv())
@@ -2585,7 +2776,7 @@ metaUI_fit_one_model <- function(spec, ctx, correlation = .6, prediction_level =
 
 # Assemble per-model parts produced by metaUI_fit_one_model() into the metaUI_fit_models() structure.
 metaUI_fit_assemble <- function(ctx, parts, models = NULL, agg = NULL) {
-  table <- dplyr::bind_rows(lapply(parts, `[[`, "row"))
+  table <- metaUI_bind_rows(lapply(parts, `[[`, "row"))
   if (!"role" %in% names(table) && !is.null(models) && nrow(models) == nrow(table)) {
     table$role <- vapply(seq_len(nrow(models)), function(i) metaUI_model_role(models[i, , drop = FALSE], NA_character_), character(1))
   }
@@ -2895,14 +3086,18 @@ metaUI_bg_spawn <- function(df, models, correlation = .6, aggregation = "unweigh
     '    if (!grepl("emscripten", R.version$os) && requireNamespace(blas_control, quietly = TRUE)) {',
     '      try(getExportedValue(blas_control, "blas_set_num_threads")(1L), silent = TRUE)',
     '    }',
-    '    suppressPackageStartupMessages({ library(dplyr); library(shiny) })',
+    '    suppressPackageStartupMessages(library(shiny))',
     '    work_env <- new.env(parent = globalenv())',
-    '    for (fn in c("helpers.R", "analysis.R", "dmetar_contributions.R")) {',
+    '    for (fn in c("helpers.R", "analysis.R", "bayesian.R", "dmetar_contributions.R")) {',
     '      if (file.exists(fn)) source(fn, local = work_env)',
     '    }',
-    '    if (file.exists(cancel_path)) return(invisible(NULL))',
-    '    ctx <- work_env$metaUI_fit_prepare(job$df, job$correlation, job$aggregation, slim_agg = work_env$metaUI_models_builtin_only(job$models))',
     '    todo <- setdiff(job$order_idx, job$done_idx)',
+    '    has_int64 <- any(vapply(job$df, inherits, logical(1), "integer64"))',
+    '    if (has_int64) { b64_pkg <- "bit64"; if (requireNamespace(b64_pkg, quietly = TRUE)) suppressPackageStartupMessages(library(b64_pkg, character.only = TRUE)) }',
+    '    slim_worker <- !has_int64 && (!length(todo) || isTRUE(work_env$metaUI_models_builtin_only(job$models[todo, , drop = FALSE])))',
+    '    if (!slim_worker) { dplyr_pkg <- "dplyr"; suppressPackageStartupMessages(library(dplyr_pkg, character.only = TRUE)) }',
+    '    if (file.exists(cancel_path)) return(invisible(NULL))',
+    '    ctx <- work_env$metaUI_fit_prepare(job$df, job$correlation, job$aggregation, slim_agg = slim_worker)',
     '    for (i in todo) {',
     '      if (file.exists(cancel_path)) return(invisible(NULL))',
     '      t0 <- proc.time()[["elapsed"]]',
@@ -3159,6 +3354,58 @@ metaUI_double_zero_text <- function(built) {
       if (built$metaUI__es_type[1] == "RR") "; an all-event table gives a risk ratio near 1 that can have a narrow interval" else "", ". ") else "")
 }
 
+# The dataset as an app holds it. `full` keeps every column of the authors' data, for the workbook,
+# the selected-data downloads, uploads and code export. With slim = TRUE (apps whose models are all
+# metaUI's own), `data`, which the app filters and fits, keeps only the mapped (metaUI__) columns, as a
+# plain data frame with the same attributes; apps with the authors' own models analyse every column,
+# since their code may read any of them. Both are marked as the published data (metaUI_is_builtin),
+# which uploads never are.
+metaUI_app_data <- function(full, slim = TRUE) {
+  attr(full, "metaUI_is_builtin") <- TRUE
+  if (!isTRUE(slim) || any(vapply(full, inherits, logical(1), "integer64"))) return(list(full = full, data = full))
+  # Without the tibble package loaded, a tibble would behave as a data frame anyway; make that explicit.
+  class(full) <- "data.frame"
+  data <- full[grepl("^metaUI__", names(full))]
+  extra <- setdiff(names(attributes(full)), c("names", "row.names", "class"))
+  attributes(data)[extra] <- attributes(full)[extra]
+  list(full = full, data = data)
+}
+
+# Selected rows (`df`) with every column of the authors' data, in the order of `full`: the rows are
+# matched by original row index when carried by `df_reactive` (or exact study and effect ID otherwise),
+# and the analysed (metaUI__) columns are those of `df`, which may hold another effect-size computation.
+# Returns `df` unchanged when it already has every column.
+metaUI_restore_columns <- function(df, full) {
+  missing <- setdiff(names(full), names(df))
+  if (!length(missing)) return(df)
+  src_rows <- attr(df, "metaUI_source_rows")
+  if (!nrow(df)) {
+    rows <- integer()
+  } else if (is.integer(src_rows) && length(src_rows) == nrow(df) && !anyNA(src_rows) && all(src_rows >= 1L & src_rows <= nrow(full))) {
+    rows <- src_rows
+  } else {
+    key_part <- function(v) {
+      if (inherits(v, "integer64")) {
+        raws <- matrix(as.character(writeBin(unclass(v), raw(), size = 8L)), nrow = 8L)
+        return(paste0("i64:", apply(raws, 2L, paste0, collapse = "")))
+      }
+      out <- if (inherits(v, "POSIXt")) sprintf("t:%a", as.double(as.POSIXct(v))) else if (is.numeric(v)) sprintf("n:%a", as.double(v)) else
+        paste0("c:", nchar(as.character(v), type = "bytes"), ":", as.character(v))
+      out[is.na(v)] <- "NA"
+      out
+    }
+    id <- function(x) paste0(key_part(x$metaUI__study_id), "|", key_part(x$metaUI__effect_id))
+    rows <- match(id(df), id(full))
+    if (anyNA(rows)) stop("Selected rows are missing from the dataset.", call. = FALSE)
+  }
+  out <- full[rows, , drop = FALSE]
+  for (col in names(df)) out[[col]] <- df[[col]]
+  out <- out[c(names(full), setdiff(names(df), names(full)))]
+  extra <- setdiff(names(attributes(df)), c("names", "row.names", "class", "metaUI_source_rows"))
+  attributes(out)[extra] <- attributes(df)[extra]
+  out
+}
+
 # The dataset sheet in the order of the roles above, so that the columns to edit come first.
 metaUI_workbook_dataset <- function(data, built) {
   order <- intersect(metaUI_upload_roles(built)$column, names(data))
@@ -3171,7 +3418,14 @@ metaUI_selected_data <- function(df, source = df, built = source) {
   if (is.null(source)) source <- df
   if (is.null(built)) built <- source
   has_values <- function(col) col %in% names(df) && (any(!is.na(df[[col]])) || (col %in% names(source) && any(!is.na(source[[col]]))))
+  int64_text <- function(v) {
+    if (!inherits(v, "integer64")) return(v)
+    b64 <- "bit64"
+    if (!isNamespaceLoaded(b64) && requireNamespace(b64, quietly = TRUE)) loadNamespace(b64)
+    as.character(v)
+  }
   flatten_col <- function(v) {
+    if (inherits(v, "integer64")) return(int64_text(v))
     if (is.matrix(v) || is.data.frame(v)) {
       m <- as.matrix(v)
       if (!nrow(m)) return(character())
@@ -3183,7 +3437,7 @@ metaUI_selected_data <- function(df, source = df, built = source) {
     }
     v
   }
-  cols <- list(study = df$metaUI__study_id, effect_id = df$metaUI__effect_id)
+  cols <- list(study = int64_text(df$metaUI__study_id), effect_id = int64_text(df$metaUI__effect_id))
   if (has_values("metaUI__es_label")) cols$effect_label <- df$metaUI__es_label
   if (has_values("metaUI__article_label")) cols$source <- df$metaUI__article_label
   es_type <- as.character(source$metaUI__es_type[1])
@@ -3538,13 +3792,18 @@ metaUI_forest_chunks <- function(rows, order, per_page) {
   lapply(split(order, page), function(studies) metaUI_forest_subset(rows, studies))
 }
 
+# The forest plot of one page, as drawn by metaUI_forest_draw() (base graphics): which rows, labels,
+# values, bands and summary diamonds it shows, and its axis. `data` holds the rows in drawing order,
+# summaries first, with their final labels and y positions, so the plot can be checked without drawing.
 # label_width (characters) wraps study labels onto at most two lines for narrow (phone)
 # plots. Longer labels lose their middle, so the end (year, effect) still tells rows apart.
 # top_axis repeats the x axis above plots taller than a screen.
 # axis_title names the effect size as on screen; without it the axis gives the scale.
 # capacity: rows a page has room for, so that a short last page keeps the spacing of the others.
 # limits: the x range, so that the pages of one download share their axis.
-metaUI_forest_plot <- function(rows, scale, colours = metaUI_plot_colours(), label_width = NULL, top_axis = FALSE, family = colours$family, axis_title = NULL, capacity = NULL, limits = NULL, primary_model = NULL, primary_note = NULL) {
+# caption: a note under the plot, such as the truncation note.
+metaUI_forest_plot <- function(rows, scale, colours = metaUI_plot_colours(), label_width = NULL, top_axis = FALSE, family = NULL, axis_title = NULL,
+                               capacity = NULL, limits = NULL, primary_model = NULL, primary_note = NULL, caption = NULL) {
   # As on screen: model summaries first, and an effect is named by its study, with its number
   # only where the study has several.
   author_lbl_attr <- attr(rows, "author_es_label")
@@ -3553,6 +3812,7 @@ metaUI_forest_plot <- function(rows, scale, colours = metaUI_plot_colours(), lab
     hit <- rows$kind == "Model summary" & as.character(rows$label) == primary_model
     rows$label[hit] <- paste0(rows$label[hit], " (", primary_note, ")")
   }
+  if (is.null(family)) family <- metaUI_plot_font(colours)
   # Ratios are drawn on a log axis around 1, so that symmetric intervals look symmetric.
   ratio <- scale %in% c("OR", "RR")
   capacity <- max(nrow(rows), capacity)
@@ -3590,28 +3850,111 @@ metaUI_forest_plot <- function(rows, scale, colours = metaUI_plot_colours(), lab
   shaded <- seq_along(starts) %% 2L == 0L
   bands <- data.frame(ymin = effects$row[ends[shaded]] - .5, ymax = effects$row[starts[shaded]] + .5)
   summaries <- rows[rows$kind == "Model summary", , drop = FALSE]
+  # The x axis, on the log scale for ratios, from `limits` (or the values and the line of no effect)
+  # with 5% to spare on each side. Limits beyond it are clipped to its edge.
+  to_x <- if (ratio) function(x) ifelse(is.finite(x) & x > 0, log(pmax(x, .Machine$double.xmin)), ifelse(!is.na(x) & x <= 0, -Inf, x)) else identity
+  null <- if (ratio) 1 else 0
+  range_x <- if (!is.null(limits) && all(is.finite(to_x(limits)))) to_x(limits) else {
+    shown <- to_x(c(rows$es, rows$LCL, rows$UCL, null))
+    range(shown[is.finite(shown)])
+  }
+  if (!all(is.finite(range_x))) range_x <- to_x(c(null, null))
+  if (diff(range_x) == 0) range_x <- range_x + c(-.5, .5)
+  xlim <- range_x + c(-1, 1) * .05 * diff(range_x)
+  clip <- function(x) pmin(xlim[2], pmax(xlim[1], to_x(x)))
+  ticks <- if (ratio) metaUI_ratio_ticks(range_x, 6) else pretty(range_x, 5)
+  at <- to_x(ticks)
+  keep <- is.finite(at) & at >= xlim[1] & at <= xlim[2]
+  ticks <- ticks[keep]; at <- at[keep]
+  tick_labels <- { x <- format(ticks, trim = TRUE, drop0trailing = TRUE); if (nzchar(family)) metaUI_minus(x) else x }
   # As on screen, a diamond spans the interval with its tallest point at the estimate.
-  diamonds <- do.call(rbind, lapply(seq_len(nrow(summaries)), function(i) data.frame(id = i,
-    x = c(summaries$LCL[i], summaries$es[i], summaries$UCL[i], summaries$es[i]), y = summaries$row[i] + c(0, .32, 0, -.32))))
-  ggplot2::ggplot(rows, ggplot2::aes(x = .data$es, y = .data$row)) +
-    ggplot2::geom_rect(data = bands, ggplot2::aes(xmin = if (ratio) 0 else -Inf, xmax = Inf, ymin = .data$ymin, ymax = .data$ymax), inherit.aes = FALSE, fill = colours$shade, colour = NA) +
-    ggplot2::geom_vline(xintercept = if (ratio) 1 else 0, colour = colours$slate, linewidth = .4) +
-    {if (nrow(summaries)) ggplot2::geom_hline(yintercept = min(summaries$row) - .5, colour = colours$ink, linewidth = .4)} +
-    ggplot2::geom_segment(data = effects, ggplot2::aes(x = .data$LCL, xend = .data$UCL, yend = .data$row), colour = colours$ink, linewidth = .4) +
-    ggplot2::geom_point(data = effects, shape = 16, size = 1.9, colour = colours$ink) +
-    {if (nrow(summaries)) ggplot2::geom_polygon(data = diamonds, ggplot2::aes(x = .data$x, y = .data$y, group = .data$id), inherit.aes = FALSE, fill = colours$accent)} +
-    # The top diamond reaches beyond the last row; keep it rather than drop it as out of range.
-    ggplot2::scale_y_continuous(breaks = rows$row, labels = rows$label, limits = c(1, capacity), expand = ggplot2::expansion(add = .8), oob = function(x, range) x,
-      sec.axis = ggplot2::dup_axis(labels = values, name = NULL)) +
-    ggplot2::scale_x_continuous(limits = limits, sec.axis = if (top_axis) ggplot2::dup_axis() else ggplot2::waiver(),
-      transform = if (ratio) "log" else "identity", breaks = if (ratio) function(x) metaUI_ratio_ticks(log(x), 6) else ggplot2::waiver(),
-      # The PDF device's default font has no true minus sign.
-      labels = function(x) { x <- format(x, trim = TRUE, drop0trailing = TRUE); if (nzchar(family)) metaUI_minus(x) else x }) +
-    ggplot2::labs(x = if (is.null(axis_title)) paste("Effect size (", scale, ")", sep = "") else metaUI_label_expr(axis_title), y = NULL) +
-    metaUI_plot_theme(colours, family) +
-    ggplot2::theme(axis.text.y = ggplot2::element_text(colour = colours$ink, hjust = 0, size = if (is.null(label_width)) 11.5 else 10.5, lineheight = .9),
-      axis.text.y.right = ggplot2::element_text(colour = colours$ink, hjust = 0, size = if (is.null(label_width)) 11 else 10),
-      panel.grid.major.y = ggplot2::element_blank(), axis.ticks = ggplot2::element_blank())
+  diamonds <- do.call(rbind, c(list(data.frame(id = integer(), x = numeric(), y = numeric())), lapply(seq_len(nrow(summaries)), function(i) data.frame(id = i,
+    x = clip(c(summaries$LCL[i], summaries$es[i], summaries$UCL[i], summaries$es[i])), y = summaries$row[i] + c(0, .32, 0, -.32)))))
+  structure(list(data = rows, values = values, bands = bands, diamonds = diamonds,
+    segments = data.frame(row = effects$row, x0 = clip(effects$LCL), x1 = clip(effects$UCL), es = to_x(effects$es)),
+    separator = if (nrow(summaries)) min(summaries$row) - .5 else NA_real_, null = to_x(null), xlim = xlim, ylim = c(1 - .8, capacity + .8),
+    ticks = data.frame(at = at, label = tick_labels), axis_title = if (is.null(axis_title)) paste0("Effect size (", scale, ")") else axis_title,
+    top_axis = isTRUE(top_axis), caption = caption, colours = colours, family = family, narrow = !is.null(label_width)), class = "metaUI_forest_layout")
+}
+
+# Draws a forest layout (metaUI_forest_plot()) on the current device: labels left-aligned beside the
+# panel, values in a column to its right, as in the screen's table.
+metaUI_forest_draw <- function(layout) {
+  colours <- layout$colours
+  rows <- layout$data
+  cex_label <- metaUI_pt(if (layout$narrow) 10.5 else 11.5)
+  cex_value <- metaUI_pt(if (layout$narrow) 10 else 11)
+  cex_axis <- metaUI_pt(14)
+  op <- graphics::par(family = metaUI_device_font(layout$family), bg = colours$background, fg = colours$slate, col.axis = colours$slate,
+    col.lab = colours$ink, las = 1, xaxs = "i", yaxs = "i", xpd = FALSE, lheight = .9)
+  on.exit(graphics::par(op), add = TRUE)
+  # Margins fit the longest label and value, bounded to the device width so long labels never fail plot.new().
+  dev_w <- graphics::par("fin")[1]
+  value_in <- max(c(.3, graphics::strwidth(layout$values, units = "inches", cex = cex_value)), na.rm = TRUE)
+  if (is.finite(dev_w) && dev_w > 0) value_in <- min(value_in, max(.3, dev_w * .35))
+  max_label_in <- if (is.finite(dev_w) && dev_w > 0) max(.5, dev_w - value_in - .45 - max(1.5, dev_w * .25)) else Inf
+  labels <- if (isTRUE(layout$narrow)) as.character(rows$label) else gsub("[\r\n]+", " ", as.character(rows$label))
+  if (is.finite(max_label_in)) {
+    too_wide <- graphics::strwidth(labels, units = "inches", cex = cex_label) > max_label_in
+    if (any(too_wide, na.rm = TRUE)) {
+      labels[too_wide] <- vapply(labels[too_wide], function(lbl) {
+        metaUI_wrap_label_in(lbl, max_label_in, cex = cex_label, max_lines = 1L)
+      }, character(1), USE.NAMES = FALSE)
+    }
+  }
+  label_in <- min(max_label_in, max(c(.5, graphics::strwidth(labels, units = "inches", cex = cex_label)), na.rm = TRUE))
+  line_in <- graphics::par("csi")
+  graphics::par(mai = c((if (is.null(layout$caption)) 3.4 else 4.6) * line_in, label_in + .2, (if (layout$top_axis) 3.4 else .5) * line_in, value_in + .25))
+  graphics::plot.new()
+  graphics::plot.window(xlim = layout$xlim, ylim = layout$ylim)
+  usr <- graphics::par("usr")
+  if (nrow(layout$bands)) graphics::rect(usr[1], layout$bands$ymin, usr[2], layout$bands$ymax, col = colours$shade, border = NA)
+  if (is.finite(layout$null) && layout$null >= usr[1] && layout$null <= usr[2])
+    graphics::segments(layout$null, usr[3], layout$null, usr[4], col = colours$slate, lwd = 1.5)
+  if (is.finite(layout$separator)) graphics::segments(usr[1], layout$separator, usr[2], layout$separator, col = colours$ink, lwd = 1.5)
+  seg <- layout$segments
+  ok <- is.finite(seg$x0) & is.finite(seg$x1)
+  if (any(ok)) graphics::segments(seg$x0[ok], seg$row[ok], seg$x1[ok], seg$row[ok], col = colours$ink, lwd = 1.5)
+  ok <- is.finite(seg$es) & seg$es >= usr[1] & seg$es <= usr[2]
+  if (any(ok)) graphics::points(seg$es[ok], seg$row[ok], pch = 16, cex = .85, col = colours$ink)
+  for (id in unique(layout$diamonds$id)) {
+    d <- layout$diamonds[layout$diamonds$id == id, , drop = FALSE]
+    if (all(is.finite(d$x))) graphics::polygon(d$x, d$y, col = colours$accent, border = NA)
+  }
+  graphics::par(xpd = NA)
+  label_x <- graphics::grconvertX(graphics::grconvertX(usr[1], "user", "inches") - label_in - .1, "inches", "user")
+  value_x <- graphics::grconvertX(graphics::grconvertX(usr[2], "user", "inches") + .12, "inches", "user")
+  graphics::text(label_x, rows$row, labels, adj = c(0, .5), cex = cex_label, col = colours$ink)
+  graphics::text(value_x, rows$row, layout$values, adj = c(0, .5), cex = cex_value, col = colours$ink)
+  axis_at <- function(side) graphics::axis(side, at = layout$ticks$at, labels = layout$ticks$label, lwd = 0, lwd.ticks = 0,
+    cex.axis = cex_axis, mgp = c(3, .5, 0))
+  axis_at(1)
+  graphics::segments(usr[1], usr[3], usr[2], usr[3], col = colours$slate, lwd = .8)
+  graphics::title(xlab = metaUI_label_expr(layout$axis_title), cex.lab = metaUI_pt(14.5), line = 2.2)
+  if (layout$top_axis) {
+    axis_at(3)
+    graphics::segments(usr[1], usr[4], usr[2], usr[4], col = colours$slate, lwd = .8)
+    graphics::mtext(metaUI_label_expr(layout$axis_title), side = 3, line = 2.2, cex = metaUI_pt(14.5), col = colours$ink)
+  }
+  if (!is.null(layout$caption)) graphics::mtext(layout$caption, side = 1, line = 3.6, adj = 1, cex = metaUI_pt(10.5), col = colours$ink)
+  invisible(layout)
+}
+
+# One page of the forest plot as a PNG file, `width` inches wide at `res` dots per inch. Uses ragg,
+# which draws the interface font, where installed (named through a variable so static exports do
+# not bundle it), and the PNG device of R otherwise.
+metaUI_forest_png_write <- function(file, layout, width = 10, height = 6, res = 120) {
+  device <- "ragg"
+  if (requireNamespace(device, quietly = TRUE)) {
+    getExportedValue(device, "agg_png")(file, width = width, height = height, units = "in", res = res, background = layout$colours$background)
+  } else {
+    if (!nzchar(layout$family) || identical(layout$family, "metaUI Sans")) layout$family <- ""
+    grDevices::png(file, width = width, height = height, units = "in", res = res, bg = layout$colours$background)
+  }
+  png_dev <- grDevices::dev.cur()
+  on.exit(if (png_dev %in% grDevices::dev.list()) grDevices::dev.off(png_dev), add = TRUE)
+  metaUI_forest_draw(layout)
+  invisible(layout)
 }
 
 # Word-wrap a label to fit within max_in inches on the active graphics device.

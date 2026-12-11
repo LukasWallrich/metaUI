@@ -104,7 +104,7 @@ metaUI_bayesian_spec <- function(options) {
 
 metaUI_bayesian_sensitivity <- function(df, options, primary = NULL) {
   if (is.null(options)) return(data.frame())
-  dplyr::bind_rows(lapply(c(.5, 1, 2), function(multiplier) {
+  metaUI_bind_rows(lapply(c(.5, 1, 2), function(multiplier) {
     s <- options$tau_scale * multiplier
     tryCatch({
       fit <- if (multiplier == 1 && !is.null(primary)) primary else metaUI_bayesian_fit(df, s, if (is.null(options$max_studies)) Inf else options$max_studies)

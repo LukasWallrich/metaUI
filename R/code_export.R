@@ -52,7 +52,7 @@ metaUI_models_code <- function(models) {
     "# are in labels_and_options.R. Define helper functions above models_to_run; metaui_model() is",
     "# defined in analysis.R.",
     "",
-    "models_to_run <- dplyr::bind_rows(",
+    "models_to_run <- rbind(",
     paste(calls, collapse = ",\n\n"),
     ")"), collapse = "\n")
 }
@@ -221,9 +221,12 @@ metaUI_reproduction_code <- function(format = c("R", "qmd"), applied, filters, s
       "Other package versions can also change results. The last section compares every row with the values the app reported."))
 
   versions_placeholder <- "<<versions>>"
+  # Apps with the authors' own models attach dplyr, which their models.R may use; apps with
+  # metaUI's models need no tidyverse package.
+  attach_dplyr <- !isFALSE(settings$attach_dplyr)
   packages <- section("Packages",
-    paste0("The versions are those the app used when it produced these results (", R.version.string, "). ",
-      "The app attaches dplyr, which models.R may use."),
+    paste0("The versions are those the app used when it produced these results (", R.version.string, ").",
+      if (attach_dplyr) " The app attaches dplyr, which models.R may use."),
     c(versions_placeholder,
       "missing <- names(app_versions)[!vapply(names(app_versions), requireNamespace, logical(1), quietly = TRUE)]",
       "if (length(missing)) stop(\"Install the missing packages first: install.packages(c(\", paste0('\"', missing, '\"', collapse = \", \"), \"))\")",
@@ -232,7 +235,7 @@ metaUI_reproduction_code <- function(format = c("R", "qmd"), applied, filters, s
       "  message(\"Installed package versions differ from the app's:\")",
       "  print(data.frame(app = app_versions, installed = installed)[installed != app_versions, ])",
       "}",
-      "suppressPackageStartupMessages(library(dplyr))",
+      if (attach_dplyr) "suppressPackageStartupMessages(library(dplyr))",
       if (format == "qmd") "options(width = 160)  # keep result tables on one line in the rendered page"), "packages")
 
   helper_section <- section("Fitting functions",

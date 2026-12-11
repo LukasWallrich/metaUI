@@ -1,5 +1,18 @@
 # Ensure this is aligned in /R and /inst as it is used by both this package and the Shiny apps. Locally ensured with git pre-commit hook
 
+metaUI_in_range <- function(value, bounds) {
+  if (inherits(value, "integer64")) {
+    in_lo <- if (bounds[1] >= 2^63) rep(FALSE, length(value))
+      else if (bounds[1] <= -2^63) rep(TRUE, length(value))
+      else value >= ceiling(bounds[1])
+    in_hi <- if (bounds[2] >= 2^63) rep(TRUE, length(value))
+      else if (bounds[2] <= -2^63) rep(FALSE, length(value))
+      else value <= floor(bounds[2])
+    return(in_lo & in_hi)
+  }
+  value >= bounds[1] & value <= bounds[2]
+}
+
 # Slider bounds rounded outward to a round tick interval, so the default range keeps
 # every value. Shiny derives a fractional tick count from (max - min) / step, which
 # makes the last grid labels collide; `ticks` is the exact number of grid intervals.
@@ -8,19 +21,29 @@ metaUI_slider_spec <- function(x, integer = NULL) {
   if (!length(x)) stop("A slider needs at least one finite value.")
   if (is.null(integer)) integer <- all(x == round(x))
   lo <- min(x); hi <- max(x)
+  gt_b <- function(a, b) if (inherits(b, "integer64")) {
+    if (a >= 2^63) TRUE else if (a <= -2^63) FALSE else isTRUE(suppressWarnings(a > b))
+  } else isTRUE(a > b)
+  lt_b <- function(a, b) if (inherits(b, "integer64")) {
+    if (a >= 2^63) FALSE else if (a <= -2^63) TRUE else isTRUE(suppressWarnings(a < b))
+  } else isTRUE(a < b)
   if (lo == hi) {
-    pad <- if (integer) 1 else max(abs(lo) * .1, .1)
-    lo <- lo - pad; hi <- hi + pad
+    lo_num <- suppressWarnings(as.numeric(lo))
+    pad <- if (integer) 1 else max(abs(lo_num) * .1, .1)
+    pad <- max(pad, abs(lo_num) * .Machine$double.eps * 2)
+    lo <- lo_num - pad; hi <- lo_num + pad
   }
-  magnitude <- 10^floor(log10(hi - lo))
+  span <- suppressWarnings(as.numeric(hi - lo))
+  if (!is.finite(span) || span <= 0) span <- max(suppressWarnings(as.numeric(hi) - as.numeric(lo)), 2)
+  magnitude <- 10^floor(log10(span))
   candidates <- sort(unique(as.vector(c(1, 2, 2.5, 5) %o% (magnitude * 10^(-2:1)))))
   if (integer) candidates <- candidates[candidates >= 1 & candidates == round(candidates)]
   for (tick in candidates) {
     digits <- max(0, 1 - floor(log10(tick)))
-    min_value <- round(floor(lo / tick) * tick, digits)
-    max_value <- round(ceiling(hi / tick) * tick, digits)
-    if (min_value > lo) min_value <- round(min_value - tick, digits)
-    if (max_value < hi) max_value <- round(max_value + tick, digits)
+    min_value <- round(floor(suppressWarnings(as.numeric(lo)) / tick) * tick, digits)
+    max_value <- round(ceiling(suppressWarnings(as.numeric(hi)) / tick) * tick, digits)
+    if (gt_b(min_value, lo)) min_value <- round(min_value - tick, digits)
+    if (lt_b(max_value, hi)) max_value <- round(max_value + tick, digits)
     ticks <- round((max_value - min_value) / tick)
     # Longer labels need fewer grid intervals to stay legible in a narrow sidebar.
     labels <- format(round(min_value + tick * 0:ticks, digits), scientific = FALSE, trim = TRUE, drop0trailing = TRUE)
@@ -30,16 +53,18 @@ metaUI_slider_spec <- function(x, integer = NULL) {
   # Fine steps (at least ~50 positions over the data) that divide the tick interval.
   step <- if (integer) 1 else {
     steps <- round(tick / c(10, 20, 50, 100), digits + 2)
-    steps[c(steps <= (hi - lo) / 50, TRUE)][1]
+    steps[c(steps <= span / 50, TRUE)][1]
   }
   # The ends are the data's own range, to the step, so a slider never suggests values beyond it
   # (a Year slider ending in a future year, say). The grid keeps whole steps between its marks.
   places <- max(0, ceiling(-log10(step)) + 1)
-  min_value <- max(min_value, round(floor(lo / step + 1e-9) * step, places))
-  max_value <- min(max_value, round(ceiling(hi / step - 1e-9) * step, places))
+  min_value <- max(min_value, round(floor(suppressWarnings(as.numeric(lo)) / step + 1e-9) * step, places))
+  max_value <- min(max_value, round(ceiling(suppressWarnings(as.numeric(hi)) / step - 1e-9) * step, places))
+  while (gt_b(min_value, lo)) min_value <- min_value - ceiling(max(step, abs(min_value) * .Machine$double.eps * 2) / step) * step
+  while (lt_b(max_value, hi)) max_value <- max_value + ceiling(max(step, abs(max_value) * .Machine$double.eps * 2) / step) * step
   positions <- round((max_value - min_value) / step)
-  ticks <- c(Filter(function(t) positions %% t == 0, seq_len(max(1, ticks)))[-1], 1)
-  ticks <- max(ticks)
+  ticks <- if (is.finite(positions) && positions <= 9007199254740992)
+    max(c(Filter(function(t) positions %% t == 0, seq_len(max(1, ticks)))[-1], 1)) else max(1, ticks)
   list(min = min_value, max = max_value, step = step, ticks = ticks)
 }
 
@@ -48,7 +73,11 @@ metaUI_slider_spec <- function(x, integer = NULL) {
 metaUI_widen_range <- function(range, x, integer = NULL) {
   x <- x[is.finite(x)]
   stored <- as.numeric(as.character(range))
-  if (!length(x) || (min(x) >= stored[1] && max(x) <= stored[2])) return(range)
+  if (!length(x) || all(metaUI_in_range(c(min(x), max(x)), stored))) return(range)
+  if (inherits(x, "integer64")) {
+    spec <- metaUI_slider_spec(x, integer)
+    return(c(min(stored[1], spec$min), max(stored[2], spec$max)))
+  }
   spec <- metaUI_slider_spec(c(range, x), integer)
   c(if (spec$min > min(x, range[1])) spec$min - spec$step else spec$min,
     if (spec$max < max(x, range[2])) spec$max + spec$step else spec$max)
@@ -89,6 +118,7 @@ metaUI_study_rows <- function(effects, key = "metaUI__key", drop = "metaUI__pval
   groups <- factor(effects[[key]], levels = unique(effects[[key]]))
   # Whole numbers stay whole; others get two decimals, or as many more as close range ends need to differ.
   end <- function(x) {
+    if (inherits(x, "integer64")) return(as.character(x))
     if (all(x == round(x))) return(format(x, digits = 15, scientific = FALSE, trim = TRUE))
     for (digits in 2:8) { out <- formatC(x, format = "f", digits = digits); if (length(unique(out)) == length(unique(x))) break }
     # Trailing zeros add nothing (2011.5, not 2011.50).
@@ -99,7 +129,7 @@ metaUI_study_rows <- function(effects, key = "metaUI__key", drop = "metaUI__pval
     else paste(metaUI_minus(formatC(range(v), format = "f", digits = 3)), collapse = " to ") }, character(1))
   summarise <- function(x) {
     values <- lapply(split(x, groups), function(v) unique(v[!is.na(v) & as.character(v) != ""]))
-    if (is.numeric(x) && all(lengths(values) <= 1L)) return(vapply(values, function(v) if (length(v)) as.numeric(v) else NA_real_, numeric(1)))
+    if (is.numeric(x) && !inherits(x, "integer64") && all(lengths(values) <= 1L)) return(vapply(values, function(v) if (length(v)) as.numeric(v) else NA_real_, numeric(1)))
     vapply(values, function(v) if (!length(v)) NA_character_ else if (length(v) == 1L) { if (is.numeric(v)) end(v) else as.character(v) }
       else if (is.numeric(v)) paste(end(c(min(v), max(v))), collapse = "\u2013") else "several", character(1))
   }
@@ -148,9 +178,8 @@ fmt_p <- function(p_value, digits = 3, include_equal = TRUE) {
   exact <- !(p_value < 10^(-digits) | p_value > .99)
   exact[is.na(exact)] <- TRUE
   out <- p_value
-  out[exact] <- purrr::map_chr(out[exact], fmt_p, include_equal)
-  out[!exact] <- paste("<", sprintf(paste0("%.", digits, "f"), 10^(-digits)) %>%
-                         stringr::str_replace("0.", "."))
+  out[exact] <- vapply(out[exact], fmt_p, character(1), include_equal, USE.NAMES = FALSE)
+  out[!exact] <- paste("<", sub("0.", ".", sprintf(fmt, 10^(-digits)), fixed = TRUE))
   large <- p_value > .99
   out[large] <- "> .99"
   out[p_value > 1] <- "> 1 (!!)"
@@ -167,17 +196,48 @@ summarise_numeric <- function(x, name) {
   values <- x[!is.na(x)]
   # A selection can hold no value of a filter, or one; the summary then says so instead of failing.
   if (!length(values)) {
-    out <- tibble::tibble(Var = name, `Mean (SD)` = "No values", Min = "\u2014", Max = "\u2014", `Share missing` = "100%")
+    out <- c(Var = name, `Mean (SD)` = "No values", Min = "\u2014", Max = "\u2014", `Share missing` = "100%")
+  } else if (inherits(values, "integer64")) {
+    b64 <- "bit64"
+    as_i64 <- getExportedValue(b64, "as.integer64")
+    lo64 <- min(values); hi64 <- max(values)
+    n <- length(values); n64 <- as_i64(n)
+    q <- abs(values) %/% n64
+    neg <- values < 0
+    if (any(neg)) q[neg] <- -q[neg]
+    r_sum <- sum(values - q * n64)
+    r_q <- abs(r_sum) %/% n64
+    if (r_sum < 0) r_q <- -r_q
+    base64 <- sum(q) + r_q
+    r_rem <- r_sum - r_q * n64
+    if (base64 > 0 && r_rem < 0) { base64 <- base64 - as_i64(1L); r_rem <- r_rem + n64 }
+    else if (base64 < 0 && r_rem > 0) { base64 <- base64 + as_i64(1L); r_rem <- r_rem - n64 }
+    is_neg <- (base64 < 0) || (base64 == 0 && r_rem < 0)
+    mag_int <- abs(base64); mag_rem <- abs(r_rem)
+    digits <- if (mag_int >= 100L) 1L else 2L
+    scale <- as_i64(if (digits == 1L) 10L else 100L)
+    scaled <- mag_rem * scale
+    frac_int <- as.integer(scaled %/% n64)
+    rem2 <- (scaled - as_i64(frac_int) * n64) * as_i64(2L)
+    if (rem2 > n64 || (rem2 == n64 && (frac_int %% 2L) == 1L)) frac_int <- frac_int + 1L
+    if (frac_int >= as.integer(scale)) { mag_int <- mag_int + as_i64(1L); frac_int <- 0L }
+    sign_txt <- if (is_neg && !(mag_int == 0 && frac_int == 0L)) "-" else ""
+    mean_txt <- metaUI_minus(paste0(sign_txt, as.character(mag_int), ".", sprintf(paste0("%0", digits, "d"), frac_int)))
+    d64 <- suppressWarnings(values - lo64)
+    sd_val <- if (n > 1L) stats::sd(if (!anyNA(d64)) suppressWarnings(as.numeric(d64)) else suppressWarnings(as.numeric(values))) else NA_real_
+    spread <- if (is.na(sd_val)) "\u2014" else metaUI_minus(trimws(formatC(sd_val, format = "f", digits = digits)))
+    out <- c(Var = name, `Mean (SD)` = paste0(mean_txt, " (", spread, ")"),
+      Min = metaUI_minus(as.character(lo64)), Max = metaUI_minus(as.character(hi64)),
+      `Share missing` = paste0(round(mean(is.na(x)) * 100, 1), "%"))
   } else {
     digits <- if (abs(mean(values)) >= 100) 1 else 2
     # Mean and SD keep their trailing zeros, so both show the same decimals, as on the Moderation tab.
     fixed <- function(v) metaUI_minus(trimws(formatC(v, format = "f", digits = digits)))
     spread <- if (length(values) > 1L) fixed(stats::sd(values)) else "\u2014"
-    out <- tibble::tibble(Var = name, `Mean (SD)` = paste0(fixed(mean(values)), " (", spread, ")"),
+    out <- c(Var = name, `Mean (SD)` = paste0(fixed(mean(values)), " (", spread, ")"),
       Min = metaUI_minus(format(round(min(values), 2))), Max = metaUI_minus(format(round(max(values), 2))), `Share missing` = paste0(round(mean(is.na(x)) * 100, 1), "%"))
   }
-  out %>% dplyr::mutate(dplyr::across(dplyr::everything(), as.character)) %>%
-    tidyr::pivot_longer(dplyr::everything(), names_to = "Statistic", values_to = "Value")
+  data.frame(Statistic = names(out), Value = unname(as.character(out)), stringsAsFactors = FALSE)
 }
 
 # Shiny input ID of a filter column. Only letters, digits, "_" and "-" survive, so that labels
@@ -208,10 +268,15 @@ summarise_categorical <- function(x, name) {
     return(NULL)
   }
   keep_order <- metaUI_author_order(x)
-  counts <- tibble::tibble(!!rlang::sym(name) := x) %>%
-    dplyr::count(!!rlang::sym(name), sort = !keep_order, .drop = FALSE) %>%
-    dplyr::rename(Count = n)
-  counts[[name]] <- as.character(counts[[name]])
+  # Categories in level order (factors, including empty levels) or sorted (other values), missing
+  # values last; unless the author set the order, the largest come first, ties keeping that order.
+  values <- if (is.factor(x)) levels(x) else sort(unique(x[!is.na(x)]), method = "radix")
+  if (anyNA(x)) values <- c(values, NA)
+  count <- tabulate(match(as.character(x), as.character(values)), length(values))
+  counts <- data.frame(as.character(values), count, stringsAsFactors = FALSE)
+  names(counts) <- c(name, "Count")
+  if (!keep_order) counts <- counts[order(-counts$Count), , drop = FALSE]
+  rownames(counts) <- NULL
   label <- counts[[name]]
   listed <- counts$Count > 0 & label != "(Missing)"
   final_counts <- counts
@@ -219,11 +284,12 @@ summarise_categorical <- function(x, name) {
   if (!keep_order && sum(listed) > 10) {
     top <- which(listed)[1:9]
     merged <- counts[listed & !seq_len(nrow(counts)) %in% top, , drop = FALSE]
-    final_counts <- dplyr::bind_rows(counts[top, , drop = FALSE],
-      tibble::tibble(!!rlang::sym(name) := ".metaUI_other", Count = sum(merged$Count)), counts[!listed, , drop = FALSE])
+    other <- stats::setNames(data.frame(".metaUI_other", sum(merged$Count), stringsAsFactors = FALSE), c(name, "Count"))
+    final_counts <- rbind(counts[top, , drop = FALSE], other, counts[!listed, , drop = FALSE])
+    rownames(final_counts) <- NULL
   }
-  out <- final_counts %>%
-    dplyr::mutate(Percentage = paste0(round(Count / sum(Count) * 100, 1), "%"))
+  out <- final_counts
+  out$Percentage <- paste0(round(out$Count / sum(out$Count) * 100, 1), "%")
   if (!is.null(merged)) attr(out, "other_levels") <- paste0(as.character(merged[[name]]), " (", merged$Count, ")")
   out
 }
