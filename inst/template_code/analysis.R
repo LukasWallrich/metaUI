@@ -252,20 +252,19 @@ metaUI_legacy_default_code <- c(
     "::weightfunct(df$metaUI__effect_size, df$metaUI__variance, steps = c(0.025, 1), fe = FALSE)")
 )
 
-# ML/REML with unmodified Hartung-Knapp intervals (no ad hoc correction).
-# Retries once with damped Fisher scoring if default control fails to converge.
+# ML/REML random-effects model with unmodified Hartung-Knapp intervals (no ad hoc correction), fitted by
+# metaUI_rma_uni_fast() as metafor::rma.uni() fits it. Retries once with damped Fisher scoring if default
+# control fails to converge.
 metaUI_univariate <- function(y, se, method = "ML", control = list()) {
   test <- if (sum(!is.na(y) & !is.na(se)) == 1L) "z" else "knha"
-  fit <- tryCatch(metafor::rma.uni(yi = y, sei = se, method = method, test = test, control = control),
-    error = function(e) if (!length(control) && grepl("did not converge", conditionMessage(e), fixed = TRUE))
-      metafor::rma.uni(yi = y, sei = se, method = method, test = test, control = list(stepadj = .5, maxiter = 1000)) else stop(e))
-  if (fit$k == 1L) fit$tau2 <- NA_real_
-  fit
+  fit <- function(control) metaUI_rma_uni_fast(y, se^2, method = method, test = test, control = control)
+  tryCatch(fit(control), error = function(e) if (!length(control) && grepl("did not converge", conditionMessage(e), fixed = TRUE))
+    fit(list(stepadj = .5, maxiter = 1000)) else stop(e))
 }
 
 # Random-effects meta-regression by ML or REML without metafor, matching metafor::rma.uni (verified
-# against metafor 5.2.1). Not yet used by the default models (metaUI_univariate() still calls
-# metafor::rma.uni). y: effects; v: sampling variances; X: moderators (a vector or numeric matrix,
+# against metafor 5.2.1); metaUI_univariate() and the moderator tests of data with one effect per study use
+# it. y: effects; v: sampling variances; X: moderators (a vector or numeric matrix,
 # without the intercept, which is always included). Rows with a missing value are dropped, and
 # redundant moderators are dropped with a warning, as metafor does.
 # tau^2 maximises the profile (restricted) likelihood on internally centred and power-of-two-scaled
@@ -308,6 +307,7 @@ metaUI_rma_uni_fast <- function(y, v, X = NULL, method = c("REML", "ML"), test =
     if (is.null(colnames(X))) colnames(X) <- paste0("X", seq_len(ncol(X)))
   }
   missing <- is.na(y) | is.na(v) | (if (is.null(X)) FALSE else rowSums(is.na(X)) > 0L)
+  y_full <- y
   if (any(missing)) {
     warning(sum(missing), if (sum(missing) == 1L) " study" else " studies", " with NAs omitted from model fitting.", call. = FALSE)
     y <- y[!missing]; v <- v[!missing]; if (!is.null(X)) X <- X[!missing, , drop = FALSE]
@@ -327,7 +327,7 @@ metaUI_rma_uni_fast <- function(y, v, X = NULL, method = c("REML", "ML"), test =
   level <- .05
   z_crit <- stats::qnorm(level / 2, lower.tail = FALSE)
   out <- list(k = k, p = p, method = method, test = test, level = level, yi = y, vi = v, X = X,
-    int.only = p == 1L, control = con)
+    int.only = p == 1L, control = con, yi.f = y_full, not.na = !missing)
   if (k == 1L) {
     # One study: its own estimate and normal sampling interval; no heterogeneity can be estimated.
     se <- sqrt(v)
@@ -550,6 +550,15 @@ metaUI_rma_uni_fast <- function(y, v, X = NULL, method = c("REML", "ML"), test =
   } else {
     pval <- 2 * stats::pt(abs(zval), df = ddf, lower.tail = FALSE); crit <- stats::qt(level / 2, df = ddf, lower.tail = FALSE)
   }
+  # Omnibus test of the moderators, as metafor's QM (on the standardized scale, where it is the same Wald test):
+  # chi-square with test = "z", otherwise F with QM / q on (q, k - p) df.
+  QM <- NA_real_; QMdf <- c(NA_integer_, NA_integer_); QMp <- NA_real_
+  if (p > 1L) {
+    btt <- 2:p; q <- p - 1L
+    QM <- sum(fin$bs[btt] * solve(fin$A[btt, btt, drop = FALSE], fin$bs[btt])) / s2w
+    if (test == "z") { QMdf <- c(q, NA_integer_); QMp <- stats::pchisq(QM, q, lower.tail = FALSE) }
+    else { QM <- QM / q; QMdf <- c(q, k - p); QMp <- stats::pf(QM, q, k - p, lower.tail = FALSE) }
+  }
   tau2 <- ts * s^2
   fe <- profile(0, full = TRUE)
   if (is.null(fe$rss) || is.null(fe$trP)) stop("The fixed-effects heterogeneity test could not be evaluated.", call. = FALSE)
@@ -563,7 +572,7 @@ metaUI_rma_uni_fast <- function(y, v, X = NULL, method = c("REML", "ML"), test =
   out <- c(out, list(b = b, beta = b, se = se, zval = c(zval), pval = c(pval), ci.lb = c(b - crit * se), ci.ub = c(b + crit * se), vb = vb,
     tau2 = tau2, se.tau2 = s^2 * (if (method == "ML") sqrt(2 / sum(fin$w^2)) else sqrt(2 / fin$trPP)),
     I2 = 100 * tau2 / (vt + tau2), H2 = tau2 / vt + 1, QE = QE, QEp = stats::pchisq(QE, df = k - p, lower.tail = FALSE), vt = vt,
-    ddf = ddf, s2w = s2w, ll = ll, parms = p + 1L, iterations = pick$iter, scale = s))
+    QM = QM, QMdf = QMdf, QMp = QMp, ddf = ddf, s2w = s2w, ll = ll, parms = p + 1L, iterations = pick$iter, scale = s, centre = centre))
   class(out) <- "metaUI_rma_uni"
   out
 }
@@ -648,6 +657,503 @@ residuals.metaUI_rma_uni <- function(object, ...) object$yi - c(object$X %*% obj
 logLik.metaUI_rma_uni <- function(object, REML = object$method == "REML", ...) {
   structure(unname(object$ll[if (isTRUE(REML)) "REML" else "ML"]), nall = object$k,
     nobs = object$k - if (isTRUE(REML)) object$p else 0, df = object$parms, class = "logLik")
+}
+
+# Correlated and hierarchical effects (CHE) model without metafor ------------------------------
+# The model of metafor::rma.mv(y, V, random = ~ 1 | study/effect, method = "REML") with V from
+# metafor::vcalc(v, cluster = study, obs = effect, rho = rho): within a study, sampling errors of distinct
+# effects correlate at rho, and true effects vary between studies (sigma^2_1) and between effects within a
+# study (sigma^2_2). A study's marginal covariance is M = N + sigma^2_1 11', with N = diag(d) + rho s s',
+# d = (1 - rho) v + sigma^2_2 and s = sqrt(v): a diagonal matrix plus two rank-one terms. Two Sherman-Morrison
+# steps give M^-1 and log|M| in time and memory linear in the number of effects. Each vector z is split
+# within its study into z = 1 zbar + z~, with zbar = 1'N^-1 z / 1'N^-1 1 its N-weighted mean, so that
+# z'M^-1 z = z~'N^-1 z~ + zbar^2 beta / (1 + sigma^2_1 beta) with beta = 1'N^-1 1: no large terms cancel,
+# even when sigma^2_1 dwarfs the sampling variances.
+
+# The power of two nearest x (1 for non-positive or non-finite x): dividing by it is exact.
+metaUI_pow2 <- function(x) if (is.finite(x) && x > 0) 2^round(log2(x)) else 1
+
+# Products with M^-1 at variance components th = c(sigma^2_1, sigma^2_2) for the standardized data in `st`
+# (rho, grp: study of each effect, vs: variances, sv: their square roots). Returns NULL where M is not
+# positive definite.
+metaUI_che_ops <- function(st, th) {
+  rho <- st$rho; grp <- st$grp; sv <- st$sv; vs <- st$vs
+  d <- (1 - rho) * vs + th[2]
+  if (any(!is.finite(d) | d <= 0) || !is.finite(th[1]) || th[1] < 0) return(NULL)
+  w <- 1 / d
+  a11 <- rowsum(w * vs, grp, reorder = FALSE)[, 1]
+  a12 <- rowsum(w * sv, grp, reorder = FALSE)[, 1]
+  gam <- rho / (1 + rho * a11)
+  beta <- rowsum(w, grp, reorder = FALSE)[, 1] - gam * a12^2
+  if (any(!is.finite(beta) | beta <= 0)) return(NULL)
+  f <- 1 / (1 + th[1] * beta)
+  ws <- w * sv
+  n1 <- w - ws * (gam * a12)[grp]
+  Ninv <- function(Z) w * Z - ws * (gam * rowsum(Z * ws, grp, reorder = FALSE))[grp, , drop = FALSE]
+  # Split the columns of Z (k x q) by study: N-weighted means (m x q), deviations and N^-1 deviations.
+  split <- function(Z) {
+    Z <- as.matrix(Z)
+    NZ <- Ninv(Z)
+    bar <- rowsum(NZ, grp, reorder = FALSE) / beta
+    list(Z = Z - bar[grp, , drop = FALSE], NZ = NZ - n1 * bar[grp, , drop = FALSE], bar = bar)
+  }
+  list(d = d, w = w, a11 = a11, gam = gam, beta = beta, f = f, n1 = n1, split = split,
+    logdet = sum(log(d)) + sum(log1p(rho * a11)) + sum(log1p(th[1] * beta)),
+    # Z1' M^-1 Z2 from split() of each.
+    quad = function(s1, s2) crossprod(s1$Z, s2$NZ) + crossprod(s1$bar, (beta * f) * s2$bar),
+    # M^-1 Z from split(Z).
+    Minv = function(sp) sp$NZ + n1 * (f * sp$bar)[grp, , drop = FALSE],
+    # diag(N^-1) - n1^2 / beta per study, so that diag(M^-1) = that + n1^2 f / beta.
+    within_diag = w - w^2 * vs * gam[grp] - n1^2 / beta[grp])
+}
+
+# Restricted log-likelihood of the CHE model at th = c(sigma^2_1, sigma^2_2) on the standardized data in `st`
+# (with Xs and ys), without the terms that do not depend on th; with grad = TRUE also its gradient in th, and
+# with full = TRUE the products the fit's inference needs. NULL where it cannot be evaluated.
+metaUI_che_eval <- function(st, th, grad = FALSE, full = FALSE) {
+  ops <- metaUI_che_ops(st, th)
+  if (is.null(ops)) return(NULL)
+  Xs <- st$Xs; ys <- st$ys; grp <- st$grp
+  sx <- ops$split(Xs); sy <- ops$split(ys)
+  XWX <- ops$quad(sx, sx); XWX <- (XWX + t(XWX)) / 2
+  R <- tryCatch(chol(XWX), error = function(e) NULL)
+  if (is.null(R)) return(NULL)
+  bs <- c(backsolve(R, forwardsolve(t(R), ops$quad(sx, sy))))
+  # The quadratic form from the GLS residuals themselves, never as y'Wy - b'X'Wy.
+  r <- ys - c(Xs %*% bs)
+  sr <- ops$split(r)
+  rWr <- max(c(ops$quad(sr, sr)), 0)
+  logdetXWX <- 2 * sum(log(diag(R)))
+  out <- list(ll = -1/2 * (ops$logdet + logdetXWX + rWr), rWr = rWr, bs = bs, r = r, R = R, ops = ops)
+  if (grad || full) {
+    A <- chol2inv(R)
+    out$A <- A
+    if (grad) {
+      # d ll / d th_j = -tr(P dM_j) / 2 + r'W dM_j W r / 2 with dM_1 = 11' by study and dM_2 = I.
+      bf <- ops$beta * ops$f
+      WX <- ops$Minv(sx); Wr <- c(ops$Minv(sr))
+      trW <- sum(ops$within_diag) + sum(ops$n1^2 * (ops$f / ops$beta)[grp])
+      trP <- trW - sum(A * crossprod(WX))
+      R1 <- bf * sx$bar # 1'W X by study
+      trPJ <- sum(bf) - sum((R1 %*% A) * R1)
+      rJ <- bf * sr$bar[, 1]
+      out$grad <- c(-1/2 * trPJ + 1/2 * sum(rJ^2), -1/2 * trP + 1/2 * sum(Wr^2))
+    }
+  }
+  out
+}
+
+# Typical sampling variance (k - 1) / tr(P) of the intercept-only model with sampling covariance V
+# (metafor's I^2 for multilevel models, as metaUI_typical_variance() computes it from V), standardized scale.
+metaUI_che_typical <- function(st) {
+  k <- length(st$vs)
+  if (k < 2L) return(NA_real_)
+  ops <- metaUI_che_ops(st, c(0, 0))
+  # tr(V^-1) - ||V^-1 1||^2 / 1'V^-1 1, with V^-1 1 = n1 and 1'V^-1 1 = sum(beta) over studies.
+  trW <- sum(ops$within_diag) + sum(ops$n1^2 / ops$beta[st$grp])
+  (k - 1) / (trW - sum(ops$n1^2) / sum(ops$beta))
+}
+
+# Highest restricted likelihood on one boundary face: f(t) over t >= 0. A log-spaced grid (and 0) brackets
+# every local maximum; each is refined with optimize(), and the highest wins.
+metaUI_che_face <- function(f, hi) {
+  make <- function(hi) c(0, exp(seq(log(hi * 1e-10), log(hi), length.out = 60L)))
+  grid <- make(hi); lls <- vapply(grid, f, numeric(1))
+  ext <- 0L
+  while (which.max(lls) == length(grid) && ext < 30L) {
+    hi <- hi * 100; ext <- ext + 1L; grid <- make(hi); lls <- vapply(grid, f, numeric(1))
+  }
+  n <- length(grid)
+  peaks <- which(is.finite(lls) & lls >= c(-Inf, lls[-n]) & lls >= c(lls[-1], -Inf))
+  if (!length(peaks)) return(list(t = NA_real_, ll = -Inf))
+  cands <- lapply(peaks, function(i) {
+    left <- grid[max(1L, i - 1L)]; right <- grid[min(n, i + 1L)]
+    t <- stats::optimize(f, c(left, right), maximum = TRUE, tol = 1e-12 * max(right, 1e-300))$maximum
+    if (f(t) >= lls[i]) list(t = t, ll = f(t)) else list(t = grid[i], ll = lls[i])
+  })
+  cands[[which.max(vapply(cands, `[[`, numeric(1), "ll"))]]
+}
+
+# CHE multilevel model by REML without metafor, matching metafor::rma.mv(y, V = vcalc(v, study, obs = effect,
+# rho = rho), random = ~ 1 | study/effect, test = test, dfs = dfs, method = "REML") (checked against metafor 5.2.1).
+# X is the full design matrix (first column the intercept); NULL fits the average effect. Rows with a missing
+# value are dropped with a warning and redundant columns of X with another, as metafor does.
+# Effect ids must be distinct within each study, and rho in [0, 1). Variance components that the data cannot
+# identify are fixed at 0 for identification, as sigma2_fixed records: sigma^2_1 with one study or when X spans
+# the study indicators (a category per study, say); sigma^2_2 when every study has one effect (only the sum is
+# identified then, and is fitted as the between-study variance). The rest maximise the restricted likelihood on
+# internally centred and power-of-two-scaled data, from the origin, each boundary face and several interior
+# starts; the highest certified maximum wins. A fit that cannot be certified is an error.
+metaUI_che_reml <- function(y, v, study, effect, X = NULL, rho = .6, test = "t", dfs = "contain", level = 95, start = NULL) {
+  if (!is.character(test) || length(test) != 1L || !test %in% c("t", "z"))
+    stop("test must be \"t\" or \"z\" for the multilevel model.", call. = FALSE)
+  if (!is.character(dfs) || length(dfs) != 1L || !dfs %in% c("contain", "residual"))
+    stop("dfs must be \"contain\" or \"residual\".", call. = FALSE)
+  alpha <- metaUI_level_alpha(level)
+  if (!is.numeric(rho) || length(rho) != 1L || !is.finite(rho) || rho < 0)
+    stop("The within-study correlation must be a single number in [0, 1).", call. = FALSE)
+  if (rho >= 1 - 1e-7)
+    stop("The within-study correlation must be below 1: at ", format(rho), " the sampling covariance is (nearly) singular.", call. = FALSE)
+  y <- as.numeric(y); v <- as.numeric(v); n <- length(y)
+  if (length(v) != n || length(study) != n || length(effect) != n)
+    stop("y, v, study and effect must have the same length.", call. = FALSE)
+  if (is.null(X)) X <- matrix(1, n, 1L, dimnames = list(NULL, "intrcpt"))
+  if (is.data.frame(X)) X <- as.matrix(X)
+  X <- as.matrix(X)
+  if (!is.numeric(X) || nrow(X) != n || !ncol(X)) stop("X must be a numeric matrix with one row per effect.", call. = FALSE)
+  storage.mode(X) <- "double"
+  if (is.null(colnames(X))) colnames(X) <- c("intrcpt", if (ncol(X) > 1L) paste0("X", seq_len(ncol(X) - 1L)))
+  if (any(X[, 1] != 1, na.rm = TRUE)) stop("The first column of X must be the intercept.", call. = FALSE)
+  keep <- !(is.na(y) | is.na(v) | is.na(study) | is.na(effect) | rowSums(is.na(X)) > 0L)
+  if (!any(keep)) stop("No effects with complete data to fit the model.", call. = FALSE)
+  if (!all(keep)) warning("Rows with NAs omitted from model fitting.", call. = FALSE)
+  yk <- y[keep]; vk <- v[keep]; Xk <- X[keep, , drop = FALSE]
+  if (any(!is.finite(yk)) || any(!is.finite(vk) | vk <= 0) || any(!is.finite(Xk)))
+    stop("The model needs finite effects and moderators and positive, finite sampling variances.", call. = FALSE)
+  st_id <- study[keep]
+  # Studies are grouped by their values, not their printed form, so distinct numeric ids never merge.
+  study_levels <- unique(st_id)
+  grp <- match(st_id, study_levels)
+  eid <- match(effect[keep], unique(effect[keep]))
+  dup <- duplicated(cbind(grp, eid))
+  if (any(dup)) stop("Effect ids repeat within a study (study ", format(st_id[which(dup)[1]]),
+    "): each effect needs its own id within its study.", call. = FALSE)
+  # Internal centring and power-of-two scaling: results do not depend on the units of y or of the moderators.
+  # Moderators other than 0/1 indicators are centred and scaled; y is centred and divided by s, the power of
+  # two nearest the larger of the median sampling SD and the residual SD, so that variances are of order 1.
+  # Redundant columns are found on this scale, so that a moderator far from 0 (years, say) is not taken for
+  # a multiple of the intercept.
+  shift_x <- rep(0, ncol(Xk)); scale_x <- rep(1, ncol(Xk))
+  if (ncol(Xk) > 1L) for (j in 2:ncol(Xk)) {
+    xj <- Xk[, j]
+    if (!all(xj == 0 | xj == 1)) { shift_x[j] <- mean(xj); scale_x[j] <- metaUI_pow2(stats::sd(xj)) }
+  }
+  Xs <- sweep(sweep(Xk, 2L, shift_x), 2L, scale_x, "/")
+  qx <- qr(Xs, tol = 1e-07)
+  if (qx$rank < ncol(Xs)) {
+    warning("Redundant predictors dropped from the model.", call. = FALSE)
+    cols <- sort(qx$pivot[seq_len(qx$rank)])
+    Xk <- Xk[, cols, drop = FALSE]; Xs <- Xs[, cols, drop = FALSE]; shift_x <- shift_x[cols]; scale_x <- scale_x[cols]
+  }
+  k <- length(yk); p <- ncol(Xk); m <- length(study_levels); n_s <- tabulate(grp, m)
+  if (k > 1L && k - p <= 0L) stop("Number of parameters to be estimated is larger than the number of observations.", call. = FALSE)
+  centre <- mean(yk)
+  r0 <- qr.resid(qr(Xs), yk - centre)
+  s <- metaUI_pow2(sqrt(max(stats::median(vk), sum(r0^2) / max(k - p, 1))))
+  ys <- (yk - centre) / s; vs <- vk / s^2; r0 <- r0 / s
+  # X %*% b = s * Xs %*% bs + centre, so b = s * T %*% bs + centre * e1.
+  Tm <- diag(1 / scale_x, p); if (p > 1L) Tm[1L, 2:p] <- -shift_x[2:p] / scale_x[2:p]
+  st <- list(rho = rho, grp = grp, sv = sqrt(vs), vs = vs, Xs = Xs, ys = ys)
+  ll_at <- function(th) { e <- metaUI_che_eval(st, th); if (is.null(e)) -Inf else e$ll }
+  # Identification.
+  spans <- m == 1L || (p >= m && {
+    Z <- outer(grp, seq_len(m), "==") * 1
+    qr(cbind(Xs, Z), tol = 1e-07)$rank == qr(Xs, tol = 1e-07)$rank
+  })
+  singletons <- all(n_s == 1L)
+  fixed <- c(spans || k == 1L || singletons, singletons)
+  if (m == 1L && k > 1L) warning("Single-level factor(s) found in 'random' argument. Corresponding 'sigma2' value(s) fixed to 0.", call. = FALSE)
+  hi <- 10 * max(diff(range(ys))^2, max(vs)) * k / max(k - p + 1, 1)
+  candidates <- list()
+  add <- function(th, conv = 0L, how) candidates[[length(candidates) + 1L]] <<- list(th = th, ll = ll_at(th), conv = conv, how = how)
+  if (singletons && k > 1L) {
+    # One effect per study: only sigma^2_1 + sigma^2_2 is identified; it is fitted as tau^2 of the
+    # random-effects model (the same likelihood) and split equally, as metafor's rma.mv() reports it.
+    uni <- metaUI_rma_uni_fast(ys, vs, if (p > 1L) Xs[, -1L, drop = FALSE], method = "REML", test = "z")
+    add(c(uni$tau2, uni$tau2) / 2, how = "univariate")
+  } else if (all(fixed)) {
+    add(c(0, 0), how = "fixed")
+  } else if (fixed[1]) {
+    f2 <- metaUI_che_face(function(t) ll_at(c(0, t)), hi)
+    add(c(0, f2$t), how = "face2")
+  } else {
+    add(c(0, 0), how = "origin")
+    f1 <- metaUI_che_face(function(t) ll_at(c(t, 0)), hi)
+    f2 <- metaUI_che_face(function(t) ll_at(c(0, t)), hi)
+    add(c(f1$t, 0), how = "face1"); add(c(0, f2$t), how = "face2")
+    # Interior starts: an equal split of the residual variance beyond sampling error, and an empirical split
+    # into between-study and within-study parts; also the faces' optima moved inside, and `start`.
+    total <- max(sum(r0^2) / max(k - p, 1) - mean(vs), .1)
+    means <- rowsum(r0, grp, reorder = FALSE)[, 1] / n_s
+    between <- if (m > 1L) max(stats::var(means) - mean(vs / n_s[grp]), .05 * total) else .05 * total
+    within <- if (any(n_s > 1L)) max(sum((r0 - means[grp])^2) / max(k - m, 1) - (1 - rho) * mean(vs), .05 * total) else .05 * total
+    starts <- list(c(total, total) / 2, c(between, within), c(f1$t, 0) + c(0, .1 * total), c(0, f2$t) + c(.1 * total, 0))
+    if (length(start) == 2L && is.numeric(start) && all(is.finite(start) & start >= 0))
+      starts <- c(starts, list(pmax(start / s^2, 1e-6)))
+    obj <- function(th) { e <- metaUI_che_eval(st, th); if (is.null(e)) 1e300 else -e$ll }
+    gr <- function(th) { e <- metaUI_che_eval(st, th, grad = TRUE); if (is.null(e)) c(NA_real_, NA_real_) else -e$grad }
+    for (th0 in starts) {
+      opt <- tryCatch(stats::nlminb(th0, obj, gr, lower = c(0, 0),
+        control = list(eval.max = 2000L, iter.max = 1000L, rel.tol = 1e-12)), error = function(e) NULL)
+      ok <- !is.null(opt) && opt$convergence == 0L && opt$objective <= obj(th0)
+      if (!ok) {
+        alt <- tryCatch(stats::optim(th0, obj, gr, method = "L-BFGS-B", lower = c(0, 0),
+          control = list(maxit = 2000L, factr = 10, pgtol = 0)), error = function(e) NULL)
+        if (!is.null(alt) && (is.null(opt) || alt$value < opt$objective)) opt <- list(par = alt$par, convergence = alt$convergence)
+      }
+      if (!is.null(opt)) add(pmax(opt$par, 0), conv = as.integer(opt$convergence), how = "interior")
+    }
+  }
+  lls <- vapply(candidates, function(x) if (x$conv == 0L && is.finite(x$ll)) x$ll else -Inf, numeric(1))
+  if (all(!is.finite(lls))) stop("The multilevel model could not be fitted: the restricted likelihood could not be maximised.", call. = FALSE)
+  best <- candidates[[which.max(lls)]]
+  th <- best$th
+  # A free component that ends within rounding of 0 is set to 0 where that does not lower the likelihood.
+  for (j in which(!fixed & th > 0 & th < 1e-8)) {
+    th0 <- th; th0[j] <- 0
+    if (ll_at(th0) >= ll_at(th) - 1e-12 * max(1, abs(ll_at(th)))) th <- th0
+  }
+  # Certification: finite, non-negative components at which no free component can still raise the restricted
+  # likelihood (first-order conditions on the standardized scale, where the variances are of order 1).
+  fin <- metaUI_che_eval(st, th, grad = TRUE, full = TRUE)
+  if (is.null(fin) || any(!is.finite(th)) || any(th < 0)) stop("The multilevel model could not be fitted: its variance components are not finite.", call. = FALSE)
+  g <- fin$grad * (th + 1)
+  free <- !fixed
+  bad <- free & ((th > 0 & abs(g) > 1e-4 * max(1, k)) | (th == 0 & g > 1e-4 * max(1, k)))
+  if (any(bad)) stop("The multilevel model could not be fitted: the maximum of the restricted likelihood could not be certified.", call. = FALSE)
+  A <- fin$A; bs <- fin$bs
+  b <- s * c(Tm %*% bs); b[1] <- b[1] + centre
+  vb <- s^2 * Tm %*% A %*% t(Tm); vb <- (vb + t(vb)) / 2
+  dimnames(vb) <- list(colnames(Xk), colnames(Xk))
+  se <- sqrt(diag(vb)); names(se) <- NULL
+  zval <- b / se
+  if (test == "t") {
+    ddf <- if (dfs == "residual") rep(k - p, p) else {
+      first <- match(seq_len(m), grp)
+      level_study <- vapply(seq_len(p), function(j) all(Xk[, j] == Xk[first[grp], j]), logical(1))
+      ifelse(level_study, m, k) - p
+    }
+    ddf[ddf < 1] <- 1
+    pval <- 2 * stats::pt(abs(zval), df = ddf, lower.tail = FALSE)
+    crit <- stats::qt(alpha / 2, df = ddf, lower.tail = FALSE)
+  } else {
+    ddf <- rep(NA_integer_, p)
+    pval <- 2 * stats::pnorm(abs(zval), lower.tail = FALSE)
+    crit <- stats::qnorm(alpha / 2, lower.tail = FALSE)
+  }
+  names(ddf) <- colnames(Xk)
+  QM <- NA_real_; QMdf <- c(NA_integer_, NA_integer_); QMp <- NA_real_
+  if (p > 1L) {
+    btt <- 2:p; q <- p - 1L
+    QM <- sum(bs[btt] * solve(A[btt, btt, drop = FALSE], bs[btt]))
+    if (test == "t") { QM <- QM / q; QMdf <- c(q, min(ddf[btt])); QMp <- stats::pf(QM, q, QMdf[2], lower.tail = FALSE) }
+    else { QMdf <- c(q, NA_integer_); QMp <- stats::pchisq(QM, q, lower.tail = FALSE) }
+  }
+  fe <- metaUI_che_eval(st, c(0, 0))
+  QE <- max(0, fe$rWr)
+  logdet_xx <- 2 * sum(log(abs(diag(qr(Xs)$qr)[seq_len(p)])))
+  ll <- -1/2 * (k - p) * log(2 * base::pi) + 1/2 * logdet_xx + fin$ll - (k - p) * log(s)
+  bm <- matrix(b, dimnames = list(colnames(Xk), NULL))
+  structure(list(b = bm, beta = bm, se = se, zval = zval, pval = pval, ci.lb = b - crit * se, ci.ub = b + crit * se, vb = vb,
+    sigma2 = th * s^2, sigma2_fixed = fixed, s.nlevels = c(m, k), k = k, p = p, m = m, method = "REML",
+    test = test, dfs = dfs, ddf = ddf, level = alpha, int.only = p == 1L,
+    QE = QE, QEp = if (k - p >= 1L) stats::pchisq(QE, df = k - p, lower.tail = FALSE) else NA_real_,
+    QM = QM, QMdf = QMdf, QMp = QMp, ll = c(REML = ll), parms = p + if (singletons && k > 1L) 1L else sum(!fixed),
+    typical = metaUI_che_typical(st) * s^2, rho = rho,
+    yi = yk, vi = vk, X = Xk, yi.f = y, not.na = keep, study = st_id, study_levels = study_levels, grp = grp,
+    centre = centre, scale = s, shift_x = shift_x, scale_x = scale_x, T_mat = Tm, Xs = Xs, ys = ys, vs = vs,
+    sigma2s = th, bs = bs, vbs = A, optimum = list(how = best$how, convergence = best$conv, candidates = length(candidates))), class = "metaUI_che")
+}
+
+# New moderator rows in original units, with the intercept, as predict.metaUI_rma_uni() reads newmods.
+metaUI_newmods <- function(object, newmods, intercept = TRUE) {
+  p <- object$p
+  if (is.null(newmods)) return(if (p == 1L) matrix(1, 1L, 1L) else object$X)
+  if (p == 1L) stop("Cannot specify new moderator values for models without moderators.", call. = FALSE)
+  if (!is.numeric(newmods)) stop("newmods must be numeric.", call. = FALSE)
+  X_new <- if (p == 2L && NCOL(newmods) == 1L) cbind(c(newmods)) else if (is.matrix(newmods)) newmods else rbind(newmods)
+  if (ncol(X_new) == p - 1L) X_new <- cbind(if (isTRUE(intercept)) 1 else 0, X_new)
+  if (ncol(X_new) != p) stop("newmods has ", ncol(X_new), " columns; the model has ", p, " coefficients (", p - 1L, " moderators).", call. = FALSE)
+  X_new
+}
+
+# Predictions in the standardized coordinates of the fit: estimates, standard errors and the critical
+# value's df as metafor's predict.rma() sets them for rma.mv fits (the smallest df of the coefficients
+# that the new row uses), and prediction intervals with every variance component.
+#' @exportS3Method stats::predict
+predict.metaUI_che <- function(object, newmods = NULL, intercept = TRUE, level = (1 - object$level) * 100, ...) {
+  alpha <- metaUI_level_alpha(level)
+  X_new <- metaUI_newmods(object, newmods, intercept)
+  Xs_new <- X_new %*% object$T_mat
+  s <- object$scale
+  pred <- s * c(Xs_new %*% object$bs) + object$centre * X_new[, 1]
+  vpred <- s^2 * rowSums((Xs_new %*% object$vbs) * Xs_new)
+  vpred[vpred < 0] <- NA_real_
+  se <- sqrt(vpred)
+  if (object$test == "t") {
+    ddf <- if (length(object$ddf) == 1L) rep(object$ddf, nrow(X_new)) else
+      apply(X_new, 1L, function(x) if (any(x != 0)) min(object$ddf[x != 0]) else NA_real_)
+    ddf[is.na(ddf)] <- object$k - object$p
+    crit <- ifelse(ddf > 0, stats::qt(alpha / 2, df = pmax(ddf, 1), lower.tail = FALSE), NA_real_)
+  } else {
+    ddf <- rep(NA_real_, nrow(X_new)); crit <- stats::qnorm(alpha / 2, lower.tail = FALSE)
+  }
+  pi_se <- sqrt(vpred + sum(object$sigma2))
+  list(pred = pred, se = se, ci.lb = pred - crit * se, ci.ub = pred + crit * se,
+    pi.lb = pred - crit * pi_se, pi.ub = pred + crit * pi_se, ddf = ddf, level = 1 - alpha)
+}
+#' @exportS3Method stats::coef
+coef.metaUI_che <- function(object, ...) stats::setNames(c(object$beta), rownames(object$beta))
+#' @exportS3Method stats::vcov
+vcov.metaUI_che <- function(object, ...) object$vb
+#' @exportS3Method stats::fitted
+fitted.metaUI_che <- function(object, ...) object$scale * c(object$Xs %*% object$bs) + object$centre
+#' @exportS3Method stats::residuals
+residuals.metaUI_che <- function(object, ...) object$scale * (object$ys - c(object$Xs %*% object$bs))
+#' @exportS3Method stats::logLik
+logLik.metaUI_che <- function(object, ...)
+  structure(unname(object$ll["REML"]), nall = object$k, nobs = object$k - object$p, df = object$parms, class = "logLik")
+
+# Per-study pieces of the GLS estimate at the fitted variance components, for leaving studies out with those
+# components held fixed: a = 1'M_s^-1 1, c = 1'M_s^-1 (y - centre), d = (y - centre)'M_s^-1 (y - centre).
+metaUI_che_blocks <- function(fit) {
+  st <- list(rho = fit$rho, grp = fit$grp, sv = sqrt(fit$vs), vs = fit$vs)
+  ops <- metaUI_che_ops(st, fit$sigma2s)
+  sy <- ops$split(fit$ys)
+  bf <- ops$beta * ops$f
+  s <- fit$scale
+  data.frame(study = as.character(fit$study_levels), n = tabulate(fit$grp, fit$m), a = bf / s^2, c = bf * sy$bar[, 1] / s,
+    d = rowsum(sy$Z[, 1] * sy$NZ[, 1], fit$grp, reorder = FALSE)[, 1] + bf * sy$bar[, 1]^2, row.names = NULL)
+}
+
+# Cluster-robust (CR2) inference by study for a CHE fit, as clubSandwich::vcovCR(type = "CR2") with the
+# fitted model as working model, and Satterthwaite df as coef_test() and linear_contrast() compute them
+# (checked against clubSandwich 0.7.0). Works in the fit's standardized coordinates, so that neither large
+# moderator values (years) nor small variances lose precision, and reports coefficients in original units.
+# The adjustment A_j = (I - H_jj)^-1/2 (symmetric, relative to the working covariance) drops eigenvalues of
+# I - H_jj below 1e-12 of the largest (at least 1e-12): with leverage 1 (a study alone in its category) a
+# contrast's robust variance is 0, and its standard error and df are then NA, as are df <= 0.
+# Returns the robust coefficient table (b, se, ddf, ci.lb, ci.ub, pval) with the pieces that
+# metaUI_che_contrasts() and metaUI_che_htz() need: per-study E_j R_j' and E_j X_j L, with E_j = B X_j'W_j A_j,
+# B the model-based covariance (bread), R_j'R_j = M_j and L L' = B, in standardized coordinates.
+metaUI_che_cr2 <- function(fit) {
+  if (!inherits(fit, "metaUI_che")) stop("Need a metaUI_che fit.", call. = FALSE)
+  p <- fit$p; m <- fit$m; k <- fit$k; th <- fit$sigma2s; rho <- fit$rho
+  Xs <- fit$Xs; vs <- fit$vs; sv <- sqrt(vs)
+  e <- fit$ys - c(Xs %*% fit$bs)
+  B <- fit$vbs
+  L <- t(chol(B))
+  rows <- split(seq_len(k), fit$grp)
+  ER <- matrix(0, p, k)
+  EXL <- array(0, c(p, p, m))
+  meat <- matrix(0, p, p)
+  for (j in seq_len(m)) {
+    i <- rows[[j]]; Xj <- Xs[i, , drop = FALSE]
+    if (length(i) == 1L) {
+      Mj <- vs[i] + th[1] + th[2]
+      G <- Mj * (Mj - sum((Xj %*% B) * Xj))
+      XWA <- t(Xj) * (if (G > 1e-12 * max(G, 1)) 1 / sqrt(G) else 0)
+      Rt <- matrix(sqrt(Mj))
+    } else {
+      Mj <- rho * tcrossprod(sv[i]) + th[1]; diag(Mj) <- vs[i] + th[1] + th[2]
+      Rj <- chol(Mj)
+      RRt <- tcrossprod(Rj)
+      RX <- Rj %*% Xj
+      G <- RRt %*% RRt - RX %*% B %*% t(RX)
+      eg <- eigen((G + t(G)) / 2, symmetric = TRUE)
+      keep <- eg$values > 1e-12 * max(eg$values, 1)
+      fval <- ifelse(keep, 1 / sqrt(pmax(eg$values, 0)), 0)
+      # X'W A = X'R^-1 G^-1/2 R, with A = R' G^-1/2 R and W = M^-1.
+      Xt <- backsolve(Rj, Xj, transpose = TRUE)
+      XWA <- crossprod(eg$vectors %*% (fval * crossprod(eg$vectors, Xt)), Rj)
+      Rt <- t(Rj)
+    }
+    meat <- meat + tcrossprod(XWA %*% e[i])
+    Ej <- B %*% XWA
+    ER[, i] <- Ej %*% Rt
+    EXL[, , j] <- Ej %*% Xj %*% L
+  }
+  Vs <- B %*% meat %*% B; Vs <- (Vs + t(Vs)) / 2
+  out <- list(model = fit, cr2 = list(ER = ER, EXL = EXL, Vs = Vs), level = .05, k = k, p = p, m = m, X = fit$X, test = "t")
+  class(out) <- "metaUI_che_robust"
+  s <- fit$scale; Tm <- fit$T_mat
+  vb <- s^2 * Tm %*% Vs %*% t(Tm); vb <- (vb + t(vb)) / 2
+  dimnames(vb) <- dimnames(fit$vb)
+  co <- metaUI_che_contrasts(out, diag(p), alpha = out$level)
+  out[c("b", "beta", "vb", "se", "ddf", "dfs", "zval", "pval", "ci.lb", "ci.ub")] <- list(fit$b, fit$beta, vb, co$SE, co$df, co$df,
+    co$Est / co$SE, ifelse(is.na(co$df), NA_real_, 2 * stats::pt(abs(co$Est / co$SE), df = pmax(co$df, 1e-300), lower.tail = FALSE)),
+    co$CI_L, co$CI_U)
+  out$QM <- NA_real_; out$QMdf <- c(NA_real_, NA_real_); out$QMp <- NA_real_
+  out
+}
+
+# Satterthwaite df of the contrasts Cs %*% bs (rows of Cs, standardized coordinates) under CR2, as
+# clubSandwich::linear_contrast(test = "Satterthwaite"): per contrast, with s_j = c'E_j M_j E_j'c and
+# h_j = L'X_j'E_j'c over studies, df = (sum s - sum ||h||^2)^2 / (sum s^2 - 2 sum s ||h||^2 + ||sum h h'||^2).
+# Memory grows with studies x coefficients^2 at most; no studies x studies object is formed.
+metaUI_che_cr2_df <- function(robust, Cs) {
+  cr <- robust$cr2; p <- robust$p; m <- robust$m; grp <- robust$model$grp
+  Cs <- matrix(Cs, ncol = p)
+  s <- t(rowsum(t((Cs %*% cr$ER)^2), grp, reorder = FALSE))
+  s <- matrix(s, nrow = nrow(Cs))
+  H <- Cs %*% matrix(cr$EXL, nrow = p)
+  vapply(seq_len(nrow(Cs)), function(r) {
+    Hr <- matrix(H[r, ], nrow = p)
+    d <- colSums(Hr^2)
+    (sum(s[r, ]) - sum(d))^2 / (sum(s[r, ]^2) - 2 * sum(s[r, ] * d) + sum(tcrossprod(Hr)^2))
+  }, numeric(1))
+}
+
+# Estimates, CR2 standard errors, Satterthwaite df and intervals of the contrasts C %*% beta (rows of C, original
+# coefficients), as clubSandwich::linear_contrast() gives them. A contrast without robust variance (relative to
+# its model-based variance) has NA standard error and df; a df that is not positive is NA, and so is its interval.
+metaUI_che_contrasts <- function(robust, C, alpha = .05) {
+  if (!inherits(robust, "metaUI_che_robust")) stop("Need a metaUI_che_robust fit.", call. = FALSE)
+  fit <- robust$model
+  C <- matrix(as.numeric(C), ncol = fit$p)
+  Cs <- C %*% fit$T_mat
+  df <- metaUI_che_cr2_df(robust, Cs)
+  est <- fit$scale * c(Cs %*% fit$bs) + fit$centre * C[, 1]
+  rvar <- rowSums((Cs %*% robust$cr2$Vs) * Cs)
+  mvar <- rowSums((Cs %*% fit$vbs) * Cs)
+  degenerate <- !is.finite(rvar) | rvar <= 1e-12 * mvar
+  se <- ifelse(degenerate, NA_real_, fit$scale * sqrt(pmax(rvar, 0)))
+  df[degenerate | !is.finite(df) | df <= 0] <- NA_real_
+  crit <- ifelse(is.na(df), NA_real_, stats::qt(alpha / 2, df = pmax(df, 1e-300), lower.tail = FALSE))
+  data.frame(Est = est, SE = se, df = df, CI_L = est - crit * se, CI_U = est + crit * se)
+}
+
+# clubSandwich's HTZ Wald test (CR2; Tipton & Pustejovsky 2015, doi:10.3102/1076998615606099) of
+# C %*% beta = 0 (rows of C, original coefficients; default: every coefficient but the intercept), as
+# clubSandwich::Wald_test(test = "HTZ"), with the variance sum taken by small matrix contractions instead
+# of a q x q x studies x studies array. Errors when the working or robust covariance of the constraints is
+# singular, or the variance sum is degenerate.
+metaUI_che_htz <- function(robust, C = NULL) {
+  if (!inherits(robust, "metaUI_che_robust")) stop("Need a metaUI_che_robust fit.", call. = FALSE)
+  fit <- robust$model; p <- fit$p; cr <- robust$cr2; grp <- fit$grp
+  if (is.null(C)) C <- diag(p)[-1L, , drop = FALSE]
+  C <- matrix(as.numeric(C), ncol = p)
+  q <- nrow(C)
+  if (!q || qr(C)$rank != q) stop("Invalid constraints.", call. = FALSE)
+  Cs <- C %*% fit$T_mat
+  CER <- Cs %*% cr$ER
+  D <- lapply(split(seq_len(fit$k), grp), function(i) tcrossprod(CER[, i, drop = FALSE]))
+  Hall <- Cs %*% matrix(cr$EXL, nrow = p)
+  H <- lapply(seq_len(fit$m), function(j) matrix(Hall[, (j - 1L) * p + seq_len(p)], nrow = q))
+  Omega <- Reduce(`+`, D) - Reduce(`+`, lapply(H, tcrossprod))
+  eig <- eigen((Omega + t(Omega)) / 2, symmetric = TRUE)
+  if (min(eig$values) <= max(eig$values) * 1e-10) stop("Working covariance is singular or ill-conditioned.", call. = FALSE)
+  Aq <- (eig$vectors * rep(1 / sqrt(eig$values), each = q)) %*% t(eig$vectors)
+  H <- lapply(H, function(h) Aq %*% h)
+  D <- lapply(D, function(d) Aq %*% d %*% Aq)
+  # K[s, a, t, b] = sum over studies of H_j[s, a] H_j[t, b]
+  K <- tcrossprod(matrix(vapply(H, as.numeric, numeric(q * p)), nrow = q * p))
+  dim(K) <- c(q, p, q, p)
+  total <- sum(K * aperm(K, c(3, 2, 1, 4))) + sum(K^2)
+  for (j in seq_along(H)) {
+    HH <- tcrossprod(H[[j]]); Dj <- D[[j]]
+    total <- total + sum(Dj * t(Dj)) - 2 * sum(Dj * t(HH)) + sum(diag(Dj))^2 - 2 * sum(diag(Dj)) * sum(diag(HH))
+  }
+  if (!is.finite(total) || total <= 0) stop("HTZ variance calculation is degenerate.", call. = FALSE)
+  nu <- q * (q + 1) / total
+  df <- nu - q + 1
+  b <- c(Cs %*% fit$bs) + fit$centre / fit$scale * C[, 1]
+  S <- Cs %*% cr$Vs %*% t(Cs)
+  if (rcond(S) < 1e-12) stop("Robust covariance is singular or ill-conditioned.", call. = FALSE)
+  Q <- sum(b * solve(S, b))
+  statistic <- max(df / nu, 0) * Q / q
+  data.frame(statistic = statistic, df_num = q, df_denom = df,
+    p_value = if (df > 0) stats::pf(statistic, q, df, lower.tail = FALSE) else NA_real_)
 }
 
 # Egger's regression test as metafor::regtest(model = "lm") computes it (verified against metafor 5.2.1,
@@ -1663,19 +2169,16 @@ metaUI_moderator_rows <- function(df, moderator) {
 }
 
 # Moderator tests ---------------------------------------------------------------
-# The moderator is added to the primary model where that is an effect-level metafor::rma.mv model,
-# so that the test keeps its dependence structure (a CHE model's within-study correlation, say);
-# otherwise to the default multilevel model. Either way, tests and intervals are cluster-robust by
-# study (CR2 with small-sample degrees of freedom, clubSandwich), so they allow for dependent
-# effects even where the working model gets the dependence wrong.
+# The moderator is added to the primary model where that is the authors' own effect-level metafor::rma.mv
+# model, so that the test keeps its dependence structure (with metafor and clubSandwich, which such code
+# needs anyway); otherwise to the default multilevel (CHE) model, fitted by metaUI_che_reml(). Either way,
+# tests and intervals are cluster-robust by study (CR2 with small-sample degrees of freedom), so they allow
+# for dependent effects even where the working model gets the dependence wrong.
 metaUI_call_name <- function(e) {
   if (!is.call(e)) return("")
   f <- e[[1]]
   if (is.name(f)) as.character(f) else if (is.call(f) && as.character(f[[1]]) %in% c("::", ":::")) as.character(f[[3]]) else ""
 }
-
-metaUI_default_moderator_call <- quote(metafor::rma.mv(metaUI__effect_size, V = metaUI_che_vcov(df),
-  random = ~ 1 | metaUI__study_id/metaUI__effect_id, data = df, test = "t", dfs = "contain", method = "REML", sparse = nrow(df) > 250))
 
 # Model code with the moderator added to its one rma.mv call (a final robust() is dropped, as
 # robust inference is added afterwards); NULL when the code has no single such call to extend.
@@ -1699,10 +2202,9 @@ metaUI_moderator_code <- function(code, mods, control = NULL) {
 }
 
 # primary: list(name, code) of the authors' primary model, or NULL. start: variance components (sigma2) of
-# the model without the moderator, used as starting values, which saves about a quarter of the fitting time
-# on large data and reaches the same optimum. Returns the fitted model, which model it extends, how inference
-# was made ("knha", "robust" or "model"), whether there is an overall test and why not where that is known,
-# and, for a categorical moderator, its levels (estimate, interval, small-sample df, number of studies).
+# the model without the moderator, used as a starting value. Returns the fitted model, which model it extends,
+# how inference was made ("knha", "robust" or "model"), whether there is an overall test and why not where that
+# is known, and, for a categorical moderator, its levels (estimate, interval, small-sample df, number of studies).
 metaUI_moderator_fit <- function(df, moderator, primary = NULL, correlation = .6, start = NULL) {
   # Treatment coding, as metaUI_moderator_levels() assumes: an ordered factor would otherwise get
   # polynomial contrasts. The level order is kept.
@@ -1714,67 +2216,92 @@ metaUI_moderator_fit <- function(df, moderator, primary = NULL, correlation = .6
   }
   mods <- stats::as.formula(paste0("~`", moderator, "`"))
   studies <- if (categorical) vapply(split(df$metaUI__study_id, df[[moderator]]), function(x) length(unique(x)), integer(1)) else NULL
+  lv <- if (categorical) levels(df[[moderator]])
+  X <- stats::model.matrix(mods, df)
   # One effect per study: clustering by study protects against nothing, and cluster-robust intervals are
   # unstable in small categories, so the moderator is added to the random-effects model with the
   # Hartung-Knapp adjustment, the inference the Summary uses.
   if (!anyDuplicated(df$metaUI__study_id)) {
-    model <- NULL
-    for (control in list(list(), list(stepadj = .5, maxiter = 1000))) {
-      model <- tryCatch(suppressWarnings(metafor::rma.uni(df$metaUI__effect_size, df$metaUI__variance, mods = mods, data = df, method = "REML", test = "knha", control = control)),
-        error = function(e) NULL)
-      if (!is.null(model)) break
-    }
+    model <- tryCatch(suppressWarnings(metaUI_rma_uni_fast(df$metaUI__effect_size, df$metaUI__variance, X[, -1L, drop = FALSE],
+      method = "REML", test = "knha")), error = function(e) NULL)
     if (is.null(model)) stop("The random-effects model with the moderator could not be fitted.")
     if (model$k - model$p < 1L) stop("Too few studies for the number of categories.")
-    levels <- if (categorical) cbind(metaUI_moderator_levels(model, levels(df[[moderator]])), df = model$k - model$p, studies = unname(studies))
+    levels <- if (categorical) cbind(metaUI_moderator_levels(model, lv), df = model$k - model$p, studies = unname(studies))
     return(list(model = model, working = "random", method = "knha", robust = FALSE, omnibus = TRUE, reason = NULL, levels = levels))
   }
+  if (!is.null(primary) && !identical(primary$code, metaUI_code_multilevel)) {
+    fitted <- metaUI_moderator_fit_metafor(df, moderator, primary, correlation, start, mods, categorical, studies)
+    if (!is.null(fitted)) return(fitted)
+  }
+  working <- if (!is.null(primary)) "primary" else "default"
+  model <- metaUI_che_reml(df$metaUI__effect_size, df$metaUI__variance, df$metaUI__study_id, df$metaUI__effect_id, X,
+    rho = correlation, start = start)
+  if (categorical && model$p != length(lv)) stop("Moderator levels and model coefficients do not match.")
+  # CR2 needs more studies than coefficients; with fewer its covariance is singular, and some intervals
+  # come out NaN or meaninglessly narrow. The model-based covariance is then used, and the tab says so.
+  # For a numeric moderator the CR2 covariance must also be nonsingular, judged in the fit's centred and scaled
+  # coordinates, so that a moderator far from 0 (years) does not make it look singular.
+  robust <- if (model$m > model$p) tryCatch(metaUI_che_cr2(model), error = function(e) NULL)
+  if (!is.null(robust) && !categorical && !metaUI_moderator_valid(robust$cr2$Vs)) robust <- NULL
+  if (is.null(robust)) {
+    levels <- if (categorical) cbind(metaUI_moderator_levels(model, lv), df = NA_real_, studies = unname(studies))
+    return(list(model = model, working = working, method = "model", robust = FALSE, omnibus = TRUE, reason = NULL, levels = levels))
+  }
+  q <- model$p - 1L
+  levels <- NULL
+  constraints <- NULL
+  reason <- NULL
+  if (categorical) {
+    # Each level's estimate with its own small-sample df.
+    L <- cbind(1, rbind(rep(0, q), diag(q)))
+    lc <- metaUI_che_contrasts(robust, L)
+    levels <- data.frame(level = lv, b = lc$Est, ci.lb = lc$CI_L, ci.ub = lc$CI_U, df = lc$df, studies = unname(studies))
+    # A category with one study has a cluster-robust variance of zero by construction, which would let it
+    # dominate the overall test; the test compares the categories with at least two studies.
+    multi <- which(studies >= 2L)
+    if (length(multi) < 2L) reason <- "fewer than two categories hold at least two studies" else
+      if (length(multi) < length(studies)) constraints <- L[multi[-1L], , drop = FALSE] - L[rep(multi[1L], length(multi) - 1L), , drop = FALSE]
+  }
+  test <- if (is.null(reason)) tryCatch(metaUI_che_htz(robust, constraints), error = function(e) NULL)
+  omnibus <- !is.null(test) && is.finite(test$p_value)
+  if (omnibus) {
+    robust$QM <- test$statistic
+    robust$QMdf <- c(test$df_num, test$df_denom)
+    robust$QMp <- test$p_value
+  }
+  list(model = robust, working = working, method = "robust", robust = TRUE, omnibus = omnibus, reason = reason, levels = levels)
+}
+
+# Whether a robust covariance is usable: finite, with positive variances, and nonsingular on the correlation scale.
+metaUI_moderator_valid <- function(v) all(is.finite(v)) && all(diag(v) > 0) &&
+  { e <- eigen(stats::cov2cor(v), symmetric = TRUE, only.values = TRUE)$values; min(e) > max(e) * 1e-10 }
+
+# The moderator added to the authors' own primary rma.mv model, with metafor and clubSandwich (robust(),
+# linear_contrast(), Wald_test()), which such code needs anyway. NULL when the model cannot be extended or
+# fitted, so that the default multilevel model is used instead.
+metaUI_moderator_fit_metafor <- function(df, moderator, primary, correlation, start, mods, categorical, studies) {
   env <- new.env(parent = environment(metaUI_moderator_fit))
   env$df <- df
   attr(env$df, "metaUI_correlation") <- correlation
   model <- NULL
-  working <- "default"
   # A variance component at zero can stop the default optimizer short; more iterations, then
   # another optimizer, usually reach the same optimum.
   controls <- list(NULL, list(iter.max = 1000, rel.tol = 1e-8), list(optimizer = "BFGS"))
   if (length(start) && all(is.finite(start))) controls <- c(list(list(sigma2.init = pmax(start, 1e-6))), controls)
-  if (!is.null(primary)) {
-    if (identical(primary$code, metaUI_code_multilevel)) working <- "primary" else {
-      for (control in controls) {
-        expr <- metaUI_moderator_code(primary$code, mods, control)
-        if (is.null(expr)) break
-        model <- tryCatch(suppressWarnings(eval(expr, env)), error = function(e) NULL)
-        if (!is.null(model)) break
-      }
-      if (inherits(model, "rma.mv") && model$k == nrow(df) && NCOL(model$X) > 1L) working <- "primary" else model <- NULL
-    }
+  for (control in controls) {
+    expr <- metaUI_moderator_code(primary$code, mods, control)
+    if (is.null(expr)) break
+    model <- tryCatch(suppressWarnings(eval(expr, env)), error = function(e) NULL)
+    if (!is.null(model)) break
   }
-  if (is.null(model)) {
-    env_def <- new.env(parent = environment(metaUI_moderator_fit))
-    keep_m <- unique(c("metaUI__effect_size", "metaUI__variance", "metaUI__study_id", "metaUI__effect_id", moderator))
-    env_def$df <- df[intersect(keep_m, names(df))]
-    attr(env_def$df, "metaUI_correlation") <- correlation
-    for (i in seq_along(controls)) {
-      call <- metaUI_default_moderator_call
-      call$mods <- mods
-      if (!is.null(controls[[i]])) call$control <- controls[[i]]
-      model <- tryCatch(eval(call, env_def), error = function(e) if (i == length(controls)) stop(e) else NULL)
-      if (!is.null(model)) break
-    }
-  }
+  if (!(inherits(model, "rma.mv") && model$k == nrow(df) && NCOL(model$X) > 1L)) return(NULL)
+  working <- "primary"
   # Level estimates and intervals: CR2 with Satterthwaite df. The overall test is clubSandwich's HTZ
   # test, computed by metaUI_moderator_omnibus() because clubSandwich's own route builds a
   # q x q x studies x studies array (over 3 GB and many minutes for 33 categories on 2,628 effects).
   # The cheap robust() Wald test only fills the object's slots until it is replaced.
   robust <- metaUI_moderator_robust(model, df$metaUI__study_id)
-  # CR2 needs more studies than coefficients; with fewer its covariance is singular, and some intervals
-  # come out NaN or meaninglessly narrow. The model-based covariance is then used, and the tab says so.
-  # For a numeric moderator the CR2 covariance must also be nonsingular, judged on the correlation scale so
-  # that coefficients on large scales (years) do not count. Categorical moderators are left to the handling
-  # of single-study categories below, whose zero robust variances make the full covariance singular.
-  valid <- function(v) all(is.finite(v)) && all(diag(v) > 0) &&
-    { e <- eigen(stats::cov2cor(v), symmetric = TRUE, only.values = TRUE)$values; min(e) > max(e) * 1e-10 }
-  if (!is.null(robust) && (length(unique(df$metaUI__study_id[model$not.na])) <= NCOL(model$X) || (!categorical && !valid(robust$vb)))) robust <- NULL
+  if (!is.null(robust) && (length(unique(df$metaUI__study_id[model$not.na])) <= NCOL(model$X) || (!categorical && !metaUI_moderator_valid(robust$vb)))) robust <- NULL
   if (is.null(robust)) {
     levels <- if (categorical) cbind(metaUI_moderator_levels(model, levels(df[[moderator]])), df = NA_real_, studies = unname(studies))
     return(list(model = model, working = working, method = "model", robust = FALSE, omnibus = TRUE, reason = NULL, levels = levels))
@@ -1787,15 +2314,12 @@ metaUI_moderator_fit <- function(df, moderator, primary = NULL, correlation = .6
   constraints <- NULL
   reason <- NULL
   if (categorical) {
-    # Each level's estimate with its own small-sample df (the same intervals as predict() on the robust fit).
     L <- cbind(1, rbind(rep(0, q), diag(q)))
     # Custom weights, or a failure of the bounded route, take clubSandwich's own linear_contrast().
     lc <- if (is.null(vcov)) NULL else tryCatch(if (is.null(model$W)) suppressWarnings(metaUI_moderator_contrasts(robust, L)) else stop("custom weights"), error = function(e)
-      tryCatch(as.data.frame(clubSandwich::linear_contrast(model, vcov = vcov, contrasts = L, test = "Satterthwaite")), error = function(e) NULL))
+      tryCatch(as.data.frame(metaUI_pkg("clubSandwich", "linear_contrast")(model, vcov = vcov, contrasts = L, test = "Satterthwaite")), error = function(e) NULL))
     levels <- if (is.null(lc)) cbind(metaUI_moderator_levels(robust, levels(df[[moderator]])), df = NA_real_, studies = unname(studies)) else
       data.frame(level = levels(df[[moderator]]), b = lc$Est, ci.lb = lc$CI_L, ci.ub = lc$CI_U, df = lc$df, studies = unname(studies))
-    # A category with one study has a cluster-robust variance of zero by construction, which would let it
-    # dominate the overall test; the test compares the categories with at least two studies.
     multi <- which(studies >= 2L)
     if (length(multi) < 2L) reason <- "fewer than two categories hold at least two studies" else
       if (length(multi) < length(studies)) constraints <- L[multi[-1L], , drop = FALSE] - L[rep(multi[1L], length(multi) - 1L), , drop = FALSE]
@@ -1806,7 +2330,7 @@ metaUI_moderator_fit <- function(df, moderator, primary = NULL, correlation = .6
       # Custom weights (an author's W): the fast route assumes inverse-variance weights, so clubSandwich's own
       # HTZ test is used where its q x q x studies x studies array stays small (about 70 MB at most).
       if (q * length(unique(cluster)) <= 3000L) tryCatch({
-        w <- clubSandwich::Wald_test(model, if (is.null(constraints)) clubSandwich::constrain_zero(seq_len(q) + 1L) else constraints,
+        w <- metaUI_pkg("clubSandwich", "Wald_test")(model, if (is.null(constraints)) metaUI_pkg("clubSandwich", "constrain_zero")(seq_len(q) + 1L) else constraints,
           vcov = vcov, test = "HTZ")
         data.frame(statistic = w$Fstat, df_num = w$df_num, df_denom = w$df_denom, p_value = w$p_val)
       }, error = function(e) NULL) else {
@@ -1833,10 +2357,10 @@ metaUI_moderator_fit <- function(df, moderator, primary = NULL, correlation = .6
 # same intervals as metaUI_moderator_contrasts(). Custom weights (an author's W) keep clubSandwich's
 # own route, which can still need that memory. NULL when robust() fails.
 metaUI_moderator_robust <- function(model, cluster) {
-  full <- function() tryCatch(suppressWarnings(metafor::robust(model, cluster = cluster, clubSandwich = TRUE, wald_test = "Naive-Fp")),
+  full <- function() tryCatch(suppressWarnings(metaUI_pkg("metafor", "robust")(model, cluster = cluster, clubSandwich = TRUE, wald_test = "Naive-Fp")),
     error = function(e) NULL)
   if (!is.null(model$W)) return(full())
-  robust <- tryCatch(suppressWarnings(metafor::robust(model, cluster = cluster, clubSandwich = TRUE, coef_test = "naive-tp", wald_test = "Naive-Fp")),
+  robust <- tryCatch(suppressWarnings(metaUI_pkg("metafor", "robust")(model, cluster = cluster, clubSandwich = TRUE, coef_test = "naive-tp", wald_test = "Naive-Fp")),
     error = function(e) NULL)
   if (is.null(robust)) return(full())
   p <- NCOL(robust$X)
@@ -1912,17 +2436,21 @@ metaUI_moderator_contrasts <- function(model, C, alpha = .05) {
   data.frame(Est = est, SE = se, df = df, CI_L = est - crit * se, CI_U = est + crit * se)
 }
 
-# Line of a numeric moderator: the estimate and interval at the mean and at 40 points across its range
-# (pred, ci.lb, ci.ub, as predict() names them). A robust fit with inverse-variance weights takes one
-# metaUI_moderator_contrasts() call; other fits, or a failure there, take predict(). As in predict() on a
-# robust fit, a missing df is an error.
+# Line of a numeric moderator: the estimate and interval at the mean of the supplied values `x` and at 40
+# points across their range (pred, ci.lb, ci.ub, as predict() names them), computed afresh for each `x`.
+# A CR2 fit of the multilevel model takes metaUI_che_contrasts(); a clubSandwich robust() fit with
+# inverse-variance weights one metaUI_moderator_contrasts() call; other fits, or a failure there, predict().
+# As in predict() on a robust fit, a missing df is an error.
 metaUI_moderator_line <- function(model, x) {
-  grid <- seq(min(x, na.rm = TRUE), max(x, na.rm = TRUE), length.out = 40)
-  lc <- if (inherits(model, "robust.rma") && is.null(model$W))
-    tryCatch(suppressWarnings(metaUI_moderator_contrasts(model, cbind(1, c(mean(x, na.rm = TRUE), grid)), alpha = model$level)), error = function(e) NULL)
+  x <- x[!is.na(x)]
+  grid <- seq(min(x), max(x), length.out = 40)
+  at <- c(mean(x), grid)
+  lc <- if (inherits(model, "metaUI_che_robust")) metaUI_che_contrasts(model, cbind(1, at), alpha = model$level) else
+    if (inherits(model, "robust.rma") && is.null(model$W))
+      tryCatch(suppressWarnings(metaUI_moderator_contrasts(model, cbind(1, at), alpha = model$level)), error = function(e) NULL)
   if (is.null(lc)) {
-    centre <- as.data.frame(stats::predict(model, newmods = mean(x, na.rm = TRUE)))
-    return(list(centre = centre, grid = cbind(as.data.frame(stats::predict(model, newmods = grid))[c("pred", "ci.lb", "ci.ub")], mod = grid)))
+    pred <- as.data.frame(stats::predict(model, newmods = at)[c("pred", "ci.lb", "ci.ub")])
+    lc <- data.frame(Est = pred$pred, CI_L = pred$ci.lb, CI_U = pred$ci.ub, df = 0)
   }
   if (anyNA(lc$df)) stop("Could not obtain the small-sample degrees of freedom.")
   out <- data.frame(pred = lc$Est, ci.lb = lc$CI_L, ci.ub = lc$CI_U)
@@ -1936,7 +2464,7 @@ metaUI_moderator_line <- function(model, x) {
 # The same statistic and df as clubSandwich::Wald_test(test = "HTZ"), with the variance sum taken by
 # small matrix contractions instead of a q x q x studies x studies array; checked to agree within 1e-8.
 metaUI_moderator_omnibus <- function(model, cluster, constraints = NULL, vcov = NULL) {
-  if (is.null(vcov)) vcov <- clubSandwich::vcovCR(model, cluster = cluster, type = "CR2")
+  if (is.null(vcov)) vcov <- metaUI_pkg("clubSandwich", "vcovCR")(model, cluster = cluster, type = "CR2")
   if (!inherits(vcov, "clubSandwich") || attr(vcov, "type") != "CR2") stop("Need CR2 vcovCR object.")
   beta <- as.numeric(stats::coef(model))
   p <- length(beta)
@@ -1964,7 +2492,7 @@ metaUI_moderator_omnibus <- function(model, cluster, constraints = NULL, vcov = 
   H <- lapply(H, function(h) A %*% h)
   D <- lapply(D, function(d) A %*% d %*% A)
   # K[s, a, t, b] = sum over studies of H_i[s, a] H_i[t, b]
-  K <- tcrossprod(vapply(H, as.numeric, numeric(q * p)))
+  K <- tcrossprod(matrix(vapply(H, as.numeric, numeric(q * p)), nrow = q * p))
   dim(K) <- c(q, p, q, p)
   total <- sum(K * aperm(K, c(3, 2, 1, 4))) + sum(K^2)
   for (i in seq_along(H)) {
@@ -2445,26 +2973,32 @@ metaUI_puni_star_interval <- function(mod, df, level = .90, alpha = NULL) {
   remember(if (side == "left") c(-ub, -lb) else c(lb, ub))
 }
 
-# Containment degrees of freedom: t tests count studies rather than effects, so that many effects
-# from few studies do not narrow the interval. Sparse matrices pay off only for larger data: up to
-# about 250 effects, dense fits were 2 to 10 times faster (native R and webR); at 2,600 effects,
-# sparse fits were 20 times faster. Estimates agree to 1e-9.
 # Correlated and hierarchical effects (CHE; Pustejovsky & Tipton, 2022): sampling errors of effects
 # from the same study correlate at the app's within-study correlation (metaUI_fit_models attaches
-# it), .6 if none, as for RVE and the study-level averages.
+# it), .6 if none, as for RVE and the study-level averages. Fitted by REML with metaUI_che_reml(), as
+# metafor::rma.mv() with V from metafor::vcalc() fits it. Containment degrees of freedom: t tests count
+# studies rather than effects, so that many effects from few studies do not narrow the interval.
 metaUI_multilevel_fit <- function(df, rho = attr(df, "metaUI_correlation")) {
-  fit_df <- if (isTRUE(attr(df, "metaUI_slim_fit"))) df[c("metaUI__study_id", "metaUI__effect_id")] else df
-  metafor::rma.mv(df$metaUI__effect_size, V = metaUI_che_vcov(df, rho),
-    random = ~ 1 | metaUI__study_id/metaUI__effect_id, data = fit_df,
-    test = "t", dfs = "contain", method = "REML", sparse = nrow(df) > 250)
+  if (is.null(rho)) rho <- .6
+  fit <- metaUI_che_reml(df$metaUI__effect_size, df$metaUI__variance, df$metaUI__study_id, df$metaUI__effect_id,
+    rho = rho, test = "t", dfs = "contain")
+  # As in metafor's fits, for authors' extractions that read other columns (mod$data).
+  fit$data <- df
+  fit
 }
+
+# A function of an optional package, looked up by name so that dependency scanners (renv, shinylive)
+# do not list the package for apps whose code never calls it.
+metaUI_pkg <- function(pkg, fun) getExportedValue(pkg, fun)
+
+# The sampling covariance of metaUI_multilevel_fit() as a matrix, for authors' own metafor::rma.mv() models.
 metaUI_che_vcov <- function(df, rho = attr(df, "metaUI_correlation")) {
   if (is.null(rho)) rho <- .6
   if (nrow(df) > 250) {
     V <- metaUI_che_vcov_sparse(df$metaUI__variance, df$metaUI__study_id, df$metaUI__effect_id, rho)
     if (!is.null(V)) return(V)
   }
-  metafor::vcalc(df$metaUI__variance, cluster = df$metaUI__study_id, obs = df$metaUI__effect_id,
+  metaUI_pkg("metafor", "vcalc")(df$metaUI__variance, cluster = df$metaUI__study_id, obs = df$metaUI__effect_id,
     rho = rho, sparse = nrow(df) > 250)
 }
 # The sparse matrix of vcalc() above, built directly: v on the diagonal and rho * sqrt(v_i) * sqrt(v_j)
@@ -2867,10 +3401,13 @@ metaUI_opening_files <- function(dir = ".") {
     parsed <- tryCatch(parse(file.path(dir, f), keep.source = FALSE), error = function(e) NULL)
     !is.null(parsed) && metaUI_expr_uses_package(parsed, pkg)
   }, logical(1)))
-  dep_path <- file.path(dir, "dependencies.csv")
-  declared <- if (file.exists(dep_path)) tryCatch(as.character(utils::read.csv(dep_path, stringsAsFactors = FALSE)$package), error = function(e) character()) else character()
-  uses_pkg <- function(pkg) pkg %in% declared || author_uses(pkg)
-  packages <- c("metafor", "Matrix", "clubSandwich", if (uses_pkg("robumeta")) "robumeta",
+  # metafor, Matrix and clubSandwich fit only the authors' own models and 2x2 counts; their versions count
+  # where the build listed them (dependencies.csv), and always where that list is missing.
+  deps_file <- file.path(dir, "dependencies.csv")
+  listed <- if (file.exists(deps_file)) tryCatch(as.character(utils::read.csv(deps_file, stringsAsFactors = FALSE)$package), error = function(e) NULL)
+  backed <- c("metafor", "Matrix", "clubSandwich")
+  uses_pkg <- function(pkg) (!is.null(listed) && pkg %in% listed) || author_uses(pkg)
+  packages <- c(if (is.null(listed)) backed else intersect(backed, listed), if (uses_pkg("robumeta")) "robumeta",
     if (uses_pkg("puniform")) "puniform", if (uses_pkg("weightr")) "weightr", "poibin")
   versions <- vapply(packages, function(p) tryCatch(as.character(utils::packageVersion(p)), error = function(e) NA_character_), character(1))
   c(unname(tools::md5sum(file.path(dir, files))), paste(R.version$major, R.version$minor, sep = "."), paste(packages, versions))
@@ -3166,7 +3703,6 @@ metaUI_fit_one_model <- function(spec, ctx, correlation = .6, prediction_level =
     reason <- tryCatch({
       env <- new.env(parent = parent_env)
       env$df <- x
-      if (!spec$aggregated && metaUI_models_builtin_only(spec)) attr(env$df, "metaUI_slim_fit") <- TRUE
       attr(env$df, "metaUI_correlation") <- correlation
       # Reflect the inputs only for explicitly directional, right-sided models.
       reflected <- metaUI_model_role(spec) %in% c("P-uniform star", "Hedges-Vevea Selection Model") && x$metaUI__direction[1] == "negative"
@@ -3208,23 +3744,27 @@ metaUI_fit_one_model <- function(spec, ctx, correlation = .6, prediction_level =
         stop("Unreliable fit: some standard errors could not be computed (NaNs produced). Do not interpret its estimate or interval.")
       }
       # Where true effects are expected to lie: the prediction interval of intercept-only metafor models.
-      if (inherits(env$mod, "rma") && is.null(env$mod$formula.mods) && NCOL(env$mod$X) == 1L) {
+      rma_like <- inherits(env$mod, c("rma", "metaUI_rma_uni", "metaUI_che"))
+      if (rma_like && is.null(env$mod$formula.mods) && NCOL(env$mod$X) == 1L) {
         pred <- tryCatch(suppressWarnings(stats::predict(env$mod, level = prediction_level)), error = function(e) NULL)
         if (!is.null(pred$pi.lb) && all(is.finite(c(pred$pi.lb, pred$pi.ub)))) prediction <- if (reflected) -c(pred$pi.ub, pred$pi.lb) else c(pred$pi.lb, pred$pi.ub)
-        tau <- sqrt(sum(if (inherits(env$mod, "rma.mv")) env$mod$sigma2 else env$mod$tau2))
+        tau <- sqrt(sum(if (!is.null(env$mod$sigma2)) env$mod$sigma2 else env$mod$tau2))
       }
-      se <- tryCatch(as.numeric(if (inherits(env$mod, "rma")) env$mod$se else if (inherits(env$mod, "robu")) env$mod$reg_table$SE else NA)[1], error = function(e) NA_real_)
+      se <- tryCatch(as.numeric(if (rma_like) env$mod$se else if (inherits(env$mod, "robu")) env$mod$reg_table$SE else NA)[1], error = function(e) NA_real_)
       if (inherits(env$mod, "robu") && NROW(env$mod$reg_table) == 1L) tau <- tryCatch(sqrt(as.numeric(env$mod$mod_info$tau.sq)[1]), error = function(e) NA_real_)
       if (!spec$aggregated && !reflected && inherits(env$mod, "rma.mv") && identical(unname(env$mod$s.names), c("metaUI__study_id", "metaUI__study_id/metaUI__effect_id")))
         comp_obj <- list(sigma2 = env$mod$sigma2, QE = env$mod$QE, QEp = env$mod$QEp,
           typical = if (NROW(env$mod$V) == nrow(x)) metaUI_typical_variance(env$mod$V, x$metaUI__study_id))
-      if (!spec$aggregated && identical(spec$code, metaUI_code_random) && inherits(env$mod, "rma.uni"))
+      # The CHE fit carries its typical sampling variance (I^2), as it keeps no covariance matrix V.
+      if (!spec$aggregated && !reflected && inherits(env$mod, "metaUI_che"))
+        comp_obj <- list(sigma2 = env$mod$sigma2, QE = env$mod$QE, QEp = env$mod$QEp, typical = env$mod$typical)
+      if (!spec$aggregated && identical(spec$code, metaUI_code_random) && inherits(env$mod, c("rma.uni", "metaUI_rma_uni")))
         comp_obj <- list(sigma2 = env$mod$tau2, QE = env$mod$QE, QEp = env$mod$QEp)
       # Keep the raw fit object only when needed downstream (Bayesian sensitivity, or unaggregated
       # summary models without extracted variance components). Dropping rma.mv once its components
       # and LOO blocks are extracted keeps Matrix/metafor objects out of caches and opening_results.rds.
       if (bayesian || (is.null(comp_obj) && !spec$aggregated && !reflected && spec$code %in% metaUI_summary_codes)) fit_obj <- env$mod
-      if (!reflected && inherits(env$mod, c("rma.uni", "rma.mv"))) loo_obj <- tryCatch(metaUI_loo_blocks(env$mod, x, result[c("es", "LCL", "UCL")]),
+      if (!reflected && inherits(env$mod, c("rma.uni", "rma.mv", "metaUI_rma_uni", "metaUI_che"))) loo_obj <- tryCatch(metaUI_loo_blocks(env$mod, x, result[c("es", "LCL", "UCL")]),
         error = function(e) list(reason = conditionMessage(e)))
       ""
     }, error = function(e) { status <<- "failed"; conditionMessage(e) })
@@ -3807,7 +4347,7 @@ metaUI_count_effects <- function(data, counts, measure) {
   # A group with no participants gives no comparison; escalc's continuity correction would invent one.
   invalid <- invalid | (!invalid & (cells$ai + cells$bi == 0 | cells$ci + cells$di == 0))
   cells <- lapply(cells, function(v) { v[invalid] <- NA_real_; v })
-  out <- suppressWarnings(metafor::escalc(measure, ai = cells$ai, bi = cells$bi, ci = cells$ci, di = cells$di))
+  out <- suppressWarnings(metaUI_pkg("metafor", "escalc")(measure, ai = cells$ai, bi = cells$bi, ci = cells$ci, di = cells$di))
   list(yi = as.numeric(out$yi), vi = as.numeric(out$vi), invalid = invalid, total = Reduce(`+`, cells),
     double_zero = !invalid & ((cells$ai == 0 & cells$ci == 0) | (cells$bi == 0 & cells$di == 0)))
 }
@@ -5019,40 +5559,54 @@ metaUI_interval_assessment <- function(estimates, bound = NULL, scale = "SMD", k
 # are kept only when they reproduce the fitted estimate and the reported interval; otherwise the reason.
 metaUI_loo_blocks <- function(fit, x, reported) {
   unsupported <- function(reason) list(reason = reason)
-  if (!inherits(fit, c("rma.uni", "rma.mv")) || inherits(fit, c("robust.rma", "rma.uni.trimfill", "rma.uni.selmodel")) || !is.null(fit$k0) || !is.null(fit$weights))
-    return(unsupported("not a metafor rma.uni or rma.mv model with model-based weights and intervals"))
+  native <- inherits(fit, c("metaUI_che", "metaUI_rma_uni"))
+  if (!native && (!inherits(fit, c("rma.uni", "rma.mv")) || inherits(fit, c("robust.rma", "rma.uni.trimfill", "rma.uni.selmodel"))) || !is.null(fit$k0) || !is.null(fit$weights))
+    return(unsupported("not a random-effects or multilevel model with model-based weights and intervals"))
   if (NCOL(fit$X) != 1L || any(fit$X != 1)) return(unsupported("the model has moderators"))
   full <- as.numeric(fit$yi.f)
   if (length(full) != nrow(x) || length(fit$not.na) != nrow(x) || any(abs(full - x$metaUI__effect_size) > 1e-12, na.rm = TRUE))
     return(unsupported("the model's rows could not be matched to the selected studies"))
   y <- as.numeric(fit$yi)
-  cluster <- as.character(x$metaUI__study_id)[fit$not.na]
-  groups <- split(seq_along(y), factor(cluster, levels = unique(cluster)))
-  if (inherits(fit, "rma.uni")) {
-    m <- fit$vi + fit$tau2
-    solved <- cbind(1 / m, y / m)
+  centre <- 0
+  if (inherits(fit, "metaUI_che")) {
+    # Per-study sums of the fit itself, about its centre, in the order of its studies.
+    blocks <- metaUI_che_blocks(fit)
+    centre <- fit$centre
+    groups <- split(seq_along(y), fit$grp)
   } else {
-    # Nonzero entries of M, from metafor's sparse (Matrix) or dense matrix; none may link two studies.
-    M <- fit$M
-    if (is.matrix(M)) { entries <- which(M != 0, arr.ind = TRUE); rows <- entries[, 1]; cols <- entries[, 2] } else {
-      triplets <- methods::as(M, "TsparseMatrix"); rows <- triplets@i + 1L; cols <- triplets@j + 1L
+    cluster <- as.character(x$metaUI__study_id)[fit$not.na]
+    groups <- split(seq_along(y), factor(cluster, levels = unique(cluster)))
+    if (inherits(fit, c("rma.uni", "metaUI_rma_uni"))) {
+      if (!is.finite(fit$tau2)) return(unsupported("the model has no between-study variance"))
+      if (native) { centre <- fit$centre; y <- y - centre }
+      m <- fit$vi + fit$tau2
+      solved <- cbind(1 / m, y / m)
+    } else {
+      # Nonzero entries of M, from metafor's sparse (Matrix) or dense matrix; none may link two studies.
+      M <- fit$M
+      if (is.matrix(M)) { entries <- which(M != 0, arr.ind = TRUE); rows <- entries[, 1]; cols <- entries[, 2] } else {
+        triplets <- methods::as(M, "TsparseMatrix"); rows <- triplets@i + 1L; cols <- triplets@j + 1L
+      }
+      if (any(cluster[rows] != cluster[cols])) return(unsupported("effects from different studies are correlated in this model"))
+      # M^-1 [1, y] in one solve; block by block when M is dense, so the cost stays per study.
+      solved <- if (is.matrix(M)) {
+        out <- matrix(0, length(y), 2L)
+        for (idx in groups) out[idx, ] <- solve(M[idx, idx, drop = FALSE], cbind(1, y[idx]))
+        out
+      } else as.matrix(solve(M, cbind(1, y)))
     }
-    if (any(cluster[rows] != cluster[cols])) return(unsupported("effects from different studies are correlated in this model"))
-    # M^-1 [1, y] in one solve; block by block when M is dense, so the cost stays per study.
-    solved <- if (is.matrix(M)) {
-      out <- matrix(0, length(y), 2L)
-      for (idx in groups) out[idx, ] <- solve(M[idx, idx, drop = FALSE], cbind(1, y[idx]))
-      out
-    } else as.matrix(solve(M, cbind(1, y)))
+    sums <- rowsum(cbind(solved, y * solved[, 2]), factor(cluster, levels = names(groups)))
+    blocks <- data.frame(study = names(groups), n = lengths(groups), a = sums[, 1], c = sums[, 2], d = sums[, 3], row.names = NULL)
   }
-  sums <- rowsum(cbind(solved, y * solved[, 2]), factor(cluster, levels = names(groups)))
-  blocks <- data.frame(study = names(groups), n = lengths(groups), a = sums[, 1], c = sums[, 2], d = sums[, 3], row.names = NULL)
-  kind <- if (fit$test == "z") "none" else if (inherits(fit, "rma.uni") || identical(fit$dfs, "residual")) "effects" else
+  kind <- if (fit$test == "z") "none" else if (inherits(fit, c("rma.uni", "metaUI_rma_uni")) || identical(fit$dfs, "residual")) "effects" else
     if (fit$ddf[[1]] == length(groups) - 1) "studies" else if (fit$ddf[[1]] == length(y) - 1) "effects" else ""
   if (!nzchar(kind) || !fit$test %in% c("z", "t", "knha", "adhoc")) return(unsupported("its degrees of freedom could not be updated"))
-  loo <- list(blocks = blocks, test = fit$test, df = kind, level = fit$level, reason = NULL)
+  loo <- list(blocks = blocks, test = fit$test, df = kind, level = fit$level, centre = centre, reason = NULL)
   check <- metaUI_loo_estimates(loo, leave = FALSE)
-  close <- function(a, b) length(b) == 1L && is.finite(b) && abs(a - b) <= 1e-6 * max(1, abs(b))
+  # Agreement to 1e-6 of the interval's width (of the estimate's size if the width is 0), whatever the location.
+  width <- abs(unname(reported[3]) - unname(reported[2]))
+  tol <- 1e-6 * if (is.finite(width) && width > 0) width else max(1, abs(as.numeric(fit$b)))
+  close <- function(a, b) length(b) == 1L && is.finite(b) && abs(a - b) <= tol
   if (!close(check$es, as.numeric(fit$b)) || !close(check$es, unname(reported[1])) || !close(check$LCL, unname(reported[2])) || !close(check$UCL, unname(reported[3])))
     return(unsupported("its estimate or interval could not be reproduced from the fitted model"))
   loo
@@ -5085,7 +5639,8 @@ metaUI_loo_estimates <- function(loo, leave = TRUE, groups = NULL) {
   drop <- function(column) sum(column) - if (leave) column else 0
   A <- drop(u[, "a"]); C <- drop(u[, "c"]); D <- drop(u[, "d"])
   effects <- drop(u[, "n"]); studies <- nrow(b) - if (leave) m else 0
-  es <- C / A
+  # Blocks of metaUI's own fits are sums about the fit's centre, which is added back.
+  es <- C / A + (if (is.null(loo$centre)) 0 else loo$centre)
   variance <- 1 / A
   ddf <- switch(loo$df, none = rep(Inf, length(es)), effects = effects - 1, studies = studies - 1)
   if (loo$test %in% c("knha", "adhoc")) {

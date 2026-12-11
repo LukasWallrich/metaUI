@@ -15,7 +15,8 @@ create_about(
   puniform = FALSE,
   robumeta = FALSE,
   slim = FALSE,
-  weightr = FALSE
+  weightr = FALSE,
+  backed = !isTRUE(slim)
 )
 }
 \arguments{
@@ -45,6 +46,9 @@ a character vector with all packages to display.}
 
 \item{weightr}{Does author model code use weightr directly? If so, the default list includes it (as it does for any
 app that is not slim).}
+
+\item{backed}{Does the app need metafor, Matrix and clubSandwich (the authors' own models, or effects from 2x2
+counts)? By default, when it is not slim.}
 }
 \value{
 HTML code for the \code{About} panel of the Shiny app

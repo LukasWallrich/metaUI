@@ -12,7 +12,8 @@ test_that("multilevel (CHE), RVE and one-effect random-effects models match meta
   expect_equal(metaUI:::metaUI_fit_models(d, metaui_default_models()[2, ], correlation = .3)$table$fit_LCL, rve3$reg_table$CI.L, tolerance = 1e-8)
   at80 <- metaUI:::metaUI_fit_models(d, metaui_default_models()[1, ], prediction_level = 80)$table
   expect_equal(c(at80$PI_UCL, at80$LCL), c(as.numeric(predict(ref, level = 80)$pi.ub), r$LCL[1]), tolerance = 1e-8)
-  model <- metaUI:::metaUI_multilevel_fit(d); W <- solve(as.matrix(model$V)); X <- model.matrix(model)
+  # metaUI's fit keeps no covariance matrix: P from metafor's fit of the same model.
+  model <- metaUI:::metaUI_multilevel_fit(d); W <- solve(as.matrix(ref$V)); X <- model.matrix(ref)
   P <- W - W %*% X %*% solve(t(X) %*% W %*% X) %*% t(X) %*% W
   het <- metaUI:::metaUI_heterogeneity(res$components[[1]], d)
   expect_null(res$fits[[1]])
@@ -20,18 +21,18 @@ test_that("multilevel (CHE), RVE and one-effect random-effects models match meta
   # One effect per study defaults to metafor's random-effects model with Hartung-Knapp.
   set.seed(2); ind <- data.frame(study = paste0("S", 1:12), yi = rnorm(12, .3, .2), vi = runif(12, .01, .05))
   d1 <- prepare_data(ind, "study", "yi", variance = "vi", direction = "unspecified"); m1 <- metaui_default_models(one_effect_per_study = TRUE)
-  res1 <- metaUI:::metaUI_fit_models(d1, m1[1, ]); ref1 <- metafor::rma.uni(ind$yi, ind$vi, method = "REML", test = "knha")
+  res1 <- metaUI:::metaUI_fit_models(d1, m1[1, ]); ref1 <- metafor::rma.uni(ind$yi, ind$vi, method = "REML", test = "knha", control = list(threshold = 1e-12, maxiter = 1000))
   het1 <- metaUI:::metaUI_heterogeneity(res1$components[[1]], d1)
   expect_identical(m1$name[1], "Random-Effects Model")
   expect_equal(c(unname(unlist(res1$table[1, c("es", "LCL", "UCL")])), het1$study_variance, het1$I2),
     c(as.numeric(ref1$b), ref1$ci.lb, ref1$ci.ub, ref1$tau2, ref1$I2), tolerance = 1e-8)
-  # Above 250 effects the multilevel model switches to sparse matrices without changing the estimates.
+  # Large selections: metaUI's fit keeps no effects-by-effects matrix and gives metafor's dense estimates.
   set.seed(2)
   large <- prepare_data(data.frame(study = rep(1:130, each = 2), id = rep(1:2, 130), yi = rnorm(260, .2, .2), vi = .02), "study", "yi", variance = "vi", es_id = "id", direction = "unspecified")
   sparse <- metaUI:::metaUI_multilevel_fit(large)
   dense <- metafor::rma.mv(large$metaUI__effect_size, V = metafor::vcalc(large$metaUI__variance, cluster = large$metaUI__study_id, obs = large$metaUI__effect_id, rho = .6),
     random = ~ 1 | metaUI__study_id/metaUI__effect_id, data = large, test = "t", dfs = "contain", method = "REML", sparse = FALSE)
-  expect_true(sparse$sparse)
+  expect_s3_class(sparse, "metaUI_che")
   expect_equal(c(sparse$b, sparse$sigma2), c(dense$b, dense$sigma2), tolerance = 1e-6)
 })
 
@@ -379,7 +380,8 @@ test_that("the shipped CC-BY example keeps its membership and reproduces the sou
   env <- new.env(); sys.source(file.path(root, "models.R"), env)
   expect_equal(env$models_to_run[1:7, names(metaui_default_models())], metaui_default_models())
   actual <- metaUI:::metaUI_fit_models(d, env$models_to_run[8, ])$table
-  reference <- metafor::rma(yi = x$g, sei = x$se_g, method = "REML", test = "knha")
+  # metafor at its default convergence threshold stops about 3e-7 short in tau^2.
+  reference <- metafor::rma(yi = x$g, sei = x$se_g, method = "REML", test = "knha", control = list(threshold = 1e-12, maxiter = 1000))
   expect_equal(c(actual$fit_es, actual$fit_LCL, actual$fit_UCL), c(as.numeric(reference$b), reference$ci.lb, reference$ci.ub), tolerance = 1e-8)
   expect_lt(abs(actual$es - as.numeric(provenance$gate$replicated_r)), 5e-5)
 })

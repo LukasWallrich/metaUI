@@ -81,9 +81,9 @@ metaUI_default_model_help <- function(random_default = FALSE, bayesian = FALSE, 
     "Trim-and-fill", "P-uniform star", "Precision Effect Test")
   entries <- c(
     "Random-Effects Model" = paste0("<dt>Random-Effects Model</dt><dd>What is the average effect if true effects differ between studies? One effect per study. ",
-      "<span class='metaui-spec'>metafor::rma.uni, REML; Hartung-Knapp interval.</span></dd>"),
+      "<span class='metaui-spec'>REML, as metafor::rma.uni; Hartung-Knapp interval.</span></dd>"),
     "Random-Effects Multilevel Model" = paste0("<dt>Random-Effects Multilevel Model</dt><dd>What is the average effect if true effects differ both between and within studies? ",
-      "<span class='metaui-spec'>metafor::rma.mv, REML (correlated and hierarchical effects using &rho; above); <i>t</i>-based intervals with containment degrees of freedom.</span></dd>"),
+      "<span class='metaui-spec'>REML, as metafor::rma.mv (correlated and hierarchical effects using &rho; above); <i>t</i>-based intervals with containment degrees of freedom.</span></dd>"),
     "Robust Variance Estimation" = paste0("<dt>Robust Variance Estimation</dt><dd>What is the average effect allowing for unknown correlations between effects from the same study? ",
       "<span class='metaui-spec'>Correlated-effects weights (using &rho; above) and the small-sample correction of Tipton (2015), computed one study at a time with the estimates of robumeta::robu.</span></dd>"),
     "Trim-and-fill" = "<dt>Trim-and-fill</dt><dd>What would the average be if the funnel plot were symmetric? Imputes mirror-image studies on the sparse side (chosen from Egger&rsquo;s test sign). Asymmetry can have causes other than publication bias. <span class='metaui-spec'>Duval-Tweedie L0 estimator with common-effect trimming; random-effects model (ML) with Hartung-Knapp intervals.</span></dd>",

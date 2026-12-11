@@ -1,0 +1,410 @@
+# metaUI's own correlated and hierarchical effects (CHE) model, its CR2 cluster-robust inference and the
+# leave-one-out blocks agree with metafor::rma.mv() and clubSandwich, and apps with only metaUI's models
+# run without metafor, Matrix or clubSandwich.
+
+ns <- asNamespace("metaUI")
+che <- function(d, X = NULL, rho = .6, ...) ns$metaUI_che_reml(d$y, d$v, d$s, d$e, X, rho = rho, ...)
+# metafor's fit of the same model; sigma2 fixes the variance components.
+che_ref <- function(d, X = NULL, rho = .6, sigma2 = NULL, ...) {
+  V <- metafor::vcalc(v, cluster = s, obs = e, rho = rho, data = d)
+  mods <- if (!is.null(X) && ncol(X) > 1L) X[, -1L, drop = FALSE]
+  args <- list(d$y, V, random = ~ 1 | s/e, data = d, method = "REML", test = "t", dfs = "contain", ...)
+  if (!is.null(mods)) args$mods <- mods
+  if (!is.null(sigma2)) args$sigma2 <- sigma2
+  suppressWarnings(do.call(metafor::rma.mv, args))
+}
+balanced <- function(scale = 1) data.frame(s = rep(1:8, each = 3), e = rep(1:3, 8),
+  y = scale * (.2 * rep(1:8, each = 3) + rep(c(-.3, 0, .3), 8)), v = scale^2 * .05)
+# Five studies of 4, 3, 3, 2 and 1 effects, as in the case where an earlier prototype stopped on the wrong
+# boundary face (seed 60 of this generator).
+five_studies <- function(seed = 60) {
+  set.seed(seed); n <- c(4, 3, 3, 2, 1); s <- rep(1:5, n); k <- 13
+  v <- stats::runif(k, .005, .05); u <- stats::rnorm(5, 0, .25); w <- stats::rnorm(k, 0, .25)
+  y <- ifelse(stats::runif(1) < .5, 1, 0) * u[s] + ifelse(stats::runif(1) < .5, 1, 0) * w + stats::rnorm(k, 0, sqrt(v))
+  data.frame(s = s, e = sequence(n), y = y, v = v)
+}
+expect_matches_ref <- function(fit, ref, tol = 1e-6) {
+  expect_gte(as.numeric(fit$ll), as.numeric(stats::logLik(ref)) - 1e-8)
+  expect_equal(as.numeric(fit$b), as.numeric(ref$b), tolerance = tol)
+  expect_equal(c(fit$se, fit$ci.lb, fit$ci.ub, fit$ddf), c(ref$se, ref$ci.lb, ref$ci.ub, ref$ddf), tolerance = tol)
+  expect_equal(fit$sigma2, ref$sigma2, tolerance = 1e-4 * max(1, sum(ref$sigma2)))
+}
+
+test_that("the CHE fit equals metafor's REML fit at any scale, with exact equivariance", {
+  skip_if_not_installed("metafor")
+  base <- che(balanced())
+  expect_s3_class(base, "metaUI_che")
+  expect_identical(base$optimum$convergence, 0L)
+  expect_matches_ref(base, che_ref(balanced()))
+  for (scale in c(1e-4, 1e4)) {
+    fit <- che(balanced(scale))
+    expect_equal(as.numeric(fit$b), scale * as.numeric(base$b), tolerance = 1e-10)
+    expect_equal(c(fit$se, fit$ci.lb, fit$ci.ub), scale * c(base$se, base$ci.lb, base$ci.ub), tolerance = 1e-8)
+    expect_equal(fit$sigma2, scale^2 * base$sigma2, tolerance = 1e-8)
+    # The REML log-likelihood moves by -(k - p) log(scale).
+    expect_equal(as.numeric(fit$ll), as.numeric(base$ll) - (fit$k - fit$p) * log(scale), tolerance = 1e-10)
+    expect_equal(c(fit$QE, fit$QEp, fit$typical / scale^2), c(base$QE, base$QEp, base$typical), tolerance = 1e-10)
+    # metafor's optimiser is less precise away from unit scale; the likelihood is never below its value.
+    expect_gte(as.numeric(fit$ll), as.numeric(stats::logLik(che_ref(balanced(scale)))) - 1e-8)
+  }
+  # A location shift of 1e6 moves only the estimate.
+  shifted <- balanced(); shifted$y <- shifted$y + 1e6
+  fit <- che(shifted)
+  expect_equal(as.numeric(fit$b) - 1e6, as.numeric(base$b), tolerance = 1e-8)
+  expect_equal(c(fit$se, fit$sigma2, fit$QE), c(base$se, base$sigma2, base$QE), tolerance = 1e-8)
+  # Tiny sampling variances with a correlation near 1: certified, and the same as the rescaled problem.
+  tiny <- balanced(1e-4); tiny$v <- 1e-8
+  fit <- che(tiny, rho = .95)
+  big <- tiny; big$y <- big$y * 1e4; big$v <- big$v * 1e8
+  ref <- che(big, rho = .95)
+  expect_equal(as.numeric(fit$b), as.numeric(ref$b) / 1e4, tolerance = 1e-8)
+  expect_equal(fit$sigma2, ref$sigma2 / 1e8, tolerance = 1e-6)
+})
+
+test_that("the five-study boundary case reaches the global REML maximum from every start", {
+  skip_if_not_installed("metafor")
+  d <- five_studies()
+  fit <- che(d)
+  expect_identical(fit$optimum$convergence, 0L)
+  # Profile over a dense grid of both components (metafor with the components fixed).
+  V <- metafor::vcalc(v, cluster = s, obs = e, rho = .6, data = d)
+  grid <- c(0, exp(seq(log(1e-4), log(.5), length.out = 40)))
+  ll <- outer(grid, grid, Vectorize(function(a, b)
+    as.numeric(stats::logLik(metafor::rma.mv(y, V, random = ~ 1 | s/e, data = d, sigma2 = c(a, b))))))
+  expect_gte(as.numeric(fit$ll), max(ll) - 1e-10)
+  expect_gte(as.numeric(fit$ll), as.numeric(stats::logLik(che_ref(d))) - 1e-8)
+  # Started on either boundary face, or anywhere else, the same optimum.
+  for (start in list(c(0, .05), c(.05, 0), c(1, 1), c(1e-6, 1e-6))) {
+    again <- che(d, start = start)
+    expect_equal(c(again$sigma2, as.numeric(again$ll)), c(fit$sigma2, as.numeric(fit$ll)), tolerance = 1e-8, info = paste(start, collapse = ","))
+  }
+  # And over many datasets of this design, never below metafor.
+  for (seed in 1:40) {
+    d <- five_studies(seed)
+    fit <- che(d)
+    ref <- tryCatch(che_ref(d), error = function(e) NULL)
+    if (!is.null(ref)) expect_gte(as.numeric(fit$ll), as.numeric(stats::logLik(ref)) - 1e-8)
+  }
+})
+
+test_that("identification: one effect per study, one study, and moderators that span the studies", {
+  skip_if_not_installed("metafor")
+  # One effect per study: the total variance is identified, split equally as metafor does.
+  set.seed(2); d <- data.frame(s = 1:12, e = 1, y = stats::rnorm(12, .3, .3), v = stats::runif(12, .01, .05))
+  fit <- che(d)
+  uni <- metafor::rma.uni(d$y, d$v, method = "REML", test = "t", control = list(threshold = 1e-12, maxiter = 1000))
+  expect_equal(sum(fit$sigma2), uni$tau2, tolerance = 1e-8)
+  expect_equal(fit$sigma2[1], fit$sigma2[2])
+  expect_matches_ref(fit, che_ref(d), tol = 1e-6)
+  expect_true(all(fit$sigma2_fixed))
+  # One study: its effects vary within it only, with the study component fixed to 0 and metafor's warning.
+  set.seed(3); d1 <- data.frame(s = 1, e = 1:6, y = stats::rnorm(6, .3, .3), v = stats::runif(6, .01, .05))
+  expect_warning(fit <- che(d1), "Single-level factor")
+  expect_identical(fit$sigma2_fixed, c(TRUE, FALSE))
+  expect_identical(fit$sigma2[1], 0)
+  expect_matches_ref(fit, che_ref(d1))
+  # A category per study: the study component is not identified, so it is fixed to 0.
+  set.seed(5); d2 <- data.frame(s = rep(1:3, each = 4), e = rep(1:4, 3), v = stats::runif(12, .01, .05))
+  d2$y <- c(.1, .4, -.2)[d2$s] + stats::rnorm(12, 0, .2)
+  X <- stats::model.matrix(~ factor(s), d2)
+  fit <- che(d2, X)
+  expect_identical(fit$sigma2_fixed, c(TRUE, FALSE))
+  expect_identical(fit$sigma2[1], 0)
+  ref <- che_ref(d2, X, sigma2 = c(0, NA))
+  expect_equal(c(fit$b, fit$se, fit$sigma2[2]), c(as.numeric(ref$b), ref$se, ref$sigma2[2]), tolerance = 1e-6)
+})
+
+test_that("inputs are checked: ids, missing values, correlations and redundant moderators", {
+  d <- balanced()
+  dup <- d; dup$e[2] <- 1
+  expect_error(che(dup), "repeat")
+  # Distinct numeric study ids that print alike stay distinct studies.
+  num <- d; num$s <- ifelse(d$s == 1, 0.1 + 0.2, ifelse(d$s == 2, 0.3, d$s))
+  expect_identical(as.character(0.1 + 0.2), "0.3")
+  expect_identical(che(num)$m, 8L)
+  expect_equal(che(num)$sigma2, che(d)$sigma2, tolerance = 1e-12)
+  for (rho in list(1, 1 - 1e-8, -.1, NA, c(.5, .6))) expect_error(che(d, rho = rho), "rho|correlation", info = paste(rho))
+  # A missing value in any input drops that row only.
+  na <- d; na$v[5] <- NA
+  expect_warning(fit_na <- che(na), "omitted")
+  expect_equal(as.numeric(fit_na$b), as.numeric(che(d[-5, ])$b), tolerance = 1e-10)
+  expect_identical(fit_na$not.na, !is.na(na$v))
+  # A duplicated moderator column is dropped, with a warning.
+  X <- cbind(1, x = rep(1:3, 8), x2 = rep(1:3, 8))
+  expect_warning(fit <- che(d, X), "redundant|dropped")
+  expect_equal(as.numeric(fit$b), as.numeric(che(d, X[, 1:2])$b), tolerance = 1e-10)
+  # No residual degrees of freedom left.
+  expect_error(che(d, cbind(1, stats::model.matrix(~ factor(e) + factor(s), d)[, -1])[, seq_len(24)]))
+})
+
+test_that("typical variance, I^2, Q and log-likelihood equal metafor's, live, in the background worker and from opening results", {
+  skip_on_cran(); skip_if_not_installed("metafor"); skip_without_app_packages()
+  x <- fixture(); x$id <- rep(1:2, 8)
+  d <- prepared(x)
+  for (rho in c(.6, .8)) {
+    V <- metafor::vcalc(metaUI__variance, cluster = metaUI__study_id, obs = metaUI__effect_id, rho = rho, data = d)
+    ref <- metafor::rma.mv(metaUI__effect_size, V, random = ~ 1 | metaUI__study_id/metaUI__effect_id, data = d, test = "t", dfs = "contain")
+    fit <- ns$metaUI_multilevel_fit(d, rho)
+    expect_equal(as.numeric(fit$ll), as.numeric(stats::logLik(ref)), tolerance = 1e-8)
+    expect_equal(as.numeric(stats::logLik(fit)), as.numeric(stats::logLik(ref)), tolerance = 1e-8)
+    expect_equal(attr(stats::logLik(fit), "df"), attr(stats::logLik(ref), "df"))
+    expected <- ns$metaUI_heterogeneity(ref, d)
+    models <- metaui_default_models()[1, ]
+    live <- ns$metaUI_fit_models(d, models, rho)
+    expect_equal(ns$metaUI_heterogeneity(live$components[[1]], d), expected, tolerance = 1e-6)
+    path <- build_fixture_app(d, paste("Rho", rho), models = models, options = list(correlation_dependent = rho))
+    saved <- readRDS(file.path(path, "opening_results.rds"))$fit$value
+    expect_equal(ns$metaUI_heterogeneity(saved$components[[1]], d), expected, tolerance = 1e-6)
+    proc <- ns$metaUI_bg_spawn(d, models, correlation = rho, aggregation = "unweighted", prediction_level = 95,
+      order_idx = 1L, done_idx = integer(), app_dir = path)
+    parts <- list(NULL); deadline <- proc.time()[["elapsed"]] + 30
+    repeat {
+      h <- ns$metaUI_bg_harvest(proc, 1L, parts); parts <- h$parts
+      if (!is.null(h$error) || !is.null(parts[[1]]) || proc.time()[["elapsed"]] > deadline) break
+      Sys.sleep(.05)
+    }
+    ns$metaUI_bg_stop(proc, remove_dir = TRUE)
+    expect_null(h$error)
+    bg <- ns$metaUI_fit_assemble(ns$metaUI_fit_prepare(d, rho, "unweighted"), parts, models)
+    expect_equal(ns$metaUI_heterogeneity(bg$components[[1]], d), expected, tolerance = 1e-6)
+    expect_equal(bg$table$es, live$table$es, tolerance = 1e-12)
+  }
+})
+
+# CR2 by study, Satterthwaite df and the HTZ test, against clubSandwich on metafor's model with the same
+# variance components.
+cr2_case <- function(J = 30, kmax = 4, x = c("cat", "num"), nlev = 4, seed = 1, rho = .6) {
+  set.seed(seed)
+  k <- sample(seq_len(kmax), J, replace = TRUE); s <- rep(seq_len(J), k); n <- length(s)
+  d <- data.frame(s = s, e = sequence(k), v = stats::runif(n, .01, .1))
+  d$x <- if (match.arg(x) == "num") stats::rnorm(J, 10, 3)[s] + stats::rnorm(n) else
+    factor(sample(sprintf("L%d", seq_len(nlev)), J, replace = TRUE)[s])
+  d$y <- stats::rnorm(J, 0, .2)[s] + stats::rnorm(n, 0, sqrt(d$v) + .1)
+  d
+}
+expect_cr2 <- function(d, X, rho = .6, L = NULL, info = "") {
+  fit <- che(d, X, rho = rho)
+  robust <- ns$metaUI_che_cr2(fit)
+  ref <- che_ref(d, X, rho = rho, sigma2 = fit$sigma2)
+  vc <- clubSandwich::vcovCR(ref, cluster = d$s, type = "CR2")
+  ct <- clubSandwich::coef_test(ref, vcov = vc, test = "Satterthwaite")
+  expect_equal(as.numeric(robust$b), as.numeric(ref$b), tolerance = 1e-8, info = info)
+  expect_equal(unname(robust$vb), unname(as.matrix(vc)), tolerance = 1e-8, info = info)
+  expect_equal(c(robust$se, robust$ddf), c(ct$SE, ct$df_Satt), tolerance = 1e-8, info = info)
+  ci <- clubSandwich::conf_int(ref, vcov = vc, test = "Satterthwaite")
+  expect_equal(c(robust$ci.lb, robust$ci.ub), c(ci$CI_L, ci$CI_U), tolerance = 1e-8, info = info)
+  if (ncol(X) > 1L) {
+    htz <- ns$metaUI_che_htz(robust)
+    w <- clubSandwich::Wald_test(ref, clubSandwich::constrain_zero(2:ncol(X)), vcov = vc, test = "HTZ")
+    expect_equal(c(htz$statistic, htz$df_denom, htz$p_value), c(w$Fstat, w$df_denom, w$p_val), tolerance = 1e-8, info = info)
+  }
+  if (!is.null(L)) {
+    lc <- ns$metaUI_che_contrasts(robust, L)
+    lc0 <- as.data.frame(clubSandwich::linear_contrast(ref, vcov = vc, contrasts = L, test = "Satterthwaite"))
+    expect_equal(lc[c("Est", "SE", "df", "CI_L", "CI_U")], lc0[c("Est", "SE", "df", "CI_L", "CI_U")], tolerance = 1e-8, info = info, ignore_attr = TRUE)
+  }
+  invisible(robust)
+}
+
+test_that("CR2 standard errors, Satterthwaite df, contrasts and the HTZ test equal clubSandwich", {
+  skip_if_not_installed("clubSandwich"); skip_if_not_installed("metafor")
+  # Intercept only, one numeric moderator (q = 1), and categories (q >= 2).
+  d <- cr2_case(x = "num")
+  expect_cr2(d, matrix(1, nrow(d)), info = "intercept")
+  expect_cr2(d, cbind(1, d$x), L = cbind(1, c(5, 10, 15)), info = "numeric")
+  d <- cr2_case(nlev = 5, seed = 2)
+  X <- stats::model.matrix(~ x, d)
+  L <- cbind(1, rbind(0, diag(4))); rownames(L) <- c("levels", paste0("l", 1:4))
+  expect_cr2(d, X, L = L, info = "categories")
+  # A contrast called "levels" is an ordinary contrast.
+  expect_identical(nrow(ns$metaUI_che_contrasts(ns$metaUI_che_cr2(che(d, X)), L["levels", , drop = FALSE])), 1L)
+  # A study of 100 effects next to 50 single-effect studies, with a correlation near 1.
+  set.seed(7); s <- c(rep(1L, 100), 2:51)
+  u <- data.frame(s = s, e = stats::ave(s, s, FUN = seq_along), v = stats::runif(150, .01, .08))
+  u$x <- stats::rnorm(150); u$y <- stats::rnorm(51, 0, .2)[s] + .1 * u$x + stats::rnorm(150, 0, .1)
+  expect_cr2(u, cbind(1, u$x), rho = .95, info = "unbalanced")
+})
+
+test_that("degenerate robust variances give missing standard errors and df, not rounding error", {
+  skip_if_not_installed("clubSandwich"); skip_if_not_installed("metafor")
+  # A category of one effect: its residual is 0 and its robust variance zero (leverage 1).
+  d <- cr2_case(J = 20, nlev = 3, seed = 4)
+  d <- d[d$s != 20 | d$e == 1, ]
+  d$x <- factor(as.character(d$x), levels = c(levels(d$x), "single"))
+  d$x[d$s == 20] <- "single"
+  X <- stats::model.matrix(~ x, d)
+  robust <- ns$metaUI_che_cr2(che(d, X))
+  lc <- ns$metaUI_che_contrasts(robust, cbind(1, rbind(0, diag(3))))
+  expect_true(is.na(lc$SE[4]) && is.na(lc$df[4]) && is.na(lc$CI_L[4]))
+  expect_true(all(is.finite(lc$SE[1:3]) & is.finite(lc$df[1:3])))
+  # Through the moderator fit: the single-study category is left out of the overall test, as in clubSandwich.
+  x <- data.frame(study = paste0("S", d$s), id = d$e, yi = d$y, vi = d$v, g = d$x)
+  p <- prepare_data(x, "study", "yi", variance = "vi", es_id = "id", filters = c(g = "g"), direction = "unspecified")
+  fitted <- ns$metaUI_moderator_fit(p, "metaUI__filter_g")
+  expect_true(fitted$robust && fitted$omnibus)
+  expect_true(is.na(fitted$levels$df[4]) && is.na(fitted$levels$ci.lb[4]))
+  ref <- che_ref(d, X, sigma2 = fitted$model$model$sigma2)
+  w <- clubSandwich::Wald_test(ref, matrix(c(0, 1, 0, 0, 0, 0, 1, 0), 2, byrow = TRUE), vcov = "CR2", cluster = d$s, test = "HTZ")
+  expect_equal(fitted$model$QMp, w$p_val, tolerance = 1e-8)
+  # Fewer studies than coefficients: the CR2 covariance is singular, and the model-based one is used.
+  few <- data.frame(s = rep(1:3, each = 2), e = rep(1:2, 3), v = .02, x = factor(rep(c("a", "b", "c"), each = 2)), y = c(.1, .2, .4, .3, -.1, 0))
+  x <- data.frame(study = paste0("S", few$s), id = few$e, yi = few$y, vi = few$v, g = few$x)
+  f2 <- ns$metaUI_moderator_fit(prepare_data(x, "study", "yi", variance = "vi", es_id = "id", filters = c(g = "g"), direction = "unspecified"), "metaUI__filter_g")
+  expect_identical(c(f2$method, f2$robust), c("model", FALSE))
+})
+
+test_that("a numeric moderator's line is computed afresh for each set of values and does not depend on the moderator's origin", {
+  skip_if_not_installed("clubSandwich"); skip_if_not_installed("metafor")
+  d <- cr2_case(J = 25, x = "num", seed = 5)
+  x <- data.frame(study = paste0("S", d$s), id = d$e, yi = d$y, vi = d$v, year = d$x)
+  p <- prepare_data(x, "study", "yi", variance = "vi", es_id = "id", filters = c(year = "year"), direction = "unspecified")
+  fitted <- ns$metaUI_moderator_fit(p, "metaUI__filter_year")
+  expect_s3_class(fitted$model, "metaUI_che_robust")
+  values <- p$metaUI__filter_year
+  line <- ns$metaUI_moderator_line(fitted$model, values)
+  grid <- seq(min(values), max(values), length.out = 40)
+  ref <- che_ref(d, cbind(1, d$x), sigma2 = fitted$model$model$sigma2)
+  lc <- as.data.frame(clubSandwich::linear_contrast(ref, vcov = "CR2", cluster = d$s, contrasts = cbind(1, c(mean(values), grid)), test = "Satterthwaite"))
+  expect_equal(unlist(line$centre[c("pred", "ci.lb", "ci.ub")]), c(lc$Est[1], lc$CI_L[1], lc$CI_U[1]), tolerance = 1e-8, ignore_attr = TRUE)
+  expect_equal(line$grid, data.frame(pred = lc$Est[-1], ci.lb = lc$CI_L[-1], ci.ub = lc$CI_U[-1], mod = grid), tolerance = 1e-8, ignore_attr = TRUE)
+  # Same range, another mean: a new centre and the same grid; called again, the first answer again.
+  other <- c(values, rep(min(values), 30))
+  line2 <- ns$metaUI_moderator_line(fitted$model, other)
+  expect_equal(line2$grid, line$grid, tolerance = 1e-12)
+  expect_false(isTRUE(all.equal(line2$centre$pred, line$centre$pred)))
+  expect_identical(ns$metaUI_moderator_line(fitted$model, values), line)
+  # The moderator shifted by 1e9: the same slope, df and line at the matching points.
+  far <- p; far$metaUI__filter_year <- far$metaUI__filter_year + 1e9
+  shifted <- ns$metaUI_moderator_fit(far, "metaUI__filter_year")
+  expect_s3_class(shifted$model, "metaUI_che_robust")
+  expect_equal(c(shifted$model$b[2], shifted$model$se[2], shifted$model$ddf[2]), c(fitted$model$b[2], fitted$model$se[2], fitted$model$ddf[2]), tolerance = 1e-6, ignore_attr = TRUE)
+  expect_equal(shifted$model$QMp, fitted$model$QMp, tolerance = 1e-6)
+  far_line <- ns$metaUI_moderator_line(shifted$model, far$metaUI__filter_year)
+  expect_equal(far_line$grid[c("pred", "ci.lb", "ci.ub")], line$grid[c("pred", "ci.lb", "ci.ub")], tolerance = 1e-6)
+  expect_error(ns$metaUI_moderator_line(fitted$model, c(values, Inf)))
+})
+
+test_that("leave-one-out blocks of the CHE fit check their rows and reproduce the fit, and equal metafor with fixed components", {
+  skip_if_not_installed("metafor")
+  set.seed(8); x <- data.frame(study = rep(paste0("S", 1:9), times = c(1, 2, 3, 2, 1, 4, 2, 1, 2)))
+  x$id <- stats::ave(seq_len(nrow(x)), x$study, FUN = seq_along)
+  x$yi <- stats::rnorm(nrow(x), .3, .25); x$vi <- stats::runif(nrow(x), .01, .06)
+  x$yi <- x$yi + 1e3 # far from zero: the blocks are kept about the fit's centre
+  d <- prepare_data(x, "study", "yi", variance = "vi", es_id = "id", direction = "unspecified")
+  fit <- ns$metaUI_multilevel_fit(d)
+  loo <- ns$metaUI_loo_blocks(fit, d, c(fit$b, fit$ci.lb, fit$ci.ub))
+  expect_null(loo$reason)
+  rows <- ns$metaUI_loo_estimates(loo)
+  for (study in c("S1", "S6")) {
+    rest <- d[d$metaUI__study_id != study, ]
+    ref <- metafor::rma.mv(metaUI__effect_size, V = metafor::vcalc(metaUI__variance, cluster = metaUI__study_id, obs = metaUI__effect_id, rho = .6, data = rest),
+      random = ~ 1 | metaUI__study_id/metaUI__effect_id, data = rest, test = "t", dfs = "contain", sigma2 = fit$sigma2)
+    expect_equal(unlist(rows[rows$study == study, c("es", "LCL", "UCL")], use.names = FALSE), c(as.numeric(ref$b), ref$ci.lb, ref$ci.ub), tolerance = 1e-10)
+  }
+  expect_match(ns$metaUI_loo_blocks(fit, d[-1, ], c(fit$b, fit$ci.lb, fit$ci.ub))$reason, "rows")
+  moved <- d; moved$metaUI__effect_size[3] <- moved$metaUI__effect_size[3] + 1
+  expect_match(ns$metaUI_loo_blocks(fit, moved, c(fit$b, fit$ci.lb, fit$ci.ub))$reason, "rows")
+  expect_match(ns$metaUI_loo_blocks(fit, d, c(fit$b, fit$ci.lb - 1e-3, fit$ci.ub))$reason, "reproduced")
+  # Through the app's fit: the default multilevel row keeps its blocks.
+  res <- ns$metaUI_fit_models(d, metaui_default_models()[1, ])
+  expect_null(res$loo[[1]]$reason)
+  expect_equal(ns$metaUI_loo_estimates(res$loo[[1]]), rows, tolerance = 1e-12)
+})
+
+# Apps with only metaUI's models: no metafor, Matrix or clubSandwich in the session, dependencies or bundle.
+backed <- c("metafor", "Matrix", "clubSandwich")
+moderated_fixture <- function() {
+  set.seed(12); n <- c(3, 2, 1, 4, 2, 3, 1, 2, 3, 2, 2, 1)
+  x <- data.frame(study = rep(paste("Study", seq_along(n)), n), id = sequence(n))
+  x$yi <- stats::rnorm(length(n), .3, .2)[as.integer(factor(x$study, levels = unique(x$study)))] + stats::rnorm(nrow(x), 0, .15)
+  x$vi <- stats::runif(nrow(x), .01, .05); x$label <- "effect"
+  x$grp <- factor(rep(c("a", "b", "c"), length.out = length(n))[as.integer(factor(x$study, levels = unique(x$study)))])
+  x$year <- rep(2001:2012, n)
+  prepared(x, filters = c(Group = "grp", Year = "year"), direction = "positive")
+}
+
+test_that("an app with only metaUI's models never loads metafor, Matrix, clubSandwich, weightr, ggplot2 or dplyr", {
+  skip_on_cran(); skip_without_app_packages()
+  app <- build_fixture_app(moderated_fixture(), "Pure")
+  deps <- utils::read.csv(file.path(app, "dependencies.csv"), stringsAsFactors = FALSE)$package
+  expect_length(intersect(deps, c(backed, "weightr")), 0L)
+  expect_false(any(grepl(paste(backed, collapse = "|"), readLines(file.path(app, "global.R")))))
+  if (requireNamespace("renv", quietly = TRUE)) {
+    found <- local({
+      old <- Sys.getlocale("LC_COLLATE"); on.exit(suppressWarnings(Sys.setlocale("LC_COLLATE", old)), add = TRUE)
+      unique(renv::dependencies(app, quiet = TRUE, progress = FALSE)$Package)
+    })
+    expect_length(intersect(found, c(backed, "weightr")), 0L)
+  }
+  inputs <- tempfile(fileext = ".rds"); on.exit(unlink(inputs), add = TRUE)
+  saveRDS(default_inputs(local_app(app)), inputs)
+  res <- run_clean(c(
+    "options(shiny.useragg = FALSE)",
+    sprintf("setwd(%s)", deparse(app)),
+    "env <- new.env(parent = globalenv()); suppressMessages(sys.source('global.R', env))",
+    "out <- list()",
+    sprintf("inputs <- readRDS(%s)", deparse(inputs)),
+    "shiny::testServer(env$server, {",
+    "  do.call(session$setInputs, c(inputs, list(metaui_tabs = 'Summary', go = 1)))",
+    "  out$summary <<- estimatesfiltered()",
+    "  out$heterogeneity <<- output$heterogeneity",
+    "  session$setInputs(metaui_tabs = 'Forest plot'); out$forest <<- output$forest_panel",
+    "  session$setInputs(metaui_tabs = 'Moderation', moderator = 'metaUI__filter_Group')",
+    "  out$categorical <<- moderator_fit(); out$cat_table <<- output$moderation_table",
+    "  session$setInputs(moderator = 'metaUI__filter_Year')",
+    "  out$numeric <<- moderator_fit(); out$num_plot <<- output$moderation_plot",
+    "  session$setInputs(metaui_tabs = 'Outlier diagnostics'); out$loo <<- loo_result(); out$loo_panel <<- output$loo_panel",
+    "  session$setInputs(metaui_tabs = 'Publication bias'); out$funnel <<- output$funnel; out$eggers <<- output$eggers",
+    "  out$ns <<- loadedNamespaces()",
+    "})",
+    "out"))
+  expect_length(intersect(res$ns, c(backed, "weightr", "ggplot2", "dplyr")), 0L)
+  expect_true(all(res$summary$status[res$summary$Model %in% c("Random-Effects Multilevel Model", "Trim-and-fill")] == "ok"))
+  expect_true(all(grepl("cluster-robust standard errors by study (CR2)", c(res$categorical$moderation_text, res$numeric$moderation_text), fixed = TRUE)))
+  expect_true(is.null(res$loo$error))
+  expect_true(nchar(res$funnel$src) > 1000)
+  # The same Summary as metafor's model gives.
+  d <- moderated_fixture()
+  ref <- metafor::rma.mv(metaUI__effect_size, metafor::vcalc(metaUI__variance, cluster = metaUI__study_id, obs = metaUI__effect_id, rho = .6, data = d),
+    random = ~ 1 | metaUI__study_id/metaUI__effect_id, data = d, test = "t", dfs = "contain")
+  row <- res$summary[res$summary$Model == "Random-Effects Multilevel Model", ]
+  expect_equal(c(row$es, row$LCL, row$UCL), c(as.numeric(ref$b), ref$ci.lb, ref$ci.ub), tolerance = 1e-6)
+})
+
+test_that("apps with effects from 2x2 counts or the authors' own models keep metafor", {
+  skip_on_cran(); skip_without_app_packages()
+  expect_length(intersect(app_dependencies(slim = TRUE), backed), 0L)
+  expect_true(all(backed %in% app_dependencies(slim = FALSE)))
+  expect_true(all(backed %in% app_dependencies(slim = TRUE, backed = TRUE)))
+  set.seed(1)
+  counts <- data.frame(study = paste("Study", 1:6), ai = stats::rpois(6, 10) + 1, n1i = 40, ci = stats::rpois(6, 8) + 1, n2i = 40)
+  counts$bi <- counts$n1i - counts$ai; counts$di <- counts$n2i - counts$ci
+  for (measure in c("OR", "RR")) {
+    d <- prepare_data(counts, "study", es_type = measure, counts = c(ai = "ai", bi = "bi", ci = "ci", di = "di"), direction = "unspecified")
+    app <- build_fixture_app(d, measure, options = list(opening_results = FALSE))
+    deps <- utils::read.csv(file.path(app, "dependencies.csv"), stringsAsFactors = FALSE)$package
+    expect_true("metafor" %in% deps, info = measure)
+  }
+  custom <- metaui_model("Author RE", fit = metafor::rma(yi = metaUI__effect_size, vi = metaUI__variance, data = df), extract = "rma")
+  app <- build_fixture_app(prepared(), "Custom", models = custom, options = list(opening_results = FALSE))
+  expect_true(all(backed %in% utils::read.csv(file.path(app, "dependencies.csv"), stringsAsFactors = FALSE)$package))
+})
+
+test_that("exported R code of a default app reproduces the Summary in a clean R session without metaUI or metafor", {
+  skip_on_cran(); skip_without_app_packages()
+  d <- moderated_fixture()
+  app <- build_fixture_app(d, "Export", options = list(opening_results = FALSE))
+  env <- local_app(app)
+  dir <- tempfile("metaui-export-"); dir.create(dir); on.exit(unlink(dir, recursive = TRUE), add = TRUE)
+  shiny::testServer(env$server, {
+    init <- default_inputs(env); init$sesoi <- .2
+    do.call(session$setInputs, c(init, list(go = 1)))
+    table <- estimatesfiltered()
+    script <- copy_download(output$executeCodeDownload, dir, "analysis.R")
+    workbook <- copy_download(output$executeDownload, dir, "analysis-metaUIdata.xlsx")
+    expect_true(any(grepl("metaUI_che_reml <- function", readLines(script), fixed = TRUE)))
+    expect_true(any(grepl("checked against metafor 5.2.1", readLines(script), fixed = TRUE)))
+    result <- run_exports(list(list(dir = dir, script = script, workbook = workbook)))[[1]]
+    expect_reproduces(result, table)
+  })
+})

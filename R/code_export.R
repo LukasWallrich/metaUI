@@ -223,7 +223,12 @@ metaUI_reproduction_code <- function(format = c("R", "qmd"), applied, filters, s
       " (adapted from weightr 2.0.2 by Kathleen M. Coburn and Jack L. Vevea, GPL-2 | GPL-3; modified for metaUI on 10 December 2026 and distributed under GPL-3 — see https://www.gnu.org/licenses/gpl-3.0.txt), so weightr is not needed;",
       " unlike weightr, it stops when an optimisation fails, a Hessian is not positive definite or a selection weight reaches its bound."),
     metaUI_egger = " metaUI_egger() computes Egger's regression test as metafor::regtest(model = \"lm\") does (checked against metafor 5.2.1).",
-    metaUI_rma_uni_fast = " metaUI_rma_uni_fast() fits ML and REML random-effects models as metafor::rma.uni() does (checked against metafor 5.2.1).")
+    metaUI_rma_uni_fast = " metaUI_rma_uni_fast() fits ML and REML random-effects models as metafor::rma.uni() does (checked against metafor 5.2.1).",
+    metaUI_che_reml = paste0(" metaUI_che_reml() fits the correlated and hierarchical effects model by REML as metafor::rma.mv()",
+      " with a vcalc() covariance and random = ~ 1 | study/effect does (checked against metafor 5.2.1); it stops rather than",
+      " report a fit whose optimum it cannot certify."),
+    metaUI_che_cr2 = paste0(" metaUI_che_cr2() computes CR2 cluster-robust standard errors with Satterthwaite degrees of freedom and",
+      " the HTZ Wald test as clubSandwich (via metafor::robust(clubSandwich = TRUE)) does (checked against clubSandwich 0.7.0)."))
   pcurve_note <- paste0(pcurve_note, paste(reference_notes[intersect(names(reference_notes), names(helpers))], collapse = ""))
 
   upload <- settings$upload
