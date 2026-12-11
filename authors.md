@@ -19,19 +19,27 @@
 - **Robbie C.M. van Aert**. Contributor, copyright holder.  
   Author of the ML p-uniform\* code adapted from the puniform package
 
+- **Kathleen M. Coburn**. Contributor, copyright holder.  
+  Author of the selection-model likelihood adapted from the weightr
+  package
+
+- **Jack L. Vevea**. Contributor, copyright holder.  
+  Author of the selection-model likelihood adapted from the weightr
+  package
+
 ## Citation
 
 Source:
 [`DESCRIPTION`](https://github.com/LukasWallrich/metaUI/blob/main/DESCRIPTION)
 
 Wallrich L, Röseler L (2026). *metaUI: Create 'Shiny' Apps for the
-Exploration of Meta-Analytic Datasets*. R package version 0.2.0.9046,
+Exploration of Meta-Analytic Datasets*. R package version 0.2.0.9047,
 <https://lukaswallrich.github.io/metaUI/>.
 
     @Manual{,
       title = {metaUI: Create 'Shiny' Apps for the Exploration of Meta-Analytic Datasets},
       author = {Lukas Wallrich and Lukas Röseler},
       year = {2026},
-      note = {R package version 0.2.0.9046},
+      note = {R package version 0.2.0.9047},
       url = {https://lukaswallrich.github.io/metaUI/},
     }

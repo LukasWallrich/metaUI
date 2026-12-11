@@ -1,5 +1,41 @@
 # Changelog
 
+## metaUI 0.2.0.9047
+
+- The Hedges-Vevea selection model among the default models is fitted by
+  metaUI’s own `metaUI_weightfunct_fit()` instead of
+  [`weightr::weightfunct()`](https://rdrr.io/pkg/weightr/man/weightfunct.html),
+  so Summary no longer loads weightr and, through it, ggplot2 and scales
+  (about 75 MiB of memory and 0.7 s when first loaded, measured after
+  metafor). Estimates, standard errors and intervals are identical to
+  weightr 2.0.2 (same likelihood, starting values, bounds and
+  optimiser), and its warnings about empty or sparse p-value intervals
+  are kept. A fit is now reported as failed, without an interval, when
+  either optimisation does not converge (for example optim code 52, an
+  abnormal line search), when a Hessian is not positive definite or
+  gives a non-finite standard error, or when the selection weight
+  reaches its lower bound of 0.01; weightr reports estimates and Wald
+  intervals in these cases. In simulations, about 4% of fits that
+  weightr completed with finite standard errors are now failed, mostly
+  for code 52. The default row reads the estimate as `mod$est` and its
+  intervals from `mod$ci.lb`, `mod$ci.ub` and `mod$se`. Apps with only
+  metaUI’s models no longer list or bundle weightr; apps whose models
+  call
+  [`weightr::weightfunct()`](https://rdrr.io/pkg/weightr/man/weightfunct.html)
+  themselves, and apps with the authors’ own `models.R`, still list it,
+  and such rows still run weightr.
+- Egger’s test (funnel plot, trim-and-fill side) is computed directly by
+  weighted least squares, bit for bit as
+  `metafor::regtest(model = "lm")` computes it, instead of through
+  [`metafor::rma.uni()`](https://wviechtb.github.io/metafor/reference/rma.uni.html)
+  and
+  [`metafor::regtest()`](https://wviechtb.github.io/metafor/reference/regtest.html).
+  It now stops with a clear message for non-positive or non-finite
+  standard errors (negative standard errors were previously treated as
+  positive).
+- Exported R and Quarto code copies these functions and names the
+  package versions they were checked against.
+
 ## metaUI 0.2.0.9046
 
 - Apps whose models are all metaUI’s own (unchanged rows of

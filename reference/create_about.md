@@ -17,6 +17,7 @@ create_about(
   puniform = FALSE,
   robumeta = FALSE,
   slim = FALSE,
+  weightr = FALSE,
   bit64 = FALSE
 )
 ```
@@ -73,6 +74,11 @@ create_about(
 
   Does the app run without the tidyverse (only metaUI's models)? If so,
   the default list leaves those packages out.
+
+- weightr:
+
+  Does author model code use weightr directly? If so, the default list
+  includes it (as it does for any app that is not slim).
 
 - bit64:
 
