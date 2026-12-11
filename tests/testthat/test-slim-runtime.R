@@ -464,6 +464,52 @@ test_that("metaUI_restore_columns preserves distinct IDs (epsilon, separator, PO
     metaUI__effect_size = c(0.1, 0.2), author_tag = c("eps0", "eps1"), stringsAsFactors = FALSE
   )
   expect_identical(metaUI:::metaUI_restore_columns(full_num[2L, 1:3, drop = FALSE], full_num)$author_tag, "eps1")
+  # Two-process integer64 test: build fixture with bit64 in this process, then load & export in a fresh R
+  # subprocess where bit64 is NOT loaded, verifying exact decimal text ("42", "9007199254740993") in CSV & XLSX.
+  if (requireNamespace("bit64", quietly = TRUE) && requireNamespace("writexl", quietly = TRUE) && requireNamespace("readxl", quietly = TRUE)) {
+    skip_on_cran(); skip_without_app_packages()
+    raw64 <- data.frame(
+      study = c("S1", "S1", "S2", "S2", "S3", "S3"),
+      eff = bit64::as.integer64(c("42", "9007199254740992", "9007199254740993", "9223372036854775807", "-9007199254740993", "0")),
+      d = c(0.1, 0.2, 0.3, 0.4, 0.5, 0.6),
+      vi = rep(0.05, 6L),
+      grp = c("keep", "drop", "keep", "drop", "drop", "drop"),
+      note = c("n42", "n53_0", "n53_1", "nmax", "nneg", "n0"),
+      stringsAsFactors = FALSE
+    )
+    d64 <- prepare_data(raw64, "study", "d", variance = "vi", es_id = "eff", filters = c(grp = "grp"), direction = "positive")
+    app64 <- build_fixture_app(d64, "Int64SlimApp", models = metaui_default_models()[1:2, ], options = list(opening_results = FALSE))
+    child <- tempfile(fileext = ".R"); out_rds <- tempfile(fileext = ".rds")
+    on.exit(unlink(c(child, out_rds)), add = TRUE)
+    writeLines(c(
+      sprintf('.libPaths(%s)', paste(deparse(.libPaths()), collapse = "")),
+      sprintf('setwd(%s)', deparse(app64)),
+      'env <- new.env(parent = globalenv())',
+      'source("global.R", local = env)',
+      'bit64_loaded <- "bit64" %in% loadedNamespaces()',
+      'srv_fn <- source("server.R", local = new.env(parent = env))$value',
+      'res <- list()',
+      'shiny::testServer(srv_fn, {',
+      '  session$setInputs(go = 1, metaUI__filter_grp = "keep", outliers_z_scores = c(-10, 10))',
+      '  ex <- selected_export()',
+      '  csv_f <- tempfile(fileext = ".csv"); xlsx_f <- tempfile(fileext = ".xlsx")',
+      '  utils::write.csv(ex, csv_f, row.names = FALSE)',
+      '  writexl::write_xlsx(list(selected_data = ex), xlsx_f)',
+      '  csv_back <- utils::read.csv(csv_f, colClasses = "character")',
+      '  xlsx_back <- as.data.frame(readxl::read_xlsx(xlsx_f))',
+      '  res <<- list(bit64_loaded = bit64_loaded, csv_id = csv_back$effect_id, csv_note = csv_back$note, xlsx_id = as.character(xlsx_back$effect_id), xlsx_note = as.character(xlsx_back$note))',
+      '})',
+      sprintf('saveRDS(res, %s)', deparse(out_rds))
+    ), child)
+    st64 <- system2(metaUI:::metaUI_bg_rscript(), c("--vanilla", shQuote(child)), stdout = TRUE, stderr = TRUE)
+    expect_true(file.exists(out_rds), info = paste(st64, collapse = "\n"))
+    got <- readRDS(out_rds)
+    expect_false(got$bit64_loaded)
+    expect_identical(got$csv_id, c("42", "9007199254740993"))
+    expect_identical(got$csv_note, c("n42", "n53_1"))
+    expect_identical(got$xlsx_id, c("42", "9007199254740993"))
+    expect_identical(got$xlsx_note, c("n42", "n53_1"))
+  }
 })
 
 test_that("slim background worker runs without dplyr, shared-cache hit wakes bg_poll, and slim arg does not fail", {

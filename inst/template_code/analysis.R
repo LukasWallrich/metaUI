@@ -3314,11 +3314,43 @@ metaUI_double_zero_text <- function(built) {
 # plain data frame with the same attributes; apps with the authors' own models analyse every column,
 # since their code may read any of them. Both are marked as the published data (metaUI_is_builtin),
 # which uploads never are.
+# Exact signed 64-bit integer (bit64::integer64) to decimal character conversion in pure R so slim
+# apps never depend on bit64 being loaded and never corrupt integer64 values into subnormal doubles.
+metaUI_int64_to_char <- function(x) {
+  n <- length(x)
+  if (!n) return(character())
+  raws <- matrix(as.integer(writeBin(unclass(as.double(x)), raw(), size = 8L, endian = .Platform$endian)), nrow = 8L)
+  if (.Platform$endian == "big") raws <- raws[8:1, , drop = FALSE]
+  vapply(seq_len(n), function(j) {
+    b <- raws[, j]
+    if (b[8L] == 128L && all(b[1:7] == 0L)) return(NA_character_)
+    neg <- b[8L] >= 128L
+    if (neg) {
+      b <- 255L - b; carry <- 1L
+      for (k in 1:8) { s <- b[k] + carry; b[k] <- s %% 256L; carry <- s %/% 256L }
+    }
+    rem_digits <- character()
+    while (any(b > 0L)) {
+      rem <- 0
+      for (k in 8:1) { cur <- rem * 256 + b[k]; b[k] <- floor(cur / 1e9); rem <- cur - b[k] * 1e9 }
+      rem_digits <- c(sprintf("%09.0f", rem), rem_digits)
+    }
+    s <- if (!length(rem_digits)) "0" else sub("^0+(?=.)", "", paste(rem_digits, collapse = ""), perl = TRUE)
+    if (neg) paste0("-", s) else s
+  }, character(1))
+}
+
 metaUI_app_data <- function(full, slim = TRUE) {
   attr(full, "metaUI_is_builtin") <- TRUE
   if (!isTRUE(slim)) return(list(full = full, data = full))
   # Without the tibble package loaded, a tibble would behave as a data frame anyway; make that explicit.
+  # Convert bit64::integer64 columns in pure R before subsetting so base `[.data.frame` never strips
+  # the class into subnormal doubles when bit64 is unloaded.
   class(full) <- "data.frame"
+  for (j in which(vapply(full, inherits, logical(1), "integer64"))) {
+    s <- metaUI_int64_to_char(full[[j]])
+    full[[j]] <- if (startsWith(names(full)[j], "metaUI__filter_")) as.numeric(s) else s
+  }
   data <- full[grepl("^metaUI__", names(full))]
   extra <- setdiff(names(attributes(full)), c("names", "row.names", "class"))
   attributes(data)[extra] <- attributes(full)[extra]
@@ -3344,7 +3376,7 @@ metaUI_restore_columns <- function(df, full) {
         out[is.na(v)] <- "t:NA"
         out
       } else if (inherits(v, "integer64")) {
-        s <- as.character(v)
+        s <- metaUI_int64_to_char(v)
         out <- paste0("i64:", s)
         out[is.na(s)] <- "i64:NA"
         out
@@ -3384,6 +3416,7 @@ metaUI_selected_data <- function(df, source = df, built = source) {
   if (is.null(built)) built <- source
   has_values <- function(col) col %in% names(df) && (any(!is.na(df[[col]])) || (col %in% names(source) && any(!is.na(source[[col]]))))
   flatten_col <- function(v) {
+    if (inherits(v, "integer64")) return(metaUI_int64_to_char(v))
     if (is.matrix(v) || is.data.frame(v)) {
       m <- as.matrix(v)
       if (!nrow(m)) return(character())
@@ -3395,7 +3428,8 @@ metaUI_selected_data <- function(df, source = df, built = source) {
     }
     v
   }
-  cols <- list(study = df$metaUI__study_id, effect_id = df$metaUI__effect_id)
+  id_col <- function(v) if (inherits(v, "integer64")) metaUI_int64_to_char(v) else v
+  cols <- list(study = id_col(df$metaUI__study_id), effect_id = id_col(df$metaUI__effect_id))
   if (has_values("metaUI__es_label")) cols$effect_label <- df$metaUI__es_label
   if (has_values("metaUI__article_label")) cols$source <- df$metaUI__article_label
   es_type <- as.character(source$metaUI__es_type[1])
