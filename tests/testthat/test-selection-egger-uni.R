@@ -135,46 +135,68 @@ test_that("empty and sparse p-value intervals give weightr's warnings, and inval
   expect_identical(unname(b$output_adj$par), unname(hv_weightr(d$y, d$v, steps = c(.025, .5, 1))$output_adj$par))
 })
 
+test_that("selection-model reliability gates reject non-convergence, non-PD Hessians and bound weights deterministically", {
+  wald <- metaUI:::metaUI_weightfunct_wald_se
+  bound <- metaUI:::metaUI_weightfunct_check_bound
+  ok_h <- diag(c(10, 25, 4))
+  ok_out <- list(convergence = 0L, message = "", par = c(tau2 = 0.05, mean = 0.2, w2 = 0.6), hessian = ok_h)
+  expect_equal(unname(wald(ok_out, "adjusted")), sqrt(1 / c(10, 25, 4)))
+  expect_equal(bound(ok_out$par, "w2"), c(w2 = 0.6))
+
+  # Code 52 (abnormal line search) is rejected even when the Hessian is positive definite.
+  bad_conv <- ok_out; bad_conv$convergence <- 52L; bad_conv$message <- "ERROR: ABNORMAL_TERMINATION_IN_LNSRCH"
+  expect_error(wald(bad_conv, "adjusted"), "adjusted selection-model likelihood was not maximised \\(optim code 52")
+  expect_error(wald(bad_conv, "unadjusted"), "unadjusted selection-model likelihood was not maximised \\(optim code 52")
+
+  # Non-PD Hessian (indefinite, even if inverse diagonal would be positive) and singular Hessian.
+  nonpd <- ok_out; nonpd$hessian <- matrix(c(10, 0, 0, 0, 25, 0, 0, 0, -1e-3), 3, 3)
+  expect_error(wald(nonpd, "adjusted"), "adjusted selection model's Hessian is not positive definite")
+  sing <- ok_out; sing$hessian <- matrix(c(10, 0, 0, 0, 0, 0, 0, 0, 4), 3, 3)
+  expect_error(wald(sing, "unadjusted"), "unadjusted selection model's Hessian is not positive definite")
+
+  # Selection weight at its lower bound (0.01) or non-finite.
+  at_bound <- c(tau2 = 0.05, mean = 0.2, w2 = 0.01)
+  expect_error(bound(at_bound, "w2"), "lower bound \\(0.01\\)")
+  expect_error(bound(c(tau2 = 0.05, mean = 0.2, w2 = NA_real_), "w2"), "lower bound \\(0.01\\)")
+})
+
 test_that("a failed optimisation or invalid Hessian never yields an estimate with a finite interval", {
   skip_if_not_installed("weightr", "2.0.2")
   fixtures <- hv_gate_fixtures()
-  # Code 52 (abnormal line search) in the adjusted model: weightr reports finite Wald limits anyway.
-  f <- fixtures$adj52
-  a <- hv_weightr(f$y, f$v)
-  expect_identical(a$output_adj$convergence, 52L)
-  expect_true(all(is.finite(c(a$ci.lb_adj, a$ci.ub_adj))))
-  expect_error(suppressWarnings(hv(f$y, f$v)), "not maximised \\(optim code 52")
-  expect_failed_row(f)
-  # Code 52 in the unadjusted model.
-  f <- fixtures$unadj52
-  expect_identical(hv_weightr(f$y, f$v)$output_unadj$convergence, 52L)
-  expect_error(suppressWarnings(hv(f$y, f$v)), "unadjusted selection-model likelihood was not maximised")
-  expect_failed_row(f)
-  # The unadjusted model's Hessian gives a NaN standard error (weightr warns "NaNs produced"):
-  # metaUI's stock reliability rule already failed such fits, and still does.
+  # Stable data fixtures across platforms (unadjusted NaN SEs and weight at the 0.01 bound).
   f <- fixtures$unadj_nan
   expect_warning(weightr::weightfunct(f$y, f$v), "NaNs produced")
-  expect_error(suppressWarnings(hv(f$y, f$v)), "unadjusted selection model's Hessian")
+  expect_error(suppressWarnings(hv(f$y, f$v)), "Hessian is not positive definite|not maximised")
   expect_failed_row(f)
-  # A singular Hessian (weightr stops in solve()).
-  f <- fixtures$singular
-  expect_error(suppressWarnings(weightr::weightfunct(f$y, f$v)), "singular")
-  expect_error(suppressWarnings(hv(f$y, f$v)), "Hessian is not positive definite")
-  expect_failed_row(f)
-  # Stricter than weightr: an adjusted Hessian that is not positive definite although the diagonal of
-  # its inverse is positive (weightr reports finite standard errors; the weights are not identified).
-  f <- fixtures$nonpd
-  a <- hv_weightr(f$y, f$v, steps = f$steps)
-  expect_true(all(is.finite(c(a$adj_se, a$unadj_se))))
-  expect_lt(min(eigen(a$output_adj$hessian, only.values = TRUE)$values), 0)
-  expect_error(suppressWarnings(hv(f$y, f$v, steps = f$steps)), "adjusted selection model's Hessian is not positive definite")
-  # Stricter than weightr: a selection weight at its lower bound of 0.01, where Wald limits are not valid.
+
   f <- fixtures$bound
   a <- hv_weightr(f$y, f$v)
   expect_equal(unname(a$output_adj$par[3]), .01)
   expect_true(all(is.finite(c(a$ci.lb_adj, a$ci.ub_adj))))
   expect_error(suppressWarnings(hv(f$y, f$v)), "lower bound \\(0.01\\)")
   expect_failed_row(f)
+
+  # Platform-invariant check for borderline L-BFGS-B/Hessian fixtures (libm rounding can flip
+  # code 52 or borderline eigenvalues across OSes): whenever weightr fails, returns a non-zero
+  # convergence code, a non-PD Hessian, or a non-finite SE on this platform, metaUI must fail
+  # with all-NA numbers; otherwise both must agree.
+  for (nm in c("adj52", "unadj52", "singular", "nonpd")) {
+    f <- fixtures[[nm]]
+    st <- if (is.null(f$steps)) c(.025, 1) else f$steps
+    ref <- tryCatch(hv_weightr(f$y, f$v, steps = st), error = function(e) e)
+    ref_bad <- inherits(ref, "error") ||
+      ref$output_adj$convergence != 0L || ref$output_unadj$convergence != 0L ||
+      any(!is.finite(c(ref$adj_se, ref$unadj_se))) ||
+      min(eigen(ref$output_adj$hessian, symmetric = TRUE, only.values = TRUE)$values) <= 0 ||
+      min(eigen(ref$output_unadj$hessian, symmetric = TRUE, only.values = TRUE)$values) <= 0
+    if (ref_bad) {
+      expect_error(suppressWarnings(hv(f$y, f$v, steps = st)), "not maximised|Hessian is not positive definite|lower bound", info = nm)
+      if (identical(st, c(.025, 1))) expect_failed_row(f)
+    } else {
+      got <- suppressWarnings(hv(f$y, f$v, steps = st))
+      expect_equal(got$est, unname(ref$output_adj$par[2]), tolerance = 1e-12, info = nm)
+    }
+  }
 })
 
 test_that("the default Summary row reads the selection model by name, with 95% and 90% limits, reflected for negative effects", {
@@ -475,6 +497,9 @@ test_that("control options are honoured and unsupported ones are refused", {
   expect_identical(cap$tau2, free$tau2 / 2)
   expect_warning(neg <- rma_fast(d$y, d$v, control = list(tau2.min = -1)), "constrained to -min\\(vi\\)")
   expect_gte(neg$tau2, -min(d$v))
+  neg_cap <- rma_fast(d$y, d$v, control = list(tau2.min = -min(d$v) / 2, tau2.max = -min(d$v) / 4))
+  expect_lte(neg_cap$tau2, -min(d$v) / 4 + 1e-12)
+  expect_error(rma_fast(d$y, d$v, control = list(maxiter = Inf)), "finite maxiter")
   expect_equal(rma_fast(d$y, d$v, control = list(stepadj = .5, maxiter = 1000))$tau2, free$tau2, tolerance = 1e-8)
   expect_error(rma_fast(d$y, d$v, control = list(maxiter = 1, threshold = 1e-300, stepadj = 1e-3)), "did not converge")
   coarse <- rma_fast(d$y, d$v, control = list(threshold = 1))

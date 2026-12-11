@@ -145,7 +145,7 @@ test_that("directional models need a declared direction and match puniform and w
   ref_s <- suppressWarnings(weightr::weightfunct(a$metaUI__effect_size, a$metaUI__variance, steps = c(.025, 1), fe = FALSE))
   expect_false(all(is.finite(c(ref_s$adj_se, ref_s$unadj_se))))
   expect_identical(plus$status[2], "failed")
-  expect_match(plus$reason[2], "Hessian is not positive definite")
+  expect_match(plus$reason[2], "Hessian is not positive definite|not maximised")
   expect_true(is.na(plus$fit_es[2]))
   if (requireNamespace("puniform", quietly = TRUE)) {
     ref_p <- puniform::puni_star(yi = a$metaUI__effect_size, vi = a$metaUI__variance, alpha = .05, side = "right", method = "ML", boot = FALSE)

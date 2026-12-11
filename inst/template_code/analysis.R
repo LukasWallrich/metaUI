@@ -292,8 +292,9 @@ metaUI_rma_uni_fast <- function(y, v, X = NULL, method = c("REML", "ML"), test =
   }
   con <- list(tau2.min = 0, tau2.max = Inf, threshold = 1e-10, maxiter = 100L, stepadj = 1)
   for (name in names(control)) con[[name]] <- number(control[[name]], name)
-  if (!(con$threshold > 0) || !(con$maxiter >= 1) || !(con$stepadj > 0) || !(con$tau2.max > con$tau2.min))
-    stop("control needs threshold > 0, maxiter >= 1, stepadj > 0 and tau2.max > tau2.min.", call. = FALSE)
+  if (!is.finite(con$threshold) || !(con$threshold > 0) || !is.finite(con$maxiter) || !(con$maxiter >= 1) ||
+      !is.finite(con$stepadj) || !(con$stepadj > 0) || !(con$tau2.max > con$tau2.min))
+    stop("control needs finite threshold > 0, finite maxiter >= 1, finite stepadj > 0 and tau2.max > tau2.min.", call. = FALSE)
   y <- as.numeric(y); v <- as.numeric(v)
   if (length(y) != length(v)) stop("y and v must have the same length.", call. = FALSE)
   if (is.data.frame(X)) X <- as.matrix(X)
@@ -383,8 +384,8 @@ metaUI_rma_uni_fast <- function(y, v, X = NULL, method = c("REML", "ML"), test =
   hi <- min(hi_cap, 10 * max(diff(range(ys))^2, max(vs)) * k / (k - p + 1))
   tiny <- max(min(vs), 1e-300) * 1e-10
   make_grid <- function(hi) {
-    pos <- exp(seq(log(max(tiny, lo_eval, hi * 1e-16)), log(hi), length.out = 200L))
-    neg <- if (lo_eval < 0) seq(lo_eval, 0, length.out = 25L) else lo_eval
+    pos <- if (hi > 0) exp(seq(log(max(tiny, lo_eval, hi * 1e-16)), log(hi), length.out = 200L)) else numeric()
+    neg <- if (lo_eval < 0) seq(lo_eval, min(0, hi), length.out = 25L) else lo_eval
     sort(unique(c(neg, if (lo_eval <= 0 && hi >= 0) 0, pos[pos > lo_eval & pos <= hi])))
   }
   grid <- make_grid(hi)
@@ -398,16 +399,27 @@ metaUI_rma_uni_fast <- function(y, v, X = NULL, method = c("REML", "ML"), test =
   n <- length(grid)
   peaks <- which(is.finite(lls) & lls >= c(-Inf, lls[-n]) & lls >= c(lls[-1], -Inf))
   if (!length(peaks)) stop("The (restricted) likelihood could not be evaluated.", call. = FALSE)
-  # Refine each peak: Brent within its bracket, then Fisher scoring to the threshold.
+  # Refine each peak: Brent within its bracket, then safeguarded Fisher scoring to the threshold.
   polish <- function(t0) {
     t <- t0
-    for (iter in seq_len(con$maxiter)) {
+    for (iter in seq_len(as.integer(con$maxiter))) {
       pr <- profile(t, full = TRUE)
       adj <- if (method == "ML") (pr$yPPy - sum(pr$w)) / sum(pr$w^2) else (pr$yPPy - pr$trP) / pr$trPP
       adj <- adj * con$stepadj
       if (!is.finite(adj)) adj <- 0
       if (t + adj < lo_eval) adj <- lo_eval - t
       if (t + adj > hi) adj <- hi - t
+      # Backtrack only on a real likelihood drop (above floating-point noise near the peak) to prevent oscillation.
+      if (abs(adj) > con$threshold) {
+        ll_tol <- 1e-11 * max(1, abs(pr$ll))
+        if (ll_at(t + adj) < pr$ll - ll_tol) {
+          step <- adj; halves <- 0L
+          while (halves < 15L && ll_at(t + step) < pr$ll - ll_tol) {
+            step <- step * 0.5; halves <- halves + 1L
+          }
+          if (ll_at(t + step) >= pr$ll - ll_tol) adj <- step
+        }
+      }
       t <- t + adj
       if (abs(adj) <= con$threshold) return(list(t = t, iter = iter))
     }
@@ -556,6 +568,27 @@ metaUI_egger <- function(y, se) {
 # The adjusted mean and its 95% Wald interval are `est`, `se`, `ci.lb` and `ci.ub`; weightr's
 # `output_adj`, `output_unadj`, `adj_est`, `adj_se`, `ci.lb_adj` and related parts are kept, with named
 # parameters (tau2, mean, w2, ...).
+# Reliability gates for metaUI_weightfunct_fit(), split out so they can be tested deterministically
+# on synthetic optim outputs independent of platform libm rounding.
+metaUI_weightfunct_wald_se <- function(out, label) {
+  if (!is.list(out) || !identical(as.integer(out$convergence), 0L))
+    stop("The ", label, " selection-model likelihood was not maximised (optim code ", out$convergence,
+      if (!is.null(out$message) && nzchar(out$message)) paste0(": ", out$message), "). Do not interpret its estimate or interval.", call. = FALSE)
+  h <- out$hessian
+  pd <- is.matrix(h) && nrow(h) == ncol(h) && all(is.finite(h)) && !inherits(tryCatch(chol(h), error = function(e) e), "error")
+  se <- if (pd) suppressWarnings(sqrt(diag(solve(h)))) else NA_real_
+  if (!pd || any(!is.finite(se)))
+    stop("Unreliable fit: the ", label, " selection model's Hessian is not positive definite, so its standard errors could not be computed. Do not interpret its estimate or interval.", call. = FALSE)
+  stats::setNames(se, names(out$par))
+}
+
+metaUI_weightfunct_check_bound <- function(par, weight_names, bound = 0.01, tol = 1e-8) {
+  weights <- par[weight_names]
+  if (any(!is.finite(weights)) || any(weights <= bound + tol))
+    stop("Unreliable fit: a selection weight sits at its lower bound (", bound, "), where Wald intervals are not valid. Do not interpret its estimate or interval.", call. = FALSE)
+  weights
+}
+
 metaUI_weightfunct_fit <- function(effect, v, steps = c(0.025, 1), fe = FALSE) {
   if (!is.logical(fe) || length(fe) != 1L || is.na(fe)) stop("fe must be TRUE or FALSE.", call. = FALSE)
   if (length(effect) != length(v))
@@ -620,22 +653,9 @@ metaUI_weightfunct_fit <- function(effect, v, steps = c(0.025, 1), fe = FALSE) {
     adj <- stats::optim(par = stats::setNames(start, c("tau2", "mean", weight_names)), fn = neglike_adj,
       lower = c(0, -Inf, rep(0.01, nsteps - 1L)), method = "L-BFGS-B", hessian = TRUE)
   }
-  wald_se <- function(out, label) {
-    if (out$convergence != 0L)
-      stop("The ", label, " selection-model likelihood was not maximised (optim code ", out$convergence,
-        if (!is.null(out$message) && nzchar(out$message)) paste0(": ", out$message), "). Do not interpret its estimate or interval.", call. = FALSE)
-    h <- out$hessian
-    pd <- all(is.finite(h)) && !inherits(tryCatch(chol(h), error = function(e) e), "error")
-    se <- if (pd) suppressWarnings(sqrt(diag(solve(h)))) else NA_real_
-    if (!pd || any(!is.finite(se)))
-      stop("Unreliable fit: the ", label, " selection model's Hessian is not positive definite, so its standard errors could not be computed. Do not interpret its estimate or interval.", call. = FALSE)
-    stats::setNames(se, names(out$par))
-  }
-  unadj_se <- wald_se(unadj, "unadjusted")
-  adj_se <- wald_se(adj, "adjusted")
-  weights <- adj$par[weight_names]
-  if (any(weights <= 0.01 + 1e-8))
-    stop("Unreliable fit: a selection weight sits at its lower bound (0.01), where Wald intervals are not valid. Do not interpret its estimate or interval.", call. = FALSE)
+  unadj_se <- metaUI_weightfunct_wald_se(unadj, "unadjusted")
+  adj_se <- metaUI_weightfunct_wald_se(adj, "adjusted")
+  weights <- metaUI_weightfunct_check_bound(adj$par, weight_names)
   z <- stats::qnorm(.975)
   est <- unname(adj$par["mean"]); se <- unname(adj_se["mean"])
   list(est = est, se = se, ci.lb = est - z * se, ci.ub = est + z * se,
@@ -1237,6 +1257,8 @@ metaUI_visitor_messages <- c(
   "Bayesian analysis requires at least two studies" = "Needs at least two studies.",
   "p-value intervals contains no effect sizes" = "No studies fall in one of the p-value ranges the model compares, so its estimate is unstable.",
   "p-value intervals contains three or fewer effect sizes" = "Few studies fall in one of the p-value ranges the model compares, so its estimate may be unstable.",
+  "selection weight sits at its lower bound" = "The estimated selection weight hit its lower bound, so its interval is unreliable.",
+  "selection-model likelihood was not maximised" = "The selection-model optimiser did not converge cleanly on this selection.",
   "Unreliable fit" = "The fit is unreliable: some of its standard errors could not be computed.",
   "NaNs produced" = "Some standard errors could not be computed, a sign that the fit is unreliable.",
   "Single-level factor(s) found in 'random'" = "There is only one study, so the variance between studies cannot be estimated and is set to 0.",
