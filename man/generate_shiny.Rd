@@ -29,11 +29,14 @@ generate_shiny(
 
 \item{eff_size_type_label}{The label to be used to describe the effect size. If NA, uses \code{"Standardized mean difference"} for SMDs, \code{"Correlation r"} for correlations, and \code{"Odds ratio"} or \code{"Risk ratio"} for ratios.}
 
-\item{models}{The models to compare in the app: \code{\link[=metaui_model]{metaui_model()}} rows combined with \code{\link[dplyr:bind_rows]{dplyr::bind_rows()}}
+\item{models}{The models to compare in the app: \code{\link[=metaui_model]{metaui_model()}} rows combined with \code{\link[=rbind]{rbind()}} or \code{\link[dplyr:bind_rows]{dplyr::bind_rows()}}
 (for example with \code{\link[=metaui_default_models]{metaui_default_models()}}), a function returning them, or the path to an R file that assigns them to
 \code{models_to_run}, such as the \code{models.R} of an earlier build. A file is copied into the app as it is, so it keeps
 helper functions defined above \code{models_to_run}; it runs in the app without metaUI, so call \code{metaui_model()}
-without the \verb{metaUI::} prefix. See \code{vignette("customise_models")}.}
+without the \verb{metaUI::} prefix. See \code{vignette("customise_models")}. An app whose models are all unchanged
+rows of \code{\link[=metaui_default_models]{metaui_default_models()}} (not given as an author's file) runs without dplyr and the other tidyverse
+packages and fits only the mapped (\code{metaUI__}) columns; downloads still hold every column. Apps with the
+authors' own models, or their own \code{models.R}, attach dplyr, as earlier versions did, and fit every column.}
 
 \item{primary_model}{Optional name of the one model (a \code{name} in \code{models}) that the authors treat as their
 primary analysis. Generated apps show it first and label the other rows as explorations. If it cannot be
@@ -60,6 +63,7 @@ Inserted into About as a link (HTML).}
     \item{\code{list_packages}}{Should all packages used by the app be listed on the About page? If TRUE, it lists the packages
 used in the default configuration. To display different packages (e.g., because you added/removed models), pass
 a character vector with all packages to display.}
+    \item{\code{slim}}{Does the app run without the tidyverse (only metaUI's models)? If so, the default list leaves those packages out.}
   }}
 
 \item{options}{List of more detailed options to customise your app. They all have sensible defaults and are thus rarely needed.

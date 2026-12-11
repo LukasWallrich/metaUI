@@ -365,7 +365,7 @@ test_that("options$primary_note labels a package primary model without duplicati
     orig_plot_for <- get("forest_plot_for", envir = session$env)
     assign("forest_plot_for", function(...) {
       p <- orig_plot_for(...)
-      captured_labels[[length(captured_labels) + 1L]] <<- ggplot2::ggplot_build(p)$layout$panel_params[[1]]$y$get_labels()
+      captured_labels[[length(captured_labels) + 1L]] <<- p$data$label
       p
     }, envir = session$env)
     on.exit(assign("forest_plot_for", orig_plot_for, envir = session$env), add = TRUE)

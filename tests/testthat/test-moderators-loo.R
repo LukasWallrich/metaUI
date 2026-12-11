@@ -570,8 +570,10 @@ test_that("estimates_table_sync recovers cleanly after mid-fit Summary validatio
     init$sesoi <- 0.2
     do.call(session$setInputs, c(init, list(metaui_tabs = "Moderation", go = 1)))
     df1 <- df_filtered()
-    # Clear any pre-completed fit and simulate an active background subprocess before done.txt lands.
+    # Clear any pre-completed fit (the session's and the one its app shares across sessions) and
+    # simulate an active background subprocess before done.txt lands.
     attr(fit_cached, "clear")()
+    env$metaUI_shared_fits$clear()
     bg_state$latest <- NULL
     fake_dir <- tempfile("metaui-bg-fake-")
     dir.create(fake_dir, recursive = TRUE)

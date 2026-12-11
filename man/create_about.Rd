@@ -12,7 +12,8 @@ create_about(
   contact = "",
   list_packages = TRUE,
   meta = FALSE,
-  puniform = FALSE
+  puniform = FALSE,
+  slim = FALSE
 )
 }
 \arguments{
@@ -35,6 +36,8 @@ a character vector with all packages to display.}
 \item{meta}{Does author model code use meta? If so, the default list includes it.}
 
 \item{puniform}{Does author model code use puniform directly? If so, the default list includes it.}
+
+\item{slim}{Does the app run without the tidyverse (only metaUI's models)? If so, the default list leaves those packages out.}
 }
 \value{
 HTML code for the \code{About} panel of the Shiny app

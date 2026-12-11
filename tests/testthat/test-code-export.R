@@ -126,3 +126,61 @@ test_that("code helpers write exact numbers and collect packages and functions t
   expect_true(all(c("metaUI_puni_star_fit", "metaUI_puni_star_ll") %in% names(puni_closure)))
   expect_match(puni_closure$metaUI_puni_star_fit$text, "Robbie C\\.M\\. van Aert")
 })
+
+test_that("a slim app exports the workbook, selected data and code of an app that analyses every column", {
+  skip_on_cran(); skip_without_app_packages()
+  root <- tempfile(); dir.create(root); on.exit(unlink(root, recursive = TRUE))
+  x <- fixture(); x$study <- paste("Study", x$study)
+  x$grp <- factor(rep(c("b", "a"), 8), levels = c("b", "a"))
+  x$quality <- c(NA, seq(.2, 1, length.out = 15)); x$note <- factor(rep(c("kept", NA), 8), levels = c("kept", "other"))
+  x$alt <- x$yi * .9
+  d <- prepared(x, filters = c(Group = "grp"), direction = "positive",
+    alternatives = list(Corrected = list(es_field = "alt", variance = "vi", es_type = "SMD", justification = "Illustrative")))
+  slim <- file.path(root, "slim")
+  suppressMessages(generate_shiny(d, "Round trip", models = metaui_default_models()[1:2, ], options = list(opening_results = FALSE),
+    save_to_folder = slim, launch_app = FALSE))
+  # The same app holding every column in the data it analyses, as apps with the authors' models do.
+  full <- file.path(root, "full"); dir.create(full)
+  file.copy(list.files(slim, full.names = TRUE), full, recursive = TRUE)
+  global <- readLines(file.path(full, "global.R"))
+  writeLines(sub("metaUI_slim_runtime <- TRUE", "metaUI_slim_runtime <- FALSE", global, fixed = TRUE), file.path(full, "global.R"))
+  exports <- function(dir, run) {
+    env <- local_app(dir); dir.create(run)
+    out <- NULL
+    shiny::testServer(env$server, {
+      do.call(session$setInputs, default_inputs(env))
+      session$setInputs(metaUI__filter_Group = "a", computation = "alt1", sesoi = .2, go = 1)
+      expect_identical(attr(df_filtered(), "metaUI_computation"), "alt1")
+      out <<- list(slim = env$metaUI_slim_runtime, analysed = names(df_filtered()), rows = df_filtered()$metaUI__effect_id,
+        data = data_list(), selected = selected_export(), code = reproduction_code("R"), estimates = estimatesfiltered(),
+        script = copy_download(output$executeCodeDownload, run, "selection.R"),
+        workbook = copy_download(output$executeDownload, run, "analysis-metaUIdata.xlsx"))
+    })
+    out
+  }
+  a <- exports(slim, file.path(root, "run-slim")); b <- exports(full, file.path(root, "run-full"))
+  expect_true(a$slim && !b$slim)
+  expect_true(all(startsWith(a$analysed, "metaUI__")) && all(c("quality", "note") %in% b$analysed))
+  expect_identical(a$rows, b$rows)
+  plain <- function(x) { x <- as.data.frame(x); attributes(x) <- attributes(x)[c("names", "row.names", "class")]; x }
+  for (sheet in c("instructions", "dataset", "filters", "provenance")) expect_identical(plain(a$data[[sheet]]), plain(b$data[[sheet]]), info = sheet)
+  expect_identical(plain(a$selected), plain(b$selected))
+  # The selected rows keep the authors' columns, levels and missing values, and the chosen computation.
+  sel <- a$selected
+  expect_identical(levels(sel$note), c("kept", "other"))
+  expect_identical(as.character(sel$note), as.character(d$note[match(paste(sel$study, sel$effect_id), paste(d$metaUI__study_id, d$metaUI__effect_id))]))
+  expect_identical(sel$quality, d$quality[match(paste(sel$study, sel$effect_id), paste(d$metaUI__study_id, d$metaUI__effect_id))])
+  expect_equal(sel$effect_size, d$metaUI__alt_1_fit_effect[match(paste(sel$study, sel$effect_id), paste(d$metaUI__study_id, d$metaUI__effect_id))])
+  # The scripts' code differs only in attaching dplyr.
+  same <- function(code) code[!grepl("dplyr", code) & !startsWith(code, "#")]
+  expect_identical(same(strsplit(paste(a$code, collapse = "\n"), "\n")[[1]]), same(strsplit(paste(b$code, collapse = "\n"), "\n")[[1]]))
+  expect_false(any(grepl("dplyr", readLines(a$script))))
+  res <- run_exports(list(list(dir = dirname(a$script), script = a$script, workbook = a$workbook)))[[1]]
+  expect_reproduces(res, a$estimates)
+  # The workbook uploads back to the same rows and columns.
+  env <- local_app(slim)
+  up <- env$metaUI_validate_upload(readxl::read_xlsx(a$workbook, "dataset", trim_ws = FALSE), env$metaUI__df_full)
+  expect_setequal(names(up), names(env$metaUI__df_full))
+  expect_identical(paste(up$metaUI__study_id, up$metaUI__effect_id), paste(d$metaUI__study_id, d$metaUI__effect_id))
+  expect_equal(up$quality, d$quality)
+})

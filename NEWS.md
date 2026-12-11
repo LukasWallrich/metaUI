@@ -1,3 +1,11 @@
+# metaUI 0.2.0.9046
+
+- Apps whose models are all metaUI's own (unchanged rows of `metaui_default_models()`, not an author's `models.R`) now run without dplyr, tidyr, purrr, stringr, tibble or glue, and fit only the mapped (`metaUI__`) columns; workbook and selected-data downloads, uploads and exported R/Quarto scripts still use every column. Apps with the authors' own models or `models.R` attach dplyr and analyse every column, as before. Estimates are unchanged. In a browser session of a default app, dplyr, tibble, purrr, pillar and vctrs are no longer loaded at start-up, and ragg and systemfonts load only when a plot is drawn. A static (webR) export of a default app bundles 59 instead of 71 packages (43.0 instead of 62.4 MiB of packages), mainly because the `@import stringr` tag in `dmetar_contributions.R` no longer pulls stringi (13.4 MiB) into the bundle; robumeta, which apps no longer call, is no longer listed either.
+- Forest plot PNG downloads, the funnel plot and the p-curve are drawn with base graphics, with the same rows, labels, intervals, contours and values as before; only the z-curve plot still uses ggplot2.
+- Sessions of one app process share their fits of the published data with metaUI's models (Summary and moderator tests), so a second visitor to the same selection gets results at once. The shared store belongs to the app, holds at most `fit_cache_entries` fits (moderator tests: that number per moderator) and 64 MiB (16 MiB), and keys each fit by the selected rows in order, the data, the effect-size computation and every model setting. Uploaded data and other models never enter it; `fit_cache_entries = 0` turns it off.
+- The cache of p-uniform*'s 90% interval now belongs to each fit instead of an R option shared by every session of the process.
+- `metaui_model()` returns a data frame of class `metaui_models` (previously a tibble); combine rows with `rbind()` or `dplyr::bind_rows()`. The generated `models.R` uses `rbind()`.
+
 # metaUI 0.2.0.9045
 
 - Fixed a quoting bug in `generate_global.R()` that emitted one copy of `global.R` per dependency package (28 copies on default apps), reducing cold boot on the 2,638-effect diversity app from ~23 s / 212 MiB to ~1.8 s / 121 MiB.

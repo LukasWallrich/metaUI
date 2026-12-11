@@ -302,7 +302,7 @@ se.from.p <- function(effect.size, p, N, effect.size.type = "difference", calcul
 #'
 #'
 #' @keywords internal
-#' @import stringr poibin
+#' @import poibin
 #' @importFrom graphics abline axis lines mtext par plot points rect segments strheight strwidth text
 #' @importFrom stats as.formula hat influence ks.test optimize pbinom pchisq pf pnorm pt punif qchisq qf qnorm qt reformulate reorder setNames uniroot
 #'
@@ -437,10 +437,15 @@ pcurve <- function(x, effect.estimation = FALSE, N, dmin = 0, dmax = 1, compact 
   # family: f,c        converting t-->f and z-->c
 
   # Find comma,parentheses,equal sign
-  par1 <- stringr::str_locate(raw, "\\(")[, 1]
-  par2 <- stringr::str_locate(raw, "\\)")[, 1]
-  comma <- stringr::str_locate(raw, ",")[, 1]
-  eq <- stringr::str_locate(raw, "=")[, 1]
+  locate <- function(char) {
+    at <- as.integer(regexpr(char, raw, fixed = TRUE))
+    at[at < 0L] <- NA_integer_
+    at
+  }
+  par1 <- locate("(")
+  par2 <- locate(")")
+  comma <- locate(",")
+  eq <- locate("=")
 
   # DF for t-tests
   df <- as.numeric(ifelse(test == "t", substring(raw, par1 + 1, par2 - 1), NA))

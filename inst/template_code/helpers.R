@@ -148,9 +148,8 @@ fmt_p <- function(p_value, digits = 3, include_equal = TRUE) {
   exact <- !(p_value < 10^(-digits) | p_value > .99)
   exact[is.na(exact)] <- TRUE
   out <- p_value
-  out[exact] <- purrr::map_chr(out[exact], fmt_p, include_equal)
-  out[!exact] <- paste("<", sprintf(paste0("%.", digits, "f"), 10^(-digits)) %>%
-                         stringr::str_replace("0.", "."))
+  out[exact] <- vapply(out[exact], fmt_p, character(1), include_equal, USE.NAMES = FALSE)
+  out[!exact] <- paste("<", sub("0.", ".", sprintf(fmt, 10^(-digits)), fixed = TRUE))
   large <- p_value > .99
   out[large] <- "> .99"
   out[p_value > 1] <- "> 1 (!!)"
@@ -167,17 +166,16 @@ summarise_numeric <- function(x, name) {
   values <- x[!is.na(x)]
   # A selection can hold no value of a filter, or one; the summary then says so instead of failing.
   if (!length(values)) {
-    out <- tibble::tibble(Var = name, `Mean (SD)` = "No values", Min = "\u2014", Max = "\u2014", `Share missing` = "100%")
+    out <- c(Var = name, `Mean (SD)` = "No values", Min = "\u2014", Max = "\u2014", `Share missing` = "100%")
   } else {
     digits <- if (abs(mean(values)) >= 100) 1 else 2
     # Mean and SD keep their trailing zeros, so both show the same decimals, as on the Moderation tab.
     fixed <- function(v) metaUI_minus(trimws(formatC(v, format = "f", digits = digits)))
     spread <- if (length(values) > 1L) fixed(stats::sd(values)) else "\u2014"
-    out <- tibble::tibble(Var = name, `Mean (SD)` = paste0(fixed(mean(values)), " (", spread, ")"),
+    out <- c(Var = name, `Mean (SD)` = paste0(fixed(mean(values)), " (", spread, ")"),
       Min = metaUI_minus(format(round(min(values), 2))), Max = metaUI_minus(format(round(max(values), 2))), `Share missing` = paste0(round(mean(is.na(x)) * 100, 1), "%"))
   }
-  out %>% dplyr::mutate(dplyr::across(dplyr::everything(), as.character)) %>%
-    tidyr::pivot_longer(dplyr::everything(), names_to = "Statistic", values_to = "Value")
+  data.frame(Statistic = names(out), Value = unname(as.character(out)), stringsAsFactors = FALSE)
 }
 
 # Shiny input ID of a filter column. Only letters, digits, "_" and "-" survive, so that labels
@@ -208,10 +206,15 @@ summarise_categorical <- function(x, name) {
     return(NULL)
   }
   keep_order <- metaUI_author_order(x)
-  counts <- tibble::tibble(!!rlang::sym(name) := x) %>%
-    dplyr::count(!!rlang::sym(name), sort = !keep_order, .drop = FALSE) %>%
-    dplyr::rename(Count = n)
-  counts[[name]] <- as.character(counts[[name]])
+  # Categories in level order (factors, including empty levels) or sorted (other values), missing
+  # values last; unless the author set the order, the largest come first, ties keeping that order.
+  values <- if (is.factor(x)) levels(x) else sort(unique(x[!is.na(x)]), method = "radix")
+  if (anyNA(x)) values <- c(values, NA)
+  count <- tabulate(match(as.character(x), as.character(values)), length(values))
+  counts <- data.frame(as.character(values), count, stringsAsFactors = FALSE)
+  names(counts) <- c(name, "Count")
+  if (!keep_order) counts <- counts[order(-counts$Count), , drop = FALSE]
+  rownames(counts) <- NULL
   label <- counts[[name]]
   listed <- counts$Count > 0 & label != "(Missing)"
   final_counts <- counts
@@ -219,11 +222,12 @@ summarise_categorical <- function(x, name) {
   if (!keep_order && sum(listed) > 10) {
     top <- which(listed)[1:9]
     merged <- counts[listed & !seq_len(nrow(counts)) %in% top, , drop = FALSE]
-    final_counts <- dplyr::bind_rows(counts[top, , drop = FALSE],
-      tibble::tibble(!!rlang::sym(name) := ".metaUI_other", Count = sum(merged$Count)), counts[!listed, , drop = FALSE])
+    other <- stats::setNames(data.frame(".metaUI_other", sum(merged$Count), stringsAsFactors = FALSE), c(name, "Count"))
+    final_counts <- rbind(counts[top, , drop = FALSE], other, counts[!listed, , drop = FALSE])
+    rownames(final_counts) <- NULL
   }
-  out <- final_counts %>%
-    dplyr::mutate(Percentage = paste0(round(Count / sum(Count) * 100, 1), "%"))
+  out <- final_counts
+  out$Percentage <- paste0(round(out$Count / sum(out$Count) * 100, 1), "%")
   if (!is.null(merged)) attr(out, "other_levels") <- paste0(as.character(merged[[name]]), " (", merged$Count, ")")
   out
 }

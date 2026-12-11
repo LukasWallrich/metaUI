@@ -58,11 +58,11 @@ interval's type and coverage are unknown.}
 \item{description}{Optional sentence that the app's Methods section shows for the model.}
 }
 \value{
-A one-row model table (class \code{metaui_models}) to combine with other models.
+A one-row model table (a data frame of class \code{metaui_models}) to combine with other models.
 }
 \description{
 Describes one model that a generated app fits to each selection: how to fit it and how to
-read its estimate, 95\% interval, count and 90\% interval. Combine models with
+read its estimate, 95\% interval, count and 90\% interval. Combine models with \code{\link[=rbind]{rbind()}} or
 \code{\link[dplyr:bind_rows]{dplyr::bind_rows()}}, for example with \code{\link[=metaui_default_models]{metaui_default_models()}}, and pass them to
 \code{\link[=generate_shiny]{generate_shiny()}}. The generated app's \code{models.R} lists its models as \code{metaui_model()}
 calls with every extraction field written out, which authors can edit; the function is copied into the app, so the app and its
@@ -77,6 +77,6 @@ che_cr2 <- metaui_model("CHE Multilevel Model + CR2",
       test = "t", dfs = "contain", data = df, method = "REML"),
     cluster = df$metaUI__study_id, clubSandwich = TRUE),
   extract = "rma", interval_type = "95\% CI (CR2 cluster-robust)")
-models <- dplyr::bind_rows(che_cr2, metaui_default_models())
+models <- rbind(che_cr2, metaui_default_models())
 models$name
 }

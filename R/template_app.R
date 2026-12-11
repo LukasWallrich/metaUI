@@ -32,7 +32,7 @@ labels_and_options <- function(dataset_name, correlation = .6, primary_model = N
       summary_overview_main <- HTML("<h3>Selected sample</h3>")
       summary_table_main <- HTML("<h3>Effect size estimates</h3>")
        # Confidence level needs to be changed in all entries in models.R if you want to adjust it
-      summary_table_notes <- HTML(glue::glue("<p><<ci_width>> confidence interval coverage depends on each model\\\'s assumptions.{if (bayesian) " Bayesian rows show 95% central credible intervals." else ""}</p>", .open = "<<", .close = ">>"))
+      summary_table_notes <- HTML(paste0("<p>", ci_width, " confidence interval coverage depends on each model\\\'s assumptions.{if (bayesian) " Bayesian rows show 95% central credible intervals." else ""}</p>"))
       model_help <- HTML("{metaUI_default_model_help(random_default, bayesian, defaults, primary_model, primary_note)}{metaUI_custom_model_help(custom_models, model_descriptions, primary_model, primary_note, model_codes)}")
 
       sample_overview_main <- HTML("<h3>Sample breakdown</h3>")
@@ -298,7 +298,7 @@ generate_ui <- function(data, dataset_name, about, filter_popups, opts = list())
   pcurve_ui_code <- if (direction_unspecified) {
     'metaUI_author_note("pcurve"),'
   } else {
-    paste0(bias_switch_code, 'pcurve_main, metaUI_author_note("pcurve"), uiOutput("pcurve_selection"), uiOutput("pcurve_reading"), div(class = "metaui-scroll metaui-plot", plotOutput("pcurve", height = "auto") %>% shinycssloaders::withSpinner()), uiOutput("pcurve_notes"),')
+    paste0(bias_switch_code, 'pcurve_main, metaUI_author_note("pcurve"), uiOutput("pcurve_selection"), uiOutput("pcurve_reading"), div(class = "metaui-scroll metaui-plot", shinycssloaders::withSpinner(plotOutput("pcurve", height = "auto"))), uiOutput("pcurve_notes"),')
   }
   zcurve_switch_code <- if (direction_unspecified) bias_switch_code else ""
 
@@ -433,12 +433,12 @@ generate_ui <- function(data, dataset_name, about, filter_popups, opts = list())
               htmltools::tagAppendAttributes(uiOutput("forest_found"), `aria-live` = "polite")),
             shiny::htmlOutput("foreststudies"), forest_note, uiOutput("forest_aggregation_note")))),
           tabPanel(
-            "Publication bias", results_panel(qrppb_main, uiOutput("bias_power_note"), funnel_main, uiOutput("funnel_key"), div(class = "metaui-plot", plotOutput("funnel", width = "100%", height = 400) %>% shinycssloaders::withSpinner()),
+            "Publication bias", results_panel(qrppb_main, uiOutput("bias_power_note"), funnel_main, uiOutput("funnel_key"), div(class = "metaui-plot", shinycssloaders::withSpinner(plotOutput("funnel", width = "100%", height = 400))),
             eggers_main, uiOutput("eggers_reading"), div(class = "metaui-scroll", tableOutput("eggers")),
             {pcurve_ui_code}
             # A warning qualifies the reading, so it comes first.
             {zcurve_switch_code}
-            zcurve_main, uiOutput("zcurve_selection"), div(class = "metaui-note metaui-warning-text", textOutput("zcurve_warnings")), uiOutput("zcurve_reading"), div(class = "metaui-scroll metaui-plot", plotOutput("zcurve", height = "auto") %>% shinycssloaders::withSpinner()),
+            zcurve_main, uiOutput("zcurve_selection"), div(class = "metaui-note metaui-warning-text", textOutput("zcurve_warnings")), uiOutput("zcurve_reading"), div(class = "metaui-scroll metaui-plot", shinycssloaders::withSpinner(plotOutput("zcurve", height = "auto"))),
             uiOutput("zcurve_statistics"), uiOutput("zcurve_bootstrap_ui"))
           ),
           tabPanel(
@@ -447,16 +447,16 @@ generate_ui <- function(data, dataset_name, about, filter_popups, opts = list())
             div(class = "metaui-outlier-grid", id = "metaui-outlier-grid",
               div(class = "metaui-outlier-left",
                 diagnostics_main,
-                div(class = "metaui-plot metaui-dist-host", uiOutput("violin") %>% shinycssloaders::withSpinner(proxy.height = "400px")),
+                div(class = "metaui-plot metaui-dist-host", shinycssloaders::withSpinner(uiOutput("violin"), proxy.height = "400px")),
                 uiOutput("outlier_list")),
               tags$aside(class = "metaui-outlier-rcol", id = "metaui-outlier-rcol",
                 div(class = "metaui-ocard metaui-ocard-idle", id = "metaui-outlier-rpanel", `data-card` = "1", hidden = NA))),
             uiOutput("loo_heading"),
             {if ("metaUI__article_label" %in% names(data)) "p(class = \\"metaui-note metaui-key\\", HTML(metaUI_switch(\\"Leave out one\\", \\"metaui-loo-unit\\", c(study = \\"study\\", source = \\"source\\"), \\"study\\"))),"  else ""}
-            uiOutput("loo_panel") %>% shinycssloaders::withSpinner(),
+            shinycssloaders::withSpinner(uiOutput("loo_panel")),
             diagnostics_het,
             uiOutput("heterogeneity_reading"),
-            div(class = "metaui-scroll", tableOutput("heterogeneity") %>% shinycssloaders::withSpinner()))
+            div(class = "metaui-scroll", shinycssloaders::withSpinner(tableOutput("heterogeneity"))))
           ),
           tabPanel("About", div(class = "metaui-about", metaUI_author_note("about"),
             metaUI_author_tag("About: `citation`, `contact`, `osf_link` and `date` in `generate_shiny()`."), HTML({paste(deparse(as.character(about)), collapse = "\n")})))
@@ -580,17 +580,18 @@ glue_string <- ('
 
   capture_filters <- function() {
     req(length(input[["outliers_z_scores"]]) == 2L)
-    filter_selections <- tibble::tibble(id = "outliers_z_scores", selection = input[["outliers_z_scores"]])
+    selection <- function(id, value) data.frame(id = id, selection = value, stringsAsFactors = FALSE)
+    filter_selections <- selection("outliers_z_scores", input[["outliers_z_scores"]])
     <FILTER>
     for (i in filters) {
       values <- input[[i$id]]
-      filter_selections <- rbind(filter_selections, tibble::tibble(id = i$id, selection = if (length(values)) as.character(values) else NA_character_))
+      filter_selections <- rbind(filter_selections, selection(i$id, if (length(values)) as.character(values) else NA_character_))
       if (i$type == "numeric") filter_selections <- rbind(filter_selections,
-        tibble::tibble(id = paste0(i$id, "_include_NA"), selection = as.character(!identical(input[[paste0(i$id, "_include_NA")]], FALSE))))
+        selection(paste0(i$id, "_include_NA"), as.character(!identical(input[[paste0(i$id, "_include_NA")]], FALSE))))
     }
     </FILTER>
     if (length(metaUI_computation_specs(metaUI__df))) filter_selections <- rbind(filter_selections,
-      tibble::tibble(id = "computation", selection = if (is.null(input$computation)) "primary" else input$computation))
+      selection("computation", if (is.null(input$computation)) "primary" else input$computation))
     filter_selections
   }
 
@@ -618,6 +619,11 @@ glue_string <- ('
 
   current_source_df <- function() if (is.null(state_values$uploaded_data)) metaUI__df else state_values$uploaded_data
   applied_source_df <- function() if (is.null(state_values$applied_source_data)) metaUI__df else state_values$applied_source_data
+  # The applied source with every column of the authors\' data, for downloads and code export (uploads keep theirs).
+  applied_source_full <- function() {
+    source <- state_values$applied_source_data
+    if (is.null(source) || isTRUE(attr(source, "metaUI_is_builtin"))) metaUI__df_full else source
+  }
 
   df_reactive <- reactive({
     applied_filters <- capture_filters()
@@ -650,6 +656,8 @@ glue_string <- ('
     if (length(metaUI_computation_specs(metaUI__df))) df <- metaUI_select_computation(df,
       if (is.null(input$computation)) "primary" else input$computation, contract = source_df)
     attr(df, "metaUI_author_es_label") <- metaUI_has_author_es_label(source_df)
+    # The published data, never an upload: only its fits may be shared with other sessions.
+    attr(df, "metaUI_is_builtin") <- is.null(state_values$uploaded_data) && isTRUE(attr(source_df, "metaUI_is_builtin"))
     attr(df, "metaUI_applied_filters") <- applied_filters
     attr(df, "metaUI_upload_info") <- state_values$upload_info # label results with the data they used
     attr(df, "metaUI_filter_report") <- list(available_rows = available_rows,
@@ -737,11 +745,23 @@ glue_string <- ('
 
   # Data for forest plot and table ------------------------------------------
   # Starts with the default analysis precomputed at build (metaUI_opening), if still valid.
-  fit_cached <- metaUI_fit_cache(<<opts$fit_cache_entries>>, seed = metaUI_opening$fit)
+  # Fits of the published data with metaUI\'s own models are also shared with the app\'s other sessions
+  # (metaUI_shared_fits, from global.R), under a key of the ordered rows, the data, the computation and
+  # every setting. Uploads (or rows from them) and other models are kept to this session (key NULL).
+  shared_fit_key <- function(df, models, correlation, aggregation) {
+    if (!isTRUE(attr(df, "metaUI_is_builtin")) || !is.null(attr(df, "metaUI_upload_info")) ||
+        !metaUI_models_builtin_only(models)) return(NULL)
+    rlang::hash(list(dataset = metaUI_dataset_key, rows = list(as.character(df$metaUI__study_id), as.character(df$metaUI__effect_id)),
+      computation = attr(df, "metaUI_computation"), data = metaUI_df_hash(df), models = models, correlation = correlation,
+      aggregation = aggregation, prediction_level = prediction_level, direction = as.character(df$metaUI__direction[1]),
+      scale = as.character(df$metaUI__display_scale[1])))
+  }
+  shared_fits <- if (exists("metaUI_shared_fits")) list(store = metaUI_shared_fits, key = shared_fit_key)
+  fit_cached <- metaUI_fit_cache(<<opts$fit_cache_entries>>, seed = metaUI_opening$fit, shared = shared_fits)
   models_slim_agg <- metaUI_models_builtin_only(models_to_run)
   # Shared cache for single- or subset-model fits used by non-Summary tabs (Moderation,
   # Forest plot, Publication bias, Outlier diagnostics) and background Summary seeding.
-  subset_fit_cache <- metaUI_fit_cache(<<opts$fit_cache_entries>>)
+  subset_fit_cache <- metaUI_fit_cache(<<opts$fit_cache_entries>>, shared = shared_fits)
   fit_status_state <- reactiveVal(NULL)
   bg_part_tick <- reactiveVal(0L)
 
@@ -807,7 +827,7 @@ glue_string <- ('
     parts <- lapply(idx, function(i) bg_peek_part(df, i))
     if (any(vapply(parts, is.null, logical(1)))) return(NULL)
     list(
-      table = dplyr::bind_rows(lapply(parts, `[[`, "row")),
+      table = metaUI_bind_rows(lapply(parts, `[[`, "row")),
       fits = lapply(parts, `[[`, "fit"),
       components = lapply(parts, `[[`, "component"),
       loo = lapply(parts, `[[`, "loo"),
@@ -1829,19 +1849,16 @@ glue_string <- ('
   output$sample_table <- DT::renderDataTable({
     df <- df_filtered()
 
-    out <- df %>%
-      dplyr::select(dplyr::any_of("metaUI__article_label"),
-        Study =
-          "metaUI__study_id", metaUI__key = "metaUI__study_id", N = "metaUI__N",
-        "Effect size" = "metaUI__effect_size", "metaUI__pvalue",
-        dplyr::starts_with("metaUI__filter_"), dplyr::any_of("metaUI__url")
-      ) %>%
-      dplyr::rename_with(~ stringr::str_replace(.x, "metaUI__filter_", "") %>%
-        stringr::str_replace("metaUI__article_label", "Source") %>%
-        stringr::str_replace("metaUI__url", "URL")) %>%
-      dplyr::mutate(metaUI__pvalue = fmt_p(.data$metaUI__pvalue, include_equal = FALSE),
-        `Effect size` = metaUI_show(.data[["Effect size"]], df)) %>%
-      dplyr::arrange(.data$Study)
+    # One row per effect, sorted by study (character IDs in C-locale order, factors by level).
+    filter_cols <- grep("^metaUI__filter_", names(df), value = TRUE)
+    out <- as.data.frame(c(
+      if ("metaUI__article_label" %in% names(df)) list(Source = df$metaUI__article_label),
+      list(Study = df$metaUI__study_id, metaUI__key = df$metaUI__study_id, N = df$metaUI__N,
+        `Effect size` = metaUI_show(df$metaUI__effect_size, df), metaUI__pvalue = fmt_p(df$metaUI__pvalue, include_equal = FALSE)),
+      stats::setNames(lapply(filter_cols, function(col) df[[col]]), sub("^metaUI__filter_", "", filter_cols)),
+      if ("metaUI__url" %in% names(df)) list(URL = df$metaUI__url)), check.names = FALSE, stringsAsFactors = FALSE)
+    out <- out[order(out$Study, method = "radix"), , drop = FALSE]
+    rownames(out) <- NULL
 
     # Study labels that already name their source make the Source column a repeat.
     source <- if ("Source" %in% names(out)) as.character(out$Source) else NULL
@@ -1895,7 +1912,7 @@ glue_string <- ('
     # Named only now, so that a filter labelled "p" keeps its own column.
     names(out)[names(out) == "metaUI__pvalue"] <- if ("p" %in% names(out)) "p-value" else "p"
 
-    table <- out %>% DT::datatable(
+    table <- DT::datatable(out,
       rownames = FALSE, style = "default", class = "compact",
       options = list(autoWidth = FALSE, dom = \'<"metaui-dt-top"lfp>r<"metaui-dt-scroll"t><"metaui-dt-bottom"ip>\', columnDefs = list(
           list(targets = c(ncol(out) - 2, ncol(out) - 1), visible = FALSE, searchable = FALSE),
@@ -1991,7 +2008,7 @@ glue_string <- ('
     NULL
   }
   moderator_summary <- function(df, moderator, start = NULL) {
-    name <- stringr::str_remove(moderator, "metaUI__filter_")
+    name <- sub("^metaUI__filter_", "", moderator)
     # Effects without a value for the moderator, including a kept (Missing) category, are left out of its test.
     total <- nrow(df)
     df <- metaUI_moderator_rows(df, moderator)
@@ -2061,16 +2078,34 @@ glue_string <- ('
   # Saved summaries (default selection, every moderator) seed a small store for the session.
   moderator_key <- function(df, moderator) rlang::hash(list(df[c("metaUI__effect_id", "metaUI__study_id", "metaUI__effect_size", "metaUI__variance", moderator)], moderator))
   moderator_store <- list2env(if (is.null(metaUI_opening$moderators)) list() else metaUI_opening$moderators)
+  # Moderator tests of the published data with metaUI\'s own models are shared with the app\'s other sessions
+  # (metaUI_shared_moderators, from global.R), keyed like shared fits plus the moderator and its coding.
+  moderator_shared_key <- function(df, moderator) {
+    if (!exists("metaUI_shared_moderators") || !isTRUE(attr(df, "metaUI_is_builtin")) || !is.null(attr(df, "metaUI_upload_info")) ||
+        !metaUI_models_builtin_only(models_to_run)) return(NULL)
+    x <- df[[moderator]]
+    rlang::hash(list(dataset = metaUI_dataset_key, rows = list(as.character(df$metaUI__study_id), as.character(df$metaUI__effect_id)),
+      computation = attr(df, "metaUI_computation"), data = metaUI_df_hash(df), moderator = moderator, values = x,
+      levels = levels(x), ordered = is.ordered(x), class = class(x), models = models_to_run, primary = moderator_primary,
+      correlation = correlation_dependent, aggregation = aggregation_method[1]))
+  }
   moderator_fit <- reactive({
     df <- df_filtered()
     key <- moderator_key(df, input$moderator)
     # The tests saved at build always answer; with the session cache off, other fits are not kept.
     if (exists(key, envir = moderator_store, inherits = FALSE)) return(get(key, envir = moderator_store))
+    shared_key <- moderator_shared_key(df, input$moderator)
+    value <- if (!is.null(shared_key)) metaUI_shared_moderators$get(shared_key)
+    if (!is.null(value)) {
+      if (<<opts$fit_cache_entries>> > 0) assign(key, value, envir = moderator_store)
+      return(value)
+    }
     prog <- shiny::Progress$new(session, min = 0, max = 1)
     on.exit(prog$close(), add = TRUE)
     prog$set(message = "Updating results", value = 0, detail = "Fitting moderation model")
     value <- moderator_summary(df, input$moderator, moderator_start(df))
     if (<<opts$fit_cache_entries>> > 0) assign(key, value, envir = moderator_store)
+    if (!is.null(shared_key)) metaUI_shared_moderators$put(shared_key, value)
     go_now <- as.integer(if (is.null(isolate(input$go))) 0L else isolate(input$go))
     session$onFlushed(function() session$sendCustomMessage("metaui_fit_done", list(go = go_now)), once = TRUE)
     value
@@ -2273,10 +2308,10 @@ glue_string <- ('
   # What the forest plot shows; its download keeps the computed limits.
   forest_shown <- reactive(metaUI_truncate(forest_rows(), value_bounds, width = TRUE))
   # Every page of a download shares the axis of the whole selection.
-  forest_plot_for <- function(rows, top_axis = FALSE, family = plot_colours$family, capacity = NULL) metaUI_forest_plot(rows, df_filtered()$metaUI__display_scale[1],
+  forest_plot_for <- function(rows, top_axis = FALSE, family = NULL, capacity = NULL) metaUI_forest_plot(rows, df_filtered()$metaUI__display_scale[1],
     colours = plot_colours, top_axis = top_axis, family = family, axis_title = metaUI_eff_size_type_label, capacity = capacity,
-    limits = range(c(forest_shown()$LCL, forest_shown()$UCL, forest_shown()$es), na.rm = TRUE), primary_model = primary_model, primary_note = primary_note) +
-    if (isTRUE(attr(forest_shown(), "truncated")) || isTRUE(attr(forest_studies(), "truncated"))) ggplot2::labs(caption = "Interval limits beyond -1 or 1 are shown truncated at -1 or 1.")
+    limits = range(c(forest_shown()$LCL, forest_shown()$UCL, forest_shown()$es), na.rm = TRUE), primary_model = primary_model, primary_note = primary_note,
+    caption = if (isTRUE(attr(forest_shown(), "truncated")) || isTRUE(attr(forest_studies(), "truncated"))) "Interval limits beyond -1 or 1 are shown truncated at -1 or 1.")
   forest_height <- function(rows) 90 + 20 * rows
   # Downloads follow the order on screen: the PNG is the page shown, the PDF every study, a few dozen effects to a page.
   forest_screen_order <- function() metaUI_forest_order(forest_rows(), forest_studies(), forest_view$sort)
@@ -2342,8 +2377,8 @@ glue_string <- ('
     order <- forest_screen_order()
     page <- max(1L, min(forest_view$page, ceiling(length(order) / 50L)))
     rows <- metaUI_forest_subset(forest_shown(), order[seq((page - 1L) * 50L + 1L, min(page * 50L, length(order)))])
-    ggplot2::ggsave(file, forest_plot_for(rows, top_axis = forest_height(nrow(rows)) > 700), device = "png", width = 10,
-      height = forest_height(nrow(rows)) / 96, dpi = 120, limitsize = FALSE)
+    metaUI_forest_png_write(file, forest_plot_for(rows, top_axis = forest_height(nrow(rows)) > 700), width = 10,
+      height = forest_height(nrow(rows)) / 96, res = 120)
   })
   output$forest_csv <- downloadHandler(filename = function() download_name("forest-plot-data.csv"), content = function(file) {
     rows <- metaUI_forest_csv_rows(forest_rows(), metaUI_forest_studies(df_agg()))
@@ -2951,8 +2986,8 @@ glue_string <- ('
     filter_selections <- attr(df_filtered(), "metaUI_applied_filters")
 
     list(
-      instructions = metaUI_workbook_instructions(metaUI__df),
-      dataset = metaUI_workbook_dataset(applied_source_df(), metaUI__df),
+      instructions = metaUI_workbook_instructions(metaUI__df_full),
+      dataset = metaUI_workbook_dataset(applied_source_full(), metaUI__df_full),
       summary = if (nrow(df_filtered())) metaUI_truncation_label(as.data.frame(estimates_table_sync()), value_bounds) else data.frame(status = "unsupported", reason = "No eligible rows selected"),
       filters = filter_selections,
       computations = if (length(metaUI_computation_specs(metaUI__df)) && nrow(df_filtered())) metaUI_truncation_label(computations_comparison(), value_bounds) else data.frame(computation = "As supplied"),
@@ -2975,7 +3010,7 @@ glue_string <- ('
   selected_export <- reactive({
     req(is.null(state_values$pending_upload_filters))
     df <- df_filtered()
-    metaUI_selected_data(df, applied_source_df(), metaUI__df)
+    metaUI_selected_data(metaUI_restore_columns(df, applied_source_full()), applied_source_full(), metaUI__df_full)
   })
 
   output$executeSelectedXlsx <- downloadHandler(
@@ -3035,12 +3070,12 @@ glue_string <- ('
     req(is.null(state_values$pending_upload_filters))
     df <- df_filtered()
     metaUI_reproduction_code(format, applied = attr(df, "metaUI_applied_filters"), filters = filters,
-      source = metaUI_workbook_dataset(applied_source_df(), metaUI__df), built = metaUI__df, models = models_to_run,
+      source = metaUI_workbook_dataset(applied_source_full(), metaUI__df_full), built = metaUI__df_full, models = models_to_run,
       estimates = if (nrow(df)) estimates_table_sync() else NULL,
       settings = list(dataset_name = dataset_name, workbook = workbook_name(), primary_model = primary_model, primary_note = primary_note,
         correlation = correlation_dependent, aggregation = aggregation_method[1], prediction_level = prediction_level,
         bound = tryCatch(chosen_bound(), error = function(e) NULL), known_models = known_interval_models,
-        upload = attr(df, "metaUI_upload_info"), selected_rows = nrow(df),
+        upload = attr(df, "metaUI_upload_info"), selected_rows = nrow(df), attach_dplyr = !isTRUE(metaUI_slim_runtime),
         exported = format(Sys.time(), "%Y-%m-%d %H:%M %Z")),
       app_dir = metaUI_app_dir, env = environment(metaUI_fit_models))
   }
@@ -3079,7 +3114,7 @@ glue_string <- ('
         error = function(e) stop("This file is not an Excel workbook (.xlsx). Upload a workbook downloaded from this app.", call. = FALSE))
       if (!all(c("dataset", "filters") %in% sheets)) stop("The workbook needs the dataset and filters sheets of a workbook downloaded from this app.", call. = FALSE)
       df <- readxl::read_xlsx(input$uploadData$datapath, "dataset", trim_ws = FALSE)
-      df <- metaUI_validate_upload(df, metaUI__df)
+      df <- metaUI_validate_upload(df, metaUI__df_full)
       # An app built for one effect per study fits a model that treats effects as independent.
       if (any(models_to_run$code %in% metaUI_code_random & (models_to_run$aggregated %in% FALSE)) && anyDuplicated(df$metaUI__study_id)) {
         study <- df$metaUI__study_id[anyDuplicated(df$metaUI__study_id)]
@@ -3303,14 +3338,9 @@ glue_string <- ('
 
 ')
 
-if (!any_filters) {
-  glue_string <- glue_string %>%
-    stringr::str_remove_all(regex("\\<FILTER\\>.*?\\</FILTER\\>", dotall = TRUE))
-} else {
-  glue_string <- glue_string %>%
-    stringr::str_remove_all("\\<FILTER\\>") %>%
-    stringr::str_remove_all("\\</FILTER\\>")
-}
+# Code between <FILTER> tags is kept only for apps with filters.
+glue_string <- if (!any_filters) gsub("(?s)<FILTER>.*?</FILTER>", "", glue_string, perl = TRUE) else
+  gsub("</?FILTER>", "", glue_string)
 
 glue::glue(.open = "<<", .close = ">>",
            glue_string)
