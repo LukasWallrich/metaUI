@@ -88,6 +88,14 @@ Source: https://github.com/RobbievanAert/puniform
 The adaptation vectorizes the truncated-normal log-likelihood in pure R and is
 distributed under metaUI's GPL-3-or-later licence.
 
+metaUI_weightfunct_fit in R/analysis.R and inst/template_code/analysis.R adapts
+the step-function selection-model likelihood, starting values and bounds from
+weightr 2.0.2 weightfunct(), copyright Kathleen M. Coburn and Jack L. Vevea,
+GPL-2 | GPL-3. Source: https://cran.r-project.org/package=weightr
+The adaptation covers models without moderators, leaves out the dense Q test,
+stops on failed optimisation or invalid Hessians, and is distributed under
+metaUI's GPL-3-or-later licence.
+
 tests/testthat/fixtures/webr-hybrid-chain.R: copied error-handling code from
 webR's patched Shiny 1.13.0.8000.
 Source: https://github.com/r-wasm/shiny/tree/v1.13.0.8000

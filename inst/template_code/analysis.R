@@ -234,7 +234,7 @@ metaUI_summary_codes <- c(metaUI_code_multilevel, metaUI_code_rve, metaUI_code_r
 metaUI_default_code <- vapply(list(
   "Trim-and-fill" = quote(metaUI_trimfill(df)),
   "P-uniform star" = quote(metaUI_puni_star_fit(df)),
-  "Hedges-Vevea Selection Model" = quote(weightr::weightfunct(df$metaUI__effect_size, df$metaUI__variance,
+  "Hedges-Vevea Selection Model" = quote(metaUI_weightfunct_fit(df$metaUI__effect_size, df$metaUI__variance,
     steps = c(0.025, 1), fe = FALSE)),
   "P-Curve (first value)" = quote(metaUI_pcurve_fit(df, "first")),
   "P-Curve (last value)" = quote(metaUI_pcurve_fit(df, "last")),
@@ -247,7 +247,9 @@ metaUI_default_code <- vapply(list(
 # pull optional packages into default static exports.
 metaUI_legacy_default_code <- c(
   "P-uniform star" = paste0("puniform",
-    "::puni_star(yi = df$metaUI__effect_size, vi = df$metaUI__variance, alpha = 0.05, side = \"right\", method = \"ML\", boot = FALSE)")
+    "::puni_star(yi = df$metaUI__effect_size, vi = df$metaUI__variance, alpha = 0.05, side = \"right\", method = \"ML\", boot = FALSE)"),
+  "Hedges-Vevea Selection Model" = paste0("weightr",
+    "::weightfunct(df$metaUI__effect_size, df$metaUI__variance, steps = c(0.025, 1), fe = FALSE)")
 )
 
 # ML/REML with unmodified Hartung-Knapp intervals (no ad hoc correction).
@@ -261,19 +263,388 @@ metaUI_univariate <- function(y, se, method = "ML", control = list()) {
   fit
 }
 
-# Egger's multiplicative-dispersion regression, matching meta's k.min = 3.
+# Random-effects meta-regression by ML or REML without metafor, matching metafor::rma.uni (verified
+# against metafor 5.2.1). Not yet used by the default models (metaUI_univariate() still calls
+# metafor::rma.uni). y: effects; v: sampling variances; X: moderators (a vector or numeric matrix,
+# without the intercept, which is always included). Rows with a missing value are dropped, and
+# redundant moderators are dropped with a warning, as metafor does.
+# tau^2 maximises the profile (restricted) likelihood on internally centred and power-of-two-scaled
+# data, so results do not depend on the units of y: a log-spaced grid (and the lower bound) brackets
+# every local maximum, each is refined with optimize() and Fisher scoring, and the highest wins.
+# control: tau2.min and tau2.max (bounds in the units of y squared; tau2.min may be negative down to
+# -min(v)), threshold (convergence of Fisher scoring, in units of the internal scale squared),
+# maxiter (Fisher-scoring iterations) and stepadj (step length factor); other options are an error.
+# test = "knha" uses the unmodified Hartung-Knapp variance factor RSS / (k - p). With one study the
+# estimate is the observed effect with its normal (z) sampling interval; tau^2, I^2, H^2, Q and the
+# prediction interval are then unavailable (NA).
+metaUI_rma_uni_fast <- function(y, v, X = NULL, method = c("REML", "ML"), test = c("z", "t", "knha"), control = list()) {
+  method <- match.arg(method); test <- match.arg(test)
+  if (!is.list(control)) stop("control must be a list.", call. = FALSE)
+  known <- c("tau2.min", "tau2.max", "threshold", "maxiter", "stepadj")
+  if (length(control) && (is.null(names(control)) || any(!nzchar(names(control)))))
+    stop("control options must be named.", call. = FALSE)
+  unknown <- setdiff(names(control), known)
+  if (length(unknown)) stop("Unsupported control option(s): ", paste(unknown, collapse = ", "),
+    ". metaUI_rma_uni_fast() supports ", paste(known, collapse = ", "), ".", call. = FALSE)
+  number <- function(x, name) {
+    if (!is.numeric(x) || length(x) != 1L || is.na(x)) stop("control$", name, " must be a single number.", call. = FALSE)
+    x
+  }
+  con <- list(tau2.min = 0, tau2.max = Inf, threshold = 1e-10, maxiter = 100L, stepadj = 1)
+  for (name in names(control)) con[[name]] <- number(control[[name]], name)
+  if (!(con$threshold > 0) || !(con$maxiter >= 1) || !(con$stepadj > 0) || !(con$tau2.max > con$tau2.min))
+    stop("control needs threshold > 0, maxiter >= 1, stepadj > 0 and tau2.max > tau2.min.", call. = FALSE)
+  y <- as.numeric(y); v <- as.numeric(v)
+  if (length(y) != length(v)) stop("y and v must have the same length.", call. = FALSE)
+  if (is.data.frame(X)) X <- as.matrix(X)
+  if (!is.null(X)) {
+    if (!is.numeric(X)) stop("X must be numeric; code categorical moderators as dummy columns (for example with model.matrix()).", call. = FALSE)
+    X <- as.matrix(X)
+    if (nrow(X) != length(y)) stop("X must have one row per effect.", call. = FALSE)
+    if (is.null(colnames(X))) colnames(X) <- paste0("X", seq_len(ncol(X)))
+  }
+  missing <- is.na(y) | is.na(v) | (if (is.null(X)) FALSE else rowSums(is.na(X)) > 0L)
+  if (any(missing)) {
+    warning(sum(missing), if (sum(missing) == 1L) " study" else " studies", " with NAs omitted from model fitting.", call. = FALSE)
+    y <- y[!missing]; v <- v[!missing]; if (!is.null(X)) X <- X[!missing, , drop = FALSE]
+  }
+  k <- length(y)
+  if (!k) stop("No studies with complete data to fit the model.", call. = FALSE)
+  if (any(!is.finite(y)) || any(!is.finite(v) | v <= 0) || (!is.null(X) && any(!is.finite(X))))
+    stop("The model needs finite effects and moderators and positive, finite sampling variances.", call. = FALSE)
+  X <- cbind(intrcpt = rep(1, k), X)
+  # Redundant moderators: dropped as lm() drops them (pivoted QR, tolerance 1e-7), as metafor does.
+  qx <- qr(X, tol = 1e-07)
+  if (qx$rank < ncol(X)) {
+    warning("Redundant predictors dropped from the model.", call. = FALSE)
+    X <- X[, sort(qx$pivot[seq_len(qx$rank)]), drop = FALSE]
+  }
+  p <- ncol(X)
+  level <- .05
+  z_crit <- stats::qnorm(level / 2, lower.tail = FALSE)
+  out <- list(k = k, p = p, method = method, test = test, level = level, yi = y, vi = v, X = X,
+    int.only = p == 1L, control = con)
+  if (k == 1L) {
+    # One study: its own estimate and normal sampling interval; no heterogeneity can be estimated.
+    se <- sqrt(v)
+    b <- matrix(y, dimnames = list("intrcpt", NULL))
+    ll_ml <- -1/2 * log(2 * base::pi) - 1/2 * log(v)
+    out <- c(out, list(b = b, beta = b, se = se, zval = y / se, pval = 2 * stats::pnorm(abs(y / se), lower.tail = FALSE),
+      ci.lb = y - z_crit * se, ci.ub = y + z_crit * se, vb = matrix(v, dimnames = list("intrcpt", "intrcpt")),
+      tau2 = NA_real_, se.tau2 = NA_real_, I2 = NA_real_, H2 = NA_real_, QE = NA_real_, QEp = NA_real_, vt = NA_real_,
+      ddf = NA_integer_, s2w = 1, ll = c(ML = ll_ml, REML = -1/2 * log(v) + 1/2 * log(v)),
+      parms = 2L, iterations = 0L))
+    out$test <- "z"
+    class(out) <- "metaUI_rma_uni"
+    return(out)
+  }
+  if (k - p <= 0L) stop("Number of parameters to be estimated is larger than the number of observations.", call. = FALSE)
+  if (con$tau2.min < -min(v)) {
+    con$tau2.min <- -min(v)
+    warning("Value of 'tau2.min' constrained to -min(vi) = ", format(-min(v), digits = 4), ".", call. = FALSE)
+  }
+  # Internal centring and scaling by powers of two, so that rescaling y and v by a power of two
+  # rescales every result exactly.
+  pow2 <- function(x) if (is.finite(x) && x > 0) 2^round(log2(x)) else 1
+  s <- pow2(sqrt(stats::median(v)))
+  centre <- mean(y)
+  ys <- (y - centre) / s; vs <- v / s^2
+  scale_x <- rep(1, p); shift_x <- rep(0, p)
+  if (p > 1L) for (j in 2:p) {
+    shift_x[j] <- mean(X[, j]); scale_x[j] <- pow2(stats::sd(X[, j]))
+  }
+  Xs <- sweep(sweep(X, 2L, shift_x), 2L, scale_x, "/")
+  # Profile quantities at tau^2 = t on the internal scale.
+  profile <- function(t, full = FALSE) {
+    w <- 1 / (vs + t)
+    sw <- sqrt(w)
+    q <- qr(sw * Xs)
+    if (q$rank < p) return(list(ll = -Inf))
+    bs <- qr.coef(q, sw * ys)
+    r <- ys - c(Xs %*% bs)
+    rss <- sum(w * r^2)
+    logdet <- 2 * sum(log(abs(diag(q$qr)[seq_len(p)])))
+    ll <- -1/2 * sum(log(vs + t)) - 1/2 * rss - if (method == "REML") 1/2 * logdet else 0
+    res <- list(ll = ll, t = t, w = w, r = r, bs = bs, rss = rss, logdet = logdet, q = q)
+    if (!full) return(res)
+    A <- chol2inv(qr.R(q)); piv <- q$pivot; A[piv, piv] <- A
+    B2 <- crossprod(Xs * w, Xs * w); B3 <- crossprod(Xs * w, Xs * w^2)
+    AB2 <- A %*% B2
+    res$A <- A
+    res$trP <- sum(w) - sum(diag(AB2))
+    res$trPP <- sum(w^2) - 2 * sum(diag(A %*% B3)) + sum(AB2 * t(AB2))
+    res$yPPy <- sum((w * r)^2)
+    res
+  }
+  ll_at <- function(t) profile(t)$ll
+  lo <- con$tau2.min / s^2; hi_cap <- con$tau2.max / s^2
+  lo_eval <- if (lo <= -min(vs)) -min(vs) * (1 - 1e-6) else lo
+  # Upper end of the search: well beyond any tau^2 the data could support, unless capped by tau2.max.
+  hi <- min(hi_cap, 10 * max(diff(range(ys))^2, max(vs)) * k / (k - p + 1))
+  tiny <- max(min(vs), 1e-300) * 1e-10
+  make_grid <- function(hi) {
+    pos <- exp(seq(log(max(tiny, lo_eval, hi * 1e-16)), log(hi), length.out = 200L))
+    neg <- if (lo_eval < 0) seq(lo_eval, 0, length.out = 25L) else lo_eval
+    sort(unique(c(neg, if (lo_eval <= 0 && hi >= 0) 0, pos[pos > lo_eval & pos <= hi])))
+  }
+  grid <- make_grid(hi)
+  lls <- vapply(grid, ll_at, numeric(1))
+  # A maximum at the upper end means the range was too short: extend it (unless capped).
+  extensions <- 0L
+  while (which.max(lls) == length(grid) && hi < hi_cap && extensions < 30L) {
+    hi <- min(hi_cap, hi * 100); extensions <- extensions + 1L
+    grid <- make_grid(hi); lls <- vapply(grid, ll_at, numeric(1))
+  }
+  n <- length(grid)
+  peaks <- which(is.finite(lls) & lls >= c(-Inf, lls[-n]) & lls >= c(lls[-1], -Inf))
+  if (!length(peaks)) stop("The (restricted) likelihood could not be evaluated.", call. = FALSE)
+  # Refine each peak: Brent within its bracket, then Fisher scoring to the threshold.
+  polish <- function(t0) {
+    t <- t0
+    for (iter in seq_len(con$maxiter)) {
+      pr <- profile(t, full = TRUE)
+      adj <- if (method == "ML") (pr$yPPy - sum(pr$w)) / sum(pr$w^2) else (pr$yPPy - pr$trP) / pr$trPP
+      adj <- adj * con$stepadj
+      if (!is.finite(adj)) adj <- 0
+      if (t + adj < lo_eval) adj <- lo_eval - t
+      if (t + adj > hi) adj <- hi - t
+      t <- t + adj
+      if (abs(adj) <= con$threshold) return(list(t = t, iter = iter))
+    }
+    stop("Fisher scoring algorithm did not converge. Try control = list(stepadj = 0.5, maxiter = 1000).", call. = FALSE)
+  }
+  cands <- lapply(peaks, function(i) {
+    left <- grid[max(1L, i - 1L)]; right <- grid[min(n, i + 1L)]
+    t <- if (right > left) stats::optimize(ll_at, c(left, right), maximum = TRUE, tol = 1e-12 * max(abs(right), 1e-300))$maximum else grid[i]
+    # Bounds: a maximum at the lower (or capped upper) end stays there when the score points outward.
+    best <- if (ll_at(grid[i]) > ll_at(t)) grid[i] else t
+    pol <- polish(best)
+    if (ll_at(pol$t) + 1e-12 * max(1, abs(ll_at(best))) < ll_at(best)) pol$t <- best
+    list(t = pol$t, ll = ll_at(pol$t), iter = pol$iter)
+  })
+  pick <- cands[[which.max(vapply(cands, `[[`, numeric(1), "ll"))]]
+  ts <- pick$t
+  fin <- profile(ts, full = TRUE)
+  # Back to the units of y: X %*% b = s * Xs %*% bs + centre.
+  Tm <- diag(1 / scale_x, p); if (p > 1L) Tm[1L, 2:p] <- -shift_x[2:p] / scale_x[2:p]
+  b <- s * c(Tm %*% fin$bs); b[1] <- b[1] + centre
+  vb <- s^2 * Tm %*% fin$A %*% t(Tm)
+  s2w <- 1
+  if (test == "knha") s2w <- if (fin$rss <= .Machine$double.eps) 0 else fin$rss / (k - p)
+  vb <- s2w * vb
+  dimnames(vb) <- list(colnames(X), colnames(X))
+  se <- sqrt(diag(vb)); names(se) <- NULL
+  zval <- b / se
+  ddf <- if (test == "z") NA_integer_ else k - p
+  if (test == "z") {
+    pval <- 2 * stats::pnorm(abs(zval), lower.tail = FALSE); crit <- z_crit
+  } else {
+    pval <- 2 * stats::pt(abs(zval), df = ddf, lower.tail = FALSE); crit <- stats::qt(level / 2, df = ddf, lower.tail = FALSE)
+  }
+  tau2 <- ts * s^2
+  fe <- profile(0, full = TRUE)
+  QE <- max(0, fe$rss)
+  vt <- (k - p) / fe$trP * s^2
+  ll_s <- -1/2 * sum(log(vs + ts)) - 1/2 * fin$rss
+  logdet_xx <- 2 * sum(log(abs(diag(qr(Xs)$qr)[seq_len(p)])))
+  ll <- c(ML = -1/2 * k * log(2 * base::pi) + ll_s - k * log(s),
+    REML = -1/2 * (k - p) * log(2 * base::pi) + 1/2 * logdet_xx + ll_s - 1/2 * fin$logdet - (k - p) * log(s))
+  b <- matrix(b, dimnames = list(colnames(X), NULL))
+  out <- c(out, list(b = b, beta = b, se = se, zval = c(zval), pval = c(pval), ci.lb = c(b - crit * se), ci.ub = c(b + crit * se), vb = vb,
+    tau2 = tau2, se.tau2 = s^2 * (if (method == "ML") sqrt(2 / sum(fin$w^2)) else sqrt(2 / fin$trPP)),
+    I2 = 100 * tau2 / (vt + tau2), H2 = tau2 / vt + 1, QE = QE, QEp = stats::pchisq(QE, df = k - p, lower.tail = FALSE), vt = vt,
+    ddf = ddf, s2w = s2w, ll = ll, parms = p + 1L, iterations = pick$iter, scale = s))
+  class(out) <- "metaUI_rma_uni"
+  out
+}
+
+# metafor's convention for `level`: 95 and .95 both mean a 95% interval, as does .05 (an alpha);
+# 1 means a 1% interval and 0 a 0% interval.
+metaUI_level_alpha <- function(level) {
+  if (!is.numeric(level) || length(level) != 1L || is.na(level) || level < 0 || level > 100)
+    stop("level must be a single number between 0 and 100.", call. = FALSE)
+  if (level == 0) 1 else if (level >= 1) (100 - level) / 100 else if (level > .5) 1 - level else level
+}
+
+#' @exportS3Method stats::predict
+predict.metaUI_rma_uni <- function(object, newmods = NULL, intercept = TRUE, level = 95, transf = NULL, ...) {
+  alpha <- metaUI_level_alpha(level)
+  p <- object$p
+  if (is.null(newmods)) {
+    X_new <- if (object$int.only) matrix(1, 1L, 1L) else object$X
+  } else {
+    if (object$int.only) stop("Cannot specify new moderator values for models without moderators.", call. = FALSE)
+    if (!is.numeric(newmods)) stop("newmods must be numeric.", call. = FALSE)
+    X_new <- if (p == 2L && NCOL(newmods) == 1L) cbind(c(newmods)) else if (is.matrix(newmods)) newmods else rbind(newmods)
+    if (ncol(X_new) == p - 1L) X_new <- cbind(if (isTRUE(intercept)) 1 else 0, X_new)
+    if (ncol(X_new) != p) stop("newmods has ", ncol(X_new), " columns; the model has ", p, " coefficients (", p - 1L, " moderators).", call. = FALSE)
+  }
+  pred <- c(X_new %*% object$beta)
+  vpred <- rowSums((X_new %*% object$vb) * X_new)
+  vpred[vpred < 0] <- NA_real_
+  se <- sqrt(vpred)
+  crit <- if (object$test == "z") stats::qnorm(alpha / 2, lower.tail = FALSE) else
+    if (object$ddf > 0) stats::qt(alpha / 2, df = object$ddf, lower.tail = FALSE) else NA_real_
+  pi_se <- sqrt(vpred + object$tau2)
+  out <- list(pred = pred, se = se, ci.lb = pred - crit * se, ci.ub = pred + crit * se,
+    pi.lb = pred - crit * pi_se, pi.ub = pred + crit * pi_se)
+  if (is.function(transf)) {
+    out[c("pred", "ci.lb", "ci.ub", "pi.lb", "pi.ub")] <- lapply(out[c("pred", "ci.lb", "ci.ub", "pi.lb", "pi.ub")], function(x) vapply(x, transf, numeric(1)))
+    out$se <- rep(NA_real_, length(pred))
+    for (pair in list(c("ci.lb", "ci.ub"), c("pi.lb", "pi.ub"))) {
+      lower <- pmin(out[[pair[1]]], out[[pair[2]]]); upper <- pmax(out[[pair[1]]], out[[pair[2]]])
+      out[[pair[1]]] <- lower; out[[pair[2]]] <- upper
+    }
+  }
+  out$level <- 1 - alpha
+  out
+}
+
+#' @exportS3Method stats::coef
+coef.metaUI_rma_uni <- function(object, ...) stats::setNames(c(object$beta), rownames(object$beta))
+#' @exportS3Method stats::vcov
+vcov.metaUI_rma_uni <- function(object, ...) object$vb
+#' @exportS3Method stats::fitted
+fitted.metaUI_rma_uni <- function(object, ...) c(object$X %*% object$beta)
+#' @exportS3Method stats::residuals
+residuals.metaUI_rma_uni <- function(object, ...) object$yi - c(object$X %*% object$beta)
+#' @exportS3Method stats::logLik
+logLik.metaUI_rma_uni <- function(object, REML = object$method == "REML", ...) {
+  structure(unname(object$ll[if (isTRUE(REML)) "REML" else "ML"]), nall = object$k,
+    nobs = object$k - if (isTRUE(REML)) object$p else 0, df = object$parms, class = "logLik")
+}
+
+# Egger's regression test as metafor::regtest(model = "lm") computes it (verified against metafor 5.2.1,
+# bit for bit): weighted least squares of the effects on their standard errors, weights 1 / SE^2, with a
+# multiplicative dispersion (`tau`, the residual standard error); meta's k.min = 3. Standard errors must
+# be positive and finite.
 metaUI_egger <- function(y, se) {
   keep <- !is.na(y) & !is.na(se)
   if (any(!keep)) warning(sum(!keep), " observation(s) dropped due to missing values")
   y <- y[keep]; se <- se[keep]
   if (length(y) < 3L) return(list(k = length(y), k.min = 3))
+  if (any(!is.finite(y)) || any(!is.finite(se) | se <= 0))
+    stop("Egger's test needs finite effects and positive, finite standard errors.", call. = FALSE)
   if (length(unique(se)) == 1L)
     stop("Test for small-study effects not feasible as all studies have the same precision.", call. = FALSE)
-  base <- suppressWarnings(metafor::rma.uni(y, sei = se, method = "DL", test = "t"))
-  fit <- suppressWarnings(metafor::regtest(base, model = "lm", ret.fit = TRUE))
-  stats <- suppressWarnings(summary(fit$fit))
-  list(estimate = c(bias = unname(stats::coef(fit$fit)[2]), se.bias = stats$coefficients[2, 2]),
-       tau = stats$sigma, statistic = fit$zval, p.value = fit$pval)
+  vi <- se^2
+  X <- cbind(intrcpt = 1, sei = sqrt(vi))
+  rank_error <- function() stop("Model matrix no longer of full rank after addition of predictor. Cannot fit model.", call. = FALSE)
+  if (qr(X, tol = 1e-07)$rank < 2L) rank_error()
+  fit <- stats::lm.wfit(X, y, 1 / vi)
+  if (fit$rank < 2L) rank_error()
+  df <- fit$df.residual
+  resvar <- sum(fit$weights * fit$residuals^2) / df
+  se_coef <- sqrt(diag(chol2inv(fit$qr$qr[1:2, 1:2, drop = FALSE])) * resvar)
+  est <- fit$coefficients[fit$qr$pivot[1:2]]
+  t_value <- est[2] / se_coef[2]
+  list(estimate = c(bias = unname(est[2]), se.bias = se_coef[2]), tau = sqrt(resvar),
+       statistic = unname(t_value), p.value = 2 * stats::pt(abs(unname(t_value)), df, lower.tail = FALSE))
+}
+
+# The Vevea-Hedges (1995) step-function selection model without moderators, as weightr::weightfunct()
+# fits it (adapted from weightr 2.0.2, Coburn & Vevea, GPL-2 | GPL-3; verified bit for bit): one-sided
+# p-values 1 - pnorm(effect / sqrt(v)) fall in the intervals (steps[j - 1], steps[j]] (the first
+# p <= steps[1]), the unadjusted model is the ordinary ML random-effects (fe = FALSE) or common-effect
+# (fe = TRUE) model, and both models are maximised by optim(L-BFGS-B) from weightr's starting values and
+# bounds, with Wald standard errors from the numerical Hessian. weightr's dense Q test is left out.
+# Stricter than weightr, so that a failed fit never shows an interval: the call stops when either
+# optimisation does not converge (any optim code other than 0, such as 52, an abnormal line search),
+# when either Hessian is not positive definite or gives a non-finite standard error (weightr then
+# warns "NaNs produced", which metaUI also treats as a failed fit), and when a selection weight sits
+# at its lower bound of 0.01. Steps must lie in (0, 1].
+# The adjusted mean and its 95% Wald interval are `est`, `se`, `ci.lb` and `ci.ub`; weightr's
+# `output_adj`, `output_unadj`, `adj_est`, `adj_se`, `ci.lb_adj` and related parts are kept, with named
+# parameters (tau2, mean, w2, ...).
+metaUI_weightfunct_fit <- function(effect, v, steps = c(0.025, 1), fe = FALSE) {
+  if (!is.logical(fe) || length(fe) != 1L || is.na(fe)) stop("fe must be TRUE or FALSE.", call. = FALSE)
+  if (length(effect) != length(v))
+    stop("Your vector of effect sizes and your vector of sampling variances are not the same length. Please check your data.", call. = FALSE)
+  if (!is.numeric(steps) || !length(steps) || anyNA(steps)) stop("p-value steps must be numbers between 0 and 1.", call. = FALSE)
+  # As weightr: rows with a missing effect or variance are dropped.
+  missing <- is.na(effect) | is.na(v)
+  removed <- if (any(missing)) which(missing)
+  effect <- as.numeric(effect[!missing]); v <- as.numeric(v[!missing])
+  if (!length(effect)) stop("No effects with both an estimate and a sampling variance.", call. = FALSE)
+  if (identical(effect, v))
+    stop("Your vector of effect sizes is exactly the same as your vector of sampling variances. Please check your data.", call. = FALSE)
+  if (min(v) < 0) stop("Sampling variances cannot be negative. Please check your data.", call. = FALSE)
+  if (any(!is.finite(effect)) || any(!is.finite(v) | v <= 0))
+    stop("The selection model needs finite effects and positive, finite sampling variances.", call. = FALSE)
+  if (max(steps) != 1) steps <- c(steps, 1)
+  if (max(steps) > 1 || min(steps) <= 0) stop("p-value steps must be bounded by 0 and 1 (a cutpoint of 0 is not allowed).", call. = FALSE)
+  if (length(unique(steps)) != length(steps)) stop("Two or more p-value cutpoints are identical.", call. = FALSE)
+  steps <- sort(steps)
+  nsteps <- length(steps)
+  if (nsteps < 2L) stop("Give at least one p-value cutpoint below 1.", call. = FALSE)
+  k <- length(effect)
+  si <- sqrt(v)
+  p <- 1 - pnorm(effect / sqrt(v))
+  # Interval j holds steps[j - 1] < p <= steps[j]; the first interval p <= steps[1].
+  wt <- findInterval(p, steps[-nsteps], left.open = TRUE) + 1L
+  counts <- tabulate(wt, nsteps)
+  if (any(counts == 0L))
+    warning("At least one of the p-value intervals contains no effect sizes, leading to estimation problems. Consider re-specifying the cutpoints.", call. = FALSE)
+  if (any(counts > 0L & counts <= 3L))
+    warning("At least one of the p-value intervals contains three or fewer effect sizes, which may lead to estimation problems. Consider re-specifying the cutpoints.", call. = FALSE)
+  # Lower limits of the p-value intervals on the effect scale, as weightr computes them.
+  cut_bi <- lapply(steps[-nsteps], function(s) -si * qnorm(s))
+  first_var <- if (fe) 0L else 1L
+  neglike_unadj <- function(pars) {
+    eta <- if (fe) sqrt(v) else sqrt(v + pars[1])
+    mn <- pars[first_var + 1L]
+    1/2 * sum(((effect - mn) / eta)^2) + sum(log(eta))
+  }
+  neglike_adj <- function(pars) {
+    vc <- if (fe) 0 else pars[1]
+    mn <- pars[first_var + 1L]
+    w <- c(1, pars[first_var + 1L + seq_len(nsteps - 1L)])
+    a <- sum(log(w[wt]))
+    eta <- if (fe) sqrt(v) else sqrt(v + vc)
+    b <- 1/2 * sum(((effect - mn) / eta)^2)
+    c <- sum(log(eta))
+    swbij <- 0 + w[1] * (1 - pnorm((cut_bi[[1]] - mn) / eta))
+    if (nsteps > 2L) for (j in 2:(nsteps - 1L))
+      swbij <- swbij + w[j] * (pnorm((cut_bi[[j - 1L]] - mn) / eta) - pnorm((cut_bi[[j]] - mn) / eta))
+    swbij <- swbij + w[nsteps] * pnorm((cut_bi[[nsteps - 1L]] - mn) / eta)
+    -a + b + c + sum(log(swbij))
+  }
+  start <- c(mean(v) / 4, mean(effect), rep(0, nsteps - 1L))
+  weight_names <- paste0("w", seq_len(nsteps - 1L) + 1L)
+  if (fe) {
+    unadj <- stats::optim(par = c(mean = start[2]), fn = neglike_unadj, lower = -Inf, method = "L-BFGS-B", hessian = TRUE)
+    adj <- stats::optim(par = stats::setNames(start[-1], c("mean", weight_names)), fn = neglike_adj,
+      lower = c(-Inf, rep(0.01, nsteps - 1L)), method = "L-BFGS-B", hessian = TRUE)
+  } else {
+    unadj <- stats::optim(par = c(tau2 = start[1], mean = start[2]), fn = neglike_unadj, lower = c(0, -Inf), method = "L-BFGS-B", hessian = TRUE)
+    adj <- stats::optim(par = stats::setNames(start, c("tau2", "mean", weight_names)), fn = neglike_adj,
+      lower = c(0, -Inf, rep(0.01, nsteps - 1L)), method = "L-BFGS-B", hessian = TRUE)
+  }
+  wald_se <- function(out, label) {
+    if (out$convergence != 0L)
+      stop("The ", label, " selection-model likelihood was not maximised (optim code ", out$convergence,
+        if (!is.null(out$message) && nzchar(out$message)) paste0(": ", out$message), "). Do not interpret its estimate or interval.", call. = FALSE)
+    h <- out$hessian
+    pd <- all(is.finite(h)) && !inherits(tryCatch(chol(h), error = function(e) e), "error")
+    se <- if (pd) suppressWarnings(sqrt(diag(solve(h)))) else NA_real_
+    if (!pd || any(!is.finite(se)))
+      stop("Unreliable fit: the ", label, " selection model's Hessian is not positive definite, so its standard errors could not be computed. Do not interpret its estimate or interval.", call. = FALSE)
+    stats::setNames(se, names(out$par))
+  }
+  unadj_se <- wald_se(unadj, "unadjusted")
+  adj_se <- wald_se(adj, "adjusted")
+  weights <- adj$par[weight_names]
+  if (any(weights <= 0.01 + 1e-8))
+    stop("Unreliable fit: a selection weight sits at its lower bound (0.01), where Wald intervals are not valid. Do not interpret its estimate or interval.", call. = FALSE)
+  z <- stats::qnorm(.975)
+  est <- unname(adj$par["mean"]); se <- unname(adj_se["mean"])
+  list(est = est, se = se, ci.lb = est - z * se, ci.ub = est + z * se,
+    tau2 = if (fe) 0 else unname(adj$par["tau2"]), weights = weights, k = k, steps = steps, fe = fe,
+    counts = counts, p = p, removed = removed,
+    output_unadj = unadj, output_adj = adj,
+    unadj_est = cbind(unadj$par), unadj_se = cbind(unadj_se), adj_est = cbind(adj$par), adj_se = cbind(adj_se),
+    ci.lb_unadj = cbind(unadj$par - z * unadj_se), ci.ub_unadj = cbind(unadj$par + z * unadj_se),
+    ci.lb_adj = cbind(adj$par - z * adj_se), ci.ub_adj = cbind(adj$par + z * adj_se))
 }
 
 # Summary-centred normal pseudo-CI; grey p < .05 contours centred on zero.
@@ -2338,12 +2709,12 @@ metaUI_opening_files <- function(dir = ".") {
   files <- c(setdiff(list.files(dir, pattern = "[.]R$"), "ui.R"), "dataset.rds")
   author_files <- setdiff(files, c("dataset.rds", "global.R", "server.R", "analysis.R", "bayesian.R",
     "code_export.R", "computations.R", "dmetar_contributions.R", "selection_links.R"))
-  uses_pkg <- function(pkg) any(vapply(author_files, function(f) {
+  author_uses <- function(pkg) any(vapply(author_files, function(f) {
     parsed <- tryCatch(parse(file.path(dir, f), keep.source = FALSE), error = function(e) NULL)
     !is.null(parsed) && metaUI_expr_uses_package(parsed, pkg)
   }, logical(1)))
-  packages <- c("metafor", "Matrix", "clubSandwich", if (uses_pkg("robumeta")) "robumeta",
-    if (uses_pkg("puniform")) "puniform", "weightr", "poibin")
+  packages <- c("metafor", "Matrix", "clubSandwich", if (author_uses("robumeta")) "robumeta",
+    if (author_uses("puniform")) "puniform", if (author_uses("weightr")) "weightr", "poibin")
   versions <- vapply(packages, function(p) tryCatch(as.character(utils::packageVersion(p)), error = function(e) NA_character_), character(1))
   c(unname(tools::md5sum(file.path(dir, files))), paste(R.version$major, R.version$minor, sep = "."), paste(packages, versions))
 }
@@ -2811,7 +3182,10 @@ metaUI_bg_builtin_indices <- function(models) {
   tf_ex <- rma_ex; tf_ex["k"] <- "mod$k - mod$k0"
   puni_ex <- c(es = "mod$est", LCL = "mod$ci.lb", UCL = "mod$ci.ub", k = "mod$k",
     LCL90 = "metaUI_puni_star_interval(mod, df)[1]", UCL90 = "metaUI_puni_star_interval(mod, df)[2]")
-  sel_ex <- c(es = "as.numeric(mod$output_adj$par[2])", LCL = "mod$ci.lb_adj[2]",
+  sel_ex <- c(es = "mod$est", LCL = "mod$ci.lb", UCL = "mod$ci.ub", k = "mod$k",
+    LCL90 = "mod$est - qnorm(0.95) * mod$se", UCL90 = "mod$est + qnorm(0.95) * mod$se")
+  # The extractions of the default rows before metaUI fitted the selection model itself (with weightr).
+  sel_legacy_ex <- c(es = "as.numeric(mod$output_adj$par[2])", LCL = "mod$ci.lb_adj[2]",
     UCL = "mod$ci.ub_adj[2]", k = "mod$k",
     LCL90 = "mod$output_adj$par[2] - qnorm(0.95) * (mod$ci.ub_adj[2] - mod$ci.lb_adj[2]) / (2 * qnorm(0.975))",
     UCL90 = "mod$output_adj$par[2] + qnorm(0.95) * (mod$ci.ub_adj[2] - mod$ci.lb_adj[2]) / (2 * qnorm(0.975))")
@@ -2826,7 +3200,7 @@ metaUI_bg_builtin_indices <- function(models) {
     "Robust Variance Estimation" = robu_ex,
     "Trim-and-fill" = tf_ex,
     "P-uniform star" = puni_ex,
-    "Hedges-Vevea Selection Model" = sel_ex,
+    "Hedges-Vevea Selection Model" = list(sel_ex, sel_legacy_ex),
     "Precision Effect Test" = lm_ex,
     "Precision Effect Estimate using Standard Error" = lm_ex,
     "P-Curve (first value)" = pcurve_ex,
@@ -2837,14 +3211,17 @@ metaUI_bg_builtin_indices <- function(models) {
     spec <- models[i, , drop = FALSE]
     role <- metaUI_model_role(spec, NA_character_)
     if (is.na(role) || !role %in% names(expected_by_role)) return(FALSE)
-    exp_ex <- expected_by_role[[role]]
-    for (f in fields) {
-      actual <- if (f %in% names(spec)) metaUI_bg_parse_expr(spec[[f]][1]) else NULL
-      expected <- metaUI_bg_parse_expr(exp_ex[[f]])
-      if (f %in% c("LCL90", "UCL90") && is.null(actual)) next
-      if (!identical(actual, expected)) return(FALSE)
-    }
-    TRUE
+    alternatives <- expected_by_role[[role]]
+    if (!is.list(alternatives)) alternatives <- list(alternatives)
+    any(vapply(alternatives, function(exp_ex) {
+      for (f in fields) {
+        actual <- if (f %in% names(spec)) metaUI_bg_parse_expr(spec[[f]][1]) else NULL
+        expected <- metaUI_bg_parse_expr(exp_ex[[f]])
+        if (f %in% c("LCL90", "UCL90") && is.null(actual)) next
+        if (!identical(actual, expected)) return(FALSE)
+      }
+      TRUE
+    }, logical(1)))
   }, logical(1))
   which(keep)
 }

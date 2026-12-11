@@ -85,7 +85,24 @@ metaUI_code_names <- function(e) {
   unique(out)
 }
 
-# Definitions reachable from `roots`, in file order.
+# Classes that an expression gives objects: the strings in class(x) <- "..." and structure(..., class = "...").
+metaUI_code_classes <- function(e) {
+  if (!is.call(e) && !is.pairlist(e)) return(character())
+  if (is.call(e) && identical(e[[1]], as.name("quote"))) return(character())
+  out <- character()
+  if (is.call(e) && is.name(e[[1]])) {
+    fun <- as.character(e[[1]])
+    value <- if (fun %in% c("<-", "=") && is.call(e[[2]]) && identical(e[[2]][[1]], as.name("class"))) e[[3]] else
+      if (fun %in% c("structure", "class<-") && "class" %in% names(e)) e[["class"]] else
+      if (fun == "class<-" && length(e) >= 3L) e[[3]]
+    if (!is.null(value)) out <- unlist(Filter(is.character, as.list(if (is.call(value)) value[-1] else value)))
+  }
+  for (i in seq_along(e)) if (!identical(e[[i]], quote(expr = ))) out <- c(out, metaUI_code_classes(e[[i]]))
+  unique(out)
+}
+
+# Definitions reachable from `roots`, in file order, with the S3 methods (generic.class) for the
+# classes those definitions create, so that predict(), coef() and similar work on their objects.
 metaUI_code_closure <- function(roots, defs, exclude = character()) {
   included <- character()
   queue <- intersect(roots, names(defs))
@@ -93,7 +110,9 @@ metaUI_code_closure <- function(roots, defs, exclude = character()) {
     name <- queue[1]; queue <- queue[-1]
     if (name %in% c(included, exclude)) next
     included <- c(included, name)
-    queue <- c(queue, setdiff(intersect(metaUI_code_names(defs[[name]]$expr), names(defs)), included))
+    classes <- metaUI_code_classes(defs[[name]]$expr)
+    methods <- names(defs)[vapply(names(defs), function(d) any(endsWith(d, paste0(".", classes)) & nchar(d) > nchar(classes) + 1L), logical(1))]
+    queue <- c(queue, setdiff(c(intersect(metaUI_code_names(defs[[name]]$expr), names(defs)), methods), included))
   }
   defs[names(defs) %in% included]
 }
@@ -198,6 +217,14 @@ metaUI_reproduction_code <- function(format = c("R", "qmd"), applied, filters, s
   helper_files <- unique(vapply(helpers, function(x) x$file, character(1)))
   pcurve_note <- if ("pcurve" %in% names(helpers))
     " pcurve() is adapted from dmetar (Mathias Harrer, 2020, MIT licence; see COPYRIGHTS in the app folder)." else ""
+  # Estimators that metaUI computes itself, and the package version each was checked against.
+  reference_notes <- c(
+    metaUI_weightfunct_fit = paste0(" metaUI_weightfunct_fit() fits the Hedges-Vevea selection model as weightr::weightfunct() does",
+      " (adapted from weightr 2.0.2, Kathleen M. Coburn and Jack L. Vevea, GPL-2 | GPL-3, and checked against it), so weightr is not needed;",
+      " unlike weightr, it stops when an optimisation fails, a Hessian is not positive definite or a selection weight reaches its bound."),
+    metaUI_egger = " metaUI_egger() computes Egger's regression test as metafor::regtest(model = \"lm\") does (checked against metafor 5.2.1).",
+    metaUI_rma_uni_fast = " metaUI_rma_uni_fast() fits ML and REML random-effects models as metafor::rma.uni() does (checked against metafor 5.2.1).")
+  pcurve_note <- paste0(pcurve_note, paste(reference_notes[intersect(names(reference_notes), names(helpers))], collapse = ""))
 
   upload <- settings$upload
   custom <- setdiff(models$name, c(settings$known_models, models$name[grepl("^metaUI_bayesian_fit\\(", models$code)]))

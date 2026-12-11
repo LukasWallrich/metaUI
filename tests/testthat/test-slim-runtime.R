@@ -15,19 +15,6 @@ slim_fixture <- function() {
 
 tidyverse <- c("dplyr", "glue", "purrr", "stringr", "tibble", "tidyr")
 
-# Runs R code in a fresh R process (the session's libraries, no metaUI attached) and returns its value.
-run_clean <- function(code) {
-  out <- tempfile(fileext = ".rds"); script <- tempfile(fileext = ".R")
-  on.exit(unlink(c(out, script)), add = TRUE)
-  writeLines(c("value <- local({", code, "})", sprintf("saveRDS(value, %s)", deparse(out))), script)
-  old <- Sys.getenv(c("R_TESTS", "R_LIBS"), unset = NA)
-  Sys.unsetenv("R_TESTS"); Sys.setenv(R_LIBS = paste(.libPaths(), collapse = .Platform$path.sep))
-  on.exit({ for (n in names(old)) if (is.na(old[[n]])) Sys.unsetenv(n) else do.call(Sys.setenv, as.list(old[n])) }, add = TRUE)
-  log <- suppressWarnings(system2(file.path(R.home("bin"), "Rscript"), c("--vanilla", script), stdout = TRUE, stderr = TRUE))
-  if (!file.exists(out)) stop("Clean R process failed:\n", paste(log, collapse = "\n"))
-  readRDS(out)
-}
-
 test_that("default builds run without the tidyverse and analyse only the mapped columns", {
   skip_on_cran(); skip_without_app_packages()
   d <- slim_fixture()
