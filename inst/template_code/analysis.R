@@ -1703,7 +1703,10 @@ metaUI_hist_base <- function(values, colours = metaUI_plot_colours(), bg = NA) {
     raw_num <- suppressWarnings(as.numeric(vals))
     if (!anyNA(d64)) {
       diffs <- suppressWarnings(as.numeric(d64))
-      if (any(abs(vals) > 9007199254740992) && max(diffs) < max(abs(raw_num)) * 1e-6) {
+      raw_rng <- range(raw_num)
+      raw_brks <- if (diff(raw_rng) > 0) seq(raw_rng[1L], raw_rng[2L], length.out = 25L) else NULL
+      if ((any(abs(vals) > 9007199254740992) && max(diffs) < max(abs(raw_num)) * 1e-6) ||
+          (diff(range(diffs)) > 0 && (is.null(raw_brks) || any(diff(raw_brks) <= 0)))) {
         vals <- diffs
         offset_ref <- as.character(ref)
       } else {
@@ -1722,6 +1725,12 @@ metaUI_hist_base <- function(values, colours = metaUI_plot_colours(), bg = NA) {
   }
   rng <- range(vals)
   brks <- if (diff(rng) > 0) seq(rng[1L], rng[2L], length.out = 25L) else rng[1L] + c(-1, 1) * max(0.5, abs(rng[1L]) * 1e-6)
+  if (is.null(offset_ref) && diff(rng) > 0 && any(diff(brks) <= 0)) {
+    offset_ref <- format(rng[1L], trim = TRUE, scientific = FALSE)
+    vals <- vals - rng[1L]
+    rng <- range(vals)
+    brks <- seq(rng[1L], rng[2L], length.out = 25L)
+  }
   h <- graphics::hist(vals, breaks = brks, plot = FALSE)
   y_breaks <- unique(floor(pretty(c(0, max(h$counts)), 3L)))
   y_breaks <- y_breaks[y_breaks >= 0]

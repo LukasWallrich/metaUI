@@ -209,15 +209,18 @@ summarise_numeric <- function(x, name) {
     r_q <- abs(r_sum) %/% n64
     if (r_sum < 0) r_q <- -r_q
     base64 <- sum(q) + r_q
-    frac <- as.numeric(r_sum - r_q * n64) / n
-    if (base64 > 0 && frac < 0) { base64 <- base64 - as_i64(1L); frac <- frac + 1 }
-    else if (base64 < 0 && frac > 0) { base64 <- base64 + as_i64(1L); frac <- frac - 1 }
-    is_neg <- (base64 < 0) || (base64 == 0 && frac < 0)
-    mag_int <- abs(base64); mag_r <- abs(frac)
-    digits <- if (suppressWarnings(as.numeric(mag_int)) + mag_r >= 100) 1L else 2L
-    scale <- 10^digits
-    frac_int <- as.integer(round(mag_r * scale))
-    if (frac_int >= scale) { mag_int <- mag_int + as_i64(1L); frac_int <- 0L }
+    r_rem <- r_sum - r_q * n64
+    if (base64 > 0 && r_rem < 0) { base64 <- base64 - as_i64(1L); r_rem <- r_rem + n64 }
+    else if (base64 < 0 && r_rem > 0) { base64 <- base64 + as_i64(1L); r_rem <- r_rem - n64 }
+    is_neg <- (base64 < 0) || (base64 == 0 && r_rem < 0)
+    mag_int <- abs(base64); mag_rem <- abs(r_rem)
+    digits <- if (mag_int >= 100L) 1L else 2L
+    scale <- as_i64(if (digits == 1L) 10L else 100L)
+    scaled <- mag_rem * scale
+    frac_int <- as.integer(scaled %/% n64)
+    rem2 <- (scaled - as_i64(frac_int) * n64) * as_i64(2L)
+    if (rem2 > n64 || (rem2 == n64 && (frac_int %% 2L) == 1L)) frac_int <- frac_int + 1L
+    if (frac_int >= as.integer(scale)) { mag_int <- mag_int + as_i64(1L); frac_int <- 0L }
     sign_txt <- if (is_neg && !(mag_int == 0 && frac_int == 0L)) "-" else ""
     mean_txt <- metaUI_minus(paste0(sign_txt, as.character(mag_int), ".", sprintf(paste0("%0", digits, "d"), frac_int)))
     d64 <- suppressWarnings(values - lo64)

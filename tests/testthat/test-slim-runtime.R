@@ -563,14 +563,22 @@ test_that("datasets with bit64::integer64 columns fall back to full mode, load b
   h_max <- tryCatch(expect_no_warning(env_max$metaUI_hist_base(d_max$metaUI__filter_big_f)), finally = grDevices::dev.off())
   expect_identical(sum(h_max$counts), 5L)
   expect_identical(sum(h_max$counts > 0L), 5L)
-  # Wide integer64 range preserves exact mean without overflow, and adjacent values at 2^53 stay in separate histogram bins.
+  # Wide integer64 range preserves exact mean without overflow, equal rational means round identically,
+  # and adjacent values at or just below 2^53 stay in positive-width histogram bins.
   wide_sum <- expect_no_warning(env_max$summarise_numeric(bit64::as.integer64(c("-9223372036854775807", "9223372036854775805")), "wide"))
   expect_match(wide_sum$Value[wide_sum$Statistic == "Mean (SD)"], "^\u22121\\.00 \\(")
-  grDevices::png(hist_png, width = 320, height = 180)
-  h_2p53 <- tryCatch(expect_no_warning(env_max$metaUI_hist_base(bit64::as.integer64(c("9007199254740992", "9007199254740993")))),
-    finally = grDevices::dev.off())
-  expect_identical(sum(h_2p53$counts), 2L)
-  expect_identical(sum(h_2p53$counts > 0L), 2L)
+  eq_a <- expect_no_warning(env_max$summarise_numeric(bit64::as.integer64(c(40L, -37L, rep(0L, 38L))), "eq_a"))
+  eq_b <- expect_no_warning(env_max$summarise_numeric(bit64::as.integer64(c(3L, rep(0L, 39L))), "eq_b"))
+  expect_match(eq_a$Value[eq_a$Statistic == "Mean (SD)"], "^0\\.08 \\(")
+  expect_match(eq_b$Value[eq_b$Statistic == "Mean (SD)"], "^0\\.08 \\(")
+  for (pair in list(c("9007199254740991", "9007199254740992"), c("9007199254740992", "9007199254740993"))) {
+    grDevices::png(hist_png, width = 320, height = 180)
+    h_pair <- tryCatch(expect_no_warning(env_max$metaUI_hist_base(bit64::as.integer64(pair))),
+      finally = grDevices::dev.off())
+    expect_identical(sum(h_pair$counts), 2L)
+    expect_identical(sum(h_pair$counts > 0L), 2L)
+    expect_true(all(diff(h_pair$breaks)[h_pair$counts > 0L] > 0))
+  }
   # Existing main-built dataset.rds fingerprints (locale-collated via sort(names)) still rebuild, while edited data is rejected.
   d_legacy <- slim_fixture()
   attr(d_legacy, "metaUI_validation")$fingerprint <- metaUI:::metaUI_data_fingerprint(d_legacy, method = "shell")
