@@ -89,8 +89,9 @@ test_that("p-values on a cutpoint fall in the interval below it, as in weightr",
   # 1 - pnorm() is a multiple of 2^-53 near .025, so no effect has a p-value of exactly .025;
   # p = .5 (effect 0) is exactly on a cutpoint, and the p-values next to .025 bracket it.
   expect_false(isTRUE(all.equal(.025 * 2^53, round(.025 * 2^53), tolerance = 0)))
-  v <- c(.04, .02, .03, .05, .01, .06, .02, .03, .04, .05, .02, .03)
-  y <- c(0, 0, .5, .45, .3, .6, -.1, .05, .2, .35, .1, -.2)
+  set.seed(42)
+  v <- c(.04, .02, .03, .05, stats::runif(40, .01, .08))
+  y <- c(0, 0, .5, .45, stats::rnorm(40, .15, sqrt(v[-(1:4)] + .06)))
   x <- stats::qnorm(.975) * sqrt(v[3]); step <- 2^(floor(log2(x)) - 52)
   below <- x; while (1 - pnorm(below / sqrt(v[3])) >= .025) below <- below + step
   above <- x; while (1 - pnorm(above / sqrt(v[3])) <= .025) above <- above - step
@@ -501,7 +502,8 @@ test_that("control options are honoured and unsupported ones are refused", {
   expect_gte(neg$tau2, -min(d$v))
   neg_cap <- rma_fast(d$y, d$v, control = list(tau2.min = -min(d$v) / 2, tau2.max = -min(d$v) / 4))
   expect_lte(neg_cap$tau2, -min(d$v) / 4 + 1e-12)
-  expect_error(rma_fast(d$y, d$v, control = list(maxiter = Inf)), "finite maxiter")
+  expect_error(rma_fast(d$y, d$v, control = list(maxiter = Inf)), "integer maxiter")
+  expect_error(rma_fast(d$y, d$v, control = list(maxiter = 1.9)), "integer maxiter")
   expect_equal(rma_fast(d$y, d$v, control = list(stepadj = .5, maxiter = 1000))$tau2, free$tau2, tolerance = 1e-8)
   expect_error(rma_fast(d$y, d$v, control = list(maxiter = 1, threshold = 1e-300, stepadj = 1e-3)), "did not converge")
   coarse <- rma_fast(d$y, d$v, control = list(threshold = 1))

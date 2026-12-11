@@ -293,8 +293,9 @@ metaUI_rma_uni_fast <- function(y, v, X = NULL, method = c("REML", "ML"), test =
   con <- list(tau2.min = 0, tau2.max = Inf, threshold = 1e-10, maxiter = 100L, stepadj = 1)
   for (name in names(control)) con[[name]] <- number(control[[name]], name)
   if (!is.finite(con$threshold) || !(con$threshold > 0) || !is.finite(con$maxiter) || !(con$maxiter >= 1) ||
-      con$maxiter > .Machine$integer.max || !is.finite(con$stepadj) || !(con$stepadj > 0) || !(con$tau2.max > con$tau2.min))
-    stop("control needs finite threshold > 0, finite maxiter in [1, .Machine$integer.max], finite stepadj > 0 and tau2.max > tau2.min.", call. = FALSE)
+      con$maxiter != floor(con$maxiter) || con$maxiter > .Machine$integer.max || !is.finite(con$stepadj) ||
+      !(con$stepadj > 0) || !(con$tau2.max > con$tau2.min))
+    stop("control needs finite threshold > 0, integer maxiter in [1, .Machine$integer.max], finite stepadj > 0 and tau2.max > tau2.min.", call. = FALSE)
   y <- as.numeric(y); v <- as.numeric(v)
   if (length(y) != length(v)) stop("y and v must have the same length.", call. = FALSE)
   if (is.data.frame(X)) X <- as.matrix(X)
