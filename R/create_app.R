@@ -312,7 +312,7 @@ generate_shiny <- function(dataset, dataset_name, eff_size_type_label = NA,
    # Evaluate so that it is TRUE when save_to_folder is NA initially
    launch_app <- launch_app
    about_args <- list(...)
-   about_args[c("meta", "puniform", "robumeta", "slim")] <- NULL
+   about_args[c("meta", "puniform", "robumeta", "slim", "weightr")] <- NULL
 
   if (is.na(save_to_folder)) {
     save_to_folder <- tempfile()

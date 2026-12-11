@@ -23,7 +23,7 @@ Description: Readers of meta-analyses are often interested in how
     subsets of the data.  'metaUI' makes it easy for authors to create
     'Shiny' apps that answer such questions, and that allow anyone to rerun
     analyses with updated/modified datasets.
-License: GPL (>= 3)
+License: GPL-3
 Copyright: see file COPYRIGHTS
 URL: https://lukaswallrich.github.io/metaUI/,
     https://github.com/LukasWallrich/metaUI

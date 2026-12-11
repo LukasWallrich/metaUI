@@ -615,3 +615,37 @@ test_that("on large data the solver is fast and agrees with metafor", {
   expect_lt(elapsed, 2)
   expect_matches_metafor(b, rma_ref(y, v, test = "knha"), tolerance = 1e-7)
 })
+
+test_that("univariate solver handles extreme variance ratios, named newmods, strict inputs, and weightr cache fingerprinting", {
+  skip_on_cran()
+  # REML information cancellation with one ultra-precise study.
+  y1 <- rep(0, 10); v1 <- c(1e-9, rep(1, 9))
+  f1 <- rma_fast(y1, v1, method = "REML")
+  r1 <- suppressWarnings(rma_ref(y1, v1, method = "REML"))
+  expect_equal(f1$se.tau2, r1$se.tau2, tolerance = 1e-6)
+  # ML multi-scale search finds the higher small-tau^2 peak despite a 1e16 variance outlier.
+  y2 <- c(-.002, 0, .002, 1.35, 0); v2 <- c(1e-6, 1e-6, 1e-6, .05, 1e16)
+  f2 <- rma_fast(y2, v2, method = "ML")
+  expect_lt(f2$tau2, 1e-4)
+  expect_equal(f2$tau2, 1.668927e-6, tolerance = 1e-5)
+  # predict() aligns named newmods columns and rejects unknown/duplicate names.
+  a <- c(0, 1, 0, 1, 2, 0, 1, 2); b <- c(0, 0, 1, 1, 0, 2, 2, 1); v3 <- rep(.01, 8)
+  f3 <- rma_fast(1 + 1 * a - 4 * b, v3, cbind(a = a, b = b), method = "REML")
+  expect_equal(stats::predict(f3, newmods = cbind(b = 2, a = 1))$pred, -6, tolerance = 1e-8)
+  expect_error(stats::predict(f3, newmods = cbind(c = 2, a = 1)), "uniquely match")
+  expect_error(stats::predict(f3, newmods = cbind(a = 2, a = 1)), "uniquely match")
+  # Strict input checks for selection model and Egger helper.
+  expect_error(metaUI:::metaUI_weightfunct_fit(factor(c("-.2", ".05", ".3")), rep(.04, 3), fe = TRUE), "numeric")
+  expect_error(metaUI:::metaUI_egger(c(.1, .2, .3), c(.1, .2)), "same length")
+  expect_error(metaUI:::metaUI_egger(c(.1, .2), c(-.1, .2)), "positive, finite")
+  # Opening cache fingerprint reads declared weightr dependency even for dynamic getExportedValue() calls.
+  skip_without_app_packages(); skip_if_not_installed("weightr")
+  d <- hv_prepared()
+  dyn_mod <- rbind(
+    metaui_model("Dynamic HV",
+      fit = getExportedValue("weightr", "weightfunct")(df$metaUI__effect_size, df$metaUI__variance, steps = c(0.025, 1)),
+      es = mod$adj_est[2], LCL = mod$ci.lb_adj[2], UCL = mod$ci.ub_adj[2], k = nrow(df), aggregated = TRUE),
+    metaui_default_models()[1, ])
+  app <- build_fixture_app(d, "DynWeightr", models = dyn_mod, options = list(opening_results = FALSE))
+  expect_true(any(grepl("^weightr ", metaUI:::metaUI_opening_files(app))))
+})

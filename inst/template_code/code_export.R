@@ -457,14 +457,14 @@ metaUI_reproduction_code <- function(format = c("R", "qmd"), applied, filters, s
 
   if (format == "R") {
     comment <- function(text) unlist(lapply(text, function(x) c(strwrap(x, width = 78, prefix = "# "), "#")))
-    out <- c(paste("#", title), "#", comment(intro), "# Licence: the fitting functions are metaUI code (GPL-3-or-later); models.R is the authors' code.", "")
+    out <- c(paste("#", title), "#", comment(intro), "# Licence: the fitting functions are metaUI code (GPL-3); models.R is the authors' code.", "")
     for (s in sections) out <- c(out, paste0("# ", s$title, " ", strrep("-", max(4L, 74L - nchar(s$title)))),
       if (length(s$text)) utils::head(comment(s$text), -1L), s$code, "")
   } else {
     out <- c("---", paste0("title: ", jsonlite::toJSON(title, auto_unbox = TRUE)),
       paste0("date: ", jsonlite::toJSON(settings$exported, auto_unbox = TRUE)),
       "format:", "  html:", "    embed-resources: true", "    toc: true", "execute:", "  echo: true", "---", "",
-      paste0(intro, "\n"), "Licence: the fitting functions are metaUI code (GPL-3-or-later); models.R is the authors' code.", "")
+      paste0(intro, "\n"), "Licence: the fitting functions are metaUI code (GPL-3); models.R is the authors' code.", "")
     for (s in sections) out <- c(out, paste("##", s$title), "", paste0(s$text, "\n"),
       paste0("```{r ", s$label, "}"), if (identical(s$label, "functions")) c("#| code-fold: true", "#| code-summary: \"Show the fitting functions\""),
       s$code, "```", "")

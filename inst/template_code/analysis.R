@@ -372,11 +372,34 @@ metaUI_rma_uni_fast <- function(y, v, X = NULL, method = c("REML", "ML"), test =
     res <- list(ll = ll, t = t, w = w, r = r, bs = bs, rss = rss, logdet = logdet, q = q)
     if (!full) return(res)
     A <- chol2inv(qr.R(q)); piv <- q$pivot; A[piv, piv] <- A
-    B2 <- crossprod(Xs * w, Xs * w); B3 <- crossprod(Xs * w, Xs * w^2)
-    AB2 <- A %*% B2
+    Q <- qr.Q(q)
+    h <- rowSums(Q^2)
+    # Exact 1 - h_i without 1 - 1 cancellation for intercept-only models when one weight dominates.
+    one_minus_h <- if (p == 1L) {
+      tot_w <- sum(w)
+      vapply(seq_len(k), function(i) if (h[i] > .5) sum(w[-i]) / tot_w else 1 - h[i], numeric(1))
+    } else pmax(1 - h, 0)
     res$A <- A
-    res$trP <- sum(w) - sum(diag(AB2))
-    res$trPP <- sum(w^2) - 2 * sum(diag(A %*% B3)) + sum(AB2 * t(AB2))
+    res$trP <- sum(w * one_minus_h)
+    # Cancellation-free tr(P^2) = sum_i w_i^2 (1 - h_i)^2 + sum_{i != j} w_i w_j (Q_i' Q_j)^2:
+    # separate weights far above the median so dominant w_i^2 terms never cancel in O(k p^2).
+    big <- which(w > 1e3 * stats::median(w))
+    rest <- if (length(big)) setdiff(seq_len(k), big) else seq_len(k)
+    off <- 0
+    if (length(rest)) {
+      Qr <- Q[rest, , drop = FALSE]; wr <- w[rest]
+      Mr <- crossprod(Qr, wr * Qr)
+      off <- max(0, sum(Mr^2) - sum((wr * h[rest])^2))
+      if (length(big)) {
+        Qb <- Q[big, , drop = FALSE]
+        off <- off + 2 * sum(w[big] * rowSums((Qb %*% Mr) * Qb))
+      }
+    }
+    if (length(big) > 1L) {
+      Gb <- tcrossprod(Q[big, , drop = FALSE]); diag(Gb) <- 0
+      off <- off + sum(outer(w[big], w[big]) * Gb^2)
+    }
+    res$trPP <- sum((w * one_minus_h)^2) + off
     res$yPPy <- sum((w * r)^2)
     res
   }
@@ -387,7 +410,17 @@ metaUI_rma_uni_fast <- function(y, v, X = NULL, method = c("REML", "ML"), test =
   hi <- min(hi_cap, 10 * max(diff(range(ys))^2, max(vs)) * k / (k - p + 1))
   tiny <- max(min(vs), 1e-300) * 1e-10
   make_grid <- function(hi) {
-    pos <- if (hi > 0) exp(seq(log(max(tiny, lo_eval, hi * 1e-16)), log(hi), length.out = 200L)) else numeric()
+    pos <- numeric()
+    if (hi > 0) {
+      lo_pos <- max(tiny, lo_eval)
+      if (lo_pos < hi) {
+        pos <- exp(seq(log(lo_pos), log(hi), length.out = 200L))
+        # Dense local band around the typical variance scale so an extreme variance outlier cannot hide small-tau^2 peaks.
+        mid_hi <- min(hi, max(10 * stats::median(vs), 10 * diff(range(ys))^2, lo_pos * 1e4))
+        if (mid_hi > lo_pos) pos <- c(pos, exp(seq(log(lo_pos), log(mid_hi), length.out = 120L)))
+      }
+      pos <- c(pos, vs[vs > 0], hi)
+    }
     neg <- if (lo_eval < 0) seq(lo_eval, min(0, hi), length.out = 25L) else lo_eval
     sort(unique(c(neg, if (lo_eval <= 0 && hi >= 0) 0, pos[pos > lo_eval & pos <= hi])))
   }
@@ -483,6 +516,16 @@ predict.metaUI_rma_uni <- function(object, newmods = NULL, intercept = TRUE, lev
     if (object$int.only) stop("Cannot specify new moderator values for models without moderators.", call. = FALSE)
     if (!is.numeric(newmods)) stop("newmods must be numeric.", call. = FALSE)
     X_new <- if (p == 2L && NCOL(newmods) == 1L) cbind(c(newmods)) else if (is.matrix(newmods)) newmods else rbind(newmods)
+    if (is.matrix(newmods)) colnames(X_new) <- colnames(newmods)
+    cn <- colnames(X_new)
+    if (!is.null(cn) && any(nzchar(cn))) {
+      target_names <- if (ncol(X_new) == p - 1L) rownames(object$beta)[-1L] else if (ncol(X_new) == p) rownames(object$beta) else NULL
+      if (!is.null(target_names)) {
+        if (any(!nzchar(cn)) || anyDuplicated(cn) > 0L || !all(cn %in% target_names))
+          stop("newmods column names must uniquely match the model coefficients: ", paste(target_names, collapse = ", "), ".", call. = FALSE)
+        X_new <- X_new[, target_names, drop = FALSE]
+      }
+    }
     if (ncol(X_new) == p - 1L) X_new <- cbind(if (isTRUE(intercept)) 1 else 0, X_new)
     if (ncol(X_new) != p) stop("newmods has ", ncol(X_new), " columns; the model has ", p, " coefficients (", p - 1L, " moderators).", call. = FALSE)
   }
@@ -526,12 +569,17 @@ logLik.metaUI_rma_uni <- function(object, REML = object$method == "REML", ...) {
 # multiplicative dispersion (`tau`, the residual standard error); meta's k.min = 3. Standard errors must
 # be positive and finite.
 metaUI_egger <- function(y, se) {
+  valid_num <- function(x) is.numeric(x) || (is.logical(x) && all(is.na(x)))
+  if (!valid_num(y) || !valid_num(se))
+    stop("Egger's test needs numeric effects and standard errors.", call. = FALSE)
+  if (length(y) != length(se))
+    stop("Effects and standard errors must have the same length.", call. = FALSE)
   keep <- !is.na(y) & !is.na(se)
   if (any(!keep)) warning(sum(!keep), " observation(s) dropped due to missing values")
-  y <- y[keep]; se <- se[keep]
-  if (length(y) < 3L) return(list(k = length(y), k.min = 3))
+  y <- as.numeric(y[keep]); se <- as.numeric(se[keep])
   if (any(!is.finite(y)) || any(!is.finite(se) | se <= 0))
     stop("Egger's test needs finite effects and positive, finite standard errors.", call. = FALSE)
+  if (length(y) < 3L) return(list(k = length(y), k.min = 3))
   if (length(unique(se)) == 1L)
     stop("Test for small-study effects not feasible as all studies have the same precision.", call. = FALSE)
   vi <- se^2
@@ -586,6 +634,9 @@ metaUI_weightfunct_check_bound <- function(par, weight_names, bound = 0.01, tol 
 
 metaUI_weightfunct_fit <- function(effect, v, steps = c(0.025, 1), fe = FALSE) {
   if (!is.logical(fe) || length(fe) != 1L || is.na(fe)) stop("fe must be TRUE or FALSE.", call. = FALSE)
+  valid_num <- function(x) is.numeric(x) || (is.logical(x) && all(is.na(x)))
+  if (!valid_num(effect) || !valid_num(v))
+    stop("effect and v must be numeric.", call. = FALSE)
   if (length(effect) != length(v))
     stop("Your vector of effect sizes and your vector of sampling variances are not the same length. Please check your data.", call. = FALSE)
   if (!is.numeric(steps) || !length(steps) || anyNA(steps)) stop("p-value steps must be numbers between 0 and 1.", call. = FALSE)
@@ -2730,8 +2781,11 @@ metaUI_opening_files <- function(dir = ".") {
     parsed <- tryCatch(parse(file.path(dir, f), keep.source = FALSE), error = function(e) NULL)
     !is.null(parsed) && metaUI_expr_uses_package(parsed, pkg)
   }, logical(1)))
-  packages <- c("metafor", "Matrix", "clubSandwich", if (author_uses("robumeta")) "robumeta",
-    if (author_uses("puniform")) "puniform", if (author_uses("weightr")) "weightr", "poibin")
+  dep_path <- file.path(dir, "dependencies.csv")
+  declared <- if (file.exists(dep_path)) tryCatch(as.character(utils::read.csv(dep_path, stringsAsFactors = FALSE)$package), error = function(e) character()) else character()
+  uses_pkg <- function(pkg) pkg %in% declared || author_uses(pkg)
+  packages <- c("metafor", "Matrix", "clubSandwich", if (uses_pkg("robumeta")) "robumeta",
+    if (uses_pkg("puniform")) "puniform", if (uses_pkg("weightr")) "weightr", "poibin")
   versions <- vapply(packages, function(p) tryCatch(as.character(utils::packageVersion(p)), error = function(e) NA_character_), character(1))
   c(unname(tools::md5sum(file.path(dir, files))), paste(R.version$major, R.version$minor, sep = "."), paste(packages, versions))
 }
