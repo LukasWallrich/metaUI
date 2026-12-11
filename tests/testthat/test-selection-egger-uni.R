@@ -626,23 +626,31 @@ test_that("univariate solver handles extreme variance ratios, named newmods, str
   f1m <- rma_fast(rep(0, 9), c(1e-18, rep(1, 8)), cbind(x = c(0, -4:-1, 1:4)), method = "REML")
   expect_equal(f1m$vt, 7 / 15, tolerance = 1e-10)
   expect_equal(f1m$se.tau2, sqrt(2 / 87), tolerance = 1e-10)
+  # Full-rank moderator with extreme precision ratio keeps exact QE, QEp, vt, and se.tau2 at tau2 = 0.
+  f1q <- rma_fast(c(0, 10, rep(0, 7)), c(1e-18, rep(1, 8)), cbind(x = c(1, -4:-1, 1:4)), method = "REML")
+  expect_equal(f1q$QE, 1075 / 17, tolerance = 1e-8)
+  expect_equal(f1q$QEp, stats::pchisq(1075 / 17, df = 7, lower.tail = FALSE), tolerance = 1e-10)
+  expect_true(length(f1q$vt) == 1L && is.finite(f1q$vt) && length(f1q$I2) == 1L && is.finite(f1q$I2))
   # Factor inputs are rejected rather than coerced to level indices.
   expect_error(rma_fast(factor(c("0.1", "0.2", "0.3")), rep(.04, 3)), "numeric")
   expect_error(rma_fast(c(0.1, 0.2, 0.3), factor(c("0.04", "0.04", "0.04"))), "numeric")
-  # Grid stays O(k) rather than quadratic on 5,000 distinct sampling variances.
-  set.seed(42); v_big <- stats::runif(5000, 0.01, 0.5); y_big <- stats::rnorm(5000, 0.2, sqrt(v_big + 0.02))
-  expect_lt(system.time(rma_fast(y_big, v_big, method = "REML"))[["elapsed"]], 1.5)
+  # Grid and REML trace stay O(k) without quadratic allocation even with 2,000 high-precision studies among 5,000.
+  set.seed(42); v_big <- c(stats::runif(2000, 1e-6, 2e-6), stats::runif(3000, 1, 2)); y_big <- stats::rnorm(5000, 0.2, sqrt(v_big))
+  expect_lt(system.time(f_big <- rma_fast(y_big, v_big, method = "REML"))[["user.self"]], 5)
+  expect_true(is.finite(f_big$se.tau2) && is.finite(f_big$vt))
   # ML multi-scale search finds the higher small-tau^2 peak despite a 1e16 variance outlier.
   y2 <- c(-.002, 0, .002, 1.35, 0); v2 <- c(1e-6, 1e-6, 1e-6, .05, 1e16)
   f2 <- rma_fast(y2, v2, method = "ML")
   expect_lt(f2$tau2, 1e-4)
   expect_equal(f2$tau2, 1.668927e-6, tolerance = 1e-5)
-  # predict() aligns named newmods columns, supports targs and transf = FALSE, and rejects unknown/duplicate names.
+  # predict() aligns named newmods columns, supports metafor-style targs and transf = FALSE, and rejects unknown/duplicate names.
   a <- c(0, 1, 0, 1, 2, 0, 1, 2); b <- c(0, 0, 1, 1, 0, 2, 2, 1); v3 <- rep(.01, 8)
   f3 <- rma_fast(1 + 1 * a - 4 * b, v3, cbind(a = a, b = b), method = "REML")
   expect_equal(stats::predict(f3, newmods = cbind(b = 2, a = 1))$pred, -6, tolerance = 1e-8)
   expect_equal(stats::predict(f3, newmods = cbind(b = 2, a = 1), transf = FALSE)$pred, -6, tolerance = 1e-8)
   expect_equal(stats::predict(f3, newmods = cbind(b = 2, a = 1), transf = function(x, add = 0) x + add, targs = 4)$pred, -2, tolerance = 1e-8)
+  expect_equal(stats::predict(f1, transf = metafor::transf.ztor.int, targs = list(tau2 = .2))$pred,
+    stats::predict(r1, transf = metafor::transf.ztor.int, targs = list(tau2 = .2))$pred, tolerance = 1e-8)
   expect_error(stats::predict(f3, newmods = cbind(c = 2, a = 1)), "uniquely match")
   expect_error(stats::predict(f3, newmods = cbind(a = 2, a = 1)), "uniquely match")
   # Strict input checks for selection model and Egger helper.

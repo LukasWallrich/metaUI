@@ -364,16 +364,18 @@ metaUI_rma_uni_fast <- function(y, v, X = NULL, method = c("REML", "ML"), test =
   profile <- function(t, full = FALSE) {
     w <- 1 / (vs + t)
     sw <- sqrt(w)
-    q <- qr(sw * Xs)
-    if (q$rank < p) return(list(ll = -Inf))
+    q <- qr(sw * Xs, tol = 0)
+    R <- qr.R(q)
+    if (q$rank < p || any(!is.finite(diag(R))) || any(abs(diag(R)) <= 0)) return(list(ll = -Inf))
     bs <- qr.coef(q, sw * ys)
+    wres <- qr.resid(q, sw * ys)
     r <- ys - c(Xs %*% bs)
-    rss <- sum(w * r^2)
-    logdet <- 2 * sum(log(abs(diag(q$qr)[seq_len(p)])))
+    rss <- sum(wres^2)
+    logdet <- 2 * sum(log(abs(diag(R)[seq_len(p)])))
     ll <- -1/2 * sum(log(vs + t)) - 1/2 * rss - if (method == "REML") 1/2 * logdet else 0
     res <- list(ll = ll, t = t, w = w, r = r, bs = bs, rss = rss, logdet = logdet, q = q)
     if (!full) return(res)
-    A <- chol2inv(qr.R(q)); piv <- q$pivot; A[piv, piv] <- A
+    A <- chol2inv(R); piv <- q$pivot; A[piv, piv] <- A
     Q <- qr.Q(q)
     h <- rowSums(Q^2)
     res$A <- A
@@ -383,33 +385,35 @@ metaUI_rma_uni_fast <- function(y, v, X = NULL, method = c("REML", "ML"), test =
     done_tr <- FALSE
     if (length(big_hi) > 0L && length(big_hi) <= max(20L, 4L * p)) {
       low <- setdiff(seq_len(k), big_hi)
-      ql <- if (length(low) > 0L) qr(sw[low] * Xs[low, , drop = FALSE]) else NULL
-      if (!is.null(ql) && ql$rank > 0L) {
-        r_l <- ql$rank
-        Ql <- qr.Q(ql)[, seq_len(r_l), drop = FALSE]
-        hl <- rowSums(Ql^2); wl <- w[low]; Xl <- Xs[low, , drop = FALSE]
-        trPL <- sum(wl * pmax(1 - hl, 0))
-        Mr <- crossprod(Ql, wl * Ql)
-        trPL2 <- sum((wl * pmax(1 - hl, 0))^2) + max(0, sum(Mr^2) - sum((wl * hl)^2))
-        if (r_l + length(big_hi) == p) {
-          res$trP <- trPL; res$trPP <- trPL2; done_tr <- TRUE
-        } else if (r_l == p) {
-          Rl <- qr.R(ql); piv_l <- ql$pivot
-          invM <- chol2inv(Rl); invM[piv_l, piv_l] <- invM
-          Xh <- Xs[big_hi, , drop = FALSE]; Xhi <- Xh %*% invM
-          SH <- Xhi %*% t(Xh); diag(SH) <- diag(SH) + (vs[big_hi] + t)
-          Rsh <- tryCatch(chol((SH + t(SH)) / 2), error = function(e) NULL)
-          if (!is.null(Rsh)) {
-            PHH <- chol2inv(Rsh)
-            G2 <- crossprod(Xl, (wl^2) * Xl)
-            C <- Xhi %*% G2 %*% t(Xhi)
-            sZ <- (wl * sqrt(wl)) * (Xl %*% t(Xhi))
-            RZ <- sZ - Ql %*% crossprod(Ql, sZ)
-            E <- crossprod(RZ)
-            PC <- PHH %*% C
-            res$trP <- trPL + sum(diag(PHH)) + sum(diag(PC))
-            res$trPP <- trPL2 + sum(PHH^2) + 2 * sum((PHH %*% PHH) * t(C)) + 2 * sum(PHH * E) + sum(PC * t(PC))
-            done_tr <- TRUE
+      ql <- if (length(low) > 0L) qr(sw[low] * Xs[low, , drop = FALSE], tol = 0) else NULL
+      if (!is.null(ql)) {
+        r_l <- sum(abs(diag(qr.R(ql))) > 1e-12 * max(abs(diag(qr.R(ql))), 0))
+        if (r_l > 0L) {
+          Ql <- qr.Q(ql)[, seq_len(r_l), drop = FALSE]
+          hl <- rowSums(Ql^2); wl <- w[low]; Xl <- Xs[low, , drop = FALSE]
+          trPL <- sum(wl * pmax(1 - hl, 0))
+          Mr <- crossprod(Ql, wl * Ql)
+          trPL2 <- sum((wl * pmax(1 - hl, 0))^2) + max(0, sum(Mr^2) - sum((wl * hl)^2))
+          if (r_l + length(big_hi) == p) {
+            res$trP <- trPL; res$trPP <- trPL2; done_tr <- TRUE
+          } else if (r_l == p) {
+            Rl <- qr.R(ql); piv_l <- ql$pivot
+            invM <- chol2inv(Rl); invM[piv_l, piv_l] <- invM
+            Xh <- Xs[big_hi, , drop = FALSE]; Xhi <- Xh %*% invM
+            SH <- Xhi %*% t(Xh); diag(SH) <- diag(SH) + (vs[big_hi] + t)
+            Rsh <- tryCatch(chol((SH + t(SH)) / 2), error = function(e) NULL)
+            if (!is.null(Rsh)) {
+              PHH <- chol2inv(Rsh)
+              G2 <- crossprod(Xl, (wl^2) * Xl)
+              C <- Xhi %*% G2 %*% t(Xhi)
+              sZ <- (wl * sqrt(wl)) * (Xl %*% t(Xhi))
+              RZ <- sZ - Ql %*% crossprod(Ql, sZ)
+              E <- crossprod(RZ)
+              PC <- PHH %*% C
+              res$trP <- trPL + sum(diag(PHH)) + sum(diag(PC))
+              res$trPP <- trPL2 + sum(PHH^2) + 2 * sum((PHH %*% PHH) * t(C)) + 2 * sum(PHH * E) + sum(PC * t(PC))
+              done_tr <- TRUE
+            }
           }
         }
       }
@@ -433,12 +437,18 @@ metaUI_rma_uni_fast <- function(y, v, X = NULL, method = c("REML", "ML"), test =
         }
       }
       if (length(big) > 1L) {
-        Gb <- tcrossprod(Q[big, , drop = FALSE]); diag(Gb) <- 0
-        off <- off + sum(outer(w[big], w[big]) * Gb^2)
+        Qb <- Q[big, , drop = FALSE]; wb <- w[big]
+        if (length(big) <= 20L) {
+          Gb <- tcrossprod(Qb); diag(Gb) <- 0
+          off <- off + sum(outer(wb, wb) * Gb^2)
+        } else {
+          Mb <- crossprod(Qb, wb * Qb)
+          off <- off + max(0, sum(Mb^2) - sum((wb * h[big])^2))
+        }
       }
       res$trPP <- sum((w * one_minus_h)^2) + off
     }
-    res$yPPy <- sum((w * r)^2)
+    res$yPPy <- sum((sw * wres)^2)
     res
   }
   ll_at <- function(t) profile(t)$ll
@@ -523,6 +533,7 @@ metaUI_rma_uni_fast <- function(y, v, X = NULL, method = c("REML", "ML"), test =
   }
   tau2 <- ts * s^2
   fe <- profile(0, full = TRUE)
+  if (is.null(fe$rss) || is.null(fe$trP)) stop("The fixed-effects heterogeneity test could not be evaluated.", call. = FALSE)
   QE <- max(0, fe$rss)
   vt <- (k - p) / fe$trP * s^2
   ll_s <- -1/2 * sum(log(vs + ts)) - 1/2 * fin$rss
@@ -580,8 +591,7 @@ predict.metaUI_rma_uni <- function(object, newmods = NULL, intercept = TRUE, lev
     pi.lb = pred - crit * pi_se, pi.ub = pred + crit * pi_se)
   if (!is.null(transf) && !isFALSE(transf)) {
     transf <- match.fun(transf)
-    extra_args <- if (is.null(targs)) list() else if (is.list(targs)) targs else list(targs)
-    apply_tr <- function(v) vapply(v, function(x) do.call(transf, c(list(x), extra_args)), numeric(1))
+    apply_tr <- function(v) vapply(v, function(x) if (is.null(targs)) transf(x) else transf(x, targs), numeric(1))
     out[c("pred", "ci.lb", "ci.ub", "pi.lb", "pi.ub")] <- lapply(out[c("pred", "ci.lb", "ci.ub", "pi.lb", "pi.ub")], apply_tr)
     out$se <- rep(NA_real_, length(pred))
     for (pair in list(c("ci.lb", "ci.ub"), c("pi.lb", "pi.ub"))) {
