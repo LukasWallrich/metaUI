@@ -36,11 +36,13 @@ default_inputs <- function(env) {
 }
 
 # Runs an R script with Rscript --vanilla on the session's libraries (no metaUI attached); returns its output.
+# env: named character vector of environment variables, such as c(LC_COLLATE = "C").
 rscript_vanilla <- function(script, args = character(), env = character()) {
-  old <- Sys.getenv(c("R_TESTS", "R_LIBS"), unset = NA)
+  old <- Sys.getenv(unique(c("R_TESTS", "R_LIBS", names(env))), unset = NA)
   Sys.unsetenv("R_TESTS"); Sys.setenv(R_LIBS = paste(.libPaths(), collapse = .Platform$path.sep))
+  if (length(env)) do.call(Sys.setenv, as.list(env))
   on.exit({ for (n in names(old)) if (is.na(old[[n]])) Sys.unsetenv(n) else do.call(Sys.setenv, as.list(old[n])) }, add = TRUE)
-  suppressWarnings(system2(file.path(R.home("bin"), "Rscript"), c("--vanilla", script, args), env = env, stdout = TRUE, stderr = TRUE))
+  suppressWarnings(system2(file.path(R.home("bin"), "Rscript"), c("--vanilla", script, args), stdout = TRUE, stderr = TRUE))
 }
 
 # Runs exported reproduction code in a clean R process without metaUI; it must reproduce the app table.
@@ -72,7 +74,7 @@ expect_reproduces <- function(result, app) {
 }
 
 # Runs R code in a fresh R process (the session's libraries, no metaUI attached) and returns its value.
-# env: environment variables for the process, such as "LC_COLLATE=C".
+# env: named character vector of environment variables, such as c(LC_COLLATE = "C").
 run_clean <- function(code, env = character()) {
   out <- tempfile(fileext = ".rds"); script <- tempfile(fileext = ".R")
   on.exit(unlink(c(out, script)), add = TRUE)

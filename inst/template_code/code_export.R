@@ -436,9 +436,15 @@ metaUI_reproduction_code <- function(format = c("R", "qmd"), applied, filters, s
   title <- paste0("Reproduce a metaUI selection: ", gsub("[\r\n]+", " ", settings$dataset_name))
 
   gpl3_lines <- if ("metaUI_weightfunct_fit" %in% names(helpers)) {
+    is_gpl3 <- function(x) length(x) > 0L && any(grepl("GNU GENERAL PUBLIC LICENSE", utils::head(x, 5L), fixed = TRUE)) &&
+      any(grepl("Version 3", utils::head(x, 5L), fixed = TRUE))
     lic_path <- file.path(app_dir, "LICENSE")
-    if (!file.exists(lic_path)) lic_path <- file.path(R.home("share"), "licenses", "GPL-3")
-    if (file.exists(lic_path)) readLines(lic_path, warn = FALSE) else character()
+    lines <- if (file.exists(lic_path)) readLines(lic_path, warn = FALSE) else character()
+    if (!is_gpl3(lines)) {
+      r_gpl3 <- file.path(R.home("share"), "licenses", "GPL-3")
+      lines <- if (file.exists(r_gpl3)) readLines(r_gpl3, warn = FALSE) else character()
+    }
+    lines
   } else character()
 
   if (format == "R") {

@@ -329,9 +329,11 @@ test_that("exported R code runs the app's selection model and Egger helper witho
   suppressMessages(generate_shiny(d, "Export: selection model", models = models, options = list(opening_results = FALSE),
     save_to_folder = app_dir, launch_app = FALSE))
   env <- local_app(app_dir); run <- file.path(root, "run"); dir.create(run)
+  inputs <- default_inputs(env); inputs$sesoi <- NA_real_
   shiny::testServer(env$server, {
-    session$setInputs(outliers_z_scores = c(-3, 3), go = 1)
+    do.call(session$setInputs, c(inputs, list(go = 1)))
     app <- estimatesfiltered()
+    expect_identical(NROW(app), 3L)
     expect_true(all(app$status == "ok"))
     expect_true(file.exists(file.path(app_dir, "LICENSE")))
     script <- copy_download(output$executeCodeDownload, run, "selection.R")
@@ -352,6 +354,11 @@ test_that("exported R code runs the app's selection model and Egger helper witho
     result <- run_exports(list(list(dir = run, script = script, workbook = workbook)))[[1]]
     expect_reproduces(result, app)
     expect_false(any(grepl("weightr", result$log, fixed = TRUE)))
+    # A non-GPL LICENSE in app_dir is not mislabelled as GPL-3; export falls back to R's GPL-3 copy.
+    writeLines("MIT License", file.path(app_dir, "LICENSE"))
+    fallback_code <- paste(readLines(copy_download(output$executeCodeDownload, run, "selection_fb.R")), collapse = "\n")
+    expect_match(fallback_code, "GNU GENERAL PUBLIC LICENSE", fixed = TRUE)
+    expect_false(grepl("MIT License", fallback_code, fixed = TRUE))
   })
 })
 
