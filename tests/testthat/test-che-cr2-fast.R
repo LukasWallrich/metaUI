@@ -134,7 +134,8 @@ test_that("inputs are checked: ids, missing values, correlations and redundant m
   expect_warning(fit <- che(d, X), "redundant|dropped")
   expect_equal(as.numeric(fit$b), as.numeric(che(d, X[, 1:2])$b), tolerance = 1e-10)
   # No residual degrees of freedom left.
-  expect_error(che(d, cbind(1, stats::model.matrix(~ factor(e) + factor(s), d)[, -1])[, seq_len(24)]))
+  X_full <- diag(nrow(d)); X_full[, 1L] <- 1
+  expect_error(che(d, X_full), "Number of parameters")
 })
 
 test_that("typical variance, I^2, Q and log-likelihood equal metafor's, live, in the background worker and from opening results", {
@@ -499,4 +500,36 @@ test_that("certification is invariant to non-power-of-two rescaling and extreme 
   expect_false(ns$metaUI_che_certify(st_obj, c(0, 0), c(FALSE, FALSE)))
   expect_false(ns$metaUI_che_certify(st_obj, th_opt * c(0.25, 1), c(FALSE, FALSE)))
   expect_false(ns$metaUI_che_certify(st_obj, th_opt * c(1, 4), c(FALSE, FALSE)))
+})
+
+test_that("metaUI_che_cr2 scales its singularity cutoff to each study's working covariance", {
+  set.seed(1)
+  # Singleton studies: precise category (v = 1e-9) alongside unit-variance category with sigma2 ~= 0.
+  s <- seq_len(8L); g <- factor(rep(c("noisy", "precise"), each = 4L))
+  v <- c(rep(1.0, 4L), rep(1e-9, 4L))
+  y <- c(stats::rnorm(4L, 0, 1), stats::rnorm(4L, 0.5, sqrt(1e-9)))
+  fit <- ns$metaUI_che_reml(y, v, s, seq_along(y), stats::model.matrix(~ g), rho = 0.6)
+  cr <- ns$metaUI_che_cr2(fit)
+  c_prec <- ns$metaUI_che_contrasts(cr, matrix(c(1, 1), nrow = 1L))
+  cr_p <- ns$metaUI_che_cr2(ns$metaUI_che_reml(y[5:8], v[5:8], s[5:8], 1:4, rho = 0.6))
+  expect_equal(c_prec$SE, cr_p$se, tolerance = 1e-6)
+  expect_equal(c_prec$df, cr_p$ddf, tolerance = 1e-5)
+  # Multi-effect studies: 2 effects per study in each category.
+  s2 <- rep(seq_len(8L), each = 2L); g2 <- factor(rep(c("noisy", "precise"), each = 8L))
+  v2 <- c(rep(1.0, 8L), rep(1e-9, 8L))
+  y2 <- c(stats::rnorm(8L, 0, 1), stats::rnorm(8L, 0.5, sqrt(1e-9)))
+  fit2 <- ns$metaUI_che_reml(y2, v2, s2, seq_along(y2), stats::model.matrix(~ g2), rho = 0.6)
+  cr2 <- ns$metaUI_che_cr2(fit2)
+  c2_prec <- ns$metaUI_che_contrasts(cr2, matrix(c(1, 1), nrow = 1L))
+  cr2_p <- ns$metaUI_che_cr2(ns$metaUI_che_reml(y2[9:16], v2[9:16], s2[9:16], 1:8, rho = 0.6))
+  expect_equal(c2_prec$SE, cr2_p$se, tolerance = 1e-6)
+  expect_equal(c2_prec$df, cr2_p$ddf, tolerance = 1e-5)
+  # A failed custom primary falls back to the default CHE model and reports working = "default".
+  df_m <- data.frame(
+    metaUI__study_id = as.character(s2), metaUI__effect_id = seq_along(y2),
+    metaUI__effect_size = y2, metaUI__variance = v2, metaUI__se = sqrt(v2),
+    metaUI__filter_g = g2, stringsAsFactors = FALSE
+  )
+  mf <- ns$metaUI_moderator_fit(df_m, "metaUI__filter_g", primary = list(code = 'stop("custom failed")'), correlation = 0.6)
+  expect_identical(mf$working, "default")
 })

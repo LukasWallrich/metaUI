@@ -1145,22 +1145,23 @@ metaUI_che_cr2 <- function(fit) {
     i <- rows[[j]]; Xj <- Xs[i, , drop = FALSE]
     if (length(i) == 1L) {
       Mj <- vs[i] + th[1] + th[2]
-      G <- Mj * (Mj - sum((Xj %*% B) * Xj))
-      XWA <- t(Xj) * (if (G > 1e-12 * max(G, 1)) 1 / sqrt(G) else 0)
+      hj <- sum((Xj %*% B) * Xj) / Mj
+      XWA <- t(Xj) * (if (1 - hj > 1e-12) 1 / (Mj * sqrt(1 - hj)) else 0)
       Rt <- matrix(sqrt(Mj))
     } else {
       Mj <- rho * tcrossprod(sv[i]) + th[1]; diag(Mj) <- vs[i] + th[1] + th[2]
-      Rj <- chol(Mj)
+      sc_j <- max(diag(Mj))
+      Rj <- chol(Mj / sc_j)
       RRt <- tcrossprod(Rj)
       RX <- Rj %*% Xj
-      G <- RRt %*% RRt - RX %*% B %*% t(RX)
+      G <- RRt %*% RRt - (RX %*% B %*% t(RX)) / sc_j
       eg <- eigen((G + t(G)) / 2, symmetric = TRUE)
       keep <- eg$values > 1e-12 * max(eg$values, 1)
       fval <- ifelse(keep, 1 / sqrt(pmax(eg$values, 0)), 0)
-      # X'W A = X'R^-1 G^-1/2 R, with A = R' G^-1/2 R and W = M^-1.
+      # X'W A = X'R^-1 G^-1/2 R, with A = R' G^-1/2 R and W = M^-1 (scaled by sc_j per study).
       Xt <- backsolve(Rj, Xj, transpose = TRUE)
-      XWA <- crossprod(eg$vectors %*% (fval * crossprod(eg$vectors, Xt)), Rj)
-      Rt <- t(Rj)
+      XWA <- crossprod(eg$vectors %*% (fval * crossprod(eg$vectors, Xt)), Rj) / sc_j
+      Rt <- t(Rj) * sqrt(sc_j)
     }
     meat <- meat + tcrossprod(XWA %*% e[i])
     Ej <- B %*% XWA
@@ -2326,8 +2327,12 @@ metaUI_moderator_fit <- function(df, moderator, primary = NULL, correlation = .6
   # unstable in small categories, so the moderator is added to the random-effects model with the
   # Hartung-Knapp adjustment, the inference the Summary uses.
   if (!anyDuplicated(df$metaUI__study_id)) {
-    model <- tryCatch(suppressWarnings(metaUI_rma_uni_fast(df$metaUI__effect_size, df$metaUI__variance, X[, -1L, drop = FALSE],
-      method = "REML", test = "knha")), error = function(e) NULL)
+    model <- NULL
+    for (control in list(list(), list(stepadj = .5, maxiter = 1000L))) {
+      model <- tryCatch(suppressWarnings(metaUI_rma_uni_fast(df$metaUI__effect_size, df$metaUI__variance, X[, -1L, drop = FALSE],
+        method = "REML", test = "knha", control = control)), error = function(e) NULL)
+      if (!is.null(model)) break
+    }
     if (is.null(model)) stop("The random-effects model with the moderator could not be fitted.")
     if (model$k - model$p < 1L) stop("Too few studies for the number of categories.")
     levels <- if (categorical) cbind(metaUI_moderator_levels(model, lv), df = model$k - model$p, studies = unname(studies))
@@ -2337,7 +2342,7 @@ metaUI_moderator_fit <- function(df, moderator, primary = NULL, correlation = .6
     fitted <- metaUI_moderator_fit_metafor(df, moderator, primary, correlation, start, mods, categorical, studies)
     if (!is.null(fitted)) return(fitted)
   }
-  working <- if (!is.null(primary)) "primary" else "default"
+  working <- if (!is.null(primary) && identical(primary$code, metaUI_code_multilevel)) "primary" else "default"
   model <- metaUI_che_reml(df$metaUI__effect_size, df$metaUI__variance, df$metaUI__study_id, df$metaUI__effect_id, X,
     rho = correlation, start = start)
   if (categorical && model$p != length(lv)) stop("Moderator levels and model coefficients do not match.")

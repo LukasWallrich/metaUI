@@ -225,8 +225,8 @@ metaUI_reproduction_code <- function(format = c("R", "qmd"), applied, filters, s
     metaUI_egger = " metaUI_egger() computes Egger's regression test as metafor::regtest(model = \"lm\") does (checked against metafor 5.2.1).",
     metaUI_rma_uni_fast = " metaUI_rma_uni_fast() fits ML and REML random-effects models as metafor::rma.uni() does (checked against metafor 5.2.1).",
     metaUI_che_reml = paste0(" metaUI_che_reml() fits the correlated and hierarchical effects model by REML as metafor::rma.mv()",
-      " with a vcalc() covariance and random = ~ 1 | study/effect does (checked against metafor 5.2.1); it stops rather than",
-      " report a fit whose optimum it cannot certify."),
+      " with a vcalc() covariance and random = ~ 1 | study/effect does for estimates, standard errors and intervals (checked against metafor 5.2.1);",
+      " far from unit scale or near a boundary its likelihood can exceed metafor's, and it stops rather than report a fit whose optimum it cannot certify."),
     metaUI_che_cr2 = paste0(" metaUI_che_cr2() computes CR2 cluster-robust standard errors with Satterthwaite degrees of freedom and",
       " the HTZ Wald test as clubSandwich (via metafor::robust(clubSandwich = TRUE)) does (checked against clubSandwich 0.7.0)."))
   pcurve_note <- paste0(pcurve_note, paste(reference_notes[intersect(names(reference_notes), names(helpers))], collapse = ""))
