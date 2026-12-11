@@ -201,35 +201,27 @@ summarise_numeric <- function(x, name) {
     b64 <- "bit64"
     as_i64 <- getExportedValue(b64, "as.integer64")
     lo64 <- min(values); hi64 <- max(values)
+    n <- length(values); n64 <- as_i64(n)
+    q <- abs(values) %/% n64
+    neg <- values < 0
+    if (any(neg)) q[neg] <- -q[neg]
+    r_sum <- sum(values - q * n64)
+    r_q <- abs(r_sum) %/% n64
+    if (r_sum < 0) r_q <- -r_q
+    base64 <- sum(q) + r_q
+    frac <- as.numeric(r_sum - r_q * n64) / n
+    if (base64 > 0 && frac < 0) { base64 <- base64 - as_i64(1L); frac <- frac + 1 }
+    else if (base64 < 0 && frac > 0) { base64 <- base64 + as_i64(1L); frac <- frac - 1 }
+    is_neg <- (base64 < 0) || (base64 == 0 && frac < 0)
+    mag_int <- abs(base64); mag_r <- abs(frac)
+    digits <- if (suppressWarnings(as.numeric(mag_int)) + mag_r >= 100) 1L else 2L
+    scale <- 10^digits
+    frac_int <- as.integer(round(mag_r * scale))
+    if (frac_int >= scale) { mag_int <- mag_int + as_i64(1L); frac_int <- 0L }
+    sign_txt <- if (is_neg && !(mag_int == 0 && frac_int == 0L)) "-" else ""
+    mean_txt <- metaUI_minus(paste0(sign_txt, as.character(mag_int), ".", sprintf(paste0("%0", digits, "d"), frac_int)))
     d64 <- suppressWarnings(values - lo64)
-    diffs <- if (!anyNA(d64)) suppressWarnings(as.numeric(d64)) else NULL
-    if (!is.null(diffs) && max(diffs) <= 9007199254740992) {
-      m_diff <- mean(diffs)
-      q <- floor(m_diff); r <- m_diff - q
-      base64 <- lo64 + as_i64(q)
-      digits <- if (abs(suppressWarnings(as.numeric(base64)) + r) >= 100) 1L else 2L
-      scale <- 10^digits
-      if (base64 >= 0) {
-        frac_int <- as.integer(round(r * scale))
-        int_part <- if (frac_int >= scale) { frac_int <- 0L; base64 + as_i64(1L) } else base64
-        mean_txt <- paste0(as.character(int_part), ".", sprintf(paste0("%0", digits, "d"), frac_int))
-      } else if (r == 0) {
-        mean_txt <- metaUI_minus(paste0(as.character(base64), ".", sprintf(paste0("%0", digits, "d"), 0L)))
-      } else {
-        mag_int <- (-base64) - as_i64(1L)
-        frac_int <- as.integer(round((1 - r) * scale))
-        if (frac_int >= scale) { mag_int <- mag_int + as_i64(1L); frac_int <- 0L }
-        mean_txt <- metaUI_minus(paste0(if (mag_int == 0 && frac_int == 0L) "" else "-",
-          as.character(mag_int), ".", sprintf(paste0("%0", digits, "d"), frac_int)))
-      }
-      sd_val <- if (length(diffs) > 1L) stats::sd(diffs) else NA_real_
-    } else {
-      nums <- suppressWarnings(as.numeric(values))
-      m <- mean(nums)
-      digits <- if (abs(m) >= 100) 1L else 2L
-      mean_txt <- metaUI_minus(trimws(formatC(m, format = "f", digits = digits)))
-      sd_val <- if (length(nums) > 1L) stats::sd(nums) else NA_real_
-    }
+    sd_val <- if (n > 1L) stats::sd(if (!anyNA(d64)) suppressWarnings(as.numeric(d64)) else suppressWarnings(as.numeric(values))) else NA_real_
     spread <- if (is.na(sd_val)) "\u2014" else metaUI_minus(trimws(formatC(sd_val, format = "f", digits = digits)))
     out <- c(Var = name, `Mean (SD)` = paste0(mean_txt, " (", spread, ")"),
       Min = metaUI_minus(as.character(lo64)), Max = metaUI_minus(as.character(hi64)),

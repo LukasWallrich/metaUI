@@ -563,6 +563,26 @@ test_that("datasets with bit64::integer64 columns fall back to full mode, load b
   h_max <- tryCatch(expect_no_warning(env_max$metaUI_hist_base(d_max$metaUI__filter_big_f)), finally = grDevices::dev.off())
   expect_identical(sum(h_max$counts), 5L)
   expect_identical(sum(h_max$counts > 0L), 5L)
+  # Wide integer64 range preserves exact mean without overflow, and adjacent values at 2^53 stay in separate histogram bins.
+  wide_sum <- expect_no_warning(env_max$summarise_numeric(bit64::as.integer64(c("-9223372036854775807", "9223372036854775805")), "wide"))
+  expect_match(wide_sum$Value[wide_sum$Statistic == "Mean (SD)"], "^\u22121\\.00 \\(")
+  grDevices::png(hist_png, width = 320, height = 180)
+  h_2p53 <- tryCatch(expect_no_warning(env_max$metaUI_hist_base(bit64::as.integer64(c("9007199254740992", "9007199254740993")))),
+    finally = grDevices::dev.off())
+  expect_identical(sum(h_2p53$counts), 2L)
+  expect_identical(sum(h_2p53$counts > 0L), 2L)
+  # Existing main-built dataset.rds fingerprints (locale-collated via sort(names)) still rebuild, while edited data is rejected.
+  d_legacy <- slim_fixture()
+  attr(d_legacy, "metaUI_validation")$fingerprint <- metaUI:::metaUI_data_fingerprint(d_legacy, method = "shell")
+  legacy_dir <- tempfile("legacy_fp")
+  on.exit(unlink(legacy_dir, recursive = TRUE), add = TRUE)
+  expect_no_error(suppressMessages(generate_shiny(d_legacy, "LegacyFp", models = metaui_default_models()[1:2, ],
+    options = list(opening_results = FALSE), save_to_folder = legacy_dir, launch_app = FALSE)))
+  d_legacy_edited <- d_legacy
+  d_legacy_edited$metaUI__effect_size[1L] <- d_legacy_edited$metaUI__effect_size[1L] + 0.1
+  expect_error(suppressMessages(generate_shiny(d_legacy_edited, "LegacyFpBad", models = metaui_default_models()[1:2, ],
+    options = list(opening_results = FALSE), save_to_folder = tempfile("legacy_bad"), launch_app = FALSE)),
+    "Validation report is stale")
   # Study-rows summary preserves exact integer64 values without double-conversion warnings.
   srows_df <- data.frame(Study = paste0("s", 1:6), metaUI__key = paste0("s", 1:6),
     `Effect size` = seq(0.1, 0.6, 0.1), metaUI__pvalue = rep(0.05, 6), check.names = FALSE)

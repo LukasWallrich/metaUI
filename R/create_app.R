@@ -419,7 +419,9 @@ generate_shiny <- function(dataset, dataset_name, eff_size_type_label = NA,
   metaUI_fit_cache(opts$fit_cache_entries) # validate before writing
   report <- attr(dataset, "metaUI_validation")
   if (is.null(report)) stop("Dataset needs prepare_data() validation metadata. Re-prepare legacy datasets.")
-  if (report$retained_rows != nrow(dataset) || (!is.null(report$fingerprint) && !identical(report$fingerprint, metaUI_data_fingerprint(dataset))))
+  if (report$retained_rows != nrow(dataset) || (!is.null(report$fingerprint) &&
+      !identical(report$fingerprint, metaUI_data_fingerprint(dataset)) &&
+      !identical(report$fingerprint, metaUI_data_fingerprint(dataset, method = "shell"))))
     stop("Validation report is stale: rows or values changed after prepare_data(). Re-run prepare_data() on the intended input.")
   correlation <- if (is.null(options$correlation_dependent)) .6 else options$correlation_dependent
   aggregation <- opts$aggregation_method

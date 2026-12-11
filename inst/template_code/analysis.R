@@ -1703,7 +1703,7 @@ metaUI_hist_base <- function(values, colours = metaUI_plot_colours(), bg = NA) {
     raw_num <- suppressWarnings(as.numeric(vals))
     if (!anyNA(d64)) {
       diffs <- suppressWarnings(as.numeric(d64))
-      if (max(abs(raw_num)) > 9007199254740992 && max(diffs) < max(abs(raw_num)) * 1e-12) {
+      if (any(abs(vals) > 9007199254740992) && max(diffs) < max(abs(raw_num)) * 1e-6) {
         vals <- diffs
         offset_ref <- as.character(ref)
       } else {
