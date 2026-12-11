@@ -35,6 +35,14 @@ default_inputs <- function(env) {
   inputs <- metaUI:::static_default_inputs(env); attr(inputs, "z_slider") <- NULL; inputs
 }
 
+# Runs an R script with Rscript --vanilla on the session's libraries (no metaUI attached); returns its output.
+rscript_vanilla <- function(script, args = character(), env = character()) {
+  old <- Sys.getenv(c("R_TESTS", "R_LIBS"), unset = NA)
+  Sys.unsetenv("R_TESTS"); Sys.setenv(R_LIBS = paste(.libPaths(), collapse = .Platform$path.sep))
+  on.exit({ for (n in names(old)) if (is.na(old[[n]])) Sys.unsetenv(n) else do.call(Sys.setenv, as.list(old[n])) }, add = TRUE)
+  suppressWarnings(system2(file.path(R.home("bin"), "Rscript"), c("--vanilla", script, args), env = env, stdout = TRUE, stderr = TRUE))
+}
+
 # Runs exported reproduction code in a clean R process without metaUI; it must reproduce the app table.
 run_exports <- function(runs) {
   out <- tempfile(fileext = ".rds"); on.exit(unlink(out))
@@ -49,10 +57,7 @@ run_exports <- function(runs) {
   }
   runner <- tempfile(fileext = ".R"); on.exit(unlink(runner), add = TRUE)
   writeLines(c(lines, sprintf("saveRDS(results, %s)", deparse(out))), runner)
-  old <- Sys.getenv(c("R_TESTS", "R_LIBS"), unset = NA)
-  Sys.unsetenv("R_TESTS"); Sys.setenv(R_LIBS = paste(.libPaths(), collapse = .Platform$path.sep))
-  on.exit({ for (n in names(old)) if (is.na(old[[n]])) Sys.unsetenv(n) else do.call(Sys.setenv, as.list(old[n])) }, add = TRUE)
-  log <- suppressWarnings(system2(file.path(R.home("bin"), "Rscript"), c("--vanilla", runner, "analysis-metaUIdata.xlsx"), stdout = TRUE, stderr = TRUE))
+  log <- rscript_vanilla(runner, "analysis-metaUIdata.xlsx")
   if (!file.exists(out)) stop("Exported code failed:\n", paste(log, collapse = "\n"))
   lapply(readRDS(out), function(x) c(x, list(log = log)))
 }
@@ -72,10 +77,7 @@ run_clean <- function(code, env = character()) {
   out <- tempfile(fileext = ".rds"); script <- tempfile(fileext = ".R")
   on.exit(unlink(c(out, script)), add = TRUE)
   writeLines(c("value <- local({", code, "})", sprintf("saveRDS(value, %s)", deparse(out))), script)
-  old <- Sys.getenv(c("R_TESTS", "R_LIBS"), unset = NA)
-  Sys.unsetenv("R_TESTS"); Sys.setenv(R_LIBS = paste(.libPaths(), collapse = .Platform$path.sep))
-  on.exit({ for (n in names(old)) if (is.na(old[[n]])) Sys.unsetenv(n) else do.call(Sys.setenv, as.list(old[n])) }, add = TRUE)
-  log <- suppressWarnings(system2(file.path(R.home("bin"), "Rscript"), c("--vanilla", script), env = env, stdout = TRUE, stderr = TRUE))
+  log <- rscript_vanilla(script, env = env)
   if (!file.exists(out)) stop("Clean R process failed:\n", paste(log, collapse = "\n"))
   readRDS(out)
 }

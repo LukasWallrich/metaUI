@@ -263,13 +263,14 @@ metaUI_univariate <- function(y, se, method = "ML", control = list()) {
   fit
 }
 
-# Egger's regression test as metafor::regtest(model = "lm") computes it (verified against metafor 5.2.1,
-# bit for bit): weighted least squares of the effects on their standard errors, weights 1 / SE^2, with a
-# multiplicative dispersion (`tau`, the residual standard error); meta's k.min = 3. Standard errors must
-# be positive and finite.
+# Numeric, or all missing (NA is logical).
+metaUI_is_num <- function(x) is.numeric(x) || (is.logical(x) && all(is.na(x)))
+
+# Egger's regression test as metafor::regtest(model = "lm") computes it (bit for bit, metafor 5.2.1):
+# WLS of the effects on their standard errors, weights 1 / SE^2, with a multiplicative dispersion
+# (`tau`, the residual standard error); meta's k.min = 3.
 metaUI_egger <- function(y, se) {
-  valid_num <- function(x) is.numeric(x) || (is.logical(x) && all(is.na(x)))
-  if (!valid_num(y) || !valid_num(se))
+  if (!metaUI_is_num(y) || !metaUI_is_num(se))
     stop("Egger's test needs numeric effects and standard errors.", call. = FALSE)
   if (length(y) != length(se))
     stop("Effects and standard errors must have the same length.", call. = FALSE)
@@ -290,28 +291,15 @@ metaUI_egger <- function(y, se) {
   df <- fit$df.residual
   resvar <- sum(fit$weights * fit$residuals^2) / df
   se_coef <- sqrt(diag(chol2inv(fit$qr$qr[1:2, 1:2, drop = FALSE])) * resvar)
-  est <- fit$coefficients[fit$qr$pivot[1:2]]
-  t_value <- est[2] / se_coef[2]
-  list(estimate = c(bias = unname(est[2]), se.bias = se_coef[2]), tau = sqrt(resvar),
-       statistic = unname(t_value), p.value = 2 * stats::pt(abs(unname(t_value)), df, lower.tail = FALSE))
+  bias <- unname(fit$coefficients[2]); t_value <- bias / se_coef[2]
+  list(estimate = c(bias = bias, se.bias = se_coef[2]), tau = sqrt(resvar),
+       statistic = t_value, p.value = 2 * stats::pt(abs(t_value), df, lower.tail = FALSE))
 }
 
-# The Vevea-Hedges (1995) step-function selection model without moderators, as weightr::weightfunct()
-# fits it (adapted from weightr 2.0.2, Coburn & Vevea, GPL-2 | GPL-3; verified bit for bit): one-sided
-# p-values 1 - pnorm(effect / sqrt(v)) fall in the intervals (steps[j - 1], steps[j]] (the first
-# p <= steps[1]), the unadjusted model is the ordinary ML random-effects (fe = FALSE) or common-effect
-# (fe = TRUE) model, and both models are maximised by optim(L-BFGS-B) from weightr's starting values and
-# bounds, with Wald standard errors from the numerical Hessian. weightr's dense Q test is left out.
-# Stricter than weightr, so that a failed fit never shows an interval: the call stops when either
-# optimisation does not converge (any optim code other than 0, such as 52, an abnormal line search),
-# when either Hessian is not positive definite or gives a non-finite standard error (weightr then
-# warns "NaNs produced", which metaUI also treats as a failed fit), and when a selection weight sits
-# at its lower bound of 0.01. Steps must lie in (0, 1].
-# The adjusted mean and its 95% Wald interval are `est`, `se`, `ci.lb` and `ci.ub`; weightr's
-# `output_adj`, `output_unadj`, `adj_est`, `adj_se`, `ci.lb_adj` and related parts are kept, with named
-# parameters (tau2, mean, w2, ...).
-# Reliability gates for metaUI_weightfunct_fit(), split out so they can be tested deterministically
-# on synthetic optim outputs independent of platform libm rounding.
+# Reliability gates for metaUI_weightfunct_fit(), separate so they can be tested on synthetic optim
+# output: optimisation must converge (code 0; weightr accepts e.g. code 52, an abnormal line search),
+# the Hessian must be positive definite with finite standard errors (weightr then warns "NaNs
+# produced"), and no selection weight may sit at its lower bound of 0.01.
 metaUI_weightfunct_wald_se <- function(out, label) {
   if (!is.list(out) || !identical(as.integer(out$convergence), 0L))
     stop("The ", label, " selection-model likelihood was not maximised (optim code ", out$convergence,
@@ -331,10 +319,17 @@ metaUI_weightfunct_check_bound <- function(par, weight_names, bound = 0.01, tol 
   weights
 }
 
+# The Vevea-Hedges (1995) step-function selection model without moderators, as weightr::weightfunct()
+# fits it (adapted from weightr 2.0.2, Coburn & Vevea, GPL-2 | GPL-3; bit for bit): one-sided p-values
+# fall in the intervals (steps[j - 1], steps[j]], the unadjusted model is the ML random-effects
+# (fe = FALSE) or common-effect (fe = TRUE) model, and both are maximised by optim(L-BFGS-B) from
+# weightr's starting values and bounds, with Wald SEs from the numerical Hessian. weightr's dense Q test
+# is left out. Unlike weightr, the call stops when a reliability gate above fails, so a failed fit never
+# shows an interval. The adjusted mean is `est` (`se`, `ci.lb`, `ci.ub`); weightr's `output_adj`,
+# `adj_est`, `ci.lb_adj` and related parts are kept, with named parameters (tau2, mean, w2, ...).
 metaUI_weightfunct_fit <- function(effect, v, steps = c(0.025, 1), fe = FALSE) {
   if (!is.logical(fe) || length(fe) != 1L || is.na(fe)) stop("fe must be TRUE or FALSE.", call. = FALSE)
-  valid_num <- function(x) is.numeric(x) || (is.logical(x) && all(is.na(x)))
-  if (!valid_num(effect) || !valid_num(v))
+  if (!metaUI_is_num(effect) || !metaUI_is_num(v))
     stop("effect and v must be numeric.", call. = FALSE)
   if (length(effect) != length(v))
     stop("Your vector of effect sizes and your vector of sampling variances are not the same length. Please check your data.", call. = FALSE)
@@ -357,7 +352,7 @@ metaUI_weightfunct_fit <- function(effect, v, steps = c(0.025, 1), fe = FALSE) {
   if (nsteps < 2L) stop("Give at least one p-value cutpoint below 1.", call. = FALSE)
   k <- length(effect)
   si <- sqrt(v)
-  p <- 1 - pnorm(effect / sqrt(v))
+  p <- 1 - pnorm(effect / si)
   # Interval j holds steps[j - 1] < p <= steps[j]; the first interval p <= steps[1].
   wt <- findInterval(p, steps[-nsteps], left.open = TRUE) + 1L
   counts <- tabulate(wt, nsteps)
@@ -368,36 +363,28 @@ metaUI_weightfunct_fit <- function(effect, v, steps = c(0.025, 1), fe = FALSE) {
   # Lower limits of the p-value intervals on the effect scale, as weightr computes them.
   cut_bi <- lapply(steps[-nsteps], function(s) -si * qnorm(s))
   first_var <- if (fe) 0L else 1L
+  eta_of <- function(pars) if (fe) si else sqrt(v + pars[1])
   neglike_unadj <- function(pars) {
-    eta <- if (fe) sqrt(v) else sqrt(v + pars[1])
-    mn <- pars[first_var + 1L]
-    1/2 * sum(((effect - mn) / eta)^2) + sum(log(eta))
+    eta <- eta_of(pars)
+    1/2 * sum(((effect - pars[first_var + 1L]) / eta)^2) + sum(log(eta))
   }
   neglike_adj <- function(pars) {
-    vc <- if (fe) 0 else pars[1]
+    eta <- eta_of(pars)
     mn <- pars[first_var + 1L]
     w <- c(1, pars[first_var + 1L + seq_len(nsteps - 1L)])
-    a <- sum(log(w[wt]))
-    eta <- if (fe) sqrt(v) else sqrt(v + vc)
-    b <- 1/2 * sum(((effect - mn) / eta)^2)
-    c <- sum(log(eta))
-    swbij <- 0 + w[1] * (1 - pnorm((cut_bi[[1]] - mn) / eta))
+    swbij <- w[1] * (1 - pnorm((cut_bi[[1]] - mn) / eta))
     if (nsteps > 2L) for (j in 2:(nsteps - 1L))
       swbij <- swbij + w[j] * (pnorm((cut_bi[[j - 1L]] - mn) / eta) - pnorm((cut_bi[[j]] - mn) / eta))
     swbij <- swbij + w[nsteps] * pnorm((cut_bi[[nsteps - 1L]] - mn) / eta)
-    -a + b + c + sum(log(swbij))
+    -sum(log(w[wt])) + 1/2 * sum(((effect - mn) / eta)^2) + sum(log(eta)) + sum(log(swbij))
   }
-  start <- c(mean(v) / 4, mean(effect), rep(0, nsteps - 1L))
   weight_names <- paste0("w", seq_len(nsteps - 1L) + 1L)
-  if (fe) {
-    unadj <- stats::optim(par = c(mean = start[2]), fn = neglike_unadj, lower = -Inf, method = "L-BFGS-B", hessian = TRUE)
-    adj <- stats::optim(par = stats::setNames(start[-1], c("mean", weight_names)), fn = neglike_adj,
-      lower = c(-Inf, rep(0.01, nsteps - 1L)), method = "L-BFGS-B", hessian = TRUE)
-  } else {
-    unadj <- stats::optim(par = c(tau2 = start[1], mean = start[2]), fn = neglike_unadj, lower = c(0, -Inf), method = "L-BFGS-B", hessian = TRUE)
-    adj <- stats::optim(par = stats::setNames(start, c("tau2", "mean", weight_names)), fn = neglike_adj,
-      lower = c(0, -Inf, rep(0.01, nsteps - 1L)), method = "L-BFGS-B", hessian = TRUE)
-  }
+  start <- c(tau2 = mean(v) / 4, mean = mean(effect), stats::setNames(rep(0, nsteps - 1L), weight_names))
+  lower <- c(tau2 = 0, mean = -Inf, stats::setNames(rep(0.01, nsteps - 1L), weight_names))
+  adj_pars <- setdiff(names(start), if (fe) "tau2")
+  unadj_pars <- intersect(c("tau2", "mean"), adj_pars)
+  unadj <- stats::optim(par = start[unadj_pars], fn = neglike_unadj, lower = lower[unadj_pars], method = "L-BFGS-B", hessian = TRUE)
+  adj <- stats::optim(par = start[adj_pars], fn = neglike_adj, lower = lower[adj_pars], method = "L-BFGS-B", hessian = TRUE)
   unadj_se <- metaUI_weightfunct_wald_se(unadj, "unadjusted")
   adj_se <- metaUI_weightfunct_wald_se(adj, "adjusted")
   weights <- metaUI_weightfunct_check_bound(adj$par, weight_names)
@@ -2518,13 +2505,12 @@ metaUI_opening_files <- function(dir = ".") {
   files <- c(setdiff(list.files(dir, pattern = "[.]R$"), "ui.R"), "dataset.rds")
   author_files <- setdiff(files, c("dataset.rds", "global.R", "server.R", "analysis.R", "bayesian.R",
     "code_export.R", "computations.R", "dmetar_contributions.R", "selection_links.R"))
-  author_uses <- function(pkg) any(vapply(author_files, function(f) {
+  dep_path <- file.path(dir, "dependencies.csv")
+  declared <- if (file.exists(dep_path)) tryCatch(as.character(utils::read.csv(dep_path, stringsAsFactors = FALSE)$package), error = function(e) character()) else character()
+  uses_pkg <- function(pkg) pkg %in% declared || any(vapply(author_files, function(f) {
     parsed <- tryCatch(parse(file.path(dir, f), keep.source = FALSE), error = function(e) NULL)
     !is.null(parsed) && metaUI_expr_uses_package(parsed, pkg)
   }, logical(1)))
-  dep_path <- file.path(dir, "dependencies.csv")
-  declared <- if (file.exists(dep_path)) tryCatch(as.character(utils::read.csv(dep_path, stringsAsFactors = FALSE)$package), error = function(e) character()) else character()
-  uses_pkg <- function(pkg) pkg %in% declared || author_uses(pkg)
   packages <- c("metafor", "Matrix", "clubSandwich", if (uses_pkg("robumeta")) "robumeta",
     if (uses_pkg("puniform")) "puniform", if (uses_pkg("weightr")) "weightr", "poibin")
   versions <- vapply(packages, function(p) tryCatch(as.character(utils::packageVersion(p)), error = function(e) NA_character_), character(1))

@@ -141,7 +141,7 @@ test_that("directional models need a declared direction and match puniform and w
   d <- prepared(x, direction = "positive"); a <- metaUI:::metaUI_aggregate(d)
   plus <- fit(d, m[4:5, ])$table
   # On these eight studies weightr cannot compute every standard error ("NaNs produced"), so the
-  # selection model fails with no estimate; identified fits are compared in test-selection-egger-uni.R.
+  # selection model fails with no estimate; identified fits are compared in test-selection-egger.R.
   ref_s <- suppressWarnings(weightr::weightfunct(a$metaUI__effect_size, a$metaUI__variance, steps = c(.025, 1), fe = FALSE))
   expect_false(all(is.finite(c(ref_s$adj_se, ref_s$unadj_se))))
   expect_identical(plus$status[2], "failed")

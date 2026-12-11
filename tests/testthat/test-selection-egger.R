@@ -57,10 +57,8 @@ test_that("the selection model reproduces weightr 2.0.2 bit for bit: adjusted an
     info <- paste("seed", case$seed)
     expect_identical(b$steps, a$steps, info = info)
     expect_identical(b$p, a$p, info = info)
-    for (part in c("par", "value", "counts", "convergence", "hessian"))
-      expect_identical(unname(b$output_adj[[part]]), unname(a$output_adj[[part]]), info = paste(info, "adjusted", part))
-    for (part in c("par", "value", "counts", "convergence", "hessian"))
-      expect_identical(unname(b$output_unadj[[part]]), unname(a$output_unadj[[part]]), info = paste(info, "unadjusted", part))
+    for (out in c("output_adj", "output_unadj")) for (part in c("par", "value", "counts", "convergence", "hessian"))
+      expect_identical(unname(b[[out]][[part]]), unname(a[[out]][[part]]), info = paste(info, out, part))
     for (part in c("adj_se", "unadj_se", "ci.lb_adj", "ci.ub_adj", "ci.lb_unadj", "ci.ub_unadj"))
       expect_identical(unname(c(b[[part]])), unname(c(a[[part]])), info = paste(info, part))
     mean <- if (case$fe) 1L else 2L
@@ -160,6 +158,7 @@ test_that("selection-model reliability gates reject non-convergence, non-PD Hess
   at_bound <- c(tau2 = 0.05, mean = 0.2, w2 = 0.01)
   expect_error(bound(at_bound, "w2"), "lower bound \\(0.01\\)")
   expect_error(bound(c(tau2 = 0.05, mean = 0.2, w2 = NA_real_), "w2"), "lower bound \\(0.01\\)")
+  expect_error(hv(factor(c("-.2", ".05", ".3")), rep(.04, 3), fe = TRUE), "numeric")
 })
 
 test_that("a failed optimisation or invalid Hessian never yields an estimate with a finite interval", {
@@ -393,6 +392,8 @@ test_that("Egger's test reproduces metafor::regtest(model = 'lm') bit for bit", 
   for (bad in list(c(0, se[-1]), c(-.1, se[-1]), c(Inf, se[-1])))
     expect_error(egger(y, bad), "positive, finite standard errors")
   expect_error(egger(c(Inf, y[-1]), se), "finite effects")
+  expect_error(egger(c(.1, .2, .3), c(.1, .2)), "same length")
+  expect_error(egger(c(.1, .2), c(-.1, .2)), "positive, finite")
 })
 
 test_that("trim-and-fill picks the sparse side from the sign of the Egger slope", {
@@ -403,14 +404,9 @@ test_that("trim-and-fill picks the sparse side from the sign of the Egger slope"
   }
 })
 
-
-test_that("selection model, Egger strict inputs, Methods scoping, and weightr cache fingerprinting work", {
+test_that("Methods text scopes the failure gates to metaUI_weightfunct_fit(), and the opening cache fingerprints weightr", {
   skip_on_cran()
-  # Strict input checks for selection model and Egger helper.
-  expect_error(metaUI:::metaUI_weightfunct_fit(factor(c("-.2", ".05", ".3")), rep(.04, 3), fe = TRUE), "numeric")
-  expect_error(metaUI:::metaUI_egger(c(.1, .2, .3), c(.1, .2)), "same length")
-  expect_error(metaUI:::metaUI_egger(c(.1, .2), c(-.1, .2)), "positive, finite")
-  # Methods text omits metaUI_weightfunct_fit failure-gate claim when app uses legacy weightr::weightfunct().
+  # No failure-gate claim when the app's selection model is the authors' weightr::weightfunct() row.
   expect_false(grepl("bound is not shown", metaUI:::metaUI_default_model_help(present = "P-uniform star", builtin_weightfunct = FALSE)))
   expect_true(grepl("metaUI_weightfunct_fit", metaUI:::metaUI_default_model_help(present = "P-uniform star", builtin_weightfunct = TRUE)))
   # Opening cache fingerprint reads declared weightr dependency even for dynamic getExportedValue() calls.
