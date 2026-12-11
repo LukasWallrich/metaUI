@@ -296,6 +296,8 @@ metaUI_rma_uni_fast <- function(y, v, X = NULL, method = c("REML", "ML"), test =
       con$maxiter != floor(con$maxiter) || con$maxiter > .Machine$integer.max || !is.finite(con$stepadj) ||
       !(con$stepadj > 0) || !(con$tau2.max > con$tau2.min))
     stop("control needs finite threshold > 0, integer maxiter in [1, .Machine$integer.max], finite stepadj > 0 and tau2.max > tau2.min.", call. = FALSE)
+  if (!is.numeric(y) || is.factor(y) || !is.numeric(v) || is.factor(v))
+    stop("y and v must be numeric vectors.", call. = FALSE)
   y <- as.numeric(y); v <- as.numeric(v)
   if (length(y) != length(v)) stop("y and v must have the same length.", call. = FALSE)
   if (is.data.frame(X)) X <- as.matrix(X)
@@ -374,32 +376,68 @@ metaUI_rma_uni_fast <- function(y, v, X = NULL, method = c("REML", "ML"), test =
     A <- chol2inv(qr.R(q)); piv <- q$pivot; A[piv, piv] <- A
     Q <- qr.Q(q)
     h <- rowSums(Q^2)
-    # Exact 1 - h_i without 1 - 1 cancellation for intercept-only models when one weight dominates.
-    one_minus_h <- if (p == 1L) {
-      tot_w <- sum(w)
-      vapply(seq_len(k), function(i) if (h[i] > .5) sum(w[-i]) / tot_w else 1 - h[i], numeric(1))
-    } else pmax(1 - h, 0)
     res$A <- A
-    res$trP <- sum(w * one_minus_h)
-    # Cancellation-free tr(P^2) = sum_i w_i^2 (1 - h_i)^2 + sum_{i != j} w_i w_j (Q_i' Q_j)^2:
-    # separate weights far above the median so dominant w_i^2 terms never cancel in O(k p^2).
-    big <- which(w > 1e3 * stats::median(w))
-    rest <- if (length(big)) setdiff(seq_len(k), big) else seq_len(k)
-    off <- 0
-    if (length(rest)) {
-      Qr <- Q[rest, , drop = FALSE]; wr <- w[rest]
-      Mr <- crossprod(Qr, wr * Qr)
-      off <- max(0, sum(Mr^2) - sum((wr * h[rest])^2))
-      if (length(big)) {
-        Qb <- Q[big, , drop = FALSE]
-        off <- off + 2 * sum(w[big] * rowSums((Qb %*% Mr) * Qb))
+    # Block-Woodbury REML traces for high-leverage dominant weights (prevents 1 - h_i cancellation
+    # for both intercept-only and moderator models in O(k p^2 + b^3)).
+    big_hi <- which(h > .5 & w > 1e3 * stats::median(w))
+    done_tr <- FALSE
+    if (length(big_hi) > 0L && length(big_hi) <= max(20L, 4L * p)) {
+      low <- setdiff(seq_len(k), big_hi)
+      ql <- if (length(low) > 0L) qr(sw[low] * Xs[low, , drop = FALSE]) else NULL
+      if (!is.null(ql) && ql$rank > 0L) {
+        r_l <- ql$rank
+        Ql <- qr.Q(ql)[, seq_len(r_l), drop = FALSE]
+        hl <- rowSums(Ql^2); wl <- w[low]; Xl <- Xs[low, , drop = FALSE]
+        trPL <- sum(wl * pmax(1 - hl, 0))
+        Mr <- crossprod(Ql, wl * Ql)
+        trPL2 <- sum((wl * pmax(1 - hl, 0))^2) + max(0, sum(Mr^2) - sum((wl * hl)^2))
+        if (r_l + length(big_hi) == p) {
+          res$trP <- trPL; res$trPP <- trPL2; done_tr <- TRUE
+        } else if (r_l == p) {
+          Rl <- qr.R(ql); piv_l <- ql$pivot
+          invM <- chol2inv(Rl); invM[piv_l, piv_l] <- invM
+          Xh <- Xs[big_hi, , drop = FALSE]; Xhi <- Xh %*% invM
+          SH <- Xhi %*% t(Xh); diag(SH) <- diag(SH) + (vs[big_hi] + t)
+          Rsh <- tryCatch(chol((SH + t(SH)) / 2), error = function(e) NULL)
+          if (!is.null(Rsh)) {
+            PHH <- chol2inv(Rsh)
+            G2 <- crossprod(Xl, (wl^2) * Xl)
+            C <- Xhi %*% G2 %*% t(Xhi)
+            sZ <- (wl * sqrt(wl)) * (Xl %*% t(Xhi))
+            RZ <- sZ - Ql %*% crossprod(Ql, sZ)
+            E <- crossprod(RZ)
+            PC <- PHH %*% C
+            res$trP <- trPL + sum(diag(PHH)) + sum(diag(PC))
+            res$trPP <- trPL2 + sum(PHH^2) + 2 * sum((PHH %*% PHH) * t(C)) + 2 * sum(PHH * E) + sum(PC * t(PC))
+            done_tr <- TRUE
+          }
+        }
       }
     }
-    if (length(big) > 1L) {
-      Gb <- tcrossprod(Q[big, , drop = FALSE]); diag(Gb) <- 0
-      off <- off + sum(outer(w[big], w[big]) * Gb^2)
+    if (!done_tr) {
+      one_minus_h <- if (p == 1L) {
+        tot_w <- sum(w)
+        vapply(seq_len(k), function(i) if (h[i] > .5) sum(w[-i]) / tot_w else 1 - h[i], numeric(1))
+      } else pmax(1 - h, 0)
+      res$trP <- sum(w * one_minus_h)
+      big <- which(w > 1e3 * stats::median(w))
+      rest <- if (length(big)) setdiff(seq_len(k), big) else seq_len(k)
+      off <- 0
+      if (length(rest)) {
+        Qr <- Q[rest, , drop = FALSE]; wr <- w[rest]
+        Mr <- crossprod(Qr, wr * Qr)
+        off <- max(0, sum(Mr^2) - sum((wr * h[rest])^2))
+        if (length(big)) {
+          Qb <- Q[big, , drop = FALSE]
+          off <- off + 2 * sum(w[big] * rowSums((Qb %*% Mr) * Qb))
+        }
+      }
+      if (length(big) > 1L) {
+        Gb <- tcrossprod(Q[big, , drop = FALSE]); diag(Gb) <- 0
+        off <- off + sum(outer(w[big], w[big]) * Gb^2)
+      }
+      res$trPP <- sum((w * one_minus_h)^2) + off
     }
-    res$trPP <- sum((w * one_minus_h)^2) + off
     res$yPPy <- sum((w * r)^2)
     res
   }
@@ -419,7 +457,9 @@ metaUI_rma_uni_fast <- function(y, v, X = NULL, method = c("REML", "ML"), test =
         mid_hi <- min(hi, max(10 * stats::median(vs), 10 * diff(range(ys))^2, lo_pos * 1e4))
         if (mid_hi > lo_pos) pos <- c(pos, exp(seq(log(lo_pos), log(mid_hi), length.out = 120L)))
       }
-      pos <- c(pos, vs[vs > 0], hi)
+      vpos <- vs[vs > 0]
+      v_anchors <- if (length(vpos) <= 20L) vpos else unname(stats::quantile(vpos, probs = seq(0, 1, length.out = 20L), names = FALSE))
+      pos <- c(pos, v_anchors, hi)
     }
     neg <- if (lo_eval < 0) seq(lo_eval, min(0, hi), length.out = 25L) else lo_eval
     sort(unique(c(neg, if (lo_eval <= 0 && hi >= 0) 0, pos[pos > lo_eval & pos <= hi])))
@@ -507,7 +547,7 @@ metaUI_level_alpha <- function(level) {
 }
 
 #' @exportS3Method stats::predict
-predict.metaUI_rma_uni <- function(object, newmods = NULL, intercept = TRUE, level = 95, transf = NULL, ...) {
+predict.metaUI_rma_uni <- function(object, newmods = NULL, intercept = TRUE, level = 95, transf = NULL, targs = NULL, ...) {
   alpha <- metaUI_level_alpha(level)
   p <- object$p
   if (is.null(newmods)) {
@@ -538,8 +578,11 @@ predict.metaUI_rma_uni <- function(object, newmods = NULL, intercept = TRUE, lev
   pi_se <- sqrt(vpred + object$tau2)
   out <- list(pred = pred, se = se, ci.lb = pred - crit * se, ci.ub = pred + crit * se,
     pi.lb = pred - crit * pi_se, pi.ub = pred + crit * pi_se)
-  if (is.function(transf)) {
-    out[c("pred", "ci.lb", "ci.ub", "pi.lb", "pi.ub")] <- lapply(out[c("pred", "ci.lb", "ci.ub", "pi.lb", "pi.ub")], function(x) vapply(x, transf, numeric(1)))
+  if (!is.null(transf) && !isFALSE(transf)) {
+    transf <- match.fun(transf)
+    extra_args <- if (is.null(targs)) list() else if (is.list(targs)) targs else list(targs)
+    apply_tr <- function(v) vapply(v, function(x) do.call(transf, c(list(x), extra_args)), numeric(1))
+    out[c("pred", "ci.lb", "ci.ub", "pi.lb", "pi.ub")] <- lapply(out[c("pred", "ci.lb", "ci.ub", "pi.lb", "pi.ub")], apply_tr)
     out$se <- rep(NA_real_, length(pred))
     for (pair in list(c("ci.lb", "ci.ub"), c("pi.lb", "pi.ub"))) {
       lower <- pmin(out[[pair[1]]], out[[pair[2]]]); upper <- pmax(out[[pair[1]]], out[[pair[2]]])
@@ -2240,7 +2283,7 @@ metaUI_puni_star_ll <- function(d, tau, yi, vi, ycv, sig_t = NULL, sig_f = NULL)
 # (Robbie C.M. van Aert, GPL >= 2), using the vectorized log-likelihood above.
 metaUI_puni_star_fit <- function(df, alpha = 0.05, side = "right") {
   # Adapted from puniform 0.2.8 puni_star(..., method = "ML") by Robbie C.M. van Aert (GPL >= 2;
-  # https://github.com/RobbievanAert/puniform), vectorized in pure R under metaUI's GPL-3-or-later licence.
+  # https://github.com/RobbievanAert/puniform), vectorized in pure R under metaUI's GPL-3 licence.
   if (!is.character(side) || length(side) != 1L || !side %in% c("right", "left"))
     stop("side must be \"right\" or \"left\".", call. = FALSE)
   if (!is.numeric(alpha) || length(alpha) != 1L || !is.finite(alpha) || alpha <= 0 || alpha >= 1)

@@ -588,6 +588,7 @@ generate_shiny <- function(dataset, dataset_name, eff_size_type_label = NA,
     model_descriptions = stats::setNames(if ("description" %in% names(custom_specs)) as.character(custom_specs$description) else rep(NA_character_, nrow(custom_specs)), custom_specs$name),
     model_codes = stats::setNames(as.character(custom_specs$code), custom_specs$name),
     multi_effect = anyDuplicated(dataset$metaUI__study_id) > 0L,
+    builtin_weightfunct = any(grepl("metaUI_weightfunct_fit\\(", models_to_run$code)),
     effects = nrow(dataset), studies = length(unique(dataset$metaUI__study_id)),
     strip = metaUI_effects_strip(metaUI_show(dataset$metaUI__effect_size, dataset), eff_size_type_label, metaUI_scale(dataset$metaUI__es_type[1])$ratio),
     citation = if (is.null(about_args$citation)) "" else as.character(about_args$citation), intro = if (is.null(opts$intro)) "" else as.character(opts$intro)), file.path(save_to_folder, "labels_and_options.R"))

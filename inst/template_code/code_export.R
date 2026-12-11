@@ -220,7 +220,7 @@ metaUI_reproduction_code <- function(format = c("R", "qmd"), applied, filters, s
   # Estimators that metaUI computes itself, and the package version each was checked against.
   reference_notes <- c(
     metaUI_weightfunct_fit = paste0(" metaUI_weightfunct_fit() fits the Hedges-Vevea selection model as weightr::weightfunct() does",
-      " (adapted from weightr 2.0.2, Kathleen M. Coburn and Jack L. Vevea, GPL-2 | GPL-3, and checked against it), so weightr is not needed;",
+      " (adapted from weightr 2.0.2 by Kathleen M. Coburn and Jack L. Vevea, GPL-2 | GPL-3; modified for metaUI on 10 December 2026 and distributed under GPL-3 — see https://www.gnu.org/licenses/gpl-3.0.txt), so weightr is not needed;",
       " unlike weightr, it stops when an optimisation fails, a Hessian is not positive definite or a selection weight reaches its bound."),
     metaUI_egger = " metaUI_egger() computes Egger's regression test as metafor::regtest(model = \"lm\") does (checked against metafor 5.2.1).",
     metaUI_rma_uni_fast = " metaUI_rma_uni_fast() fits ML and REML random-effects models as metafor::rma.uni() does (checked against metafor 5.2.1).")
@@ -457,14 +457,14 @@ metaUI_reproduction_code <- function(format = c("R", "qmd"), applied, filters, s
 
   if (format == "R") {
     comment <- function(text) unlist(lapply(text, function(x) c(strwrap(x, width = 78, prefix = "# "), "#")))
-    out <- c(paste("#", title), "#", comment(intro), "# Licence: the fitting functions are metaUI code (GPL-3); models.R is the authors' code.", "")
+    out <- c(paste("#", title), "#", comment(intro), "# Licence: the fitting functions are metaUI code (GPL-3; see https://www.gnu.org/licenses/gpl-3.0.txt and COPYRIGHTS in the app folder); models.R is the authors' code.", "")
     for (s in sections) out <- c(out, paste0("# ", s$title, " ", strrep("-", max(4L, 74L - nchar(s$title)))),
       if (length(s$text)) utils::head(comment(s$text), -1L), s$code, "")
   } else {
     out <- c("---", paste0("title: ", jsonlite::toJSON(title, auto_unbox = TRUE)),
       paste0("date: ", jsonlite::toJSON(settings$exported, auto_unbox = TRUE)),
       "format:", "  html:", "    embed-resources: true", "    toc: true", "execute:", "  echo: true", "---", "",
-      paste0(intro, "\n"), "Licence: the fitting functions are metaUI code (GPL-3); models.R is the authors' code.", "")
+      paste0(intro, "\n"), "Licence: the fitting functions are metaUI code (GPL-3; see https://www.gnu.org/licenses/gpl-3.0.txt and COPYRIGHTS in the app folder); models.R is the authors' code.", "")
     for (s in sections) out <- c(out, paste("##", s$title), "", paste0(s$text, "\n"),
       paste0("```{r ", s$label, "}"), if (identical(s$label, "functions")) c("#| code-fold: true", "#| code-summary: \"Show the fitting functions\""),
       s$code, "```", "")
