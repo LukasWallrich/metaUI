@@ -779,11 +779,47 @@ metaUI_che_face <- function(f, hi) {
 # X is the full design matrix (first column the intercept); NULL fits the average effect. Rows with a missing
 # value are dropped with a warning and redundant columns of X with another, as metafor does.
 # Effect ids must be distinct within each study, and rho in [0, 1). Variance components that the data cannot
-# identify are fixed at 0 for identification, as sigma2_fixed records: sigma^2_1 with one study or when X spans
-# the study indicators (a category per study, say); sigma^2_2 when every study has one effect (only the sum is
-# identified then, and is fitted as the between-study variance). The rest maximise the restricted likelihood on
-# internally centred and power-of-two-scaled data, from the origin, each boundary face and several interior
-# starts; the highest certified maximum wins. A fit that cannot be certified is an error.
+# identify are marked in sigma2_fixed: sigma^2_1 is fixed at 0 with one study or when X spans the study
+# indicators (a category per study, say); both components are marked fixed and split equally when only their
+# sum is identified (one effect per study, or a flat ridge where X absorbs all within-study contrasts). The
+# rest maximise the restricted likelihood on internally centred and power-of-two-scaled data, from the origin,
+# each boundary face and several interior starts; the highest certified maximum wins. A fit that cannot be
+# certified is an error.
+metaUI_che_certify <- function(st, th, fixed, fin = NULL) {
+  if (is.null(fin)) fin <- metaUI_che_eval(st, th, grad = TRUE, full = TRUE)
+  if (is.null(fin) || any(!is.finite(th)) || any(th < 0)) return(FALSE)
+  ll0 <- fin$ll
+  if (!is.finite(ll0)) return(FALSE)
+  ll_at <- function(x) { e <- metaUI_che_eval(st, x); if (is.null(e)) -Inf else e$ll }
+  ll_tol <- 1e-7 * max(1, abs(ll0))
+  global_scale <- max(stats::median(st$vs), 1)
+  for (j in which(!fixed)) {
+    gj <- fin$grad[j]
+    if (!is.finite(gj)) return(FALSE)
+    if (th[j] == 0 && gj <= 0) next
+    step_scale <- max(th[j], min(st$vs) * (1 - st$rho), 1e-12)
+    dir <- if (gj >= 0) 1 else -1
+    steps <- dir * c(1e-7, 1e-5, 1e-3, 1e-1) * step_scale
+    if (dir > 0) steps <- c(steps, c(1e-5, 1e-3, 1e-1) * max(th[j], global_scale))
+    else if (th[j] > 0) steps <- c(steps, -th[j])
+    for (d in steps) {
+      th_try <- th; th_try[j] <- max(0, th[j] + d)
+      if (th_try[j] != th[j] && ll_at(th_try) > ll0 + ll_tol) return(FALSE)
+    }
+    h <- max(1e-6 * max(th[j], 1e-6), 1e-9)
+    if (th[j] > h) {
+      th_p <- th; th_p[j] <- th[j] + h
+      th_m <- th; th_m[j] <- th[j] - h
+      curv <- (ll_at(th_p) - 2 * ll0 + ll_at(th_m)) / (h^2)
+      if (is.finite(curv) && curv < 0) {
+        th_new <- th; th_new[j] <- max(0, th[j] - gj / curv)
+        if (is.finite(th_new[j]) && ll_at(th_new) > ll0 + ll_tol) return(FALSE)
+      }
+    }
+  }
+  TRUE
+}
+
 metaUI_che_reml <- function(y, v, study, effect, X = NULL, rho = .6, test = "t", dfs = "contain", level = 95, start = NULL) {
   if (!is.character(test) || length(test) != 1L || !test %in% c("t", "z"))
     stop("test must be \"t\" or \"z\" for the multilevel model.", call. = FALSE)
@@ -836,7 +872,8 @@ metaUI_che_reml <- function(y, v, study, effect, X = NULL, rho = .6, test = "t",
     Xk <- Xk[, cols, drop = FALSE]; Xs <- Xs[, cols, drop = FALSE]; shift_x <- shift_x[cols]; scale_x <- scale_x[cols]
   }
   k <- length(yk); p <- ncol(Xk); m <- length(study_levels); n_s <- tabulate(grp, m)
-  if (k > 1L && k - p <= 0L) stop("Number of parameters to be estimated is larger than the number of observations.", call. = FALSE)
+  if (k <= 1L) stop("Processing terminated since k = 1.", call. = FALSE)
+  if (k - p <= 0L) stop("Number of parameters to be estimated is larger than the number of observations.", call. = FALSE)
   centre <- mean(yk)
   r0 <- qr.resid(qr(Xs), yk - centre)
   s <- metaUI_pow2(sqrt(max(stats::median(vk), sum(r0^2) / max(k - p, 1))))
@@ -903,14 +940,37 @@ metaUI_che_reml <- function(y, v, study, effect, X = NULL, rho = .6, test = "t",
     th0 <- th; th0[j] <- 0
     if (ll_at(th0) >= ll_at(th) - 1e-12 * max(1, abs(ll_at(th)))) th <- th0
   }
-  # Certification: finite, non-negative components at which no free component can still raise the restricted
-  # likelihood (first-order conditions on the standardized scale, where the variances are of order 1).
+  # Detect an unidentified variance split along the ridge sigma^2_1 + sigma^2_2 = const (for example,
+  # when X absorbs the only within-study contrast): probe at a non-degenerate total scale so homogeneous
+  # identified models (tot ~= 0) are not misclassified, then report the equal split as metafor does.
+  ridge_flat <- FALSE
+  if (!any(fixed)) {
+    tot <- sum(th)
+    probe <- max(tot, stats::median(vs), 1)
+    probe_ll <- c(
+      ll_at(c(probe, 0)), ll_at(c(probe / 4, 3 * probe / 4)),
+      ll_at(c(probe / 2, probe / 2)), ll_at(c(0, probe))
+    )
+    probe_tol <- 1e-10 * max(1, abs(probe_ll[3]))
+    if (all(is.finite(probe_ll)) && (max(probe_ll) - min(probe_ll)) <= probe_tol) {
+      if (tot == 0) {
+        ridge_flat <- TRUE
+      } else {
+        ridge_ll <- c(ll_at(c(tot, 0)), ll_at(c(tot / 2, tot / 2)), ll_at(c(0, tot)))
+        best_ll <- ll_at(th)
+        ridge_tol <- 1e-10 * max(1, abs(best_ll))
+        if (all(is.finite(ridge_ll)) && (max(ridge_ll) - min(ridge_ll)) <= ridge_tol && max(ridge_ll) >= best_ll - ridge_tol) {
+          th <- c(tot / 2, tot / 2)
+          ridge_flat <- TRUE
+        }
+      }
+    }
+  }
+  # Scale- and curvature-invariant certification (still checks total-variance optimality on a flat ridge).
   fin <- metaUI_che_eval(st, th, grad = TRUE, full = TRUE)
   if (is.null(fin) || any(!is.finite(th)) || any(th < 0)) stop("The multilevel model could not be fitted: its variance components are not finite.", call. = FALSE)
-  g <- fin$grad * (th + 1)
-  free <- !fixed
-  bad <- free & ((th > 0 & abs(g) > 1e-4 * max(1, k)) | (th == 0 & g > 1e-4 * max(1, k)))
-  if (any(bad)) stop("The multilevel model could not be fitted: the maximum of the restricted likelihood could not be certified.", call. = FALSE)
+  if (!metaUI_che_certify(st, th, fixed, fin = fin)) stop("The multilevel model could not be fitted: the maximum of the restricted likelihood could not be certified.", call. = FALSE)
+  if (ridge_flat) fixed <- c(TRUE, TRUE)
   A <- fin$A; bs <- fin$bs
   b <- s * c(Tm %*% bs); b[1] <- b[1] + centre
   vb <- s^2 * Tm %*% A %*% t(Tm); vb <- (vb + t(vb)) / 2
@@ -948,7 +1008,7 @@ metaUI_che_reml <- function(y, v, study, effect, X = NULL, rho = .6, test = "t",
     sigma2 = th * s^2, sigma2_fixed = fixed, s.nlevels = c(m, k), k = k, p = p, m = m, method = "REML",
     test = test, dfs = dfs, ddf = ddf, level = alpha, int.only = p == 1L,
     QE = QE, QEp = if (k - p >= 1L) stats::pchisq(QE, df = k - p, lower.tail = FALSE) else NA_real_,
-    QM = QM, QMdf = QMdf, QMp = QMp, ll = c(REML = ll), parms = p + if (singletons && k > 1L) 1L else sum(!fixed),
+    QM = QM, QMdf = QMdf, QMp = QMp, ll = c(REML = ll), parms = p + if ((singletons || ridge_flat) && k > 1L) 1L else sum(!fixed),
     typical = metaUI_che_typical(st) * s^2, rho = rho,
     yi = yk, vi = vk, X = Xk, yi.f = y, not.na = keep, study = st_id, study_levels = study_levels, grp = grp,
     centre = centre, scale = s, shift_x = shift_x, scale_x = scale_x, T_mat = Tm, Xs = Xs, ys = ys, vs = vs,
@@ -3454,8 +3514,11 @@ metaUI_typical_variance <- function(V, study) {
 }
 
 metaUI_heterogeneity <- function(mod, df) {
-  # Needs replication both between and within studies.
-  identified <- length(unique(df$metaUI__study_id)) > 1L && anyDuplicated(df$metaUI__study_id) > 0L
+  # Needs replication both between and within studies, and an identified split from the fitted model.
+  split_fixed <- is.logical(mod$sigma2_fixed) && length(mod$sigma2_fixed) == 2L && any(mod$sigma2_fixed)
+  has_multi_study <- length(unique(df$metaUI__study_id)) > 1L
+  has_within <- anyDuplicated(df$metaUI__study_id) > 0L
+  identified <- has_multi_study && has_within && !split_fixed
   # A random-effects (rma.uni) fit has one variance, tau^2.
   # It is all between-study variance.
   sigma2 <- if (is.null(mod$sigma2)) mod$tau2 else mod$sigma2
@@ -3473,7 +3536,7 @@ metaUI_heterogeneity <- function(mod, df) {
     total_variance = sum(sigma2), Q = mod$QE, Q_p = mod$QEp,
     I2 = share(sum(sigma2)), I2_study = if (identified && !single) share(sigma2[1]) else NA_real_,
     I2_effect = if (identified && !single) share(sigma2[2]) else NA_real_,
-    components = if (single) "Between studies only (one effect per study)" else if (identified) "Study and within-study effects" else if (anyDuplicated(df$metaUI__study_id)) "Split not identified: only one study" else "Split not identified: one effect per study")
+    components = if (single) "Between studies only (one effect per study)" else if (identified) "Study and within-study effects" else if (!has_multi_study) "Split not identified: only one study" else if (!has_within) "Split not identified: one effect per study" else "Split not identified by this model")
 }
 
 # Study-level aggregation for study-level models and combined forest rows.

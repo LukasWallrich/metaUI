@@ -408,3 +408,58 @@ test_that("exported R code of a default app reproduces the Summary in a clean R 
     expect_reproduces(result, table)
   })
 })
+
+test_that("flat-ridge unidentified variance splits report the equal split, mark components fixed and suppress heterogeneity split", {
+  s <- c(1, 1, 2, 3, 4, 5)
+  y <- c(3.464, 3.711, 5.354, 4.553, 2.161, 8.716)
+  v <- c(.0167, .153, .0187, .0475, .131, .0234)
+  g <- factor(c("c", "a", "c", "c", "c", "b"))
+  X <- stats::model.matrix(~ g)
+  df <- data.frame(metaUI__study_id = s, metaUI__effect_id = seq_along(y), metaUI__effect_size = y, metaUI__variance = v)
+  for (rh in c(0.6, 0)) {
+    f <- ns$metaUI_che_reml(y, v, s, seq_along(y), X, rho = rh)
+    V <- metafor::vcalc(v, cluster = s, obs = seq_along(y), rho = rh)
+    r <- metafor::rma.mv(y, V, mods = ~ g, random = ~ 1 | s / seq_along(y), data = data.frame(y, s, g))
+    expect_identical(f$sigma2_fixed, c(TRUE, TRUE), info = rh)
+    expect_equal(f$sigma2[1], f$sigma2[2], tolerance = 1e-12, info = rh)
+    expect_equal(f$sigma2, r$sigma2, tolerance = 1e-6, info = rh)
+    expect_equal(c(f$b), c(r$b), tolerance = 1e-6, info = rh)
+    expect_equal(f$se, r$se, tolerance = 1e-5, info = rh)
+    expect_identical(attr(stats::logLik(f), "df"), ncol(X) + 1L)
+    het <- ns$metaUI_heterogeneity(f, df)
+    expect_true(is.na(het$study_variance) && is.na(het$effect_variance))
+    expect_true(is.na(het$I2_study) && is.na(het$I2_effect))
+    expect_match(het$components, "Split not identified")
+  }
+  # Zero-variance flat ridge still marks the split unidentified, whereas an identified homogeneous model does not.
+  f_zero_ridge <- ns$metaUI_che_reml(c(0, 0.01, 0.02, -0.01, 0.01, 0.02), rep(1.0, 6), s, seq_along(s), X, rho = 0.6)
+  expect_identical(f_zero_ridge$sigma2_fixed, c(TRUE, TRUE))
+  expect_equal(f_zero_ridge$sigma2, c(0, 0), tolerance = 1e-12)
+  set.seed(1)
+  s_hom <- rep(1:5, each = 3); y_hom <- stats::rnorm(15, 0, 0.05); v_hom <- rep(0.5, 15)
+  f_hom <- ns$metaUI_che_reml(y_hom, v_hom, s_hom, seq_along(s_hom), rho = 0.6)
+  expect_identical(f_hom$sigma2_fixed, c(FALSE, FALSE))
+  expect_equal(f_hom$sigma2, c(0, 0), tolerance = 1e-12)
+  expect_error(ns$metaUI_che_reml(0.3, 0.04, 1, 1), "Processing terminated since k = 1")
+})
+
+test_that("certification is invariant to non-power-of-two rescaling and extreme SE ratios while rejecting non-optima", {
+  set.seed(202)
+  S <- 15L; ns_s <- sample(1:4, S, TRUE); st <- rep(seq_len(S), ns_s); k <- length(st)
+  se <- 10^stats::runif(k, -3.5, 0.1); v <- se^2
+  y <- rep(stats::rnorm(S, 0, .3), ns_s) + stats::rnorm(k, 0, sqrt(v + .05))
+  base <- ns$metaUI_che_reml(y, v, st, seq_len(k), rho = 0.8)
+  for (mult in c(0.00037, 3.7, 3700)) {
+    scaled <- ns$metaUI_che_reml(y * mult, v * mult^2, st, seq_len(k), rho = 0.8)
+    expect_equal(c(scaled$b) / mult, c(base$b), tolerance = 1e-7, info = mult)
+    expect_equal(scaled$se / mult, base$se, tolerance = 1e-6, info = mult)
+    expect_equal(scaled$sigma2 / mult^2, base$sigma2, tolerance = 1e-5, info = mult)
+  }
+  # Direct unit check: certified at the true optimum, rejected at interior and boundary non-optima even with tiny min(vs).
+  st_obj <- list(rho = base$rho, grp = base$grp, sv = sqrt(base$vs), vs = base$vs, Xs = base$Xs, ys = base$ys)
+  th_opt <- base$sigma2 / base$scale^2
+  expect_true(ns$metaUI_che_certify(st_obj, th_opt, c(FALSE, FALSE)))
+  expect_false(ns$metaUI_che_certify(st_obj, c(0, 0), c(FALSE, FALSE)))
+  expect_false(ns$metaUI_che_certify(st_obj, th_opt * c(0.25, 1), c(FALSE, FALSE)))
+  expect_false(ns$metaUI_che_certify(st_obj, th_opt * c(1, 4), c(FALSE, FALSE)))
+})
