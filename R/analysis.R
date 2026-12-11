@@ -379,48 +379,58 @@ metaUI_rma_uni_fast <- function(y, v, X = NULL, method = c("REML", "ML"), test =
     Q <- qr.Q(q)
     h <- rowSums(Q^2)
     res$A <- A
-    # Block-Woodbury REML traces for high-leverage dominant weights (prevents 1 - h_i cancellation
-    # for both intercept-only and moderator models in O(k p^2 + b^3)).
+    # Reduced-space exact REML traces for high-leverage dominant weights: projects low-weight rows onto
+    # the thin SVD of W_L^(1/2) X_L and forms the nullspace of the small (b + r_L) x p reduced design
+    # without inverting X_L' W_L X_L, eliminating both 1 - h_i and near-singular X_L cancellation.
     big_hi <- which(h > .5 & w > 1e3 * stats::median(w))
     done_tr <- FALSE
     if (length(big_hi) > 0L && length(big_hi) <= max(20L, 4L * p)) {
       low <- setdiff(seq_len(k), big_hi)
-      if (length(low) > 0L) {
-        Al <- sw[low] * Xs[low, , drop = FALSE]
-        cn0 <- sqrt(colSums(Al^2))
-        nz <- which(cn0 > 0)
-        if (length(nz) > 0L) {
-          ql <- qr(sweep(Al[, nz, drop = FALSE], 2L, cn0[nz], "/"), LAPACK = TRUE)
-          Rl <- qr.R(ql)
-          r_l <- sum(abs(diag(Rl)) > 1e-12)
-          if (r_l > 0L) {
-            Ql <- qr.Q(ql)[, seq_len(r_l), drop = FALSE]
-            hl <- rowSums(Ql^2); wl <- w[low]; Xl <- Xs[low, , drop = FALSE]
-            trPL <- sum(wl * pmax(1 - hl, 0))
-            Mr <- crossprod(Ql, wl * Ql)
-            trPL2 <- sum((wl * pmax(1 - hl, 0))^2) + max(0, sum(Mr^2) - sum((wl * hl)^2))
-            if (r_l + length(big_hi) == p) {
-              res$trP <- trPL; res$trPP <- trPL2; done_tr <- TRUE
-            } else if (r_l == p && length(nz) == p) {
-              piv_l <- nz[ql$pivot]
-              dinv <- 1 / cn0[piv_l]
-              invM_piv <- outer(dinv, dinv) * chol2inv(Rl)
-              invM <- matrix(0, p, p); invM[piv_l, piv_l] <- invM_piv
-              Xh <- Xs[big_hi, , drop = FALSE]; Xhi <- Xh %*% invM
-              SH <- Xhi %*% t(Xh); diag(SH) <- diag(SH) + (vs[big_hi] + t)
-              Rsh <- tryCatch(chol((SH + t(SH)) / 2), error = function(e) NULL)
-              if (!is.null(Rsh)) {
-                PHH <- chol2inv(Rsh)
-                G2 <- crossprod(Xl, (wl^2) * Xl)
-                C <- Xhi %*% G2 %*% t(Xhi)
-                sZ <- (wl * sqrt(wl)) * (Xl %*% t(Xhi))
-                RZ <- sZ - Ql %*% crossprod(Ql, sZ)
-                E <- crossprod(RZ)
-                PC <- PHH %*% C
-                res$trP <- trPL + sum(diag(PHH)) + sum(diag(PC))
-                res$trPP <- trPL2 + sum(PHH^2) + 2 * sum((PHH %*% PHH) * t(C)) + 2 * sum(PHH * E) + sum(PC * t(PC))
-                done_tr <- TRUE
+      b <- length(big_hi)
+      Al <- sw[low] * Xs[low, , drop = FALSE]
+      r_l <- min(nrow(Al), p)
+      if (r_l > 0L) {
+        sv <- svd(Al, nu = r_l, nv = p)
+        Ul <- sv$u; sl <- sv$d[seq_len(r_l)]; V <- sv$v
+      } else {
+        Ul <- matrix(0, nrow(Al), 0L); sl <- numeric(0L); V <- diag(p)
+      }
+      BH <- Xs[big_hi, , drop = FALSE] %*% V
+      X_til <- rbind(BH, if (r_l > 0L) diag(sl, nrow = r_l, ncol = p) else matrix(0, 0L, p))
+      if (nrow(X_til) > p) {
+        cn <- sqrt(colSums(X_til^2)); cn[cn == 0] <- 1
+        qt <- qr(sweep(X_til, 2L, cn, "/"), LAPACK = TRUE)
+        Z <- qr.Q(qt, complete = TRUE)[, seq.int(p + 1L, nrow(X_til)), drop = FALSE]
+        if (r_l > 0L && ncol(Z) > 1L) {
+          ZL <- Z[b + seq_len(r_l), , drop = FALSE]
+          Z <- Z %*% svd(ZL, nu = 0L, nv = ncol(Z))$v
+        }
+        d_til <- c(vs[big_hi] + t, rep(1, r_l))
+        if (all(is.finite(d_til) & d_til > 0)) {
+          MZ <- sqrt(d_til) * Z
+          cz <- sqrt(colSums(MZ^2))
+          if (all(is.finite(cz) & cz > 0)) {
+            qz <- qr(sweep(MZ, 2L, cz, "/"), LAPACK = TRUE)
+            Rz <- qr.R(qz); piv_z <- qz$pivot
+            if (all(is.finite(diag(Rz)) & abs(diag(Rz)) > 1e-12)) {
+              Z_sol <- backsolve(Rz, sweep(t(Z[, piv_z, drop = FALSE]), 1L, cz[piv_z], "/"), transpose = TRUE)
+              P_til <- crossprod(Z_sol)
+              PHH <- P_til[seq_len(b), seq_len(b), drop = FALSE]
+              if (r_l > 0L) {
+                PHL <- P_til[seq_len(b), b + seq_len(r_l), drop = FALSE]
+                PLL <- P_til[b + seq_len(r_l), b + seq_len(r_l), drop = FALSE]
+                wl <- w[low]; hl <- rowSums(Ul^2)
+                ML <- crossprod(Ul, wl * Ul)
+                RU <- wl * Ul - Ul %*% ML
+                Gperp <- crossprod(RU)
+                res$trP <- sum(diag(PHH)) + sum(wl * pmax(1 - hl, 0)) + sum(PLL * ML)
+                res$trPP <- sum(PHH^2) + 2 * sum((PHL %*% ML) * PHL) +
+                  sum((wl * pmax(1 - hl, 0))^2) + max(0, sum(ML^2) - sum((wl * hl)^2)) +
+                  2 * sum(Gperp * PLL) + sum((PLL %*% ML) * t(PLL %*% ML))
+              } else {
+                res$trP <- sum(diag(PHH)); res$trPP <- sum(PHH^2)
               }
+              done_tr <- TRUE
             }
           }
         }

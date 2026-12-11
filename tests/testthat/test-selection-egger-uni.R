@@ -631,14 +631,17 @@ test_that("univariate solver handles extreme variance ratios, named newmods, str
   expect_equal(f1q$QE, 1075 / 17, tolerance = 1e-8)
   expect_equal(f1q$QEp, stats::pchisq(1075 / 17, df = 7, lower.tail = FALSE), tolerance = 1e-10)
   expect_true(length(f1q$vt) == 1L && is.finite(f1q$vt) && length(f1q$I2) == 1L && is.finite(f1q$I2))
-  # Block-Woodbury low-weight QR is invariant to moderator column order even with a high-weight indicator.
+  # Reduced-space REML trace is invariant to moderator column order and exact for both exact and near-indicator moderators.
   y_ord <- rep(0, 9); v_ord <- c(.0001, .1, .2, .45, .6, .8, 1, 2, 4)
-  dum <- c(1, rep(0, 8)); x_ord <- c(0, -4:-1, 1:4)
-  fo1 <- rma_fast(y_ord, v_ord, cbind(dummy = dum, x = x_ord), method = "REML")
-  fo2 <- rma_fast(y_ord, v_ord, cbind(x = x_ord, dummy = dum), method = "REML")
-  ro1 <- suppressWarnings(rma_ref(y_ord, v_ord, cbind(dummy = dum, x = x_ord), method = "REML"))
-  expect_equal(c(fo1$vt, fo1$se.tau2), c(ro1$vt, ro1$se.tau2), tolerance = 1e-8)
-  expect_equal(c(fo2$vt, fo2$se.tau2), c(ro1$vt, ro1$se.tau2), tolerance = 1e-8)
+  x_ord <- c(0, -4:-1, 1:4)
+  for (eps in c(0, 1e-9)) {
+    dum <- c(1, eps, rep(0, 7))
+    ro1 <- suppressWarnings(rma_ref(y_ord, v_ord, cbind(dummy = dum, x = x_ord), method = "REML"))
+    for (X_ord in list(cbind(dummy = dum, x = x_ord), cbind(x = x_ord, dummy = dum), cbind(comp = 1 - dum, x = x_ord))) {
+      fo <- rma_fast(y_ord, v_ord, X_ord, method = "REML")
+      expect_equal(c(fo$vt, fo$se.tau2), c(ro1$vt, ro1$se.tau2), tolerance = 1e-8, info = paste(eps, paste(colnames(X_ord), collapse = ",")))
+    }
+  }
   # Tiny sampling variances with normal effects converge even at strict control$threshold = 1e-12.
   f_tiny <- rma_fast(c(0.1, 0.4, 0.2, 0.3), rep(5e-14, 4L), method = "REML", control = list(threshold = 1e-12, maxiter = 1000))
   expect_equal(f_tiny$tau2, stats::var(c(0.1, 0.4, 0.2, 0.3)) - 5e-14, tolerance = 1e-10)
