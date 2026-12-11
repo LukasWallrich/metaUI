@@ -481,7 +481,35 @@ test_that("slim apps preserve integer64 IDs, filters, numeric columns, and expor
   ad <- metaUI:::metaUI_app_data(df_types, slim = TRUE)
   expect_identical(ad$data$metaUI__N, c(100, 250))
   expect_identical(ad$data$metaUI__filter_small, c(2020, 2024))
-  expect_identical(ad$data$metaUI__filter_big, c("9007199254740992", "9007199254740993"))
+  expect_true(is.factor(ad$data$metaUI__filter_big))
+  expect_identical(as.character(ad$data$metaUI__filter_big), c("9007199254740992", "9007199254740993"))
+  # Generated UI/server align with runtime for >2^53 integer64 filters (retaining all 6 studies) and
+  # alternative integer64 effect-size computations stay numeric when selected.
+  big_vals <- as.character(c("9007199254740992", "9007199254740993", "9007199254740994",
+    "9007199254740995", "9007199254740996", "9007199254740997"))
+  raw64_ui <- data.frame(
+    study = paste0("S", 1:6), d = seq(0.1, 0.6, by = 0.1), vi = rep(0.05, 6L),
+    alt_es = bit64::as.integer64(1:6), big_f = bit64::as.integer64(big_vals),
+    stringsAsFactors = FALSE
+  )
+  d64_ui <- prepare_data(raw64_ui, "study", "d", variance = "vi", filters = c(big_f = "big_f"),
+    alternatives = list(Alt64 = list(es_field = "alt_es", variance = "vi", es_type = "SMD", justification = "Alt")),
+    direction = "positive")
+  app64_ui <- build_fixture_app(d64_ui, "Int64UiApp", models = metaui_default_models()[1:2, ], options = list(opening_results = FALSE))
+  ui_txt <- paste(readLines(file.path(app64_ui, "ui.R")), collapse = "\n")
+  expect_false(grepl("metaUI_slider_input\\(\"metaUI__filter_big_f\"", ui_txt))
+  expect_true(grepl("9007199254740997", ui_txt, fixed = TRUE))
+  env_ui <- local_app(app64_ui)
+  expect_true(is.factor(env_ui$metaUI__df$metaUI__filter_big_f))
+  alt_id <- unname(env_ui$metaUI_computations(env_ui$metaUI__df)[2L])
+  alt_sel <- env_ui$metaUI_select_computation(env_ui$metaUI__df, alt_id)
+  expect_identical(alt_sel$metaUI__effect_size, as.numeric(1:6))
+  srv_ui <- source(file.path(app64_ui, "server.R"), local = new.env(parent = env_ui))$value
+  old_wd <- setwd(app64_ui)
+  tryCatch(shiny::testServer(srv_ui, {
+    session$setInputs(go = 1, metaUI__filter_big_f = big_vals, outliers_z_scores = c(-10, 10))
+    expect_identical(nrow(df_filtered()), 6L)
+  }), finally = setwd(old_wd))
   # Two-process integer64 test: build fixture with bit64 in this process, then load & export in fresh R
   # subprocesses both without and with bit64 preloaded, verifying exact decimal text in CSV & XLSX.
   raw64 <- data.frame(

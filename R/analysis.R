@@ -3347,9 +3347,13 @@ metaUI_app_data <- function(full, slim = TRUE) {
   # Convert bit64::integer64 columns in pure R before subsetting so base `[.data.frame` never strips
   # the class into subnormal doubles when bit64 is unloaded.
   class(full) <- "data.frame"
-  num_cols <- c("metaUI__effect_size", "metaUI__se", "metaUI__variance", "metaUI__pvalue",
+  alt_specs <- attr(full, "metaUI_alternatives")
+  if (is.null(alt_specs)) alt_specs <- attr(full, "metaUI_validation")$alternatives
+  alt_cols <- unlist(lapply(alt_specs, function(sp) sp[c("input_effect", "input_variance", "fit_effect", "fit_variance")]), use.names = FALSE)
+  num_cols <- unique(c("metaUI__effect_size", "metaUI__se", "metaUI__variance", "metaUI__pvalue",
     "metaUI__N", "metaUI__input_effect", "metaUI__input_variance", "metaUI__es_z",
-    "metaUI__ai", "metaUI__bi", "metaUI__n1i", "metaUI__ci", "metaUI__di", "metaUI__n2i")
+    "metaUI__ai", "metaUI__bi", "metaUI__n1i", "metaUI__ci", "metaUI__di", "metaUI__n2i",
+    alt_cols))
   for (j in which(vapply(full, inherits, logical(1), "integer64"))) {
     s <- metaUI_int64_to_char(full[[j]])
     nm <- names(full)[j]
@@ -3358,7 +3362,14 @@ metaUI_app_data <- function(full, slim = TRUE) {
     } else if (startsWith(nm, "metaUI__filter_")) {
       num <- suppressWarnings(as.numeric(s))
       exact <- all(is.na(s) | (is.finite(num) & abs(num) <= 9007199254740992 & sprintf("%.0f", num) == s))
-      full[[j]] <- if (exact) num else s
+      if (exact) {
+        full[[j]] <- num
+      } else {
+        s_na <- is.na(s)
+        levs <- unique(s[!s_na])
+        if (any(s_na)) { s[s_na] <- "(Missing)"; levs <- c(levs, "(Missing)") }
+        full[[j]] <- factor(s, levels = levs)
+      }
     } else {
       full[[j]] <- s
     }

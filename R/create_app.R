@@ -512,8 +512,9 @@ generate_shiny <- function(dataset, dataset_name, eff_size_type_label = NA,
       " a description; Methods will show only the R code until you add `description` to metaui_model().")
   }
   opts$has_custom_models <- !package_models
-  ui <- generate_ui(dataset, dataset_name, about, filter_popups, opts = opts)
-  server <- generate_server(dataset, opts = opts)
+  app_dataset <- if (slim) metaUI_app_data(dataset, slim = TRUE)$full else dataset
+  ui <- generate_ui(app_dataset, dataset_name, about, filter_popups, opts = opts)
+  server <- generate_server(app_dataset, opts = opts)
 
   # An unedited earlier build in the same folder is replaced without overwrite = TRUE.
   # A models.R edited in place and passed back as `models` is the author's input, not an edit to protect.
