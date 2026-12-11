@@ -400,8 +400,8 @@ test_that("forest PNG wraps long study labels within the device width instead of
   expect_true(file.exists(png) && file.info(png)$size > 1000)
 })
 
-test_that("custom robumeta models keep robumeta in dependencies and opening cache keys, and Bayesian mode accepts extra model columns", {
-  skip_on_cran(); skip_without_app_packages()
+test_that("custom robumeta models keep robumeta in dependencies and opening cache keys", {
+  skip_on_cran(); skip_without_app_packages(); skip_if_not_installed("robumeta")
   d <- slim_fixture()
   robu_mod <- rbind(
     metaui_model("Custom RVE",
@@ -412,7 +412,11 @@ test_that("custom robumeta models keep robumeta in dependencies and opening cach
   deps <- utils::read.csv(file.path(app, "dependencies.csv"), stringsAsFactors = FALSE)$package
   expect_true("robumeta" %in% deps)
   expect_true(any(grepl("^robumeta ", metaUI:::metaUI_opening_files(app))))
+})
 
+test_that("Bayesian mode accepts model tables with extra columns", {
+  skip_on_cran(); skip_without_app_packages()
+  d <- slim_fixture()
   extra_mod <- metaui_default_models()[1:2, ]
   extra_mod$author_note <- c("a", "b")
   app_bayes <- build_fixture_app(d, "BayesExtraCol", models = extra_mod,
