@@ -148,8 +148,10 @@ test_that("selection-model reliability gates reject non-convergence, non-PD Hess
   expect_error(wald(bad_conv, "adjusted"), "adjusted selection-model likelihood was not maximised \\(optim code 52")
   expect_error(wald(bad_conv, "unadjusted"), "unadjusted selection-model likelihood was not maximised \\(optim code 52")
 
-  # Non-PD Hessian (indefinite, even if inverse diagonal would be positive) and singular Hessian.
-  nonpd <- ok_out; nonpd$hessian <- matrix(c(10, 0, 0, 0, 25, 0, 0, 0, -1e-3), 3, 3)
+  # Non-PD Hessian whose inverse diagonal is all positive (1, 1, 1) yet eigenvalues are (1, 1/3, -1),
+  # and a singular Hessian: specifically exercises the Cholesky PD gate beyond weightr's finite-SE check.
+  nonpd <- ok_out; nonpd$hessian <- matrix(c(-1, 2, 0, 2, -1, 0, 0, 0, 3), 3, 3) / 3
+  expect_true(all(diag(solve(nonpd$hessian)) > 0))
   expect_error(wald(nonpd, "adjusted"), "adjusted selection model's Hessian is not positive definite")
   sing <- ok_out; sing$hessian <- matrix(c(10, 0, 0, 0, 0, 0, 0, 0, 4), 3, 3)
   expect_error(wald(sing, "unadjusted"), "unadjusted selection model's Hessian is not positive definite")

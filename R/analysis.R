@@ -293,8 +293,8 @@ metaUI_rma_uni_fast <- function(y, v, X = NULL, method = c("REML", "ML"), test =
   con <- list(tau2.min = 0, tau2.max = Inf, threshold = 1e-10, maxiter = 100L, stepadj = 1)
   for (name in names(control)) con[[name]] <- number(control[[name]], name)
   if (!is.finite(con$threshold) || !(con$threshold > 0) || !is.finite(con$maxiter) || !(con$maxiter >= 1) ||
-      !is.finite(con$stepadj) || !(con$stepadj > 0) || !(con$tau2.max > con$tau2.min))
-    stop("control needs finite threshold > 0, finite maxiter >= 1, finite stepadj > 0 and tau2.max > tau2.min.", call. = FALSE)
+      con$maxiter > .Machine$integer.max || !is.finite(con$stepadj) || !(con$stepadj > 0) || !(con$tau2.max > con$tau2.min))
+    stop("control needs finite threshold > 0, finite maxiter in [1, .Machine$integer.max], finite stepadj > 0 and tau2.max > tau2.min.", call. = FALSE)
   y <- as.numeric(y); v <- as.numeric(v)
   if (length(y) != length(v)) stop("y and v must have the same length.", call. = FALSE)
   if (is.data.frame(X)) X <- as.matrix(X)
@@ -343,6 +343,8 @@ metaUI_rma_uni_fast <- function(y, v, X = NULL, method = c("REML", "ML"), test =
   if (con$tau2.min < -min(v)) {
     con$tau2.min <- -min(v)
     warning("Value of 'tau2.min' constrained to -min(vi) = ", format(-min(v), digits = 4), ".", call. = FALSE)
+    if (!(con$tau2.max > con$tau2.min))
+      stop("control$tau2.max must be greater than the constrained control$tau2.min (-min(vi)).", call. = FALSE)
   }
   # Internal centring and scaling by powers of two, so that rescaling y and v by a power of two
   # rescales every result exactly.
@@ -399,28 +401,20 @@ metaUI_rma_uni_fast <- function(y, v, X = NULL, method = c("REML", "ML"), test =
   n <- length(grid)
   peaks <- which(is.finite(lls) & lls >= c(-Inf, lls[-n]) & lls >= c(lls[-1], -Inf))
   if (!length(peaks)) stop("The (restricted) likelihood could not be evaluated.", call. = FALSE)
-  # Refine each peak: Brent within its bracket, then safeguarded Fisher scoring to the threshold.
+  # Refine each peak: Brent within its bracket, then damped Fisher scoring to the threshold.
   polish <- function(t0) {
-    t <- t0
+    t <- t0; prev <- 0; damp <- 1
     for (iter in seq_len(as.integer(con$maxiter))) {
       pr <- profile(t, full = TRUE)
       adj <- if (method == "ML") (pr$yPPy - sum(pr$w)) / sum(pr$w^2) else (pr$yPPy - pr$trP) / pr$trPP
       adj <- adj * con$stepadj
       if (!is.finite(adj)) adj <- 0
+      # Halve the step when consecutive Fisher steps alternate in sign without shrinking.
+      if (adj * prev < 0 && abs(adj) >= abs(prev)) damp <- damp / 2
+      adj <- adj * damp
       if (t + adj < lo_eval) adj <- lo_eval - t
       if (t + adj > hi) adj <- hi - t
-      # Backtrack only on a real likelihood drop (above floating-point noise near the peak) to prevent oscillation.
-      if (abs(adj) > con$threshold) {
-        ll_tol <- 1e-11 * max(1, abs(pr$ll))
-        if (ll_at(t + adj) < pr$ll - ll_tol) {
-          step <- adj; halves <- 0L
-          while (halves < 15L && ll_at(t + step) < pr$ll - ll_tol) {
-            step <- step * 0.5; halves <- halves + 1L
-          }
-          if (ll_at(t + step) >= pr$ll - ll_tol) adj <- step
-        }
-      }
-      t <- t + adj
+      t <- t + adj; prev <- adj
       if (abs(adj) <= con$threshold) return(list(t = t, iter = iter))
     }
     stop("Fisher scoring algorithm did not converge. Try control = list(stepadj = 0.5, maxiter = 1000).", call. = FALSE)
