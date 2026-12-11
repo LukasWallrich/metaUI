@@ -574,8 +574,10 @@ test_that("datasets with bit64::integer64 columns fall back to full mode, load b
   # Radix fingerprinting orders via UTF-8 keys and selects original columns by index (handles non-ASCII / Latin-1 / bytes names).
   fp_df <- data.frame(a = 1:2, b = 3:4, c = 5:6)
   names(fp_df) <- c("\u65e5", iconv("\u00e9", from = "UTF-8", to = "latin1"), "z")
-  expect_true(is.character(metaUI:::metaUI_data_fingerprint(fp_df, method = "radix")))
-  expect_identical(length(metaUI:::metaUI_data_fingerprint(fp_df, method = "radix")), 1L)
+  fp1 <- metaUI:::metaUI_data_fingerprint(fp_df, method = "radix")
+  expect_identical(fp1, metaUI:::metaUI_data_fingerprint(fp_df[, c(3L, 1L, 2L)], method = "radix"))
+  fp_edit <- fp_df; fp_edit[[1L]][1L] <- 99L
+  expect_false(identical(fp1, metaUI:::metaUI_data_fingerprint(fp_edit, method = "radix")))
   # Existing main-built dataset.rds fingerprints (locale-collated via sort(names)) still rebuild, while edited data is rejected.
   d_legacy <- slim_fixture()
   attr(d_legacy, "metaUI_validation")$fingerprint <- metaUI:::metaUI_data_fingerprint(d_legacy, method = "shell")
