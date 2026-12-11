@@ -473,26 +473,27 @@ test_that("slim background worker runs without dplyr, shared-cache hit wakes bg_
     expect_true(isTRUE(isolate(fit_status_state())$cache_hit))
     expect_false(isTRUE(bg_state$active))
   }), finally = setwd(old_wd))
-  # Worker subprocess must complete built-in models without dplyr on slim deployments.
-  if (.Platform$OS.type == "unix") {
-    no_dplyr_lib <- tempfile("nodplyr_lib"); dir.create(no_dplyr_lib); on.exit(unlink(no_dplyr_lib, recursive = TRUE), add = TRUE)
-    for (lp in .libPaths()) {
-      for (p in list.files(lp, full.names = TRUE)) {
-        bn <- basename(p)
-        if (bn != "dplyr" && !file.exists(file.path(no_dplyr_lib, bn))) file.symlink(p, file.path(no_dplyr_lib, bn))
-      }
-    }
-    old_lp <- .libPaths()
-    on.exit(.libPaths(old_lp), add = TRUE)
-    .libPaths(no_dplyr_lib)
-    proc <- env$metaUI_bg_spawn(env$metaUI__df, env$models_to_run, 0.6, "unweighted", 95,
-      order_idx = seq_len(nrow(env$models_to_run)), app_dir = app)
-    .libPaths(old_lp)
-    on.exit(env$metaUI_bg_stop(proc, remove_dir = TRUE), add = TRUE)
-    deadline <- proc.time()[["elapsed"]] + 60
-    while (!file.exists(file.path(proc$dir, "done.txt")) && !file.exists(file.path(proc$dir, "error.rds")) &&
-           proc.time()[["elapsed"]] < deadline) Sys.sleep(0.1)
-    expect_false(file.exists(file.path(proc$dir, "error.rds")))
-    expect_true(file.exists(file.path(proc$dir, "done.txt")))
-  }
+  # Worker subprocess must complete built-in models without loading dplyr (shadowed with a broken stub ahead of all libs).
+  no_dplyr_lib <- tempfile("nodplyr_lib")
+  dir.create(file.path(no_dplyr_lib, "dplyr"), recursive = TRUE)
+  on.exit(unlink(no_dplyr_lib, recursive = TRUE), add = TRUE)
+  writeLines(c("Package: dplyr", "Version: 0.0.0"), file.path(no_dplyr_lib, "dplyr", "DESCRIPTION"))
+  old_lp <- .libPaths()
+  on.exit(.libPaths(old_lp), add = TRUE)
+  shadow_lp <- c(no_dplyr_lib, old_lp)
+  chk_script <- tempfile(fileext = ".R"); on.exit(unlink(chk_script), add = TRUE)
+  writeLines(c(sprintf('.libPaths(%s)', paste(deparse(shadow_lp), collapse = "")), 'library("dplyr", character.only = TRUE)'), chk_script)
+  chk <- suppressWarnings(system2(env$metaUI_bg_rscript(), c("--vanilla", shQuote(chk_script)), stdout = TRUE, stderr = TRUE))
+  expect_true(!is.null(attr(chk, "status")) && attr(chk, "status") != 0L)
+  expect_true(any(grepl("not a valid installed package", chk, fixed = TRUE)))
+  .libPaths(shadow_lp)
+  proc <- env$metaUI_bg_spawn(env$metaUI__df, env$models_to_run, 0.6, "unweighted", 95,
+    order_idx = seq_len(nrow(env$models_to_run)), app_dir = app)
+  .libPaths(old_lp)
+  on.exit(env$metaUI_bg_stop(proc, remove_dir = TRUE), add = TRUE)
+  deadline <- proc.time()[["elapsed"]] + 60
+  while (!file.exists(file.path(proc$dir, "done.txt")) && !file.exists(file.path(proc$dir, "error.rds")) &&
+         proc.time()[["elapsed"]] < deadline) Sys.sleep(0.1)
+  expect_false(file.exists(file.path(proc$dir, "error.rds")))
+  expect_true(file.exists(file.path(proc$dir, "done.txt")))
 })
