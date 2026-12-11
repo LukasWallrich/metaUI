@@ -533,27 +533,75 @@ test_that("datasets with bit64::integer64 columns fall back to full mode, load b
   expected_ids <- c("42", "9007199254740992", "9007199254740993", "100", "200", "300")
   expect_identical(got$csv_ids, expected_ids)
   expect_identical(got$xlsx_ids, expected_ids)
-  # Filter values near INT64_MAX (2^63 - 1) do not overflow slider bounds and retain all 6 rows.
+  # Filter values near INT64_MAX (2^63 - 1) do not overflow slider bounds, keep exact Sample stats/histogram, and retain all 6 rows.
+  expect_match(paste(readLines(file.path(app64, "ui.R"), warn = FALSE), collapse = "\n"), "<td>bit64</td>", fixed = TRUE)
+  expect_true("bit64" %in% metaUI:::app_dependencies(bit64 = TRUE))
+  expect_false("bit64" %in% metaUI:::app_dependencies(bit64 = FALSE))
   raw_max <- raw64
   raw_max$big_f <- bit64::as.integer64(c("9223372036854775000", "9223372036854775001", "9223372036854775002",
     "9223372036854775003", "9223372036854775004", NA))
   d_max <- prepare_data(raw_max, "study", "d", variance = "vi", es_id = "eff", filters = c(big_f = "big_f"), direction = "positive")
   app_max <- build_fixture_app(d_max, "Int64MaxApp", models = metaui_default_models()[1:2, ], options = list(opening_results = FALSE))
   sp_max <- metaUI:::metaUI_slider_spec(d_max$metaUI__filter_big_f)
-  expect_true(is.finite(sp_max$min) && is.finite(sp_max$max) && sp_max$max >= 9223372036854775808)
+  expect_true(is.finite(sp_max$min) && is.finite(sp_max$max) && sp_max$min < sp_max$max && sp_max$max >= 9223372036854775808)
   env_max <- local_app(app_max)
   srv_max <- source(file.path(app_max, "server.R"), local = new.env(parent = env_max))$value
   old_wd <- setwd(app_max)
   tryCatch(shiny::testServer(srv_max, {
-    suppressWarnings(session$setInputs(go = 1, metaUI__filter_big_f = c(sp_max$min, sp_max$max),
+    expect_no_warning(session$setInputs(go = 1, metaUI__filter_big_f = c(sp_max$min, sp_max$max),
       metaUI__filter_big_f_include_NA = TRUE, outliers_z_scores = c(-10, 10)))
-    expect_identical(nrow(df_filtered()), 6L)
+    df_now <- df_filtered()
+    expect_identical(nrow(df_now), 6L)
+    num_sum <- expect_no_warning(env_max$summarise_numeric(df_now$metaUI__filter_big_f, "big_f"))
+    expect_identical(num_sum$Value[num_sum$Statistic == "Mean (SD)"], "9223372036854775002.0 (1.6)")
+    expect_identical(num_sum$Value[num_sum$Statistic == "Min"], "9223372036854775000")
+    expect_identical(num_sum$Value[num_sum$Statistic == "Max"], "9223372036854775004")
   }), finally = setwd(old_wd))
-  # Rebuilding from saved dataset.rds in a fresh R process (bit64 initially unloaded) emits valid UI bounds.
+  # Histogram of clustered large integer64 values preserves all 5 distinct values in separate bins without warnings.
+  hist_png <- tempfile(fileext = ".png"); on.exit(unlink(hist_png), add = TRUE)
+  grDevices::png(hist_png, width = 320, height = 180)
+  h_max <- tryCatch(expect_no_warning(env_max$metaUI_hist_base(d_max$metaUI__filter_big_f)), finally = grDevices::dev.off())
+  expect_identical(sum(h_max$counts), 5L)
+  expect_identical(sum(h_max$counts > 0L), 5L)
+  # Study-rows summary preserves exact integer64 values without double-conversion warnings.
+  srows_df <- data.frame(Study = paste0("s", 1:6), metaUI__key = paste0("s", 1:6),
+    `Effect size` = seq(0.1, 0.6, 0.1), metaUI__pvalue = rep(0.05, 6), check.names = FALSE)
+  srows_df$big_f <- raw_max$big_f
+  srows_out <- expect_no_warning(env_max$metaUI_study_rows(srows_df))
+  expect_identical(srows_out$big_f[1:5], as.character(raw_max$big_f[1:5]))
+  expect_true(is.na(srows_out$big_f[6L]))
+  # Upper boundary at INT64_MAX (9223372036854775803..9223372036854775807, NA) + single-value INT64_MAX + second numeric filter.
+  raw_top <- raw64
+  raw_top$big_f <- bit64::as.integer64(c("9223372036854775803", "9223372036854775804", "9223372036854775805",
+    "9223372036854775806", "9223372036854775807", NA))
+  raw_top$other_f <- c(1, 2, 3, 4, NA, 6)
+  d_top <- prepare_data(raw_top, "study", "d", variance = "vi", es_id = "eff",
+    filters = c(big_f = "big_f", other_f = "other_f"), direction = "positive")
+  app_top <- build_fixture_app(d_top, "Int64TopApp", models = metaui_default_models()[1:2, ], options = list(opening_results = FALSE))
+  sp_top <- metaUI:::metaUI_slider_spec(d_top$metaUI__filter_big_f)
+  sp_other <- metaUI:::metaUI_slider_spec(d_top$metaUI__filter_other_f)
+  sp_single <- metaUI:::metaUI_slider_spec(bit64::as.integer64(rep("9223372036854775807", 3L)))
+  expect_true(sp_top$min < sp_top$max && sp_top$max >= 9223372036854775808)
+  expect_true(sp_single$min < sp_single$max && sp_single$max >= 9223372036854775808)
+  env_top <- local_app(app_top)
+  srv_top <- source(file.path(app_top, "server.R"), local = new.env(parent = env_top))$value
+  old_wd <- setwd(app_top)
+  tryCatch(shiny::testServer(srv_top, {
+    expect_no_warning(session$setInputs(go = 1,
+      metaUI__filter_big_f = c(sp_top$min, sp_top$max), metaUI__filter_big_f_include_NA = TRUE,
+      metaUI__filter_other_f = c(sp_other$min, sp_other$max), metaUI__filter_other_f_include_NA = TRUE,
+      outliers_z_scores = c(-10, 10)))
+    expect_identical(nrow(df_filtered()), 6L)
+    expect_identical(unname(missing_counts()[["metaUI__filter_other_f"]]), 1L)
+    expect_identical(unname(missing_counts()[["metaUI__filter_big_f"]]), 1L)
+    fit_top <- env_top$metaUI_fit_models(df_filtered(), env_top$models_to_run, 0.6, "unweighted", 95)$table
+    expect_identical(fit_top$status, c("ok", "ok"))
+  }), finally = setwd(old_wd))
+  # Rebuilding from saved dataset.rds in a fresh R process (bit64 initially unloaded, LC_COLLATE=C) emits valid UI bounds.
   child_rds <- tempfile(fileext = ".R"); out_ui <- tempfile(fileext = ".rds"); rebuilt_dir <- tempfile("rebuilt64")
   on.exit(unlink(c(child_rds, out_ui, rebuilt_dir), recursive = TRUE), add = TRUE)
   pkg_dir <- find.package("metaUI")
-  load_cmd <- if (dir.exists(file.path(pkg_dir, "R"))) sprintf('pkgload::load_all(%s, quiet = TRUE)', deparse(pkg_dir)) else 'library(metaUI)'
+  load_cmd <- if (file.exists(file.path(pkg_dir, "Meta", "package.rds"))) 'library(metaUI)' else sprintf('pkgload::load_all(%s, quiet = TRUE)', deparse(pkg_dir))
   writeLines(c(
     sprintf('.libPaths(%s)', paste(deparse(.libPaths()), collapse = "")),
     load_cmd,
@@ -562,7 +610,8 @@ test_that("datasets with bit64::integer64 columns fall back to full mode, load b
     sprintf('ui_txt <- paste(readLines(%s), collapse = "\\n")', deparse(file.path(rebuilt_dir, "ui.R"))),
     sprintf('saveRDS(ui_txt, %s)', deparse(out_ui))
   ), child_rds)
-  st_rds <- system2(metaUI:::metaUI_bg_rscript(), c("--vanilla", shQuote(child_rds)), stdout = TRUE, stderr = TRUE)
+  st_rds <- system2(metaUI:::metaUI_bg_rscript(), c("--vanilla", shQuote(child_rds)),
+    env = "LC_COLLATE=C", stdout = TRUE, stderr = TRUE)
   expect_true(file.exists(out_ui), info = paste(st_rds, collapse = "\n"))
   rebuilt_ui <- readRDS(out_ui)
   expect_match(rebuilt_ui, "min = 9007199254740992", fixed = TRUE)

@@ -14,7 +14,8 @@ create_about(
   meta = FALSE,
   puniform = FALSE,
   robumeta = FALSE,
-  slim = FALSE
+  slim = FALSE,
+  bit64 = FALSE
 )
 }
 \arguments{
@@ -41,6 +42,8 @@ a character vector with all packages to display.}
 \item{robumeta}{Does author model code use robumeta directly? If so, the default list includes it.}
 
 \item{slim}{Does the app run without the tidyverse (only metaUI's models)? If so, the default list leaves those packages out.}
+
+\item{bit64}{Does the dataset contain \code{bit64::integer64} columns? If so, the default list includes bit64.}
 }
 \value{
 HTML code for the \code{About} panel of the Shiny app

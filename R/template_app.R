@@ -595,12 +595,6 @@ glue_string <- ('
     filter_selections
   }
 
-  in_numeric_bounds <- function(value, bounds) {
-    in_lo <- if (inherits(value, "integer64") && bounds[1] <= -9223372036854775808) rep(TRUE, length(value)) else value >= bounds[1]
-    in_hi <- if (inherits(value, "integer64") && bounds[2] >= 9223372036854775808) rep(TRUE, length(value)) else value <= bounds[2]
-    in_lo & in_hi
-  }
-
   <FILTER>
   # The count beside "Include missing values" is for the effects that the other filters, as now set, keep.
   missing_counts <- shiny::debounce(reactive({
@@ -611,7 +605,7 @@ glue_string <- ('
       value <- df[[i$col]]; set <- input[[i$id]]
       if (i$type != "numeric") return(value %in% set)
       if (length(set) != 2L) return(rep(TRUE, nrow(df)))
-      (!is.na(value) & in_numeric_bounds(value, set)) | (is.na(value) & !identical(input[[paste0(i$id, "_include_NA")]], FALSE))
+      (!is.na(value) & metaUI_in_range(value, set)) | (is.na(value) & !identical(input[[paste0(i$id, "_include_NA")]], FALSE))
     })
     numeric <- which(vapply(filters, function(i) i$type == "numeric", logical(1)))
     counts <- vapply(numeric, function(j) sum(is.na(df[[filters[[j]]$col]]) & keep & Reduce(`&`, kept_by[-j], TRUE)), integer(1))
@@ -645,7 +639,7 @@ glue_string <- ('
       before <- nrow(df)
       if (i$type == "numeric") {
         value <- df[[i$col]]; bounds <- input[[i$id]]
-        keep <- (!is.na(value) & in_numeric_bounds(value, bounds)) |
+        keep <- (!is.na(value) & metaUI_in_range(value, bounds)) |
           (is.na(value) & !identical(input[[paste0(i$id, "_include_NA")]], FALSE))
       } else {
         keep <- df[[i$col]] %in% input[[i$id]]

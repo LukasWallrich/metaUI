@@ -1695,7 +1695,26 @@ metaUI_moderation_svg_html <- function(df, moderator, fitted, colours = metaUI_p
 # Lightweight base-R histogram for numeric distributions on the Sample tab (avoids loading ggplot2).
 # Draws 24 equal-width bins, horizontal gridlines, a full-width solid x-axis line with ticks, and "Effects" y-label.
 metaUI_hist_base <- function(values, colours = metaUI_plot_colours(), bg = NA) {
-  vals <- suppressWarnings(as.numeric(values))
+  vals <- values[!is.na(values)]
+  offset_ref <- NULL
+  if (inherits(vals, "integer64") && length(vals)) {
+    ref <- min(vals)
+    d64 <- suppressWarnings(vals - ref)
+    raw_num <- suppressWarnings(as.numeric(vals))
+    if (!anyNA(d64)) {
+      diffs <- suppressWarnings(as.numeric(d64))
+      if (max(abs(raw_num)) > 9007199254740992 && max(diffs) < max(abs(raw_num)) * 1e-12) {
+        vals <- diffs
+        offset_ref <- as.character(ref)
+      } else {
+        vals <- raw_num
+      }
+    } else {
+      vals <- raw_num
+    }
+  } else {
+    vals <- suppressWarnings(as.numeric(vals))
+  }
   vals <- vals[is.finite(vals)]
   if (!length(vals)) {
     graphics::plot.new()
@@ -1711,6 +1730,7 @@ metaUI_hist_base <- function(values, colours = metaUI_plot_colours(), bg = NA) {
 
   y_chars <- max(nchar(format(y_breaks, trim = TRUE, scientific = FALSE)), 1L)
   mar_l <- max(3.6, 2.2 + 0.5 * y_chars)
+  mar_b <- if (is.null(offset_ref)) 2.4 else 3.2
   mtext_line <- mar_l - 1.05
 
   dev_name <- names(grDevices::dev.cur())[1L]
@@ -1718,7 +1738,7 @@ metaUI_hist_base <- function(values, colours = metaUI_plot_colours(), bg = NA) {
   family <- metaUI_plot_font(colours)
   hist_family <- if (!win_gdi && nzchar(family)) family else ""
   op <- graphics::par(
-    mar = c(2.4, mar_l, 0.7, 0.6), bg = bg, fg = colours$ink,
+    mar = c(mar_b, mar_l, 0.7, 0.6), bg = bg, fg = colours$ink,
     col.axis = colours$slate, col.lab = colours$ink,
     family = hist_family,
     las = 1, cex = 0.85, mgp = c(2.4, 0.55, 0)
@@ -1732,8 +1752,16 @@ metaUI_hist_base <- function(values, colours = metaUI_plot_colours(), bg = NA) {
   graphics::rect(h$breaks[-length(h$breaks)], 0, h$breaks[-1L], h$counts,
                  col = colours$bars, border = colours$background, lwd = 0.7)
   graphics::abline(h = 0, col = colours$slate, lwd = 0.95)
-  graphics::axis(1, col = NA, col.ticks = colours$slate, lwd.ticks = 0.85,
-                 tcl = -0.35, cex.axis = 0.95)
+  if (is.null(offset_ref)) {
+    graphics::axis(1, col = NA, col.ticks = colours$slate, lwd.ticks = 0.85,
+                   tcl = -0.35, cex.axis = 0.95)
+  } else {
+    at <- graphics::axTicks(1)
+    labs <- ifelse(at == 0, "0", paste0(ifelse(at > 0, "+", ""), metaUI_minus(format(at, trim = TRUE, scientific = FALSE))))
+    graphics::axis(1, at = at, labels = labs, col = NA, col.ticks = colours$slate, lwd.ticks = 0.85,
+                   tcl = -0.35, cex.axis = 0.95)
+    graphics::mtext(paste0("Offset from ", metaUI_minus(offset_ref)), side = 1, line = 2.0, cex = 0.8, col = colours$slate)
+  }
   graphics::axis(2, at = y_breaks, col = NA, col.ticks = NA, cex.axis = 0.95)
   graphics::mtext("Effects", side = 2, line = mtext_line, las = 0, cex = 0.92, col = colours$ink)
   invisible(h)

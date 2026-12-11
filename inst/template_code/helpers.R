@@ -1,5 +1,18 @@
 # Ensure this is aligned in /R and /inst as it is used by both this package and the Shiny apps. Locally ensured with git pre-commit hook
 
+metaUI_in_range <- function(value, bounds) {
+  if (inherits(value, "integer64")) {
+    in_lo <- if (bounds[1] >= 9223372036854775808) rep(FALSE, length(value))
+      else if (bounds[1] <= -9223372036854775808) rep(TRUE, length(value))
+      else value >= ceiling(bounds[1])
+    in_hi <- if (bounds[2] >= 9223372036854775808) rep(TRUE, length(value))
+      else if (bounds[2] <= -9223372036854775808) rep(FALSE, length(value))
+      else value <= floor(bounds[2])
+    return(in_lo & in_hi)
+  }
+  value >= bounds[1] & value <= bounds[2]
+}
+
 # Slider bounds rounded outward to a round tick interval, so the default range keeps
 # every value. Shiny derives a fractional tick count from (max - min) / step, which
 # makes the last grid labels collide; `ticks` is the exact number of grid intervals.
@@ -8,11 +21,17 @@ metaUI_slider_spec <- function(x, integer = NULL) {
   if (!length(x)) stop("A slider needs at least one finite value.")
   if (is.null(integer)) integer <- all(x == round(x))
   lo <- min(x); hi <- max(x)
-  gt_b <- function(a, b) if (inherits(b, "integer64") && a <= -9223372036854775808) FALSE else isTRUE(suppressWarnings(a > b))
-  lt_b <- function(a, b) if (inherits(b, "integer64") && a >= 9223372036854775808) FALSE else isTRUE(suppressWarnings(a < b))
+  gt_b <- function(a, b) if (inherits(b, "integer64")) {
+    if (a >= 9223372036854775808) TRUE else if (a <= -9223372036854775808) FALSE else isTRUE(suppressWarnings(a > b))
+  } else isTRUE(a > b)
+  lt_b <- function(a, b) if (inherits(b, "integer64")) {
+    if (a >= 9223372036854775808) FALSE else if (a <= -9223372036854775808) TRUE else isTRUE(suppressWarnings(a < b))
+  } else isTRUE(a < b)
   if (lo == hi) {
-    pad <- if (integer) 1 else max(abs(suppressWarnings(as.numeric(lo))) * .1, .1)
-    lo <- suppressWarnings(as.numeric(lo)) - pad; hi <- suppressWarnings(as.numeric(hi)) + pad
+    lo_num <- suppressWarnings(as.numeric(lo))
+    pad <- if (integer) 1 else max(abs(lo_num) * .1, .1)
+    pad <- max(pad, abs(lo_num) * .Machine$double.eps * 2)
+    lo <- lo_num - pad; hi <- lo_num + pad
   }
   span <- suppressWarnings(as.numeric(hi - lo))
   if (!is.finite(span) || span <= 0) span <- max(suppressWarnings(as.numeric(hi) - as.numeric(lo)), 2)
@@ -41,11 +60,11 @@ metaUI_slider_spec <- function(x, integer = NULL) {
   places <- max(0, ceiling(-log10(step)) + 1)
   min_value <- max(min_value, round(floor(suppressWarnings(as.numeric(lo)) / step + 1e-9) * step, places))
   max_value <- min(max_value, round(ceiling(suppressWarnings(as.numeric(hi)) / step - 1e-9) * step, places))
-  while (gt_b(min_value, lo)) min_value <- min_value - max(step, abs(min_value) * .Machine$double.eps * 2)
-  while (lt_b(max_value, hi)) max_value <- max_value + max(step, abs(max_value) * .Machine$double.eps * 2)
+  while (gt_b(min_value, lo)) min_value <- min_value - ceiling(max(step, abs(min_value) * .Machine$double.eps * 2) / step) * step
+  while (lt_b(max_value, hi)) max_value <- max_value + ceiling(max(step, abs(max_value) * .Machine$double.eps * 2) / step) * step
   positions <- round((max_value - min_value) / step)
-  ticks <- c(Filter(function(t) positions %% t == 0, seq_len(max(1, ticks)))[-1], 1)
-  ticks <- max(ticks)
+  ticks <- if (is.finite(positions) && positions <= 9007199254740992)
+    max(c(Filter(function(t) positions %% t == 0, seq_len(max(1, ticks)))[-1], 1)) else max(1, ticks)
   list(min = min_value, max = max_value, step = step, ticks = ticks)
 }
 
@@ -54,7 +73,11 @@ metaUI_slider_spec <- function(x, integer = NULL) {
 metaUI_widen_range <- function(range, x, integer = NULL) {
   x <- x[is.finite(x)]
   stored <- as.numeric(as.character(range))
-  if (!length(x) || (min(x) >= stored[1] && max(x) <= stored[2])) return(range)
+  if (!length(x) || all(metaUI_in_range(c(min(x), max(x)), stored))) return(range)
+  if (inherits(x, "integer64")) {
+    spec <- metaUI_slider_spec(x, integer)
+    return(c(min(stored[1], spec$min), max(stored[2], spec$max)))
+  }
   spec <- metaUI_slider_spec(c(range, x), integer)
   c(if (spec$min > min(x, range[1])) spec$min - spec$step else spec$min,
     if (spec$max < max(x, range[2])) spec$max + spec$step else spec$max)
@@ -95,6 +118,7 @@ metaUI_study_rows <- function(effects, key = "metaUI__key", drop = "metaUI__pval
   groups <- factor(effects[[key]], levels = unique(effects[[key]]))
   # Whole numbers stay whole; others get two decimals, or as many more as close range ends need to differ.
   end <- function(x) {
+    if (inherits(x, "integer64")) return(as.character(x))
     if (all(x == round(x))) return(format(x, digits = 15, scientific = FALSE, trim = TRUE))
     for (digits in 2:8) { out <- formatC(x, format = "f", digits = digits); if (length(unique(out)) == length(unique(x))) break }
     # Trailing zeros add nothing (2011.5, not 2011.50).
@@ -105,7 +129,7 @@ metaUI_study_rows <- function(effects, key = "metaUI__key", drop = "metaUI__pval
     else paste(metaUI_minus(formatC(range(v), format = "f", digits = 3)), collapse = " to ") }, character(1))
   summarise <- function(x) {
     values <- lapply(split(x, groups), function(v) unique(v[!is.na(v) & as.character(v) != ""]))
-    if (is.numeric(x) && all(lengths(values) <= 1L)) return(vapply(values, function(v) if (length(v)) as.numeric(v) else NA_real_, numeric(1)))
+    if (is.numeric(x) && !inherits(x, "integer64") && all(lengths(values) <= 1L)) return(vapply(values, function(v) if (length(v)) as.numeric(v) else NA_real_, numeric(1)))
     vapply(values, function(v) if (!length(v)) NA_character_ else if (length(v) == 1L) { if (is.numeric(v)) end(v) else as.character(v) }
       else if (is.numeric(v)) paste(end(c(min(v), max(v))), collapse = "\u2013") else "several", character(1))
   }
@@ -173,6 +197,43 @@ summarise_numeric <- function(x, name) {
   # A selection can hold no value of a filter, or one; the summary then says so instead of failing.
   if (!length(values)) {
     out <- c(Var = name, `Mean (SD)` = "No values", Min = "\u2014", Max = "\u2014", `Share missing` = "100%")
+  } else if (inherits(values, "integer64")) {
+    b64 <- "bit64"
+    as_i64 <- getExportedValue(b64, "as.integer64")
+    lo64 <- min(values); hi64 <- max(values)
+    d64 <- suppressWarnings(values - lo64)
+    diffs <- if (!anyNA(d64)) suppressWarnings(as.numeric(d64)) else NULL
+    if (!is.null(diffs) && max(diffs) <= 9007199254740992) {
+      m_diff <- mean(diffs)
+      q <- floor(m_diff); r <- m_diff - q
+      base64 <- lo64 + as_i64(q)
+      digits <- if (abs(suppressWarnings(as.numeric(base64)) + r) >= 100) 1L else 2L
+      scale <- 10^digits
+      if (base64 >= 0) {
+        frac_int <- as.integer(round(r * scale))
+        int_part <- if (frac_int >= scale) { frac_int <- 0L; base64 + as_i64(1L) } else base64
+        mean_txt <- paste0(as.character(int_part), ".", sprintf(paste0("%0", digits, "d"), frac_int))
+      } else if (r == 0) {
+        mean_txt <- metaUI_minus(paste0(as.character(base64), ".", sprintf(paste0("%0", digits, "d"), 0L)))
+      } else {
+        mag_int <- (-base64) - as_i64(1L)
+        frac_int <- as.integer(round((1 - r) * scale))
+        if (frac_int >= scale) { mag_int <- mag_int + as_i64(1L); frac_int <- 0L }
+        mean_txt <- metaUI_minus(paste0(if (mag_int == 0 && frac_int == 0L) "" else "-",
+          as.character(mag_int), ".", sprintf(paste0("%0", digits, "d"), frac_int)))
+      }
+      sd_val <- if (length(diffs) > 1L) stats::sd(diffs) else NA_real_
+    } else {
+      nums <- suppressWarnings(as.numeric(values))
+      m <- mean(nums)
+      digits <- if (abs(m) >= 100) 1L else 2L
+      mean_txt <- metaUI_minus(trimws(formatC(m, format = "f", digits = digits)))
+      sd_val <- if (length(nums) > 1L) stats::sd(nums) else NA_real_
+    }
+    spread <- if (is.na(sd_val)) "\u2014" else metaUI_minus(trimws(formatC(sd_val, format = "f", digits = digits)))
+    out <- c(Var = name, `Mean (SD)` = paste0(mean_txt, " (", spread, ")"),
+      Min = metaUI_minus(as.character(lo64)), Max = metaUI_minus(as.character(hi64)),
+      `Share missing` = paste0(round(mean(is.na(x)) * 100, 1), "%"))
   } else {
     digits <- if (abs(mean(values)) >= 100) 1 else 2
     # Mean and SD keep their trailing zeros, so both show the same decimals, as on the Moderation tab.
