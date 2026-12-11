@@ -3,11 +3,11 @@
 multilevel model and robust variance estimation for the average effect, and trim-and-fill,
 p-uniform*, a selection model and PET-PEESE to explore publication bias. Each is a
 metaui_model() row, so authors can filter them by name, combine them with their own
-models through dplyr::bind_rows(), and read their code by printing this function."><meta property="og:description" content="The models that a generated app compares unless the authors choose others: a random-effects
+models through rbind(), and read their code by printing this function."><meta property="og:description" content="The models that a generated app compares unless the authors choose others: a random-effects
 multilevel model and robust variance estimation for the average effect, and trim-and-fill,
 p-uniform*, a selection model and PET-PEESE to explore publication bias. Each is a
 metaui_model() row, so authors can filter them by name, combine them with their own
-models through dplyr::bind_rows(), and read their code by printing this function."><meta property="og:image" content="https://lukaswallrich.github.io/metaUI/logo.png"></head><body>
+models through rbind(), and read their code by printing this function."><meta property="og:image" content="https://lukaswallrich.github.io/metaUI/logo.png"></head><body>
     <a href="#main" class="visually-hidden-focusable">Skip to contents</a>
 
 
@@ -15,7 +15,7 @@ models through dplyr::bind_rows(), and read their code by printing this function
 
     <a class="navbar-brand me-2" href="../index.html">metaUI</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.2.0.9045</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.2.0.9046</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -50,7 +50,7 @@ models through dplyr::bind_rows(), and read their code by printing this function
 multilevel model and robust variance estimation for the average effect, and trim-and-fill,
 p-uniform*, a selection model and PET-PEESE to explore publication bias. Each is a
 <code><a href="metaui_model.html">metaui_model()</a></code> row, so authors can filter them by <code>name</code>, combine them with their own
-models through <code><a href="https://dplyr.tidyverse.org/reference/bind_rows.html" class="external-link">dplyr::bind_rows()</a></code>, and read their code by printing this function.</p>
+models through <code><a href="https://rdrr.io/r/base/cbind.html" class="external-link">rbind()</a></code>, and read their code by printing this function.</p>
     </div>
 
     <div class="section level2">
@@ -89,7 +89,7 @@ for data in which a study has several effects.</p></dd>
 <span class="r-in"><span><span class="va">mine</span> <span class="op">&lt;-</span> <span class="fu"><a href="metaui_model.html">metaui_model</a></span><span class="op">(</span><span class="st">"Random-effects model (REML)"</span>, extract <span class="op">=</span> <span class="st">"rma"</span>,</span></span>
 <span class="r-in"><span>  fit <span class="op">=</span> <span class="fu">metafor</span><span class="fu">::</span><span class="fu"><a href="https://wviechtb.github.io/metafor/reference/rma.uni.html" class="external-link">rma</a></span><span class="op">(</span>yi <span class="op">=</span> <span class="va">metaUI__effect_size</span>, vi <span class="op">=</span> <span class="va">metaUI__variance</span>, data <span class="op">=</span> <span class="va">df</span><span class="op">)</span>,</span></span>
 <span class="r-in"><span>  interval_type <span class="op">=</span> <span class="st">"95% confidence interval (Wald)"</span><span class="op">)</span></span></span>
-<span class="r-in"><span><span class="va">models</span> <span class="op">&lt;-</span> <span class="fu">dplyr</span><span class="fu">::</span><span class="fu"><a href="https://dplyr.tidyverse.org/reference/bind_rows.html" class="external-link">bind_rows</a></span><span class="op">(</span><span class="va">mine</span>, <span class="fu">dplyr</span><span class="fu">::</span><span class="fu"><a href="https://dplyr.tidyverse.org/reference/filter.html" class="external-link">filter</a></span><span class="op">(</span><span class="va">models</span>, <span class="op">!</span><span class="va">aggregated</span><span class="op">)</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="va">models</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/cbind.html" class="external-link">rbind</a></span><span class="op">(</span><span class="va">mine</span>, <span class="va">models</span><span class="op">[</span><span class="op">!</span><span class="va">models</span><span class="op">$</span><span class="va">aggregated</span>, <span class="op">]</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="kw">if</span> <span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/exists.html" class="external-link">exists</a></span><span class="op">(</span><span class="st">"app_data"</span><span class="op">)</span><span class="op">)</span> <span class="op">{</span></span></span>
 <span class="r-in"><span>  <span class="fu"><a href="generate_shiny.html">generate_shiny</a></span><span class="op">(</span><span class="va">app_data</span>, dataset_name <span class="op">=</span> <span class="st">"Your meta-analysis"</span>, models <span class="op">=</span> <span class="va">models</span>,</span></span>
 <span class="r-in"><span>    primary_model <span class="op">=</span> <span class="st">"Random-effects model (REML)"</span><span class="op">)</span></span></span>

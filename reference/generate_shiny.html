@@ -11,7 +11,7 @@ on that folder, or modified by editing server.R, ui.R, global.R and models.R in 
 
     <a class="navbar-brand me-2" href="../index.html">metaUI</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.2.0.9045</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.2.0.9046</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -85,11 +85,14 @@ on that folder, or modified by editing server.R, ui.R, global.R and models.R in 
 
 
 <dt id="arg-models">models<a class="anchor" aria-label="anchor" href="#arg-models"></a></dt>
-<dd><p>The models to compare in the app: <code><a href="metaui_model.html">metaui_model()</a></code> rows combined with <code><a href="https://dplyr.tidyverse.org/reference/bind_rows.html" class="external-link">dplyr::bind_rows()</a></code>
+<dd><p>The models to compare in the app: <code><a href="metaui_model.html">metaui_model()</a></code> rows combined with <code><a href="https://rdrr.io/r/base/cbind.html" class="external-link">rbind()</a></code> or <code><a href="https://dplyr.tidyverse.org/reference/bind_rows.html" class="external-link">dplyr::bind_rows()</a></code>
 (for example with <code><a href="metaui_default_models.html">metaui_default_models()</a></code>), a function returning them, or the path to an R file that assigns them to
 <code>models_to_run</code>, such as the <code>models.R</code> of an earlier build. A file is copied into the app as it is, so it keeps
 helper functions defined above <code>models_to_run</code>; it runs in the app without metaUI, so call <code><a href="metaui_model.html">metaui_model()</a></code>
-without the <code>metaUI::</code> prefix. See <code><a href="../articles/customise_models.html">vignette("customise_models")</a></code>.</p></dd>
+without the <code>metaUI::</code> prefix. See <code><a href="../articles/customise_models.html">vignette("customise_models")</a></code>. An app whose models are all unchanged
+rows of <code><a href="metaui_default_models.html">metaui_default_models()</a></code> (not given as an author's file) runs without dplyr and the other tidyverse
+packages and fits only the mapped (<code>metaUI__</code>) columns; downloads still hold every column. Apps with the
+authors' own models, or their own <code>models.R</code>, attach dplyr, as earlier versions did, and fit every column.</p></dd>
 
 
 <dt id="arg-primary-model">primary_model<a class="anchor" aria-label="anchor" href="#arg-primary-model"></a></dt>
@@ -212,7 +215,7 @@ folder and re-export it with <code><a href="export_static.html">export_static()<
 <span class="r-in"><span>               options <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>primary_note <span class="op">=</span> <span class="st">"as in paper"</span><span class="op">)</span>,</span></span>
 <span class="r-in"><span>               save_to_folder <span class="op">=</span> <span class="va">folder</span>, launch_app <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span></span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> Every study has one effect, so the default models use one random-effects model (metafor::rma.uni, REML, Hartung-Knapp interval) instead of the multilevel model and robust variance estimation. To keep those, pass models = metaui_default_models().</span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span> Built the app in /tmp/Rtmp5x9dJy/metaui-example-1a094512ab1f (6 effects from 6 studies).</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> Built the app in /tmp/RtmpXJgSGz/metaui-example-1cbd782f153c (6 effects from 6 studies).</span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> Before publishing, check:</span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> - Hedges-Vevea Selection Model gives a warning on the full data: Few studies fall in</span>
@@ -231,7 +234,7 @@ folder and re-export it with <code><a href="export_static.html">export_static()<
 <span class="r-msg co"><span class="r-pr">#&gt;</span> - Studies have no references for visitors to open. Map DOIs with url in prepare_data(),</span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span>   then add study_info = fetch_study_metadata(data) to generate_shiny().</span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> </span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span> See these notes in the app with metaUI::preview_app("/tmp/Rtmp5x9dJy/metaui-example-1a094512ab1f").</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> See these notes in the app with metaUI::preview_app("/tmp/RtmpXJgSGz/metaui-example-1cbd782f153c").</span>
 <span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/base/unlink.html" class="external-link">unlink</a></span><span class="op">(</span><span class="va">folder</span>, recursive <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span></span>
 </code></pre></div>
     </div>

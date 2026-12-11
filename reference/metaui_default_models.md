@@ -6,9 +6,8 @@ for the average effect, and trim-and-fill, p-uniform\*, a selection
 model and PET-PEESE to explore publication bias. Each is a
 [`metaui_model()`](https://lukaswallrich.github.io/metaUI/reference/metaui_model.md)
 row, so authors can filter them by `name`, combine them with their own
-models through
-[`dplyr::bind_rows()`](https://dplyr.tidyverse.org/reference/bind_rows.html),
-and read their code by printing this function.
+models through [`rbind()`](https://rdrr.io/r/base/cbind.html), and read
+their code by printing this function.
 
 ## Usage
 
@@ -48,7 +47,7 @@ models$name
 mine <- metaui_model("Random-effects model (REML)", extract = "rma",
   fit = metafor::rma(yi = metaUI__effect_size, vi = metaUI__variance, data = df),
   interval_type = "95% confidence interval (Wald)")
-models <- dplyr::bind_rows(mine, dplyr::filter(models, !aggregated))
+models <- rbind(mine, models[!models$aggregated, ])
 if (exists("app_data")) {
   generate_shiny(app_data, dataset_name = "Your meta-analysis", models = models,
     primary_model = "Random-effects model (REML)")

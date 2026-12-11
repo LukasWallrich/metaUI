@@ -51,7 +51,7 @@ generate_shiny(
 
   The models to compare in the app:
   [`metaui_model()`](https://lukaswallrich.github.io/metaUI/reference/metaui_model.md)
-  rows combined with
+  rows combined with [`rbind()`](https://rdrr.io/r/base/cbind.html) or
   [`dplyr::bind_rows()`](https://dplyr.tidyverse.org/reference/bind_rows.html)
   (for example with
   [`metaui_default_models()`](https://lukaswallrich.github.io/metaUI/reference/metaui_default_models.md)),
@@ -62,6 +62,13 @@ generate_shiny(
   [`metaui_model()`](https://lukaswallrich.github.io/metaUI/reference/metaui_model.md)
   without the `metaUI::` prefix. See
   [`vignette("customise_models")`](https://lukaswallrich.github.io/metaUI/articles/customise_models.md).
+  An app whose models are all unchanged rows of
+  [`metaui_default_models()`](https://lukaswallrich.github.io/metaUI/reference/metaui_default_models.md)
+  (not given as an author's file) runs without dplyr and the other
+  tidyverse packages and fits only the mapped (`metaUI__`) columns;
+  downloads still hold every column. Apps with the authors' own models,
+  or their own `models.R`, attach dplyr, as earlier versions did, and
+  fit every column.
 
 - primary_model:
 
@@ -295,7 +302,7 @@ generate_shiny(app_data, dataset_name = "Example",
                options = list(primary_note = "as in paper"),
                save_to_folder = folder, launch_app = FALSE)
 #> Every study has one effect, so the default models use one random-effects model (metafor::rma.uni, REML, Hartung-Knapp interval) instead of the multilevel model and robust variance estimation. To keep those, pass models = metaui_default_models().
-#> Built the app in /tmp/Rtmp5x9dJy/metaui-example-1a094512ab1f (6 effects from 6 studies).
+#> Built the app in /tmp/RtmpXJgSGz/metaui-example-1cbd782f153c (6 effects from 6 studies).
 #> 
 #> Before publishing, check:
 #> - Hedges-Vevea Selection Model gives a warning on the full data: Few studies fall in
@@ -314,6 +321,6 @@ generate_shiny(app_data, dataset_name = "Example",
 #> - Studies have no references for visitors to open. Map DOIs with url in prepare_data(),
 #>   then add study_info = fetch_study_metadata(data) to generate_shiny().
 #> 
-#> See these notes in the app with metaUI::preview_app("/tmp/Rtmp5x9dJy/metaui-example-1a094512ab1f").
+#> See these notes in the app with metaUI::preview_app("/tmp/RtmpXJgSGz/metaui-example-1cbd782f153c").
 unlink(folder, recursive = TRUE)
 ```

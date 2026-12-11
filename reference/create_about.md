@@ -14,7 +14,10 @@ create_about(
   contact = "",
   list_packages = TRUE,
   meta = FALSE,
-  puniform = FALSE
+  puniform = FALSE,
+  robumeta = FALSE,
+  slim = FALSE,
+  bit64 = FALSE
 )
 ```
 
@@ -60,6 +63,22 @@ create_about(
 
   Does author model code use puniform directly? If so, the default list
   includes it.
+
+- robumeta:
+
+  Does author model code use robumeta directly? If so, the default list
+  includes it.
+
+- slim:
+
+  Does the app run without the tidyverse (only metaUI's models)? If so,
+  the default list leaves those packages out.
+
+- bit64:
+
+  Does the dataset contain
+  [`bit64::integer64`](https://bit64.r-lib.org/reference/bit64-package.html)
+  columns? If so, the default list includes bit64.
 
 ## Value
 

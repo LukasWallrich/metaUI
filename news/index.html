@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">metaUI</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.2.0.9045</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.2.0.9046</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -36,6 +36,15 @@
       <small>Source: <a href="https://github.com/LukasWallrich/metaUI/blob/main/NEWS.md" class="external-link"><code>NEWS.md</code></a></small>
     </div>
 
+    <div class="section level2">
+<h2 class="pkg-version" data-toc-text="0.2.0.9046" id="metaui-0209046">metaUI 0.2.0.9046<a class="anchor" aria-label="anchor" href="#metaui-0209046"></a></h2>
+<ul><li>Apps whose models are all metaUI’s own (unchanged rows of <code><a href="../reference/metaui_default_models.html">metaui_default_models()</a></code>, not an author’s <code>models.R</code>) no longer call or bundle dplyr, tidyr, purrr, stringr or tibble (and no longer call glue directly; shiny still imports glue), and fit only the mapped (<code>metaUI__</code>) columns; workbook and selected-data downloads, uploads and exported R/Quarto scripts still use every column. Apps with the authors’ own models or <code>models.R</code> attach dplyr and analyse every column, as before. Estimates are unchanged. In a browser session of a default app, dplyr, tibble, purrr, pillar and vctrs are no longer loaded at start-up, and ragg and systemfonts load only when a plot is drawn. A static (webR) export of a default app bundles 59 instead of 71 packages (43.0 instead of 62.4 MiB of packages), mainly because the <code>@import stringr</code> tag in <code>dmetar_contributions.R</code> no longer pulls stringi (13.4 MiB) into the bundle; robumeta, which default apps no longer call, is no longer listed in their dependencies either.</li>
+<li>Forest plot PNG downloads, the funnel plot and the p-curve are drawn with base graphics, with the same rows, labels, intervals, contours and values as before; only the z-curve plot still uses ggplot2.</li>
+<li>Sessions of one app process share their fits of the published data with metaUI’s models (Summary and moderator tests), so a second visitor to the same selection gets results at once. The shared store belongs to the app, holds at most <code>fit_cache_entries</code> fits (moderator tests: that number per moderator) and 64 MiB (16 MiB), and keys each fit by the selected rows in order, the data, the effect-size computation and every model setting. Uploaded data and other models never enter it; <code>fit_cache_entries = 0</code> turns it off.</li>
+<li>The cache of p-uniform*’s 90% interval now belongs to each fit instead of an R option shared by every session of the process.</li>
+<li>
+<code><a href="../reference/metaui_model.html">metaui_model()</a></code> returns a data frame of class <code>metaui_models</code> (previously a tibble); combine rows with <code><a href="https://rdrr.io/r/base/cbind.html" class="external-link">rbind()</a></code> or <code><a href="https://dplyr.tidyverse.org/reference/bind_rows.html" class="external-link">dplyr::bind_rows()</a></code>. The generated <code>models.R</code> uses <code><a href="https://rdrr.io/r/base/cbind.html" class="external-link">rbind()</a></code>.</li>
+</ul></div>
     <div class="section level2">
 <h2 class="pkg-version" data-toc-text="0.2.0.9045" id="metaui-0209045">metaUI 0.2.0.9045<a class="anchor" aria-label="anchor" href="#metaui-0209045"></a></h2>
 <ul><li>Fixed a quoting bug in <code>generate_global.R()</code> that emitted one copy of <code>global.R</code> per dependency package (28 copies on default apps), reducing cold boot on the 2,638-effect diversity app from ~23 s / 212 MiB to ~1.8 s / 121 MiB.</li>

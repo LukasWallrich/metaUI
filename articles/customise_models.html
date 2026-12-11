@@ -24,7 +24,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">metaUI</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.2.0.9045</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.2.0.9046</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -249,7 +249,7 @@ app picks up the change when it restarts. Helper functions go above
 <span>  <span class="fu">metafor</span><span class="fu">::</span><span class="fu"><a href="https://wviechtb.github.io/metafor/reference/rma.uni.html" class="external-link">rma</a></span><span class="op">(</span><span class="va">df</span><span class="op">$</span><span class="va">metaUI__effect_size</span>, <span class="va">df</span><span class="op">$</span><span class="va">metaUI__variance</span>, method <span class="op">=</span> <span class="st">"REML"</span><span class="op">)</span></span>
 <span><span class="op">}</span></span>
 <span></span>
-<span><span class="va">models_to_run</span> <span class="op">&lt;-</span> <span class="fu">dplyr</span><span class="fu">::</span><span class="fu"><a href="https://dplyr.tidyverse.org/reference/bind_rows.html" class="external-link">bind_rows</a></span><span class="op">(</span></span>
+<span><span class="va">models_to_run</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/cbind.html" class="external-link">rbind</a></span><span class="op">(</span></span>
 <span>  <span class="fu"><a href="../reference/metaui_model.html">metaui_model</a></span><span class="op">(</span><span class="st">"My random-effects model"</span>,</span>
 <span>    fit <span class="op">=</span> <span class="fu">my_fit</span><span class="op">(</span><span class="va">df</span><span class="op">)</span>,</span>
 <span>    es <span class="op">=</span> <span class="va">mod</span><span class="op">$</span><span class="va">b</span>, LCL <span class="op">=</span> <span class="va">mod</span><span class="op">$</span><span class="va">ci.lb</span>, UCL <span class="op">=</span> <span class="va">mod</span><span class="op">$</span><span class="va">ci.ub</span>, k <span class="op">=</span> <span class="va">mod</span><span class="op">$</span><span class="va">k</span>,</span>
@@ -260,7 +260,11 @@ app picks up the change when it restarts. Helper functions go above
 <span><span class="op">)</span></span></code></pre></div>
 <p>To rebuild from an edited file, pass its path:
 <code>generate_shiny(my_data, ..., models = "app/models.R", save_to_folder = "app")</code>.
-A file is copied into the app as it is, with its helpers, so it may call
+If you edited a default app’s <code>models.R</code> in place to use
+<code>dplyr</code> verbs or extra packages, rebuild through this route
+before deploying to a clean server or static export so
+<code>dependencies.csv</code> records those packages. A file is copied
+into the app as it is, with its helpers, so it may call
 <code><a href="../reference/metaui_model.html">metaui_model()</a></code> but no other metaUI function and no
 <code>metaUI::</code> prefix; the build stops and says so otherwise. A
 file cannot be combined with

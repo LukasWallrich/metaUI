@@ -3,6 +3,7 @@
 Describes one model that a generated app fits to each selection: how to
 fit it and how to read its estimate, 95% interval, count and 90%
 interval. Combine models with
+[`rbind()`](https://rdrr.io/r/base/cbind.html) or
 [`dplyr::bind_rows()`](https://dplyr.tidyverse.org/reference/bind_rows.html),
 for example with
 [`metaui_default_models()`](https://lukaswallrich.github.io/metaUI/reference/metaui_default_models.md),
@@ -97,8 +98,8 @@ metaui_model(
 
 ## Value
 
-A one-row model table (class `metaui_models`) to combine with other
-models.
+A one-row model table (a data frame of class `metaui_models`) to combine
+with other models.
 
 ## Examples
 
@@ -111,7 +112,7 @@ che_cr2 <- metaui_model("CHE Multilevel Model + CR2",
       test = "t", dfs = "contain", data = df, method = "REML"),
     cluster = df$metaUI__study_id, clubSandwich = TRUE),
   extract = "rma", interval_type = "95% CI (CR2 cluster-robust)")
-models <- dplyr::bind_rows(che_cr2, metaui_default_models())
+models <- rbind(che_cr2, metaui_default_models())
 models$name
 #> [1] "CHE Multilevel Model + CR2"                    
 #> [2] "Random-Effects Multilevel Model"               
