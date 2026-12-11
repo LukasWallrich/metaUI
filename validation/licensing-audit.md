@@ -1,6 +1,8 @@
 # Bundled licence audit — 6 October 2026
 
-The code remains GPL-3-or-later. Vendored dmetar code retains its full MIT terms,
+The combined metaUI package is distributed under GPL-3 (updated 10 December 2026
+for compatibility with the GPL-2 | GPL-3 weightr 2.0.2 selection-model adaptation;
+original metaUI files remain individually GPL-3-or-later). Vendored dmetar code retains its full MIT terms,
 Harrer attribution, and a dated modification notice. Original SVG/synthetic
 fixtures are GPL-3-or-later. No third-party icons or article PDFs are bundled.
 

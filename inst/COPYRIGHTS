@@ -1,4 +1,4 @@
-metaUI: GPL-3-or-later, Lukas Wallrich and Lukas Röseler.
+metaUI: GPL-3, Lukas Wallrich and Lukas Röseler.
 Bundled dmetar contributions: Mathias Harrer (2020), MIT.
 Source: https://github.com/MathiasHarrer/dmetar
 
@@ -78,7 +78,7 @@ L0 iteration and rank estimator from meta 8.5-0 trimfill.meta and
 estimate.missing, copyright Guido Schwarzer and meta contributors, GPL (>= 2).
 Source: https://github.com/cran/meta/blob/8.5-0/R/trimfill.R
 The adaptation is rewritten around metafor's model fits and is distributed
-under metaUI's GPL-3-or-later licence.
+under metaUI's GPL-3 licence.
 
 metaUI_puni_star_fit, metaUI_puni_star_ll, and metaUI_puni_star_interval in
 R/analysis.R and inst/template_code/analysis.R adapt the ML estimation and
@@ -86,7 +86,16 @@ profile-likelihood confidence intervals from puniform 0.2.8
 puni_star(..., method = "ML"), copyright Robbie C.M. van Aert, GPL (>= 2).
 Source: https://github.com/RobbievanAert/puniform
 The adaptation vectorizes the truncated-normal log-likelihood in pure R and is
-distributed under metaUI's GPL-3-or-later licence.
+distributed under metaUI's GPL-3 licence.
+
+metaUI_weightfunct_fit in R/analysis.R and inst/template_code/analysis.R adapts
+the step-function selection-model likelihood, starting values and bounds from
+weightr 2.0.2 weightfunct(), copyright Kathleen M. Coburn and Jack L. Vevea,
+GPL-2 | GPL-3. Source: https://cran.r-project.org/package=weightr
+Modified by metaUI on 10 December 2026: covers models without moderators,
+leaves out the dense Q test, and stops on failed optimisation, invalid
+Hessians, or boundary selection weights. Distributed as part of metaUI under
+GPL-3.
 
 tests/testthat/fixtures/webr-hybrid-chain.R: copied error-handling code from
 webR's patched Shiny 1.13.0.8000.

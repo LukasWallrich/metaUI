@@ -36,18 +36,15 @@ models_to_run <- dplyr::bind_rows(
     UCL90 = metaUI_puni_star_interval(mod, df)[2]),
 
   metaui_model("Hedges-Vevea Selection Model", aggregated = TRUE,
-    fit = weightr::weightfunct(
+    fit = metaUI_weightfunct_fit(
       df$metaUI__effect_size,
       df$metaUI__variance,
       steps = c(0.025, 1),
       fe = FALSE
     ),
-    es = as.numeric(mod$output_adj$par[2]), LCL = mod$ci.lb_adj[2],
-    UCL = mod$ci.ub_adj[2], k = mod$k,
-    LCL90 = mod$output_adj$par[2] -
-      qnorm(0.95) * (mod$ci.ub_adj[2] - mod$ci.lb_adj[2])/(2 * qnorm(0.975)),
-    UCL90 = mod$output_adj$par[2] +
-      qnorm(0.95) * (mod$ci.ub_adj[2] - mod$ci.lb_adj[2])/(2 * qnorm(0.975))),
+    es = mod$est, LCL = mod$ci.lb, UCL = mod$ci.ub, k = mod$k,
+    LCL90 = mod$est - qnorm(0.95) * mod$se,
+    UCL90 = mod$est + qnorm(0.95) * mod$se),
 
   metaui_model("Precision Effect Test", aggregated = TRUE,
     fit = lm(

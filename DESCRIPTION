@@ -1,7 +1,7 @@
 Type: Package
 Package: metaUI
 Title: Create 'Shiny' Apps for the Exploration of Meta-Analytic Datasets
-Version: 0.2.0.9046
+Version: 0.2.0.9047
 Authors@R: c(
     person("Lukas", "Wallrich", , "lukas.wallrich@gmail.com", role = c("aut", "cre", "cph"),
            comment = c(ORCID = "0000-0003-2121-5177")),
@@ -12,14 +12,18 @@ Authors@R: c(
     person("Guido", "Schwarzer", role = c("ctb", "cph"),
            comment = "Author of the trim-and-fill code adapted from the meta package"),
     person("Robbie C.M.", "van Aert", role = c("ctb", "cph"),
-           comment = "Author of the ML p-uniform* code adapted from the puniform package")
+           comment = "Author of the ML p-uniform* code adapted from the puniform package"),
+    person(c("Kathleen", "M."), "Coburn", role = c("ctb", "cph"),
+           comment = "Author of the selection-model likelihood adapted from the weightr package"),
+    person(c("Jack", "L."), "Vevea", role = c("ctb", "cph"),
+           comment = "Author of the selection-model likelihood adapted from the weightr package")
   )
 Description: Readers of meta-analyses are often interested in how
     analytical choices influence results, or what the effects are for
     subsets of the data.  'metaUI' makes it easy for authors to create
     'Shiny' apps that answer such questions, and that allow anyone to rerun
     analyses with updated/modified datasets.
-License: GPL (>= 3)
+License: GPL-3
 Copyright: see file COPYRIGHTS
 URL: https://lukaswallrich.github.io/metaUI/,
     https://github.com/LukasWallrich/metaUI
