@@ -8,19 +8,23 @@ metaUI_slider_spec <- function(x, integer = NULL) {
   if (!length(x)) stop("A slider needs at least one finite value.")
   if (is.null(integer)) integer <- all(x == round(x))
   lo <- min(x); hi <- max(x)
+  gt_b <- function(a, b) if (inherits(b, "integer64") && a <= -9223372036854775808) FALSE else isTRUE(suppressWarnings(a > b))
+  lt_b <- function(a, b) if (inherits(b, "integer64") && a >= 9223372036854775808) FALSE else isTRUE(suppressWarnings(a < b))
   if (lo == hi) {
-    pad <- if (integer) 1 else max(abs(lo) * .1, .1)
-    lo <- lo - pad; hi <- hi + pad
+    pad <- if (integer) 1 else max(abs(suppressWarnings(as.numeric(lo))) * .1, .1)
+    lo <- suppressWarnings(as.numeric(lo)) - pad; hi <- suppressWarnings(as.numeric(hi)) + pad
   }
-  magnitude <- 10^floor(log10(hi - lo))
+  span <- suppressWarnings(as.numeric(hi - lo))
+  if (!is.finite(span) || span <= 0) span <- max(suppressWarnings(as.numeric(hi) - as.numeric(lo)), 2)
+  magnitude <- 10^floor(log10(span))
   candidates <- sort(unique(as.vector(c(1, 2, 2.5, 5) %o% (magnitude * 10^(-2:1)))))
   if (integer) candidates <- candidates[candidates >= 1 & candidates == round(candidates)]
   for (tick in candidates) {
     digits <- max(0, 1 - floor(log10(tick)))
-    min_value <- round(floor(lo / tick) * tick, digits)
-    max_value <- round(ceiling(hi / tick) * tick, digits)
-    if (min_value > lo) min_value <- round(min_value - tick, digits)
-    if (max_value < hi) max_value <- round(max_value + tick, digits)
+    min_value <- round(floor(suppressWarnings(as.numeric(lo)) / tick) * tick, digits)
+    max_value <- round(ceiling(suppressWarnings(as.numeric(hi)) / tick) * tick, digits)
+    if (gt_b(min_value, lo)) min_value <- round(min_value - tick, digits)
+    if (lt_b(max_value, hi)) max_value <- round(max_value + tick, digits)
     ticks <- round((max_value - min_value) / tick)
     # Longer labels need fewer grid intervals to stay legible in a narrow sidebar.
     labels <- format(round(min_value + tick * 0:ticks, digits), scientific = FALSE, trim = TRUE, drop0trailing = TRUE)
@@ -30,15 +34,15 @@ metaUI_slider_spec <- function(x, integer = NULL) {
   # Fine steps (at least ~50 positions over the data) that divide the tick interval.
   step <- if (integer) 1 else {
     steps <- round(tick / c(10, 20, 50, 100), digits + 2)
-    steps[c(steps <= (hi - lo) / 50, TRUE)][1]
+    steps[c(steps <= span / 50, TRUE)][1]
   }
   # The ends are the data's own range, to the step, so a slider never suggests values beyond it
   # (a Year slider ending in a future year, say). The grid keeps whole steps between its marks.
   places <- max(0, ceiling(-log10(step)) + 1)
-  min_value <- max(min_value, round(floor(lo / step + 1e-9) * step, places))
-  max_value <- min(max_value, round(ceiling(hi / step - 1e-9) * step, places))
-  while (min_value > lo) min_value <- min_value - max(step, abs(min_value) * .Machine$double.eps * 2)
-  while (max_value < hi) max_value <- max_value + max(step, abs(max_value) * .Machine$double.eps * 2)
+  min_value <- max(min_value, round(floor(suppressWarnings(as.numeric(lo)) / step + 1e-9) * step, places))
+  max_value <- min(max_value, round(ceiling(suppressWarnings(as.numeric(hi)) / step - 1e-9) * step, places))
+  while (gt_b(min_value, lo)) min_value <- min_value - max(step, abs(min_value) * .Machine$double.eps * 2)
+  while (lt_b(max_value, hi)) max_value <- max_value + max(step, abs(max_value) * .Machine$double.eps * 2)
   positions <- round((max_value - min_value) / step)
   ticks <- c(Filter(function(t) positions %% t == 0, seq_len(max(1, ticks)))[-1], 1)
   ticks <- max(ticks)

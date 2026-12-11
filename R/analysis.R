@@ -1695,7 +1695,7 @@ metaUI_moderation_svg_html <- function(df, moderator, fitted, colours = metaUI_p
 # Lightweight base-R histogram for numeric distributions on the Sample tab (avoids loading ggplot2).
 # Draws 24 equal-width bins, horizontal gridlines, a full-width solid x-axis line with ticks, and "Effects" y-label.
 metaUI_hist_base <- function(values, colours = metaUI_plot_colours(), bg = NA) {
-  vals <- as.numeric(values)
+  vals <- suppressWarnings(as.numeric(values))
   vals <- vals[is.finite(vals)]
   if (!length(vals)) {
     graphics::plot.new()
@@ -3389,7 +3389,14 @@ metaUI_selected_data <- function(df, source = df, built = source) {
   if (is.null(source)) source <- df
   if (is.null(built)) built <- source
   has_values <- function(col) col %in% names(df) && (any(!is.na(df[[col]])) || (col %in% names(source) && any(!is.na(source[[col]]))))
+  int64_text <- function(v) {
+    if (!inherits(v, "integer64")) return(v)
+    b64 <- "bit64"
+    if (!isNamespaceLoaded(b64) && requireNamespace(b64, quietly = TRUE)) loadNamespace(b64)
+    as.character(v)
+  }
   flatten_col <- function(v) {
+    if (inherits(v, "integer64")) return(int64_text(v))
     if (is.matrix(v) || is.data.frame(v)) {
       m <- as.matrix(v)
       if (!nrow(m)) return(character())
@@ -3401,7 +3408,7 @@ metaUI_selected_data <- function(df, source = df, built = source) {
     }
     v
   }
-  cols <- list(study = df$metaUI__study_id, effect_id = df$metaUI__effect_id)
+  cols <- list(study = int64_text(df$metaUI__study_id), effect_id = int64_text(df$metaUI__effect_id))
   if (has_values("metaUI__es_label")) cols$effect_label <- df$metaUI__es_label
   if (has_values("metaUI__article_label")) cols$source <- df$metaUI__article_label
   es_type <- as.character(source$metaUI__es_type[1])

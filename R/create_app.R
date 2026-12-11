@@ -315,6 +315,12 @@ generate_shiny <- function(dataset, dataset_name, eff_size_type_label = NA,
   }
 
   if (!is.data.frame(dataset)) stop("Dataset must be a data.frame or tibble")
+  if (any(vapply(dataset, inherits, logical(1), "integer64"))) {
+    b64 <- "bit64"
+    if (!requireNamespace(b64, quietly = TRUE))
+      stop("Dataset contains bit64::integer64 columns; install the 'bit64' package first.", call. = FALSE)
+    suppressPackageStartupMessages(loadNamespace(b64))
+  }
   check_removed_example(dataset)
   metaUI_validate_prepared(dataset)
   filter_cols <- grep("^metaUI__filter_", names(dataset), value = TRUE)
