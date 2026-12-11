@@ -34,7 +34,7 @@ test_that("default builds run without the tidyverse and analyse only the mapped 
   app <- build_fixture_app(d, "Slim", options = list(opening_results = FALSE))
   global <- readLines(file.path(app, "global.R"))
   expect_false(any(grepl("library(dplyr)", global, fixed = TRUE)))
-  expect_true(any(grepl("metaUI_slim_runtime <- TRUE", global, fixed = TRUE)))
+  expect_true(any(grepl("metaUI_slim_runtime <- file.exists", global, fixed = TRUE)))
   deps <- utils::read.csv(file.path(app, "dependencies.csv"), stringsAsFactors = FALSE)$package
   expect_length(intersect(deps, c(tidyverse, "robumeta", "ragg", "systemfonts")), 0L)
   expect_false(any(grepl("dplyr|bind_rows|%>%", readLines(file.path(app, "models.R")))))
@@ -94,6 +94,48 @@ test_that("author models.R with dplyr verbs and unmapped columns keeps the packa
   expect_equal(res$built$es, as.numeric(expected$b), tolerance = 1e-10)
   expect_equal(res$uploaded$es, res$built$es, tolerance = 1e-10)
   expect_equal(res$uploaded$k, nrow(d) - 1)
+})
+
+test_that("editing models.R in place on a default build restores dplyr, all columns and disables shared caching", {
+  skip_on_cran(); skip_without_app_packages()
+  d <- slim_fixture()
+  app <- build_fixture_app(d, "InPlaceEdit", options = list(opening_results = FALSE))
+  models_path <- file.path(app, "models.R")
+  orig_lines <- readLines(models_path, warn = FALSE)
+
+  # CRLF line endings on an unedited models.R still stay slim.
+  writeBin(charToRaw(paste0(paste(orig_lines, collapse = "\r\n"), "\r\n")), models_path)
+  crlf_res <- run_clean(c(
+    sprintf("setwd(%s)", deparse(app)),
+    "env <- new.env(); suppressMessages(sys.source('global.R', env))",
+    "list(slim = env$metaUI_slim_runtime, attached = 'package:dplyr' %in% search())"))
+  expect_true(crlf_res$slim)
+  expect_false(crlf_res$attached)
+
+  # Hand-editing models.R in place with %>%, filter() and unmapped columns works on restart.
+  writeLines(c(
+    "rated <- function(df) df %>% filter(!is.na(quality))",
+    "models_to_run <- rbind(",
+    "  metaui_model(\"Rated pipe\", fit = metafor::rma(metaUI__effect_size, metaUI__variance, data = rated(df)), extract = \"rma\",",
+    "    interval_type = \"95% CI (Wald)\"),",
+    "  metaui_model(\"Weighted unmapped\", fit = metafor::rma(metaUI__effect_size, metaUI__variance, weights = quality + 1, data = df[!is.na(df$quality), ]), extract = \"rma\",",
+    "    interval_type = \"95% CI (Wald)\"),",
+    "  metaui_model(\"Subset unmapped\", fit = metafor::rma(metaUI__effect_size, metaUI__variance, subset = df$quality > .5, data = df), extract = \"rma\",",
+    "    interval_type = \"95% CI (Wald)\"))"), models_path)
+
+  edited <- run_clean(c(
+    sprintf("setwd(%s)", deparse(app)),
+    "env <- new.env(); suppressMessages(sys.source('global.R', env))",
+    "tbl <- env$metaUI_fit_models(env$metaUI__df, env$models_to_run)$table",
+    "env$metaUI_shared_fits$put('k', 1L)",
+    "list(slim = env$metaUI_slim_runtime, attached = 'package:dplyr' %in% search(),",
+    "  cols = names(env$metaUI__df), tbl = tbl, shared_size = env$metaUI_shared_fits$size()$entries)"))
+  expect_false(edited$slim)
+  expect_true(edited$attached)
+  expect_true(all(c("quality", "note") %in% edited$cols))
+  expect_identical(edited$tbl$status, c("ok", "ok", "ok"))
+  expect_equal(edited$tbl$k, c(sum(!is.na(d$quality)), sum(!is.na(d$quality)), sum(!is.na(d$quality) & d$quality > .5)))
+  expect_identical(edited$shared_size, 0L)
 })
 
 test_that("a default app starts without the tidyverse, ggplot2, ragg or systemfonts, and loads fonts only to draw", {

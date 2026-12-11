@@ -2161,8 +2161,8 @@ metaUI_fit_cache <- function(max_entries = 3L, limit = 3L, seed = NULL, shared =
   }
   shared_key <- function(df, models, correlation, aggregation) if (!is.null(shared)) shared$key(df, models, correlation, aggregation)
   # A fit another session made of the same published selection, kept by this session too once found.
-  from_shared <- function(df, models, correlation, aggregation, key) {
-    value <- if (!is.null(shared)) shared$store$get(shared_key(df, models, correlation, aggregation))
+  from_shared <- function(skey, key) {
+    value <- if (!is.null(shared) && !is.null(skey)) shared$store$get(skey)
     if (!is.null(value)) remember(key, value)
     value
   }
@@ -2177,12 +2177,13 @@ metaUI_fit_cache <- function(max_entries = 3L, limit = 3L, seed = NULL, shared =
       entries <<- c(list(entry), entries[-match[1]])
       result <- entry$value
     } else {
-      result <- from_shared(df, models, correlation, aggregation, key)
+      skey <- shared_key(df, models, correlation, aggregation)
+      result <- from_shared(skey, key)
       hit <- !is.null(result)
       if (!hit) {
         result <- metaUI_fit_models(df, models, correlation, aggregation, prediction_level, progress = progress)
         remember(key, result)
-        if (!is.null(shared)) shared$store$put(shared_key(df, models, correlation, aggregation), result)
+        if (!is.null(shared) && !is.null(skey)) shared$store$put(skey, result)
       }
     }
     result$table$cache_hit <- hit
@@ -2194,7 +2195,7 @@ metaUI_fit_cache <- function(max_entries = 3L, limit = 3L, seed = NULL, shared =
   attr(cached, "peek") <- function(df, models, correlation = .6, aggregation = "unweighted") {
     key <- make_key(df, models, correlation, aggregation)
     match <- which(vapply(entries, function(x) identical(x$key, key), logical(1)))
-    if (length(match) > 0L) entries[[match[1]]]$value else from_shared(df, models, correlation, aggregation, key)
+    if (length(match) > 0L) entries[[match[1]]]$value else from_shared(shared_key(df, models, correlation, aggregation), key)
   }
   attr(cached, "peek_model") <- function(df, model_spec, correlation = .6, aggregation = "unweighted") {
     target <- as.list(model_spec)

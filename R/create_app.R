@@ -586,8 +586,9 @@ generate_shiny <- function(dataset, dataset_name, eff_size_type_label = NA,
     citation = if (is.null(about_args$citation)) "" else as.character(about_args$citation), intro = if (is.null(opts$intro)) "" else as.character(opts$intro)), file.path(save_to_folder, "labels_and_options.R"))
   writeLines(ui, file.path(save_to_folder, "ui.R"))
   writeLines(server, file.path(save_to_folder, "server.R"))
+  models_digest <- if (slim) rlang::hash(readLines(file.path(save_to_folder, "models.R"), warn = FALSE)) else NULL
   writeLines(generate_global.R(eff_size_type_label, uses_meta, uses_puniform, slim = slim,
-    fit_cache_entries = opts$fit_cache_entries), file.path(save_to_folder, "global.R"))
+    fit_cache_entries = opts$fit_cache_entries, models_digest = models_digest), file.path(save_to_folder, "global.R"))
   saveRDS(dataset, file.path(save_to_folder, "dataset.rds"))
   opening_precompute(save_to_folder, enabled = opts$opening_results)
   metaUI_write_manifest(save_to_folder)
@@ -664,7 +665,7 @@ metaUI_check_destination <- function(folder, overwrite = FALSE, flag = "overwrit
 #' @noRd
 
 generate_global.R <- function(metaUI_eff_size_type_label, uses_meta = FALSE, uses_puniform = FALSE, slim = FALSE,
-                              fit_cache_entries = 0L) {
+                              fit_cache_entries = 0L, models_digest = NULL) {
   req_packages <- app_dependencies(uses_meta, puniform = uses_puniform, slim = slim)
   pkg_list_code <- paste(sprintf('"%s"', req_packages), collapse = ", ")
   req_hints <- paste(sprintf('    requireNamespace("%s", quietly = TRUE)', req_packages), collapse = "\n")
@@ -674,8 +675,35 @@ generate_global.R <- function(metaUI_eff_size_type_label, uses_meta = FALSE, use
     " is required; install dependencies before launch.')", collapse = "\n")
   label_code <- paste(deparse(as.character(metaUI_eff_size_type_label)), collapse = "\n")
   shared_entries <- if (slim) as.integer(fit_cache_entries) else 0L
-  attach_code <- if (slim) "# The app's own models need no tidyverse package; dplyr is not attached." else
+  shared_code <- if (!slim || shared_entries == 0L) {
+    "metaUI_shared_fits <- metaUI_shared_cache(0L, max_bytes = 64 * 1024^2)\n  metaUI_shared_moderators <- metaUI_shared_cache(0L, max_bytes = 16 * 1024^2)"
+  } else {
+    paste0(
+      "metaUI_shared_entries <- if (metaUI_slim_runtime) ", shared_entries, "L else 0L\n",
+      "  metaUI_shared_fits <- metaUI_shared_cache(metaUI_shared_entries, max_bytes = 64 * 1024^2)\n",
+      "  metaUI_shared_moderators <- metaUI_shared_cache(metaUI_shared_entries * sum(startsWith(names(metaUI__df), 'metaUI__filter_')), max_bytes = 16 * 1024^2)\n",
+      "  rm(metaUI_shared_entries)"
+    )
+  }
+  attach_code <- if (slim) "# The app's own models need no tidyverse package; dplyr is attached below only if models.R is edited." else
     "# Attached for the authors' models.R, which may use dplyr verbs and %>% without a prefix.\n  suppressPackageStartupMessages(library(dplyr))"
+  slim_startup <- if (!slim) {
+    "metaUI_slim_runtime <- FALSE"
+  } else if (is.null(models_digest)) {
+    "metaUI_slim_runtime <- TRUE"
+  } else {
+    paste0(
+      "# Decide slim mode at startup so editing models.R in place keeps dplyr (if installed) and every data column.\n",
+      "  metaUI_slim_runtime <- file.exists(file.path(f, 'models.R')) &&\n",
+      "    identical(rlang::hash(readLines(file.path(f, 'models.R'), warn = FALSE)), ", deparse(as.character(models_digest)), ")\n",
+      "  if (!metaUI_slim_runtime) {\n",
+      "    dplyr_pkg <- \"dplyr\"\n",
+      "    if (requireNamespace(dplyr_pkg, quietly = TRUE))\n",
+      "      suppressPackageStartupMessages(library(dplyr_pkg, character.only = TRUE))\n",
+      "    rm(dplyr_pkg)\n",
+      "  }"
+    )
+  }
   out <- glue::glue("
 
   # To launch the app manually, use shiny::shinyAppDir(YOURPATH) or the Run App button in RStudio
@@ -738,6 +766,7 @@ generate_global.R <- function(metaUI_eff_size_type_label, uses_meta = FALSE, use
   # The default analysis, fitted when the app was built; ignored once the app's files change.
   metaUI_opening <- metaUI_opening_load(f)
   source(file.path(f, 'bayesian.R'), local = TRUE, keep.source = FALSE)
+  {slim_startup}
   source(file.path(f, 'models.R'), local = TRUE, keep.source = TRUE)
   source(file.path(f, 'labels_and_options.R'), local = TRUE, keep.source = FALSE)
   # Optional study details written at build time (see metaUI::fetch_study_metadata()); never fetched here.
@@ -776,15 +805,13 @@ generate_global.R <- function(metaUI_eff_size_type_label, uses_meta = FALSE, use
   metaUI_eff_size_type_label <- {label_code}
   # metaUI__df_full holds every column of the authors' data (downloads, uploads, code export); metaUI__df
   # is what the app filters and fits. With only metaUI's models it keeps the mapped (metaUI__) columns.
-  metaUI_slim_runtime <- {slim}
   metaUI__df <- metaUI_app_data(readRDS(file.path(f, 'dataset.rds')), slim = metaUI_slim_runtime)
   metaUI__df_full <- metaUI__df$full
   metaUI__df <- metaUI__df$data
   metaUI_dataset_key <- unname(tools::md5sum(file.path(f, 'dataset.rds')))
   # Fits of the published data with metaUI's own models, shared by this process's visitor sessions
   # (fit_cache_entries per store; 0 shares none). Uploads and the authors' own models never enter.
-  metaUI_shared_fits <- metaUI_shared_cache({shared_entries}L, max_bytes = 64 * 1024^2)
-  metaUI_shared_moderators <- metaUI_shared_cache({shared_entries}L * sum(startsWith(names(metaUI__df), 'metaUI__filter_')), max_bytes = 16 * 1024^2)
+  {shared_code}
 ")
   stopifnot(length(out) == 1L)
   out

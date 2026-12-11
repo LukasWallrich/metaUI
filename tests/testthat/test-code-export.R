@@ -142,8 +142,9 @@ test_that("a slim app exports the workbook, selected data and code of an app tha
   # The same app holding every column in the data it analyses, as apps with the authors' models do.
   full <- file.path(root, "full"); dir.create(full)
   file.copy(list.files(slim, full.names = TRUE), full, recursive = TRUE)
-  global <- readLines(file.path(full, "global.R"))
-  writeLines(sub("metaUI_slim_runtime <- TRUE", "metaUI_slim_runtime <- FALSE", global, fixed = TRUE), file.path(full, "global.R"))
+  # Editing models.R in place makes the copy analyse every column, as apps with the authors' models do.
+  models_full <- file.path(full, "models.R")
+  writeLines(c("# Full columns", readLines(models_full, warn = FALSE)), models_full)
   exports <- function(dir, run) {
     env <- local_app(dir); dir.create(run)
     out <- NULL

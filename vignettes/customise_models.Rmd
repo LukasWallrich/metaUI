@@ -170,7 +170,7 @@ my_fit <- function(df) {
   metafor::rma(df$metaUI__effect_size, df$metaUI__variance, method = "REML")
 }
 
-models_to_run <- dplyr::bind_rows(
+models_to_run <- rbind(
   metaui_model("My random-effects model",
     fit = my_fit(df),
     es = mod$b, LCL = mod$ci.lb, UCL = mod$ci.ub, k = mod$k,
