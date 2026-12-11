@@ -389,3 +389,35 @@ test_that("plots never load ggplot2: only z-curve uses it", {
   colours <- metaUI:::metaUI_plot_colours()
   expect_null(colours$family) # fonts are registered when a plot first needs them
 })
+
+test_that("forest PNG wraps long study labels within the device width instead of failing plot.new()", {
+  skip_on_cran()
+  f <- forest_fixture(); rows <- f$rows
+  rows$label[rows$kind == "Selected effect"][1] <- paste(rep("VeryLongStudyAuthorName", 12), collapse = " ")
+  layout <- metaUI:::metaUI_forest_plot(rows, "SMD", primary_model = "Random-Effects Multilevel Model")
+  png <- tempfile(fileext = ".png"); on.exit(unlink(png), add = TRUE)
+  expect_no_error(metaUI:::metaUI_forest_png_write(png, layout, width = 10, height = 4, res = 120))
+  expect_true(file.exists(png) && file.info(png)$size > 1000)
+})
+
+test_that("custom robumeta models keep robumeta in dependencies and opening cache keys, and Bayesian mode accepts extra model columns", {
+  skip_on_cran(); skip_without_app_packages()
+  d <- slim_fixture()
+  robu_mod <- rbind(
+    metaui_model("Custom RVE",
+      fit = robumeta::robu(metaUI__effect_size ~ 1, data = df, studynum = metaUI__study_id, var.eff.size = metaUI__variance, small = TRUE),
+      extract = "robu", interval_type = "95% CI (RVE)"),
+    metaui_default_models()[1, ])
+  app <- build_fixture_app(d, "RobuApp", models = robu_mod, options = list(opening_results = FALSE))
+  deps <- utils::read.csv(file.path(app, "dependencies.csv"), stringsAsFactors = FALSE)$package
+  expect_true("robumeta" %in% deps)
+  expect_true(any(grepl("^robumeta ", metaUI:::metaUI_opening_files(app))))
+
+  extra_mod <- metaui_default_models()[1:2, ]
+  extra_mod$author_note <- c("a", "b")
+  app_bayes <- build_fixture_app(d, "BayesExtraCol", models = extra_mod,
+    bayesian = list(enabled = TRUE), options = list(opening_results = FALSE))
+  env <- local_app(app_bayes)
+  expect_true(inherits(env$models_to_run, "metaui_models"))
+  expect_true("Bayesian normal-normal model" %in% env$models_to_run$name)
+})

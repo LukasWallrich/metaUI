@@ -2315,11 +2315,12 @@ metaUI_opening_files <- function(dir = ".") {
   files <- c(setdiff(list.files(dir, pattern = "[.]R$"), "ui.R"), "dataset.rds")
   author_files <- setdiff(files, c("dataset.rds", "global.R", "server.R", "analysis.R", "bayesian.R",
     "code_export.R", "computations.R", "dmetar_contributions.R", "selection_links.R"))
-  uses_puniform <- any(vapply(author_files, function(f) {
+  uses_pkg <- function(pkg) any(vapply(author_files, function(f) {
     parsed <- tryCatch(parse(file.path(dir, f), keep.source = FALSE), error = function(e) NULL)
-    !is.null(parsed) && metaUI_expr_uses_package(parsed, "puniform")
+    !is.null(parsed) && metaUI_expr_uses_package(parsed, pkg)
   }, logical(1)))
-  packages <- c("metafor", "Matrix", "clubSandwich", if (uses_puniform) "puniform", "weightr", "poibin")
+  packages <- c("metafor", "Matrix", "clubSandwich", if (uses_pkg("robumeta")) "robumeta",
+    if (uses_pkg("puniform")) "puniform", "weightr", "poibin")
   versions <- vapply(packages, function(p) tryCatch(as.character(utils::packageVersion(p)), error = function(e) NA_character_), character(1))
   c(unname(tools::md5sum(file.path(dir, files))), paste(R.version$major, R.version$minor, sep = "."), paste(packages, versions))
 }
@@ -3791,9 +3792,21 @@ metaUI_forest_draw <- function(layout) {
   op <- graphics::par(family = layout$family, bg = colours$background, fg = colours$slate, col.axis = colours$slate,
     col.lab = colours$ink, las = 1, xaxs = "i", yaxs = "i", xpd = FALSE, lheight = .9)
   on.exit(graphics::par(op), add = TRUE)
-  # Margins fit the longest label and value; text widths are measured on this device.
-  label_in <- max(c(.5, graphics::strwidth(rows$label, units = "inches", cex = cex_label)), na.rm = TRUE)
+  # Margins fit the longest label and value, bounded to the device width so long labels never fail plot.new().
+  dev_w <- graphics::par("fin")[1]
   value_in <- max(c(.3, graphics::strwidth(layout$values, units = "inches", cex = cex_value)), na.rm = TRUE)
+  if (is.finite(dev_w) && dev_w > 0) value_in <- min(value_in, max(.3, dev_w * .35))
+  max_label_in <- if (is.finite(dev_w) && dev_w > 0) max(.5, dev_w - value_in - .45 - max(1.5, dev_w * .25)) else Inf
+  labels <- as.character(rows$label)
+  if (is.finite(max_label_in)) {
+    too_wide <- graphics::strwidth(labels, units = "inches", cex = cex_label) > max_label_in
+    if (any(too_wide, na.rm = TRUE)) {
+      labels[too_wide] <- vapply(labels[too_wide], function(lbl) {
+        paste(metaUI_wrap_label_in(lbl, max_label_in, cex = cex_label, max_lines = 2L), collapse = "\n")
+      }, character(1), USE.NAMES = FALSE)
+    }
+  }
+  label_in <- min(max_label_in, max(c(.5, graphics::strwidth(labels, units = "inches", cex = cex_label)), na.rm = TRUE))
   line_in <- graphics::par("csi")
   graphics::par(mai = c((if (is.null(layout$caption)) 3.4 else 4.6) * line_in, label_in + .2, (if (layout$top_axis) 3.4 else .5) * line_in, value_in + .25))
   graphics::plot.new()
@@ -3815,7 +3828,7 @@ metaUI_forest_draw <- function(layout) {
   graphics::par(xpd = NA)
   label_x <- graphics::grconvertX(graphics::grconvertX(usr[1], "user", "inches") - label_in - .1, "inches", "user")
   value_x <- graphics::grconvertX(graphics::grconvertX(usr[2], "user", "inches") + .12, "inches", "user")
-  graphics::text(label_x, rows$row, rows$label, adj = c(0, .5), cex = cex_label, col = colours$ink)
+  graphics::text(label_x, rows$row, labels, adj = c(0, .5), cex = cex_label, col = colours$ink)
   graphics::text(value_x, rows$row, layout$values, adj = c(0, .5), cex = cex_value, col = colours$ink)
   axis_at <- function(side) graphics::axis(side, at = layout$ticks$at, labels = layout$ticks$label, lwd = 0, lwd.ticks = 0,
     cex.axis = cex_axis, mgp = c(3, .5, 0))
