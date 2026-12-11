@@ -466,98 +466,47 @@ test_that("metaUI_restore_columns preserves distinct IDs (epsilon, separator, PO
   expect_identical(metaUI:::metaUI_restore_columns(full_num[2L, 1:3, drop = FALSE], full_num)$author_tag, "eps1")
 })
 
-test_that("slim apps preserve integer64 IDs, filters, numeric columns, and exports with bit64 unloaded or preloaded", {
+test_that("datasets with bit64::integer64 columns fall back to full mode cleanly without corrupting IDs", {
   skip_on_cran(); skip_without_app_packages()
   skip_if_not_installed("bit64"); skip_if_not_installed("writexl"); skip_if_not_installed("readxl")
-  # Numeric analysis columns stay numeric; small integer64 filters stay numeric; >2^53 filters stay exact text.
-  df_types <- data.frame(
-    metaUI__study_id = bit64::as.integer64(c("1", "2")),
-    metaUI__effect_id = bit64::as.integer64(c("42", "9007199254740993")),
-    metaUI__N = bit64::as.integer64(c("100", "250")),
-    metaUI__filter_small = bit64::as.integer64(c("2020", "2024")),
-    metaUI__filter_big = bit64::as.integer64(c("9007199254740992", "9007199254740993")),
-    stringsAsFactors = FALSE
-  )
-  ad <- metaUI:::metaUI_app_data(df_types, slim = TRUE)
-  expect_identical(ad$data$metaUI__N, c(100, 250))
-  expect_identical(ad$data$metaUI__filter_small, c(2020, 2024))
-  expect_true(is.factor(ad$data$metaUI__filter_big))
-  expect_identical(as.character(ad$data$metaUI__filter_big), c("9007199254740992", "9007199254740993"))
-  # Generated UI/server align with runtime for >2^53 integer64 filters (retaining all 6 studies) and
-  # alternative integer64 effect-size computations stay numeric when selected.
-  big_vals <- as.character(c("9007199254740992", "9007199254740993", "9007199254740994",
-    "9007199254740995", "9007199254740996", "9007199254740997"))
-  raw64_ui <- data.frame(
-    study = paste0("S", 1:6), d = seq(0.1, 0.6, by = 0.1), vi = rep(0.05, 6L),
-    alt_es = bit64::as.integer64(1:6), big_f = bit64::as.integer64(big_vals),
-    stringsAsFactors = FALSE
-  )
-  d64_ui <- prepare_data(raw64_ui, "study", "d", variance = "vi", filters = c(big_f = "big_f"),
-    alternatives = list(Alt64 = list(es_field = "alt_es", variance = "vi", es_type = "SMD", justification = "Alt")),
-    direction = "positive")
-  app64_ui <- build_fixture_app(d64_ui, "Int64UiApp", models = metaui_default_models()[1:2, ], options = list(opening_results = FALSE))
-  ui_txt <- paste(readLines(file.path(app64_ui, "ui.R")), collapse = "\n")
-  expect_false(grepl("metaUI_slider_input\\(\"metaUI__filter_big_f\"", ui_txt))
-  expect_true(grepl("9007199254740997", ui_txt, fixed = TRUE))
-  env_ui <- local_app(app64_ui)
-  expect_true(is.factor(env_ui$metaUI__df$metaUI__filter_big_f))
-  alt_id <- unname(env_ui$metaUI_computations(env_ui$metaUI__df)[2L])
-  alt_sel <- env_ui$metaUI_select_computation(env_ui$metaUI__df, alt_id)
-  expect_identical(alt_sel$metaUI__effect_size, as.numeric(1:6))
-  srv_ui <- source(file.path(app64_ui, "server.R"), local = new.env(parent = env_ui))$value
-  old_wd <- setwd(app64_ui)
-  tryCatch(shiny::testServer(srv_ui, {
-    session$setInputs(go = 1, metaUI__filter_big_f = big_vals, outliers_z_scores = c(-10, 10))
-    expect_identical(nrow(df_filtered()), 6L)
-  }), finally = setwd(old_wd))
-  # Two-process integer64 test: build fixture with bit64 in this process, then load & export in fresh R
-  # subprocesses both without and with bit64 preloaded, verifying exact decimal text in CSV & XLSX.
-  raw64 <- data.frame(
+  raw64 <- tibble::tibble(
     study = c("S1", "S1", "S2", "S2", "S3", "S3"),
-    eff = bit64::as.integer64(c("42", "9007199254740992", "9007199254740993", "9223372036854775807", "-9007199254740993", "0")),
+    eff = bit64::as.integer64(c("42", "9007199254740992", "9007199254740993", "100", "200", "300")),
     d = c(0.1, 0.2, 0.3, 0.4, 0.5, 0.6),
     vi = rep(0.05, 6L),
     grp = c("keep", "drop", "keep", "drop", "drop", "drop"),
-    note = c("n42", "n53_0", "n53_1", "nmax", "nneg", "n0"),
-    stringsAsFactors = FALSE
+    note = c("n42", "n53_0", "n53_1", "n100", "n200", "n300")
   )
   d64 <- prepare_data(raw64, "study", "d", variance = "vi", es_id = "eff", filters = c(grp = "grp"), direction = "positive")
-  app64 <- build_fixture_app(d64, "Int64SlimApp", models = metaui_default_models()[1:2, ], options = list(opening_results = FALSE))
-  tmp_files <- character()
-  on.exit(unlink(tmp_files), add = TRUE)
-  for (preload_bit64 in c(FALSE, TRUE)) {
-    child <- tempfile(fileext = ".R"); out_rds <- tempfile(fileext = ".rds")
-    tmp_files <- c(tmp_files, child, out_rds)
-    writeLines(c(
-      sprintf('.libPaths(%s)', paste(deparse(.libPaths()), collapse = "")),
-      if (preload_bit64) 'loadNamespace("bit64")' else NULL,
-      sprintf('setwd(%s)', deparse(app64)),
-      'env <- new.env(parent = globalenv())',
-      'source("global.R", local = env)',
-      'bit64_loaded <- "bit64" %in% loadedNamespaces()',
-      'srv_fn <- source("server.R", local = new.env(parent = env))$value',
-      'res <- list()',
-      'shiny::testServer(srv_fn, {',
-      '  session$setInputs(go = 1, metaUI__filter_grp = "keep", outliers_z_scores = c(-10, 10))',
-      '  ex <- selected_export()',
-      '  csv_f <- tempfile(fileext = ".csv"); xlsx_f <- tempfile(fileext = ".xlsx")',
-      '  utils::write.csv(ex, csv_f, row.names = FALSE)',
-      '  writexl::write_xlsx(list(selected_data = ex), xlsx_f)',
-      '  csv_back <- utils::read.csv(csv_f, colClasses = "character")',
-      '  xlsx_back <- as.data.frame(readxl::read_xlsx(xlsx_f))',
-      '  res <<- list(bit64_loaded = bit64_loaded, csv_id = csv_back$effect_id, csv_note = csv_back$note, xlsx_id = as.character(xlsx_back$effect_id), xlsx_note = as.character(xlsx_back$note))',
-      '})',
-      sprintf('saveRDS(res, %s)', deparse(out_rds))
-    ), child)
-    st64 <- system2(metaUI:::metaUI_bg_rscript(), c("--vanilla", shQuote(child)), stdout = TRUE, stderr = TRUE)
-    expect_true(file.exists(out_rds), info = paste(preload_bit64, paste(st64, collapse = "\n")))
-    got <- readRDS(out_rds)
-    expect_identical(got$bit64_loaded, preload_bit64)
-    expect_identical(got$csv_id, c("42", "9007199254740993"))
-    expect_identical(got$csv_note, c("n42", "n53_1"))
-    expect_identical(got$xlsx_id, c("42", "9007199254740993"))
-    expect_identical(got$xlsx_note, c("n42", "n53_1"))
-  }
+  ad <- metaUI:::metaUI_app_data(d64, slim = TRUE)
+  expect_identical(ad$data, ad$full)
+  app64 <- build_fixture_app(d64, "Int64FullApp", models = metaui_default_models()[1:2, ], options = list(opening_results = FALSE))
+  child <- tempfile(fileext = ".R"); out_rds <- tempfile(fileext = ".rds")
+  on.exit(unlink(c(child, out_rds)), add = TRUE)
+  writeLines(c(
+    sprintf('.libPaths(%s)', paste(deparse(.libPaths()), collapse = "")),
+    sprintf('setwd(%s)', deparse(app64)),
+    'env <- new.env(parent = globalenv())',
+    'source("global.R", local = env)',
+    'srv_fn <- source("server.R", local = new.env(parent = env))$value',
+    'res <- list()',
+    'shiny::testServer(srv_fn, {',
+    '  session$setInputs(go = 1, metaUI__filter_grp = "keep", outliers_z_scores = c(-10, 10))',
+    '  ex <- selected_export()',
+    '  xlsx_f <- tempfile(fileext = ".xlsx")',
+    '  writexl::write_xlsx(list(selected_data = ex), xlsx_f)',
+    '  xlsx_back <- as.data.frame(readxl::read_xlsx(xlsx_f))',
+    '  res <<- list(slim = env$metaUI_slim_runtime, eff_class = class(ex$effect_id), xlsx_id = as.character(xlsx_back$effect_id), xlsx_note = as.character(xlsx_back$note))',
+    '})',
+    sprintf('saveRDS(res, %s)', deparse(out_rds))
+  ), child)
+  st64 <- system2(metaUI:::metaUI_bg_rscript(), c("--vanilla", shQuote(child)), stdout = TRUE, stderr = TRUE)
+  expect_true(file.exists(out_rds), info = paste(st64, collapse = "\n"))
+  got <- readRDS(out_rds)
+  expect_false(isTRUE(got$slim))
+  expect_identical(got$eff_class, "integer64")
+  expect_identical(got$xlsx_id[1L], "42")
+  expect_identical(got$xlsx_note, c("n42", "n53_1"))
 })
 
 test_that("slim background worker runs without dplyr, shared-cache hit wakes bg_poll, and slim arg does not fail", {

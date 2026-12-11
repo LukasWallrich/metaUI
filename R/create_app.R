@@ -384,7 +384,8 @@ generate_shiny <- function(dataset, dataset_name, eff_size_type_label = NA,
   uses_meta <- models_use_package(model_code_all, "meta")
   uses_puniform <- models_use_package(model_code_all, "puniform")
   uses_robumeta <- models_use_package(model_code_all, "robumeta")
-  slim <- metaUI_slim_runtime(models_to_run, if (is.character(models)) models)
+  slim <- metaUI_slim_runtime(models_to_run, if (is.character(models)) models) &&
+    !any(vapply(dataset, inherits, logical(1), "integer64"))
   about <- do.call(create_about, c(list(dataset_name = dataset_name,
     meta = uses_meta, puniform = uses_puniform, robumeta = uses_robumeta, slim = slim), about_args))
   bayesian <- metaUI_bayesian_options(bayesian, dataset$metaUI__es_type[1])
@@ -512,9 +513,8 @@ generate_shiny <- function(dataset, dataset_name, eff_size_type_label = NA,
       " a description; Methods will show only the R code until you add `description` to metaui_model().")
   }
   opts$has_custom_models <- !package_models
-  app_dataset <- if (slim) metaUI_app_data(dataset, slim = TRUE)$full else dataset
-  ui <- generate_ui(app_dataset, dataset_name, about, filter_popups, opts = opts)
-  server <- generate_server(app_dataset, opts = opts)
+  ui <- generate_ui(dataset, dataset_name, about, filter_popups, opts = opts)
+  server <- generate_server(dataset, opts = opts)
 
   # An unedited earlier build in the same folder is replaced without overwrite = TRUE.
   # A models.R edited in place and passed back as `models` is the author's input, not an edit to protect.
