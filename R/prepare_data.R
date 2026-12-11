@@ -430,7 +430,9 @@ prepare_data <- function(data, study_label, es_field = NULL, se = NULL, pvalue =
 
 # Content hash of the prepared columns, independent of row names and attributes.
 metaUI_data_fingerprint <- function(data, method = "radix") {
-  columns <- lapply(as.list(data)[sort(names(data), method = method)], function(x) as.vector(x))
+  nms <- names(data)
+  ord <- if (identical(method, "radix")) order(enc2utf8(nms), method = "radix") else order(nms, method = method)
+  columns <- lapply(as.list(data)[ord], function(x) as.vector(x))
   path <- tempfile(); on.exit(unlink(path))
   writeBin(serialize(columns, NULL, version = 2), path)
   unname(tools::md5sum(path))

@@ -1726,7 +1726,7 @@ metaUI_hist_base <- function(values, colours = metaUI_plot_colours(), bg = NA) {
   rng <- range(vals)
   brks <- if (diff(rng) > 0) seq(rng[1L], rng[2L], length.out = 25L) else rng[1L] + c(-1, 1) * max(0.5, abs(rng[1L]) * 1e-6)
   if (is.null(offset_ref) && diff(rng) > 0 && any(diff(brks) <= 0)) {
-    offset_ref <- format(rng[1L], trim = TRUE, scientific = FALSE)
+    offset_ref <- sprintf("%.17g", rng[1L])
     vals <- vals - rng[1L]
     rng <- range(vals)
     brks <- seq(rng[1L], rng[2L], length.out = 25L)

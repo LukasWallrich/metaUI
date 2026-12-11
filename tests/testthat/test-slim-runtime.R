@@ -579,6 +579,22 @@ test_that("datasets with bit64::integer64 columns fall back to full mode, load b
     expect_identical(sum(h_pair$counts > 0L), 2L)
     expect_true(all(diff(h_pair$breaks)[h_pair$counts > 0L] > 0))
   }
+  # Ordinary-double offset histogram labels the exact round-trip origin rather than a 7-digit truncation.
+  hist_pdf <- tempfile(fileext = ".pdf"); on.exit(unlink(hist_pdf), add = TRUE)
+  a_dbl <- 0.123456789
+  pdf_cols <- utils::modifyList(env_max$metaUI_plot_colours(), list(family = "Helvetica"))
+  grDevices::pdf(hist_pdf, width = 5, height = 3, compress = FALSE, useKerning = FALSE)
+  h_dbl <- tryCatch(expect_no_warning(env_max$metaUI_hist_base(c(a_dbl, a_dbl + 2^-56), colours = pdf_cols)),
+    finally = grDevices::dev.off())
+  expect_identical(sum(h_dbl$counts > 0L), 2L)
+  expect_true(all(diff(h_dbl$breaks)[h_dbl$counts > 0L] > 0))
+  pdf_bytes <- readChar(hist_pdf, file.info(hist_pdf)$size, useBytes = TRUE)
+  expect_true(grepl("Offset from 0.123456789", pdf_bytes, fixed = TRUE, useBytes = TRUE))
+  # Radix fingerprinting orders via UTF-8 keys and selects original columns by index (handles non-ASCII / Latin-1 / bytes names).
+  fp_df <- data.frame(a = 1:2, b = 3:4, c = 5:6)
+  names(fp_df) <- c("\u65e5", iconv("\u00e9", from = "UTF-8", to = "latin1"), "z")
+  expect_true(is.character(metaUI:::metaUI_data_fingerprint(fp_df, method = "radix")))
+  expect_identical(length(metaUI:::metaUI_data_fingerprint(fp_df, method = "radix")), 1L)
   # Existing main-built dataset.rds fingerprints (locale-collated via sort(names)) still rebuild, while edited data is rejected.
   d_legacy <- slim_fixture()
   attr(d_legacy, "metaUI_validation")$fingerprint <- metaUI:::metaUI_data_fingerprint(d_legacy, method = "shell")
