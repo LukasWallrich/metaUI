@@ -233,7 +233,7 @@ create_about <- function(dataset_name, date = format(Sys.Date(), "%d %b %Y"), ci
 #'   - `correlation_dependent` Numeric, at least 0 and below 1. The assumed correlation between the sampling errors of effects from the same study, used to compute the sampling variance of study-level averages, in the multilevel (CHE) model and for the RVE weights. Defaults to .6.
 #'   - `aggregation_method` Character. How multiple effects from the same study are combined for study-level models (bias analyses, the opt-in Bayesian model) and combined forest-plot rows: `"unweighted"` (default; unweighted study-level mean with correlated sampling variance, Borenstein et al., 2009, matching `metafor::aggregate.escalc(..., weighted = FALSE)`), `"gls"` (inverse-covariance GLS average, matching `metafor::aggregate.escalc(..., weighted = TRUE)`; assumes zero within-study heterogeneity and warns when negative weights arise), or `"first"` (first selected effect per study).
 #' @inheritParams create_about
-#' @inheritDotParams create_about -dataset_name -meta -puniform -robumeta -slim -weightr
+#' @inheritDotParams create_about -dataset_name -meta -puniform -robumeta -slim -weightr -backed
 #'
 #' @details
 #' Use `generate_shiny(static_folder = ...)` to generate and publish static files

@@ -451,12 +451,12 @@ test_that("flat-ridge unidentified variance splits report the equal split, mark 
   y_ex <- stats::rnorm(m_ex, 0, .3)[s_ex] + stats::rnorm(k_ex, 0, .3) + stats::rnorm(k_ex, 0, sqrt(v_ex))
   X_ex <- stats::model.matrix(~ factor(lev_ex))
   o_ex <- order(s_ex); y_ex <- y_ex[o_ex]; v_ex <- v_ex[o_ex]; s_ex <- s_ex[o_ex]; X_ex <- X_ex[o_ex, , drop = FALSE]
-  # Direct unit check on metaUI_che_flat_ridge(): exact flat = TRUE, 1e-6 perturbation = FALSE, identified = FALSE.
+  # Direct unit check on metaUI_che_flat_ridge(): exact unit ridge = 1, 1e-6 perturbation = NA, identified = NA.
   grp_ex <- match(s_ex, unique(s_ex)); ns_ex <- tabulate(grp_ex)
-  expect_true(ns$metaUI_che_flat_ridge(qr(X_ex), grp_ex, ns_ex))
+  expect_equal(ns$metaUI_che_flat_ridge(qr(X_ex), grp_ex, ns_ex), 1, tolerance = 1e-8)
   X_pert <- X_ex; X_pert[, ncol(X_pert)] <- X_pert[, ncol(X_pert)] + 1e-6 * seq_len(k_ex) / k_ex
-  expect_false(ns$metaUI_che_flat_ridge(qr(X_pert), grp_ex, ns_ex))
-  expect_false(ns$metaUI_che_flat_ridge(qr(matrix(1, k_ex, 1)), grp_ex, ns_ex))
+  expect_true(is.na(ns$metaUI_che_flat_ridge(qr(X_pert), grp_ex, ns_ex)))
+  expect_true(is.na(ns$metaUI_che_flat_ridge(qr(matrix(1, k_ex, 1)), grp_ex, ns_ex)))
   for (rh in c(0, 0.6, 0.99)) {
     f_ex <- ns$metaUI_che_reml(y_ex, v_ex, s_ex, seq_len(k_ex), X_ex, rho = rh)
     expect_identical(f_ex$sigma2_fixed, c(TRUE, TRUE), info = rh)
@@ -532,4 +532,89 @@ test_that("metaUI_che_cr2 scales its singularity cutoff to each study's working 
   )
   mf <- ns$metaUI_moderator_fit(df_m, "metaUI__filter_g", primary = list(code = 'stop("custom failed")'), correlation = 0.6)
   expect_identical(mf$working, "default")
+})
+
+test_that("CR2 handles extreme intra-study variance ratios, general flat ridges stop, and S3/LOO/typical/singleton edges work", {
+  # 1. Extreme intra-study variance ratio (1 vs 1e8 inside the same study) at rho = 0 and rho = 0.6, both row orders.
+  set.seed(1)
+  m <- 8L; y_p <- stats::rnorm(m, 0.14, 0.2); y_p <- y_p - mean(y_p) + 0.14; y_n <- stats::rnorm(m, 0, 1e4)
+  exact_se <- stats::sd(y_p) / sqrt(m)
+  for (swap in c(FALSE, TRUE)) {
+    st <- rep(seq_len(m), each = 2L)
+    g <- factor(rep(if (swap) c("noisy", "prec") else c("prec", "noisy"), m), levels = c("noisy", "prec"))
+    v <- rep(if (swap) c(1e8, 1) else c(1, 1e8), m)
+    y <- as.vector(if (swap) rbind(y_n, y_p) else rbind(y_p, y_n))
+    for (rh in c(0, 0.6)) {
+      fit <- ns$metaUI_che_reml(y, v, st, seq_along(y), stats::model.matrix(~ g), rho = rh)
+      cr <- ns$metaUI_che_cr2(fit)
+      cp <- ns$metaUI_che_contrasts(cr, matrix(c(1, 1), nrow = 1L))
+      expect_equal(cp$Est, 0.14, tolerance = 1e-6, info = paste(swap, rh))
+      expect_equal(cp$SE, exact_se, tolerance = 1e-4, info = paste(swap, rh))
+      expect_equal(cp$df, 7, tolerance = 1e-4, info = paste(swap, rh))
+      if (rh == 0 && !swap) {
+        V <- metafor::vcalc(v, cluster = st, obs = seq_along(y), rho = 0)
+        rmafit <- suppressWarnings(metafor::rma.mv(y, V, mods = ~ g, random = ~ 1 | st / eff,
+          data = data.frame(y, st, eff = seq_along(y), g), sigma2 = fit$sigma2))
+        cs <- clubSandwich::linear_contrast(rmafit, vcov = "CR2", contrasts = matrix(c(1, 1), 1L), test = "Satterthwaite")
+        expect_equal(cp$SE, cs$SE, tolerance = 1e-5)
+      }
+    }
+  }
+
+  # 2. General proportional flat ridge (c = 1/3, where slope depends on arbitrary ridge position) stops cleanly.
+  X_ridge <- cbind(intrcpt = 1, x = 0:2)
+  expect_equal(ns$metaUI_che_flat_ridge(qr(X_ridge), c(1L, 1L, 2L), c(2L, 1L)), 1 / 3, tolerance = 1e-8)
+  expect_error(ns$metaUI_che_reml(c(2, -3, 4), rep(.1, 3), c(1, 1, 2), 1:3, X_ridge, rho = 0.6), "flat likelihood ridge")
+
+  # 3. Standalone code export detects metafor and Matrix when author model calls metaUI_che_vcov().
+  expect_true(all(c("metafor", "Matrix") %in% ns$metaUI_code_packages(c(
+    'metaUI_pkg("metafor", "vcalc")(v)', 'methods::getClass("dgCMatrix", where = asNamespace("Matrix"))'))))
+  expect_true("weightr" %in% ns$metaUI_code_packages('getExportedValue("weightr", "weightfunct")(y, v)'))
+
+  # 4. LOO preserves distinct numeric study IDs that print alike (0.1 + 0.2 vs 0.3) and rejects relabeled studies.
+  df_loo <- data.frame(
+    metaUI__study_id = c(0.1 + 0.2, 0.3, 1, 2), metaUI__effect_id = 1:4,
+    metaUI__effect_size = c(0.1, 0.4, 0.2, 0.3), metaUI__variance = rep(0.05, 4),
+    metaUI__se = rep(sqrt(0.05), 4), stringsAsFactors = FALSE
+  )
+  fit_loo <- ns$metaUI_multilevel_fit(df_loo, rho = 0.6)
+  rep_val <- c(c(fit_loo$b), fit_loo$ci.lb, fit_loo$ci.ub)
+  loo <- ns$metaUI_loo_blocks(fit_loo, df_loo, rep_val)
+  expect_null(loo$reason)
+  est_loo <- ns$metaUI_loo_estimates(loo, leave = TRUE)
+  expect_identical(nrow(est_loo), 4L)
+  expect_identical(est_loo$studies, rep(1L, 4L))
+  df_relabel <- df_loo; df_relabel$metaUI__study_id <- c(10, 20, 30, 40)
+  expect_match(ns$metaUI_loo_blocks(fit_loo, df_relabel, rep_val)$reason, "could not be matched")
+  df_badv <- df_loo; df_badv$metaUI__variance[1] <- 0.5
+  expect_match(ns$metaUI_loo_blocks(fit_loo, df_badv, rep_val)$reason, "could not be matched")
+
+  # 5. predict.metaUI_che() supports transf and named newmods; logLik(REML = FALSE) stops cleanly.
+  p_tr <- stats::predict(fit_loo, transf = exp)
+  expect_equal(p_tr$pred, exp(c(fit_loo$b)), tolerance = 1e-12)
+  expect_true(is.na(p_tr$se))
+  expect_error(stats::logLik(fit_loo, REML = FALSE), "REML = FALSE")
+  X2 <- cbind(intrcpt = 1, a = c(0, 1, 0, 1, 0, 1), b = c(0, 0, 1, 1, 2, 2))
+  fit_m <- ns$metaUI_che_reml(c(0.2, 0.5, 0.1, 0.8, -0.1, 0.9), rep(0.04, 6), c(1, 1, 2, 2, 3, 3), 1:6, X2, rho = 0.6)
+  expect_equal(stats::predict(fit_m, newmods = cbind(b = 2, a = 1))$pred,
+    stats::predict(fit_m, newmods = cbind(a = 1, b = 2))$pred, tolerance = 1e-12)
+  expect_error(stats::predict(fit_m, newmods = cbind(c = 1, a = 2)), "uniquely match")
+
+  # 6. Extreme precision v = c(1e-17, rep(1, 5)): exact typical variance (0.5) and finite LOO without study 1.
+  v_ext <- c(1e-17, rep(1, 5)); y_ext <- c(0.1, 0.0, 0.02, 0.04, 0.06, 0.08)
+  for (rh in c(0, 0.6)) {
+    f_ext <- ns$metaUI_che_reml(y_ext, v_ext, 1:6, 1:6, rho = rh)
+    expect_equal(f_ext$typical, 0.5, tolerance = 1e-10, info = rh)
+    df_ext <- data.frame(metaUI__study_id = 1:6, metaUI__effect_id = 1:6, metaUI__effect_size = y_ext, metaUI__variance = v_ext)
+    loo_ext <- ns$metaUI_loo_blocks(f_ext, df_ext, c(c(f_ext$b), f_ext$ci.lb, f_ext$ci.ub))
+    expect_null(loo_ext$reason)
+    out_ext <- ns$metaUI_loo_estimates(loo_ext, leave = TRUE)
+    expect_equal(out_ext$es[1], mean(y_ext[-1]), tolerance = 1e-8)
+    expect_equal(out_ext$se[1], sqrt(1 / 5), tolerance = 1e-8)
+  }
+
+  # 7. Near-one correlation (1 - 1e-8) succeeds for singleton studies and still errors for multi-effect studies.
+  f_near1 <- ns$metaUI_che_reml(c(0.1, 0.3, 0.2, 0.4), rep(0.05, 4), 1:4, 1:4, rho = 1 - 1e-8)
+  expect_true(is.finite(c(f_near1$b)))
+  expect_error(ns$metaUI_che_reml(c(0.1, 0.3, 0.2, 0.4), rep(0.05, 4), c(1, 1, 2, 2), 1:4, rho = 1 - 1e-8), "nearly.*singular")
 })

@@ -161,6 +161,15 @@ metaUI_code_packages <- function(code, skip_quoted = FALSE) {
           }
         }
       }
+      if (call_name %in% c("metaUI_pkg", "getExportedValue", "asNamespace")) {
+        arg_pkg <- if (call_name == "metaUI_pkg") {
+          if ("pkg" %in% names(expr)) expr[["pkg"]] else if (length(expr) >= 2L) expr[[2L]] else NULL
+        } else {
+          matched <- tryCatch(match.call(get(call_name, envir = baseenv()), expr), error = function(e) NULL)
+          if (!is.null(matched) && "ns" %in% names(matched)) matched[["ns"]] else NULL
+        }
+        if (is.character(arg_pkg) && length(arg_pkg) == 1L) found <- c(found, arg_pkg)
+      }
     }
     if (!is.call(expr) && !is.expression(expr) && !is.pairlist(expr)) return(found)
     for (i in seq_along(expr)) {
