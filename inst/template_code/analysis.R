@@ -756,8 +756,12 @@ metaUI_che_typical <- function(st) {
 
 # Highest restricted likelihood on one boundary face: f(t) over t >= 0. A log-spaced grid (and 0) brackets
 # every local maximum; each is refined with optimize(), and the highest wins.
-metaUI_che_face <- function(f, hi) {
-  make <- function(hi) c(0, exp(seq(log(hi * 1e-10), log(hi), length.out = 60L)))
+metaUI_che_face <- function(f, hi, lo = NULL) {
+  make <- function(hi) {
+    lo0 <- if (is.null(lo) || !is.finite(lo) || lo <= 0) hi * 1e-10 else min(hi * 1e-10, lo)
+    npts <- if (lo0 < hi * 1e-10) 80L else 60L
+    c(0, exp(seq(log(max(lo0, 1e-300)), log(hi), length.out = npts)))
+  }
   grid <- make(hi); lls <- vapply(grid, f, numeric(1))
   ext <- 0L
   while (which.max(lls) == length(grid) && ext < 30L) {
@@ -780,11 +784,26 @@ metaUI_che_face <- function(f, hi) {
 # value are dropped with a warning and redundant columns of X with another, as metafor does.
 # Effect ids must be distinct within each study, and rho in [0, 1). Variance components that the data cannot
 # identify are marked in sigma2_fixed: sigma^2_1 is fixed at 0 with one study or when X spans the study
-# indicators (a category per study, say); both components are marked fixed and split equally when only their
-# sum is identified (one effect per study, or a flat ridge where X absorbs all within-study contrasts). The
+# indicators (a category per study, say); both components are marked fixed and split equally when only
+# sigma^2_1 + sigma^2_2 is identified (one effect per study, or a flat ridge where R (Z Z' - I) R = 0). The
 # rest maximise the restricted likelihood on internally centred and power-of-two-scaled data, from the origin,
 # each boundary face and several interior starts; the highest certified maximum wins. A fit that cannot be
 # certified is an error.
+metaUI_che_flat_ridge <- function(qrx, grp, n_s) {
+  m2 <- sum(n_s * (n_s - 1))
+  if (m2 <= 0) return(FALSE)
+  Q <- qr.Q(qrx)
+  MQ <- rowsum(Q, grp, reorder = FALSE)[grp, , drop = FALSE] - Q
+  norm2 <- m2 - 2 * sum(MQ^2) + sum(crossprod(Q, MQ)^2)
+  if (!is.finite(norm2) || norm2 > 1e-10 * max(1, m2)) return(FALSE)
+  idx <- seq_len(nrow(Q))
+  U <- cbind(cos(idx), sin(idx * 1.61803398875), cos(idx * 2.71828182846), sin(idx * 3.14159265359))
+  Ru <- qr.resid(qrx, U)
+  MRu <- rowsum(Ru, grp, reorder = FALSE)[grp, , drop = FALSE] - Ru
+  RMRu <- qr.resid(qrx, MRu)
+  max(abs(RMRu)) <= 1e-10 * max(1, max(abs(Ru)))
+}
+
 metaUI_che_certify <- function(st, th, fixed, fin = NULL) {
   if (is.null(fin)) fin <- metaUI_che_eval(st, th, grad = TRUE, full = TRUE)
   if (is.null(fin) || any(!is.finite(th)) || any(th < 0)) return(FALSE)
@@ -875,7 +894,8 @@ metaUI_che_reml <- function(y, v, study, effect, X = NULL, rho = .6, test = "t",
   if (k <= 1L) stop("Processing terminated since k = 1.", call. = FALSE)
   if (k - p <= 0L) stop("Number of parameters to be estimated is larger than the number of observations.", call. = FALSE)
   centre <- mean(yk)
-  r0 <- qr.resid(qr(Xs), yk - centre)
+  qrx <- qr(Xs)
+  r0 <- qr.resid(qrx, yk - centre)
   s <- metaUI_pow2(sqrt(max(stats::median(vk), sum(r0^2) / max(k - p, 1))))
   ys <- (yk - centre) / s; vs <- vk / s^2; r0 <- r0 / s
   # X %*% b = s * Xs %*% bs + centre, so b = s * T %*% bs + centre * e1.
@@ -885,15 +905,17 @@ metaUI_che_reml <- function(y, v, study, effect, X = NULL, rho = .6, test = "t",
   # Identification.
   spans <- m == 1L || (p >= m && {
     Z <- outer(grp, seq_len(m), "==") * 1
-    qr(cbind(Xs, Z), tol = 1e-07)$rank == qr(Xs, tol = 1e-07)$rank
+    qr(cbind(Xs, Z), tol = 1e-07)$rank == qrx$rank
   })
   singletons <- all(n_s == 1L)
-  fixed <- c(spans || k == 1L || singletons, singletons)
-  if (m == 1L && k > 1L) warning("Single-level factor(s) found in 'random' argument. Corresponding 'sigma2' value(s) fixed to 0.", call. = FALSE)
+  ridge_flat <- !spans && !singletons && metaUI_che_flat_ridge(qrx, grp, n_s)
+  fixed <- c(spans || singletons, singletons)
+  if (m == 1L) warning("Single-level factor(s) found in 'random' argument. Corresponding 'sigma2' value(s) fixed to 0.", call. = FALSE)
   hi <- 10 * max(diff(range(ys))^2, max(vs)) * k / max(k - p + 1, 1)
+  face_lo <- max(min(vs) * (1 - rho) * 1e-2, 1e-14)
   candidates <- list()
   add <- function(th, conv = 0L, how) candidates[[length(candidates) + 1L]] <<- list(th = th, ll = ll_at(th), conv = conv, how = how)
-  if (singletons && k > 1L) {
+  if (singletons) {
     # One effect per study: only sigma^2_1 + sigma^2_2 is identified; it is fitted as tau^2 of the
     # random-effects model (the same likelihood) and split equally, as metafor's rma.mv() reports it.
     uni <- metaUI_rma_uni_fast(ys, vs, if (p > 1L) Xs[, -1L, drop = FALSE], method = "REML", test = "z")
@@ -901,12 +923,18 @@ metaUI_che_reml <- function(y, v, study, effect, X = NULL, rho = .6, test = "t",
   } else if (all(fixed)) {
     add(c(0, 0), how = "fixed")
   } else if (fixed[1]) {
-    f2 <- metaUI_che_face(function(t) ll_at(c(0, t)), hi)
+    f2 <- metaUI_che_face(function(t) ll_at(c(0, t)), hi, lo = face_lo)
     add(c(0, f2$t), how = "face2")
+  } else if (ridge_flat) {
+    # Flat ridge where R (Z Z' - I) R = 0: only sigma^2_1 + sigma^2_2 is identified, so optimise along
+    # the equal-split diagonal as metafor does.
+    add(c(0, 0), how = "origin")
+    f_ridge <- metaUI_che_face(function(t) ll_at(c(t / 2, t / 2)), hi, lo = face_lo)
+    if (is.finite(f_ridge$t)) add(c(f_ridge$t, f_ridge$t) / 2, how = "ridge")
   } else {
     add(c(0, 0), how = "origin")
-    f1 <- metaUI_che_face(function(t) ll_at(c(t, 0)), hi)
-    f2 <- metaUI_che_face(function(t) ll_at(c(0, t)), hi)
+    f1 <- metaUI_che_face(function(t) ll_at(c(t, 0)), hi, lo = face_lo)
+    f2 <- metaUI_che_face(function(t) ll_at(c(0, t)), hi, lo = face_lo)
     add(c(f1$t, 0), how = "face1"); add(c(0, f2$t), how = "face2")
     # Interior starts: an equal split of the residual variance beyond sampling error, and an empirical split
     # into between-study and within-study parts; also the faces' optima moved inside, and `start`.
@@ -936,40 +964,54 @@ metaUI_che_reml <- function(y, v, study, effect, X = NULL, rho = .6, test = "t",
   best <- candidates[[which.max(lls)]]
   th <- best$th
   # A free component that ends within rounding of 0 is set to 0 where that does not lower the likelihood.
-  for (j in which(!fixed & th > 0 & th < 1e-8)) {
-    th0 <- th; th0[j] <- 0
-    if (ll_at(th0) >= ll_at(th) - 1e-12 * max(1, abs(ll_at(th)))) th <- th0
-  }
-  # Detect an unidentified variance split along the ridge sigma^2_1 + sigma^2_2 = const (for example,
-  # when X absorbs the only within-study contrast): probe at a non-degenerate total scale so homogeneous
-  # identified models (tot ~= 0) are not misclassified, then report the equal split as metafor does.
-  ridge_flat <- FALSE
-  if (!any(fixed)) {
-    tot <- sum(th)
-    probe <- max(tot, stats::median(vs), 1)
-    probe_ll <- c(
-      ll_at(c(probe, 0)), ll_at(c(probe / 4, 3 * probe / 4)),
-      ll_at(c(probe / 2, probe / 2)), ll_at(c(0, probe))
-    )
-    probe_tol <- 1e-10 * max(1, abs(probe_ll[3]))
-    if (all(is.finite(probe_ll)) && (max(probe_ll) - min(probe_ll)) <= probe_tol) {
-      if (tot == 0) {
-        ridge_flat <- TRUE
-      } else {
-        ridge_ll <- c(ll_at(c(tot, 0)), ll_at(c(tot / 2, tot / 2)), ll_at(c(0, tot)))
-        best_ll <- ll_at(th)
-        ridge_tol <- 1e-10 * max(1, abs(best_ll))
-        if (all(is.finite(ridge_ll)) && (max(ridge_ll) - min(ridge_ll)) <= ridge_tol && max(ridge_ll) >= best_ll - ridge_tol) {
-          th <- c(tot / 2, tot / 2)
-          ridge_flat <- TRUE
-        }
-      }
+  if (ridge_flat) {
+    if (sum(th) > 0 && sum(th) < 1e-8 && ll_at(c(0, 0)) >= ll_at(th) - 1e-12 * max(1, abs(ll_at(th)))) th <- c(0, 0)
+  } else {
+    for (j in which(!fixed & th > 0 & th < 1e-8)) {
+      th0 <- th; th0[j] <- 0
+      if (ll_at(th0) >= ll_at(th) - 1e-12 * max(1, abs(ll_at(th)))) th <- th0
     }
   }
   # Scale- and curvature-invariant certification (still checks total-variance optimality on a flat ridge).
   fin <- metaUI_che_eval(st, th, grad = TRUE, full = TRUE)
   if (is.null(fin) || any(!is.finite(th)) || any(th < 0)) stop("The multilevel model could not be fitted: its variance components are not finite.", call. = FALSE)
-  if (!metaUI_che_certify(st, th, fixed, fin = fin)) stop("The multilevel model could not be fitted: the maximum of the restricted likelihood could not be certified.", call. = FALSE)
+  if (!metaUI_che_certify(st, th, fixed, fin = fin)) {
+    # Rescaled local polish for rare extreme-SE-ratio cases where the optimum sits far below the default step scale.
+    sc <- max(sum(th), min(vs) * (1 - rho), 1e-12)
+    if (ridge_flat) {
+      u0 <- max(sum(th) / sc, 1e-3)
+      opt_r <- tryCatch(stats::nlminb(u0,
+        function(u) { e <- metaUI_che_eval(st, c(u, u) * (sc / 2)); if (is.null(e)) 1e300 else -e$ll },
+        function(u) { e <- metaUI_che_eval(st, c(u, u) * (sc / 2), grad = TRUE); if (is.null(e)) NA_real_ else -sum(e$grad) * (sc / 2) },
+        lower = 0, control = list(eval.max = 2000L, iter.max = 1000L, rel.tol = 1e-12)), error = function(e) NULL)
+      if (!is.null(opt_r) && is.finite(opt_r$par) && -opt_r$objective > fin$ll) {
+        th <- c(max(0, opt_r$par), max(0, opt_r$par)) * (sc / 2)
+        fin <- metaUI_che_eval(st, th, grad = TRUE, full = TRUE)
+      }
+    } else if (fixed[1] && !fixed[2]) {
+      u0 <- max(th[2] / sc, 1e-3)
+      opt_r <- tryCatch(stats::nlminb(u0,
+        function(u) { e <- metaUI_che_eval(st, c(0, u * sc)); if (is.null(e)) 1e300 else -e$ll },
+        function(u) { e <- metaUI_che_eval(st, c(0, u * sc), grad = TRUE); if (is.null(e)) NA_real_ else -e$grad[2] * sc },
+        lower = 0, control = list(eval.max = 2000L, iter.max = 1000L, rel.tol = 1e-12)), error = function(e) NULL)
+      if (!is.null(opt_r) && is.finite(opt_r$par) && -opt_r$objective > fin$ll) {
+        th <- c(0, max(0, opt_r$par) * sc)
+        fin <- metaUI_che_eval(st, th, grad = TRUE, full = TRUE)
+      }
+    } else if (!any(fixed)) {
+      u0 <- pmax(th / sc, ifelse(fin$grad > 0, 0.1, 0))
+      opt_r <- tryCatch(stats::nlminb(u0,
+        function(u) { e <- metaUI_che_eval(st, u * sc); if (is.null(e)) 1e300 else -e$ll },
+        function(u) { e <- metaUI_che_eval(st, u * sc, grad = TRUE); if (is.null(e)) c(NA_real_, NA_real_) else -e$grad * sc },
+        lower = c(0, 0), control = list(eval.max = 2000L, iter.max = 1000L, rel.tol = 1e-12)), error = function(e) NULL)
+      if (!is.null(opt_r) && all(is.finite(opt_r$par)) && -opt_r$objective > fin$ll) {
+        th <- pmax(opt_r$par, 0) * sc
+        fin <- metaUI_che_eval(st, th, grad = TRUE, full = TRUE)
+      }
+    }
+    if (is.null(fin) || !metaUI_che_certify(st, th, fixed, fin = fin))
+      stop("The multilevel model could not be fitted: the maximum of the restricted likelihood could not be certified.", call. = FALSE)
+  }
   if (ridge_flat) fixed <- c(TRUE, TRUE)
   A <- fin$A; bs <- fin$bs
   b <- s * c(Tm %*% bs); b[1] <- b[1] + centre
@@ -1008,7 +1050,7 @@ metaUI_che_reml <- function(y, v, study, effect, X = NULL, rho = .6, test = "t",
     sigma2 = th * s^2, sigma2_fixed = fixed, s.nlevels = c(m, k), k = k, p = p, m = m, method = "REML",
     test = test, dfs = dfs, ddf = ddf, level = alpha, int.only = p == 1L,
     QE = QE, QEp = if (k - p >= 1L) stats::pchisq(QE, df = k - p, lower.tail = FALSE) else NA_real_,
-    QM = QM, QMdf = QMdf, QMp = QMp, ll = c(REML = ll), parms = p + if ((singletons || ridge_flat) && k > 1L) 1L else sum(!fixed),
+    QM = QM, QMdf = QMdf, QMp = QMp, ll = c(REML = ll), parms = p + if (singletons || ridge_flat) 1L else sum(!fixed),
     typical = metaUI_che_typical(st) * s^2, rho = rho,
     yi = yk, vi = vk, X = Xk, yi.f = y, not.na = keep, study = st_id, study_levels = study_levels, grp = grp,
     centre = centre, scale = s, shift_x = shift_x, scale_x = scale_x, T_mat = Tm, Xs = Xs, ys = ys, vs = vs,

@@ -440,6 +440,25 @@ test_that("flat-ridge unidentified variance splits report the equal split, mark 
   f_hom <- ns$metaUI_che_reml(y_hom, v_hom, s_hom, seq_along(s_hom), rho = 0.6)
   expect_identical(f_hom$sigma2_fixed, c(FALSE, FALSE))
   expect_equal(f_hom$sigma2, c(0, 0), tolerance = 1e-12)
+  # Flat-ridge detection must remain exact and scale-invariant even at SE ratios >= 1e5.
+  set.seed(8)
+  m_ex <- 10L; extra_ex <- c(1L, 2L, 0L, 1L, 0L, 1L, 0L, 0L, 1L, 0L)
+  s_ex <- c(seq_len(m_ex), rep(seq_len(m_ex), extra_ex)); k_ex <- length(s_ex)
+  lev_ex <- c(rep("base", m_ex), paste0("x", seq_len(sum(extra_ex))))
+  lev_ex[c(2L, 5L, 8L)] <- "alt"
+  se_ex <- 10^seq(-4, 1, length.out = k_ex); v_ex <- se_ex^2
+  y_ex <- stats::rnorm(m_ex, 0, .3)[s_ex] + stats::rnorm(k_ex, 0, .3) + stats::rnorm(k_ex, 0, sqrt(v_ex))
+  X_ex <- stats::model.matrix(~ factor(lev_ex))
+  o_ex <- order(s_ex); y_ex <- y_ex[o_ex]; v_ex <- v_ex[o_ex]; s_ex <- s_ex[o_ex]; X_ex <- X_ex[o_ex, , drop = FALSE]
+  for (rh in c(0, 0.6, 0.99)) {
+    f_ex <- ns$metaUI_che_reml(y_ex, v_ex, s_ex, seq_len(k_ex), X_ex, rho = rh)
+    expect_identical(f_ex$sigma2_fixed, c(TRUE, TRUE), info = rh)
+    expect_equal(f_ex$sigma2[1], f_ex$sigma2[2], tolerance = 1e-12, info = rh)
+    f_ex_sc <- ns$metaUI_che_reml(y_ex * 3.7, v_ex * 3.7^2, s_ex, seq_len(k_ex), X_ex, rho = rh)
+    expect_identical(f_ex_sc$sigma2_fixed, c(TRUE, TRUE), info = rh)
+    expect_equal(c(f_ex_sc$b) / 3.7, c(f_ex$b), tolerance = 1e-6, info = rh)
+    expect_equal(f_ex_sc$se / 3.7, f_ex$se, tolerance = 1e-6, info = rh)
+  }
   expect_error(ns$metaUI_che_reml(0.3, 0.04, 1, 1), "Processing terminated since k = 1")
 })
 
@@ -454,6 +473,18 @@ test_that("certification is invariant to non-power-of-two rescaling and extreme 
     expect_equal(c(scaled$b) / mult, c(base$b), tolerance = 1e-7, info = mult)
     expect_equal(scaled$se / mult, base$se, tolerance = 1e-6, info = mult)
     expect_equal(scaled$sigma2 / mult^2, base$sigma2, tolerance = 1e-5, info = mult)
+  }
+  # Bimodal extreme SE ratio (10^[-4, 1]) rescaling equivariance.
+  set.seed(3023)
+  m_b <- sample(6:25, 1); n_b <- sample(1:5, m_b, TRUE); if (all(n_b == 1L)) n_b[1L] <- 2L
+  s_b <- rep(seq_len(m_b), n_b); k_b <- length(s_b)
+  v_b <- (10^(c(-4, 1)[stats::rbinom(k_b, 1, .5) + 1L] + stats::runif(k_b, 0, .3)))^2
+  y_b <- stats::rnorm(m_b, 0, 0)[s_b] + stats::rnorm(k_b, 0, .1) + stats::rnorm(k_b, 0, sqrt(v_b))
+  base_b <- ns$metaUI_che_reml(y_b, v_b, s_b, seq_len(k_b), rho = 0.6)
+  for (mult in c(0.00037, 3.7, 3700)) {
+    sc_b <- ns$metaUI_che_reml(y_b * mult, v_b * mult^2, s_b, seq_len(k_b), rho = 0.6)
+    expect_equal(c(sc_b$b) / mult, c(base_b$b), tolerance = 1e-6, info = mult)
+    expect_equal(sc_b$se / mult, base_b$se, tolerance = 1e-6, info = mult)
   }
   # Direct unit check: certified at the true optimum, rejected at interior and boundary non-optima even with tiny min(vs).
   st_obj <- list(rho = base$rho, grp = base$grp, sv = sqrt(base$vs), vs = base$vs, Xs = base$Xs, ys = base$ys)
