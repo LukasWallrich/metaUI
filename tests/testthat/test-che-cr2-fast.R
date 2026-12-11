@@ -404,7 +404,7 @@ test_that("exported R code of a default app reproduces the Summary in a clean R 
     script <- copy_download(output$executeCodeDownload, dir, "analysis.R")
     workbook <- copy_download(output$executeDownload, dir, "analysis-metaUIdata.xlsx")
     expect_true(any(grepl("metaUI_che_reml <- function", readLines(script), fixed = TRUE)))
-    expect_true(any(grepl("checked against metafor 5.2.1", readLines(script), fixed = TRUE)))
+    expect_true(grepl("checked against metafor 5.2.1", paste(sub("^# ?", "", readLines(script)), collapse = " "), fixed = TRUE))
     result <- run_exports(list(list(dir = dir, script = script, workbook = workbook)))[[1]]
     expect_reproduces(result, table)
   })
@@ -617,4 +617,59 @@ test_that("CR2 handles extreme intra-study variance ratios, general flat ridges 
   f_near1 <- ns$metaUI_che_reml(c(0.1, 0.3, 0.2, 0.4), rep(0.05, 4), 1:4, 1:4, rho = 1 - 1e-8)
   expect_true(is.finite(c(f_near1$b)))
   expect_error(ns$metaUI_che_reml(c(0.1, 0.3, 0.2, 0.4), rep(0.05, 4), c(1, 1, 2, 2), 1:4, rho = 1 - 1e-8), "nearly.*singular")
+
+  # 8. Dominant-study CR2 Satterthwaite df and HTZ test avoid s - d / d^2 - d^2 cancellation.
+  set.seed(1)
+  m_d <- 8L; st_d <- rep(seq_len(m_d), each = 2L); g_d <- factor(rep(c("A", "B"), m_d))
+  v_d <- c(1e-9, 1e-9, rep(1, 2L * (m_d - 1L)))
+  y_d <- c(0.1, 0.3, rep(c(0.1, 0.3), m_d - 1L) + stats::rnorm(2L * (m_d - 1L), 0, 1e-4))
+  fit_d <- ns$metaUI_che_reml(y_d, v_d, st_d, seq_along(y_d), stats::model.matrix(~ g_d), rho = 0)
+  cr_d <- ns$metaUI_che_cr2(fit_d)
+  cp_d <- ns$metaUI_che_contrasts(cr_d, matrix(c(1, 1), nrow = 1L))
+  expect_equal(cp_d$df, 1, tolerance = 1e-4)
+  expect_lt(cp_d$CI_U - cp_d$CI_L, 0.01)
+  htz_d <- ns$metaUI_che_htz(cr_d, matrix(c(0, 1), nrow = 1L))
+  expect_equal(htz_d$df_denom, 1, tolerance = 1e-4)
+  expect_lt(htz_d$p_value, 1e-5)
+
+  # 9. Nearly constant effects with positive empirical CR2 variance keep finite SE and df (not suppressed as degenerate).
+  set.seed(7)
+  y_const <- c(rep(0.2, 8L), rep(0.5, 8L)) + stats::rnorm(16L, 0, 2e-8)
+  st_c <- rep(1:8, 2L); g_c <- factor(rep(c("A", "B"), each = 8L))
+  fit_c <- ns$metaUI_che_reml(y_const, rep(0.05, 16L), st_c, seq_along(y_const), stats::model.matrix(~ g_c), rho = 0)
+  cr_c <- ns$metaUI_che_cr2(fit_c)
+  lc_c <- ns$metaUI_che_contrasts(cr_c, rbind(c(1, 0), c(1, 1)))
+  expect_true(all(is.finite(lc_c$SE) & lc_c$SE > 0))
+  expect_equal(lc_c$df, c(7, 7), tolerance = 1e-5)
+
+  # 10. LOO refit preserves distinct numeric IDs that print alike (0.1 + 0.2 vs 0.3), and LOO row guard rejects
+  #     filled-in missing variances and relative tiny-variance changes (5e-14 -> 5e-13).
+  spec_ml <- metaui_default_models()[1, , drop = FALSE]
+  refit_loo <- ns$metaUI_loo_refit(df_loo, spec_ml, correlation = 0.6, aggregation = "unweighted")
+  expect_identical(nrow(refit_loo), 4L)
+  expect_identical(refit_loo$studies, rep(1L, 4L))
+  expect_identical(refit_loo$effects, rep(1L, 4L))
+  df_na_v <- df_loo; df_na_v$metaUI__variance[1] <- NA_real_
+  fit_na_v <- suppressWarnings(ns$metaUI_multilevel_fit(df_na_v, rho = 0.6))
+  expect_match(ns$metaUI_loo_blocks(fit_na_v, df_loo, c(c(fit_na_v$b), fit_na_v$ci.lb, fit_na_v$ci.ub))$reason, "could not be matched")
+  df_tiny <- df_loo; df_tiny$metaUI__variance <- rep(5e-14, 4L)
+  fit_tiny <- ns$metaUI_multilevel_fit(df_tiny, rho = 0.6)
+  df_tiny2 <- df_tiny; df_tiny2$metaUI__variance[1] <- 5e-13
+  expect_match(ns$metaUI_loo_blocks(fit_tiny, df_tiny2, c(c(fit_tiny$b), fit_tiny$ci.lb, fit_tiny$ci.ub))$reason, "could not be matched")
+
+  # 11. predict.metaUI_che() supports metafor-style targs and explicit transf = FALSE.
+  expect_equal(stats::predict(fit_loo, transf = FALSE)$pred, c(fit_loo$b), tolerance = 1e-12)
+  expect_equal(stats::predict(fit_loo, transf = function(x, a = 0) x + a, targs = 4)$pred, c(fit_loo$b) + 4, tolerance = 1e-12)
+  p_ztor_che <- stats::predict(fit_loo, transf = metafor::transf.ztor.int, targs = list(tau2 = .2))
+  expect_equal(p_ztor_che$pred, metafor::transf.ztor.int(c(fit_loo$b), targs = list(tau2 = .2)), tolerance = 1e-12)
+  expect_null(p_ztor_che$pi.lb); expect_null(p_ztor_che$pi.ub)
+
+  # 12. Grouped typical variance matches singleton typical variance at rho = 0 under v = c(1e-17, rep(1, 5)),
+  #     and fast LOO stays O(m) on centered alternating equal-weight studies.
+  f_grp0 <- ns$metaUI_che_reml(y_ext, v_ext, c(1, 1, 1, 2, 3, 4), 1:6, rho = 0)
+  expect_equal(f_grp0$typical, 0.5, tolerance = 1e-10)
+  n_lin <- 2000L
+  b_lin <- data.frame(study = as.character(seq_len(n_lin)), key = sprintf("g:%d", seq_len(n_lin)),
+    n = rep(1L, n_lin), a = rep(1, n_lin), c = rep(c(-1, 1), length.out = n_lin), d = rep(1, n_lin))
+  expect_lt(system.time(ns$metaUI_loo_estimates(list(blocks = b_lin, test = "t", df = "studies", level = 0.05, centre = 0)))[["user.self"]], 2)
 })

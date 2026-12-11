@@ -2808,7 +2808,7 @@ glue_string <- ('
     if (length(unique(metaUI_loo_unit_of(pairs$study, groups))) < 3L) return(list(unit = "study", groups = NULL, problem = "This selection has fewer than three sources, so studies are left out instead."))
     list(unit = "source", groups = groups, problem = NULL)
   })
-  loo_unit_count <- function(df, units) length(unique(metaUI_loo_unit_of(df$metaUI__study_id, units$groups)))
+  loo_unit_count <- function(df, units) length(unique(metaUI_loo_keys(df$metaUI__study_id, units$groups)$key))
   # Refits run without asking when they finish within a few seconds; slower ones wait for the visitor,
   # with a time estimate, and the slowest are not offered. Estimates use refits timed where the app runs.
   loo_quick_seconds <- 3
@@ -2820,8 +2820,8 @@ glue_string <- ('
   loo_run_refits <- function(src, previous = NULL, budget = Inf, progress = NULL) {
     df <- df_filtered()
     units <- loo_units()
-    done <- if (is.null(previous)) character() else previous$estimates$study
-    todo <- setdiff(unique(metaUI_loo_unit_of(df$metaUI__study_id, units$groups)), done)
+    done <- if (is.null(previous)) character() else if ("key" %in% names(previous$estimates)) previous$estimates$key else previous$estimates$study
+    todo <- setdiff(unique(metaUI_loo_keys(df$metaUI__study_id, units$groups)$key), done)
     more <- metaUI_loo_refit(df, src$refit$spec, correlation_dependent, aggregation_method[1], todo, budget, progress, groups = units$groups,
       prediction_level = prediction_level)
     estimates <- rbind(if (!is.null(previous)) previous$estimates, more)

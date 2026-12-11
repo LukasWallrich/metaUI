@@ -757,12 +757,35 @@ metaUI_che_typical <- function(st) {
   if (k < 2L) return(NA_real_)
   ops <- metaUI_che_ops(st, c(0, 0))
   # tr(V^-1) - ||V^-1 1||^2 / 1'V^-1 1 written as a sum of non-negative terms so extreme precision ratios do not cancel.
+  within_by_s <- rowsum(pmax(ops$within_diag, 0), st$grp, reorder = FALSE)[, 1]
+  n_s <- if (is.null(st$n_s)) tabulate(st$grp, length(within_by_s)) else st$n_s
+  multi <- which(n_s > 1L)
+  if (length(multi)) {
+    rows_by_s <- split(seq_len(k), st$grp)
+    for (s in multi) {
+      idx <- rows_by_s[[s]]
+      vs_s <- st$vs[idx]
+      if (max(vs_s) > 1e6 * min(vs_s)) {
+        if (st$rho == 0) {
+          w_s <- 1 / vs_s; beta_s <- sum(w_s)
+          other_w <- vapply(seq_along(w_s), function(i) if (w_s[i] > 0.5 * beta_s) sum(w_s[-i]) else beta_s - w_s[i], numeric(1))
+          within_by_s[s] <- sum(w_s * (other_w / beta_s))
+        } else if (length(idx) <= 200L) {
+          U <- qr.Q(qr(matrix(1, length(idx), 1L)), complete = TRUE)[, -1L, drop = FALSE]
+          M <- st$rho * tcrossprod(st$sv[idx]); diag(M) <- vs_s
+          B <- crossprod(U, M %*% U)
+          R <- tryCatch(chol((B + t(B)) / 2), error = function(e) NULL)
+          if (!is.null(R)) within_by_s[s] <- sum(diag(chol2inv(R)))
+        }
+      }
+    }
+  }
   n1_sq_s <- rowsum(ops$n1^2, st$grp, reorder = FALSE)[, 1]
   total_beta <- sum(ops$beta)
   other_beta <- vapply(seq_along(ops$beta), function(s) {
     if (ops$beta[s] > 0.5 * total_beta) sum(ops$beta[-s]) else total_beta - ops$beta[s]
   }, numeric(1))
-  trP <- sum(pmax(ops$within_diag, 0)) + sum((n1_sq_s / ops$beta) * (other_beta / total_beta))
+  trP <- sum(within_by_s) + sum((n1_sq_s / ops$beta) * (other_beta / total_beta))
   (k - 1) / trP
 }
 
@@ -1109,7 +1132,7 @@ metaUI_newmods <- function(object, newmods, intercept = TRUE) {
 # value's df as metafor's predict.rma() sets them for rma.mv fits (the smallest df of the coefficients
 # that the new row uses), and prediction intervals with every variance component.
 #' @exportS3Method stats::predict
-predict.metaUI_che <- function(object, newmods = NULL, intercept = TRUE, level = (1 - object$level) * 100, transf = NULL, ...) {
+predict.metaUI_che <- function(object, newmods = NULL, intercept = TRUE, level = (1 - object$level) * 100, transf = NULL, targs = NULL, ...) {
   alpha <- metaUI_level_alpha(level)
   X_new <- metaUI_newmods(object, newmods, intercept)
   Xs_new <- X_new %*% object$T_mat
@@ -1129,14 +1152,28 @@ predict.metaUI_che <- function(object, newmods = NULL, intercept = TRUE, level =
   pi_se <- sqrt(vpred + sum(object$sigma2))
   out <- list(pred = pred, se = se, ci.lb = pred - crit * se, ci.ub = pred + crit * se,
     pi.lb = pred - crit * pi_se, pi.ub = pred + crit * pi_se, ddf = ddf, level = 1 - alpha)
-  if (!is.null(transf)) {
+  if (!is.null(transf) && !isFALSE(transf)) {
     transf <- match.fun(transf)
-    out[c("pred", "ci.lb", "ci.ub", "pi.lb", "pi.ub")] <- lapply(out[c("pred", "ci.lb", "ci.ub", "pi.lb", "pi.ub")], function(x) vapply(x, transf, numeric(1)))
+    is_int_transf <- isNamespaceLoaded("metafor") && {
+      mns <- asNamespace("metafor")
+      dep <- deparse(transf)
+      int_nms <- c("transf.exp.int", "transf.ilogit.int", "transf.iprobit.int", "transf.ztor.int",
+        "transf.iarcsin.int", "transf.iahw.int", "transf.iabt.int", "transf.dtocles.int",
+        "transf.exp.mode", "transf.ilogit.mode", "transf.iprobit.mode", "transf.ztor.mode",
+        "transf.iarcsin.mode", "transf.iahw.mode", "transf.iabt.mode")
+      any(vapply(int_nms, function(nm) exists(nm, envir = mns, inherits = FALSE) &&
+        identical(deparse(get(nm, envir = mns, inherits = FALSE)), dep), logical(1)))
+    }
+    apply_tr <- function(v) vapply(v, function(x) if (is.null(targs)) transf(x) else transf(x, targs), numeric(1))
+    cols <- if (is_int_transf) c("pred", "ci.lb", "ci.ub") else c("pred", "ci.lb", "ci.ub", "pi.lb", "pi.ub")
+    out[cols] <- lapply(out[cols], apply_tr)
     out$se <- rep(NA_real_, length(pred))
-    for (pair in list(c("ci.lb", "ci.ub"), c("pi.lb", "pi.ub"))) {
+    pairs <- if (is_int_transf) list(c("ci.lb", "ci.ub")) else list(c("ci.lb", "ci.ub"), c("pi.lb", "pi.ub"))
+    for (pair in pairs) {
       lower <- pmin(out[[pair[1]]], out[[pair[2]]]); upper <- pmax(out[[pair[1]]], out[[pair[2]]])
       out[[pair[1]]] <- lower; out[[pair[2]]] <- upper
     }
+    if (is_int_transf) { out$pi.lb <- NULL; out$pi.ub <- NULL }
   }
   out
 }
@@ -1177,8 +1214,8 @@ metaUI_che_blocks <- function(fit) {
 # intra-study variance ratios do not square the condition number. With leverage 1 (a study alone in its
 # category) a contrast's robust variance is 0, and its standard error and df are then NA, as are df <= 0.
 # Returns the robust coefficient table (b, se, ddf, ci.lb, ci.ub, pval) with the pieces that
-# metaUI_che_contrasts() and metaUI_che_htz() need: per-study E_j R_j', E_j X_j L, E_j e_j and L, with
-# E_j = B X_j'W_j A_j, B = L L' the model-based covariance (bread) and R_j'R_j = M_j, in standardized coordinates.
+# metaUI_che_contrasts() and metaUI_che_htz() need: per-study EK (exact factor of E_j (M_j - X_j B X_j') E_j'),
+# E_j X_j L, E_j e_j and L, with E_j = B X_j'W_j A_j, B = L L' the model-based covariance (bread) and R_j'R_j = M_j.
 metaUI_che_cr2 <- function(fit) {
   if (!inherits(fit, "metaUI_che")) stop("Need a metaUI_che fit.", call. = FALSE)
   p <- fit$p; m <- fit$m; k <- fit$k; th <- fit$sigma2s; rho <- fit$rho
@@ -1187,7 +1224,7 @@ metaUI_che_cr2 <- function(fit) {
   B <- fit$vbs
   L <- t(chol(B))
   rows <- split(seq_len(k), fit$grp)
-  ER <- matrix(0, p, k)
+  EK <- matrix(0, p, k)
   EXL <- array(0, c(p, p, m))
   Ee <- matrix(0, p, m)
   for (j in seq_len(m)) {
@@ -1196,8 +1233,12 @@ metaUI_che_cr2 <- function(fit) {
       Xj <- Xs[i, , drop = FALSE]
       Mj <- vs[i] + th[1] + th[2]
       hj <- sum((Xj %*% L)^2) / Mj
-      XWA <- t(Xj) * (if (1 - hj > 1e-12) 1 / (Mj * sqrt(1 - hj)) else 0)
-      Rt <- matrix(sqrt(Mj))
+      if (1 - hj > 1e-12) {
+        XWA <- t(Xj) / (Mj * sqrt(1 - hj))
+        EK[, i] <- (B %*% t(Xj)) / sqrt(Mj)
+      } else {
+        XWA <- matrix(0, p, 1L)
+      }
     } else {
       i <- i[order(vs[i], decreasing = TRUE)]
       Xj <- Xs[i, , drop = FALSE]
@@ -1209,24 +1250,24 @@ metaUI_che_cr2 <- function(fit) {
       ek <- eigen((Kj + t(Kj)) / 2, symmetric = TRUE)
       keep <- ek$values > 1e-12
       if (any(keep)) {
-        # G_j = (R_j R_j') K_j (R_j R_j') = Z_j Z_j'; SVD of Z_j avoids squaring cond(M_j).
+        # G_j = (R_j R_j') K_j (R_j R_j') = Z_j Z_j'; SVD of Z_j avoids squaring cond(M_j), and
+        # G_j^-1/2 Z_j = U V' gives E_j (M_j - X_j B X_j') E_j' = B Xt' U U' Xt B / sc_j without cancellation.
         Z <- tcrossprod(Rj) %*% (ek$vectors[, keep, drop = FALSE] * rep(sqrt(ek$values[keep]), each = length(i)))
         svz <- svd(Z, nu = sum(keep), nv = 0L)
         keep_sv <- svz$d > 0
         U <- svz$u[, keep_sv, drop = FALSE]
         XWA <- crossprod(U %*% ((1 / svz$d[keep_sv]) * crossprod(U, Xt)), Rj) / sc_j
+        EK[, i] <- (B %*% crossprod(Xt, U) %*% t(U)) / sqrt(sc_j)
       } else {
         XWA <- matrix(0, p, length(i))
       }
-      Rt <- t(Rj) * sqrt(sc_j)
     }
     Ej <- B %*% XWA
     Ee[, j] <- Ej %*% e[i]
-    ER[, i] <- Ej %*% Rt
     EXL[, , j] <- Ej %*% Xj %*% L
   }
   Vs <- tcrossprod(Ee); Vs <- (Vs + t(Vs)) / 2
-  out <- list(model = fit, cr2 = list(ER = ER, EXL = EXL, Ee = Ee, L = L, Vs = Vs), level = .05, k = k, p = p, m = m, X = fit$X, test = "t")
+  out <- list(model = fit, cr2 = list(EK = EK, EXL = EXL, Ee = Ee, L = L, Vs = Vs), level = .05, k = k, p = p, m = m, X = fit$X, test = "t")
   class(out) <- "metaUI_che_robust"
   s <- fit$scale; Tm <- fit$T_mat
   vb <- s^2 * Tm %*% Vs %*% t(Tm); vb <- (vb + t(vb)) / 2
@@ -1240,25 +1281,38 @@ metaUI_che_cr2 <- function(fit) {
 }
 
 # Satterthwaite df of the contrasts Cs %*% bs (rows of Cs, standardized coordinates) under CR2, as
-# clubSandwich::linear_contrast(test = "Satterthwaite"): per contrast, with s_j = c'E_j M_j E_j'c and
-# h_j = L'X_j'E_j'c over studies, df = (sum s - sum ||h||^2)^2 / (sum s^2 - 2 sum s ||h||^2 + ||sum h h'||^2).
+# clubSandwich::linear_contrast(test = "Satterthwaite"): per contrast, with g_j = c'E_j(M_j - X_j B X_j')E_j'c >= 0
+# (from EK without s_j - d_j cancellation) and h_j = L'X_j'E_j'c over studies,
+# df = (sum g)^2 / (sum g^2 + sum_{j != l} (h_j' h_l)^2).
 # Memory grows with studies x coefficients^2 at most; no studies x studies object is formed.
 metaUI_che_cr2_df <- function(robust, Cs) {
   cr <- robust$cr2; p <- robust$p; m <- robust$m; grp <- robust$model$grp
   Cs <- matrix(Cs, ncol = p)
-  s <- t(rowsum(t((Cs %*% cr$ER)^2), grp, reorder = FALSE))
-  s <- matrix(s, nrow = nrow(Cs))
+  g_mat <- matrix(t(rowsum(t((Cs %*% cr$EK)^2), grp, reorder = FALSE)), nrow = nrow(Cs))
   H <- Cs %*% matrix(cr$EXL, nrow = p)
   vapply(seq_len(nrow(Cs)), function(r) {
+    gr <- g_mat[r, ]
     Hr <- matrix(H[r, ], nrow = p)
     d <- colSums(Hr^2)
-    (sum(s[r, ]) - sum(d))^2 / (sum(s[r, ]^2) - 2 * sum(s[r, ] * d) + sum(tcrossprod(Hr)^2))
+    big <- which(d > 0.25 * sum(d))
+    rest <- if (length(big)) setdiff(seq_len(m), big) else seq_len(m)
+    off <- 0
+    if (length(rest)) {
+      Hrest <- Hr[, rest, drop = FALSE]
+      off <- max(0, sum(tcrossprod(Hrest)^2) - sum(d[rest]^2))
+      if (length(big)) off <- off + 2 * sum(crossprod(Hr[, big, drop = FALSE], Hrest)^2)
+    }
+    if (length(big) > 1L) {
+      Gbb <- crossprod(Hr[, big, drop = FALSE]); diag(Gbb) <- 0
+      off <- off + sum(Gbb^2)
+    }
+    sum(gr)^2 / (sum(gr^2) + off)
   }, numeric(1))
 }
 
 # Estimates, CR2 standard errors, Satterthwaite df and intervals of the contrasts C %*% beta (rows of C, original
-# coefficients), as clubSandwich::linear_contrast() gives them. A contrast without robust variance (relative to
-# its model-based variance) has NA standard error and df; a df that is not positive is NA, and so is its interval.
+# coefficients), as clubSandwich::linear_contrast() gives them. A contrast whose robust variance is zero up to
+# machine precision or whose df is not positive has NA standard error, df and interval.
 metaUI_che_contrasts <- function(robust, C, alpha = .05) {
   if (!inherits(robust, "metaUI_che_robust")) stop("Need a metaUI_che_robust fit.", call. = FALSE)
   fit <- robust$model
@@ -1268,9 +1322,9 @@ metaUI_che_contrasts <- function(robust, C, alpha = .05) {
   est <- fit$scale * c(Cs %*% fit$bs) + fit$centre * C[, 1]
   rvar <- if (!is.null(robust$cr2$Ee)) rowSums((Cs %*% robust$cr2$Ee)^2) else rowSums((Cs %*% robust$cr2$Vs) * Cs)
   mvar <- if (!is.null(robust$cr2$L)) rowSums((Cs %*% robust$cr2$L)^2) else rowSums((Cs %*% fit$vbs) * Cs)
-  degenerate <- !is.finite(rvar) | rvar <= 1e-12 * mvar
+  degenerate <- !is.finite(rvar) | !is.finite(df) | df <= 0 | rvar <= (.Machine$double.eps)^2 * pmax(mvar, 0)
   se <- ifelse(degenerate, NA_real_, fit$scale * sqrt(pmax(rvar, 0)))
-  df[degenerate | !is.finite(df) | df <= 0] <- NA_real_
+  df[degenerate] <- NA_real_
   crit <- ifelse(is.na(df), NA_real_, stats::qt(alpha / 2, df = pmax(df, 1e-300), lower.tail = FALSE))
   data.frame(Est = est, SE = se, df = df, CI_L = est - crit * se, CI_U = est + crit * se)
 }
@@ -1282,29 +1336,41 @@ metaUI_che_contrasts <- function(robust, C, alpha = .05) {
 # singular, or the variance sum is degenerate.
 metaUI_che_htz <- function(robust, C = NULL) {
   if (!inherits(robust, "metaUI_che_robust")) stop("Need a metaUI_che_robust fit.", call. = FALSE)
-  fit <- robust$model; p <- fit$p; cr <- robust$cr2; grp <- fit$grp
+  fit <- robust$model; p <- fit$p; m <- fit$m; cr <- robust$cr2; grp <- fit$grp
   if (is.null(C)) C <- diag(p)[-1L, , drop = FALSE]
   C <- matrix(as.numeric(C), ncol = p)
   q <- nrow(C)
   if (!q || qr(C)$rank != q) stop("Invalid constraints.", call. = FALSE)
   Cs <- C %*% fit$T_mat
-  CER <- Cs %*% cr$ER
-  D <- lapply(split(seq_len(fit$k), grp), function(i) tcrossprod(CER[, i, drop = FALSE]))
+  CEK <- Cs %*% cr$EK
+  G <- lapply(split(seq_len(fit$k), grp), function(i) tcrossprod(CEK[, i, drop = FALSE]))
   Hall <- Cs %*% matrix(cr$EXL, nrow = p)
-  H <- lapply(seq_len(fit$m), function(j) matrix(Hall[, (j - 1L) * p + seq_len(p)], nrow = q))
-  Omega <- Reduce(`+`, D) - Reduce(`+`, lapply(H, tcrossprod))
+  H <- lapply(seq_len(m), function(j) matrix(Hall[, (j - 1L) * p + seq_len(p)], nrow = q))
+  Omega <- Reduce(`+`, G)
   eig <- eigen((Omega + t(Omega)) / 2, symmetric = TRUE)
-  if (min(eig$values) <= max(eig$values) * 1e-10) stop("Working covariance is singular or ill-conditioned.", call. = FALSE)
+  if (max(eig$values) <= 0 || min(eig$values) <= max(eig$values) * 1e-10)
+    stop("Working covariance is singular or ill-conditioned.", call. = FALSE)
   Aq <- (eig$vectors * rep(1 / sqrt(eig$values), each = q)) %*% t(eig$vectors)
   H <- lapply(H, function(h) Aq %*% h)
-  D <- lapply(D, function(d) Aq %*% d %*% Aq)
-  # K[s, a, t, b] = sum over studies of H_j[s, a] H_j[t, b]
-  K <- tcrossprod(matrix(vapply(H, as.numeric, numeric(q * p)), nrow = q * p))
-  dim(K) <- c(q, p, q, p)
-  total <- sum(K * aperm(K, c(3, 2, 1, 4))) + sum(K^2)
-  for (j in seq_along(H)) {
-    HH <- tcrossprod(H[[j]]); Dj <- D[[j]]
-    total <- total + sum(Dj * t(Dj)) - 2 * sum(Dj * t(HH)) + sum(diag(Dj))^2 - 2 * sum(diag(Dj)) * sum(diag(HH))
+  G <- lapply(G, function(g) Aq %*% g %*% Aq)
+  # Diagonal j == l terms from G_j = D_j - H_j H_j' >= 0 (zero cancellation) plus off-diagonal j != l
+  # terms with dominant H_j studies separated so ||H_1||^4 does not cancel against itself.
+  total <- sum(vapply(G, function(g) sum(g^2) + sum(diag(g))^2, numeric(1)))
+  h_norm2 <- vapply(H, function(h) sum(h^2), numeric(1))
+  big <- which(h_norm2 > 0.25 * sum(h_norm2))
+  rest <- if (length(big)) setdiff(seq_len(m), big) else seq_len(m)
+  if (length(rest) > 1L) {
+    K <- tcrossprod(matrix(vapply(H[rest], as.numeric, numeric(q * p)), nrow = q * p))
+    dim(K) <- c(q, p, q, p)
+    rest_all <- sum(K * aperm(K, c(3, 2, 1, 4))) + sum(K^2)
+    rest_diag <- sum(vapply(H[rest], function(h) sum(tcrossprod(h)^2) + sum(h^2)^2, numeric(1)))
+    total <- total + max(0, rest_all - rest_diag)
+  }
+  pair_term <- function(h1, h2) { M <- tcrossprod(h1, h2); sum(M * t(M)) + sum(diag(M))^2 }
+  for (jb in big) for (jr in rest) total <- total + 2 * pair_term(H[[jb]], H[[jr]])
+  if (length(big) > 1L) {
+    for (a in seq_len(length(big) - 1L)) for (b in (a + 1L):length(big))
+      total <- total + 2 * pair_term(H[[big[a]]], H[[big[b]]])
   }
   if (!is.finite(total) || total <= 0) stop("HTZ variance calculation is degenerate.", call. = FALSE)
   nu <- q * (q + 1) / total
@@ -5736,13 +5802,19 @@ metaUI_loo_blocks <- function(fit, x, reported) {
   es_x <- as.numeric(x$metaUI__effect_size)
   vi_x <- as.numeric(x$metaUI__variance)
   not_na <- fit$not.na
+  x_complete <- !is.na(es_x) & !is.na(vi_x)
+  if (inherits(fit, c("metaUI_che", "rma.mv"))) {
+    x_complete <- x_complete & !is.na(x$metaUI__study_id)
+    if ("metaUI__effect_id" %in% names(x)) x_complete <- x_complete & !is.na(x$metaUI__effect_id)
+  }
   if (length(full) != nrow(x) || !is.logical(not_na) || length(not_na) != nrow(x) || anyNA(not_na) ||
-      !identical(is.na(full), is.na(es_x)) || any(abs(full - es_x) > 1e-12 * pmax(1, abs(es_x)), na.rm = TRUE))
+      !identical(not_na, x_complete) || !identical(is.na(full), is.na(es_x)) ||
+      any(abs(full - es_x) > 1e-12 * pmax(1, abs(full), abs(es_x)), na.rm = TRUE))
     return(unsupported("the model's rows could not be matched to the selected studies"))
   vi_f <- as.numeric(fit$vi)
   vi_sel <- vi_x[not_na]
   if (length(vi_f) != length(vi_sel) || !identical(is.na(vi_f), is.na(vi_sel)) ||
-      any(abs(vi_f - vi_sel) > 1e-12 * pmax(1, abs(vi_sel)), na.rm = TRUE))
+      any(abs(vi_f - vi_sel) > 1e-12 * pmax(abs(vi_f), abs(vi_sel)), na.rm = TRUE))
     return(unsupported("the model's rows could not be matched to the selected studies"))
   y <- as.numeric(fit$yi)
   centre <- 0
@@ -5795,6 +5867,38 @@ metaUI_loo_blocks <- function(fit, x, reported) {
   loo
 }
 
+# Injective string key for study IDs so distinct numeric/timestamp IDs that print alike stay separate.
+metaUI_id_key <- function(v) {
+  if (inherits(v, "POSIXt")) {
+    out <- sprintf("t:%a", as.double(as.POSIXct(v)))
+    out[is.na(v)] <- "t:NA"
+    out
+  } else if (inherits(v, "integer64")) {
+    s <- metaUI_int64_to_char(v)
+    out <- paste0("i64:", s)
+    out[is.na(s)] <- "i64:NA"
+    out
+  } else if (is.numeric(v)) {
+    out <- sprintf("n:%a", as.double(v))
+    out[is.na(v)] <- "n:NA"
+    out
+  } else {
+    s <- as.character(v)
+    out <- paste0("c:", nchar(s, type = "bytes"), ":", s)
+    out[is.na(s)] <- "c:NA"
+    out
+  }
+}
+
+# Exact unit keys and display labels for LOO: preserves distinct numeric study IDs when leaving out studies.
+metaUI_loo_keys <- function(studies, groups = NULL) {
+  if (is.null(groups)) list(key = metaUI_id_key(studies), label = if (inherits(studies, "integer64")) metaUI_int64_to_char(studies) else as.character(studies))
+  else {
+    u <- metaUI_loo_unit_of(studies, groups)
+    list(key = u, label = u)
+  }
+}
+
 # The units left out: studies, or sources when `groups` maps study ids to source labels (a study
 # without a label is a source of its own, marked when its id is also the label of a source).
 metaUI_loo_unit_of <- function(studies, groups = NULL) {
@@ -5830,7 +5934,8 @@ metaUI_loo_estimates <- function(loo, leave = TRUE, groups = NULL) {
     tot <- sum(column)
     if (!leave) return(tot)
     out <- tot - column
-    big <- which(abs(column) > 0.5 * abs(tot))
+    tot_abs <- sum(abs(column))
+    big <- which(abs(column) > 0.25 * tot_abs)
     if (length(big)) for (idx in big) out[idx] <- sum(column[-idx])
     out
   }
@@ -5857,26 +5962,35 @@ metaUI_loo_estimates <- function(loo, leave = TRUE, groups = NULL) {
 # the result may cover only the first units. `progress` is called after each refit with the number
 # done and the number asked for.
 metaUI_loo_refit <- function(df, spec, correlation = .6, aggregation = "unweighted", studies = NULL, budget = Inf, progress = NULL, groups = NULL, prediction_level = 95) {
-  ids <- as.character(df$metaUI__study_id)
-  units <- metaUI_loo_unit_of(ids, groups)
-  if (is.null(studies)) studies <- unique(units)
+  id_keys <- metaUI_id_key(df$metaUI__study_id)
+  u_info <- metaUI_loo_keys(df$metaUI__study_id, groups)
+  units <- u_info$key
+  labels <- u_info$label
+  if (is.null(studies)) {
+    targets <- unique(units)
+    by_key <- TRUE
+  } else {
+    by_key <- all(studies %in% units)
+    targets <- studies
+  }
   started <- proc.time()[["elapsed"]]
   rows <- list()
-  for (i in seq_along(studies)) {
-    out <- units == studies[i]
+  for (i in seq_along(targets)) {
+    out <- if (by_key) units == targets[i] else labels == targets[i]
+    lbl <- if (any(out)) labels[which(out)[1L]] else as.character(targets[i])
     # Leaving out a whole source can leave too few studies to fit; that omission is reported as not estimated.
-    row <- if (length(unique(ids[!out])) < 2L) data.frame(status = "failed", reason = "fewer than two studies remain", interval_type = NA_character_) else
+    row <- if (length(unique(id_keys[!out])) < 2L) data.frame(status = "failed", reason = "fewer than two studies remain", interval_type = NA_character_) else
       tryCatch(metaUI_fit_models(df[!out, , drop = FALSE], spec, correlation, aggregation, prediction_level)$table,
         error = function(e) data.frame(status = "failed", reason = conditionMessage(e), interval_type = NA_character_))
     value <- function(column) if (row$status == "ok") row[[column]] else NA_real_
-    rows[[i]] <- data.frame(study = studies[i], studies = length(unique(ids[out])), effects = sum(out), es = value("fit_es"),
+    rows[[i]] <- data.frame(study = lbl, key = as.character(targets[i]), studies = length(unique(id_keys[out])), effects = sum(out), es = value("fit_es"),
       LCL = value("fit_LCL"), UCL = value("fit_UCL"), se = value("fit_se"), PI_LCL = value("fit_PI_LCL"), PI_UCL = value("fit_PI_UCL"), tau = value("tau"),
-      status = row$status, reason = row$reason, interval_type = row$interval_type, row.names = NULL)
-    if (!is.null(progress)) progress(i, length(studies))
+      status = row$status, reason = row$reason, interval_type = row$interval_type, row.names = NULL, stringsAsFactors = FALSE)
+    if (!is.null(progress)) progress(i, length(targets))
     if (proc.time()[["elapsed"]] - started > budget) break
   }
-  out <- if (length(rows)) do.call(rbind, rows) else data.frame(study = character(), studies = integer(), effects = integer(), es = numeric(), LCL = numeric(), UCL = numeric(),
-    se = numeric(), PI_LCL = numeric(), PI_UCL = numeric(), tau = numeric(), status = character(), reason = character(), interval_type = character())
+  out <- if (length(rows)) do.call(rbind, rows) else data.frame(study = character(), key = character(), studies = integer(), effects = integer(), es = numeric(), LCL = numeric(), UCL = numeric(),
+    se = numeric(), PI_LCL = numeric(), PI_UCL = numeric(), tau = numeric(), status = character(), reason = character(), interval_type = character(), stringsAsFactors = FALSE)
   attr(out, "seconds") <- proc.time()[["elapsed"]] - started
   out
 }
