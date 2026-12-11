@@ -43,6 +43,7 @@ Imports:
     stringr,
     tibble
 Suggests: 
+    bit64,
     callr,
     clubSandwich,
     DT,

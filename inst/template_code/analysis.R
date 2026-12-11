@@ -3347,9 +3347,21 @@ metaUI_app_data <- function(full, slim = TRUE) {
   # Convert bit64::integer64 columns in pure R before subsetting so base `[.data.frame` never strips
   # the class into subnormal doubles when bit64 is unloaded.
   class(full) <- "data.frame"
+  num_cols <- c("metaUI__effect_size", "metaUI__se", "metaUI__variance", "metaUI__pvalue",
+    "metaUI__N", "metaUI__input_effect", "metaUI__input_variance", "metaUI__es_z",
+    "metaUI__ai", "metaUI__bi", "metaUI__n1i", "metaUI__ci", "metaUI__di", "metaUI__n2i")
   for (j in which(vapply(full, inherits, logical(1), "integer64"))) {
     s <- metaUI_int64_to_char(full[[j]])
-    full[[j]] <- if (startsWith(names(full)[j], "metaUI__filter_")) as.numeric(s) else s
+    nm <- names(full)[j]
+    if (nm %in% num_cols) {
+      full[[j]] <- as.numeric(s)
+    } else if (startsWith(nm, "metaUI__filter_")) {
+      num <- suppressWarnings(as.numeric(s))
+      exact <- all(is.na(s) | (is.finite(num) & abs(num) <= 9007199254740992 & sprintf("%.0f", num) == s))
+      full[[j]] <- if (exact) num else s
+    } else {
+      full[[j]] <- s
+    }
   }
   data <- full[grepl("^metaUI__", names(full))]
   extra <- setdiff(names(attributes(full)), c("names", "row.names", "class"))
