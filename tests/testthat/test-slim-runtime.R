@@ -338,7 +338,7 @@ test_that("the funnel plot keeps the summary and null centres, contours, inverte
   d <- metaUI:::metaUI_aggregate(prepared(direction = "positive"), .6, "unweighted")
   fit_agg <- metafor::rma(d$metaUI__effect_size, d$metaUI__variance)
   grDevices::png(tempfile(fileext = ".png"), width = 700, height = 400); on.exit(grDevices::dev.off(), add = TRUE)
-  f <- metaUI:::metaUI_funnel(fit_agg, xlab = "Hedges g", width = 700)
+  f <- expect_no_warning(metaUI:::metaUI_funnel(fit_agg, xlab = "Hedges g", width = 700))
   expect_equal(f$summary_centre, as.numeric(fit_agg$b))
   expect_identical(f$null_centre, 0)
   expect_gt(abs(f$summary_centre - f$null_centre), .05)
@@ -351,11 +351,11 @@ test_that("the funnel plot keeps the summary and null centres, contours, inverte
   expect_match(f$pooled_text, "^pooled ")
   # Ratios: positions on the log scale, labels as ratios.
   ratio <- metafor::rma(log(c(.5, .8, 1.2, 2, 1.5, .9)), c(.04, .09, .02, .2, .05, .1))
-  r <- metaUI:::metaUI_funnel(ratio, xlab = "Odds ratio", back = "OR")
+  r <- expect_no_warning(metaUI:::metaUI_funnel(ratio, xlab = "Odds ratio", back = "OR"))
   expect_equal(as.numeric(gsub("−", "-", r$ticks$label)), exp(r$ticks$at), tolerance = 1e-8)
   expect_match(r$pooled_text, formatC(exp(as.numeric(ratio$b)), format = "f", digits = 2), fixed = TRUE)
   # Correlations fitted as Fisher z: labels are r.
-  z <- metaUI:::metaUI_funnel(metafor::rma(atanh(c(.1, .3, .2, .5)), c(.02, .03, .05, .01)), xlab = "Correlation r", back = "ZCOR")
+  z <- expect_no_warning(metaUI:::metaUI_funnel(metafor::rma(atanh(c(.1, .3, .2, .5)), c(.02, .03, .05, .01)), xlab = "Correlation r", back = "ZCOR"))
   expect_equal(as.numeric(gsub("−", "-", z$ticks$label)), tanh(z$ticks$at), tolerance = 1e-8)
   expect_match(z$ylab, "Fisher")
 })
@@ -364,7 +364,7 @@ test_that("the p-curve plot shows the observed and expected shares with their la
   skip_on_cran()
   data <- readRDS(test_path("fixtures", "pcurve-before.rds"))$cases$twelve$output$PlotData # as pcurve() returns it
   grDevices::png(tempfile(fileext = ".png"), width = 700, height = 400); on.exit(grDevices::dev.off(), add = TRUE)
-  res <- metaUI:::metaUI_pcurve_plot(data, metaUI:::metaUI_plot_colours())
+  res <- expect_no_warning(metaUI:::metaUI_pcurve_plot(data, metaUI:::metaUI_plot_colours()))
   expect_equal(unname(as.list(res$values)), unname(as.list(data[1:4])))
   expect_identical(res$labels$label, paste0(round(data[[2]]), "%"))
   expect_equal(nrow(res$labels), 5L)

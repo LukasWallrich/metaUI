@@ -431,7 +431,7 @@ metaUI_funnel <- function(fit, xlab, colours = metaUI_plot_colours(), width = NU
   se_ticks <- metaUI_funnel_ticks(se)
   ylab <- if (back) paste0("Standard error (", gsub("</?i>", "", scale$fit), ")") else "Standard error"
 
-  family <- metaUI_plot_font(colours)
+  family <- metaUI_device_font(metaUI_plot_font(colours))
   op <- graphics::par(mar = c(4.3, 4.9, 0.6, 1.1), bg = colours$background, fg = colours$slate, col.axis = colours$slate,
     col.lab = colours$ink, family = family, las = 1, mgp = c(3, .55, 0), tcl = -.3, xaxs = "i", yaxs = "i", xpd = FALSE)
   on.exit(graphics::par(op), add = TRUE)
@@ -489,6 +489,18 @@ metaUI_plot_font <- function(colours = NULL) {
   if (!is.null(colours$family)) colours$family else metaUI_plot_family()
 }
 
+# Windows GDI devices (windows(), base png()/bmp()/jpeg()/tiff()) only recognise their short
+# windowsFonts() aliases ("sans", "serif", "mono", "") and warn on system family names such as
+# "Arial" or "metaUI Sans". Non-ragg devices cannot resolve the ragg-only "metaUI Sans" alias.
+metaUI_device_font <- function(family) {
+  if (is.null(family) || !nzchar(family)) return("")
+  dev_name <- names(grDevices::dev.cur())[1L]
+  if (identical(.Platform$OS.type, "windows") && isTRUE(dev_name %in% c("windows", "png", "bmp", "jpeg", "tiff")))
+    return(if (family %in% c("sans", "serif", "mono")) family else "")
+  if (identical(family, "metaUI Sans") && !isTRUE(grepl("^agg_|^svglite", dev_name))) return("")
+  family
+}
+
 # Plots use the interface font where the graphics device can load it (ragg, on a server);
 # elsewhere, including webR, Arial or the device default stands in. The packages are named
 # through variables, so that static exports do not bundle them, and loaded at the first plot.
@@ -514,7 +526,7 @@ metaUI_plot_family <- local({
 })
 
 metaUI_base_par <- function(colours) {
-  list(family = metaUI_plot_font(colours), col = colours$ink, col.axis = colours$slate, col.lab = colours$ink, fg = colours$slate,
+  list(family = metaUI_device_font(metaUI_plot_font(colours)), col = colours$ink, col.axis = colours$slate, col.lab = colours$ink, fg = colours$slate,
        bg = colours$background, las = 1, mgp = c(2.7, .6, 0), tcl = -.25, cex = 1.08, cex.axis = 1, cex.lab = 1, font.lab = 1, bty = "n")
 }
 
@@ -662,7 +674,7 @@ metaUI_pcurve_plot <- function(data, colours, width = 700, height = 400) {
   ends <- c(observed = d$observed[5], power = d$power[5], flat = d$flat[5])
   placed <- ends
   for (name in names(sort(ends))[-1]) placed[name] <- max(ends[name], max(placed[ends <= ends[name] & names(ends) != name]) + step * 1.1)
-  family <- metaUI_plot_font(colours)
+  family <- metaUI_device_font(metaUI_plot_font(colours))
   # The margins leave about 92 pixels on the right for the curves' names (at 72 dpi, a line is 14.4 pixels).
   op <- graphics::par(mar = c(3.3, 4.9, 0.5, 6.4), bg = colours$background, fg = colours$slate, col.axis = colours$slate,
     col.lab = colours$ink, family = family, las = 1, mgp = c(3, .55, 0), tcl = -.3, xaxs = "i", yaxs = "i", xpd = FALSE)
@@ -1734,10 +1746,7 @@ metaUI_hist_base <- function(values, colours = metaUI_plot_colours(), bg = NA) {
   mar_b <- if (is.null(offset_ref)) 2.4 else 3.2
   mtext_line <- mar_l - 1.05
 
-  dev_name <- names(grDevices::dev.cur())[1L]
-  win_gdi <- identical(.Platform$OS.type, "windows") && isTRUE(dev_name %in% c("windows", "png", "bmp", "jpeg", "tiff"))
-  family <- metaUI_plot_font(colours)
-  hist_family <- if (!win_gdi && nzchar(family)) family else ""
+  hist_family <- metaUI_device_font(metaUI_plot_font(colours))
   op <- graphics::par(
     mar = c(mar_b, mar_l, 0.7, 0.6), bg = bg, fg = colours$ink,
     col.axis = colours$slate, col.lab = colours$ink,
@@ -3876,7 +3885,7 @@ metaUI_forest_draw <- function(layout) {
   cex_label <- metaUI_pt(if (layout$narrow) 10.5 else 11.5)
   cex_value <- metaUI_pt(if (layout$narrow) 10 else 11)
   cex_axis <- metaUI_pt(14)
-  op <- graphics::par(family = layout$family, bg = colours$background, fg = colours$slate, col.axis = colours$slate,
+  op <- graphics::par(family = metaUI_device_font(layout$family), bg = colours$background, fg = colours$slate, col.axis = colours$slate,
     col.lab = colours$ink, las = 1, xaxs = "i", yaxs = "i", xpd = FALSE, lheight = .9)
   on.exit(graphics::par(op), add = TRUE)
   # Margins fit the longest label and value, bounded to the device width so long labels never fail plot.new().
