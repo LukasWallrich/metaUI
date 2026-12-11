@@ -5,15 +5,17 @@
 tidyverse <- c("dplyr", "glue", "purrr", "stringr", "tibble", "tidyr")
 
 # Runs R code in a fresh R process (the session's libraries, no metaUI attached) and returns its value.
-# env: environment variables for the process, such as "LC_COLLATE=C".
+# env: named character vector of environment variables, such as c(LC_COLLATE = "C").
 run_clean <- function(code, env = character()) {
   out <- tempfile(fileext = ".rds"); script <- tempfile(fileext = ".R")
   on.exit(unlink(c(out, script)), add = TRUE)
   writeLines(c("value <- local({", code, "})", sprintf("saveRDS(value, %s)", deparse(out))), script)
-  old <- Sys.getenv(c("R_TESTS", "R_LIBS"), unset = NA)
+  vars <- unique(c("R_TESTS", "R_LIBS", names(env)))
+  old <- Sys.getenv(vars, unset = NA)
   Sys.unsetenv("R_TESTS"); Sys.setenv(R_LIBS = paste(.libPaths(), collapse = .Platform$path.sep))
+  if (length(env)) do.call(Sys.setenv, as.list(env))
   on.exit({ for (n in names(old)) if (is.na(old[[n]])) Sys.unsetenv(n) else do.call(Sys.setenv, as.list(old[n])) }, add = TRUE)
-  log <- suppressWarnings(system2(file.path(R.home("bin"), "Rscript"), c("--vanilla", script), env = env, stdout = TRUE, stderr = TRUE))
+  log <- suppressWarnings(system2(file.path(R.home("bin"), "Rscript"), c("--vanilla", script), stdout = TRUE, stderr = TRUE))
   if (!file.exists(out)) stop("Clean R process failed:\n", paste(log, collapse = "\n"))
   readRDS(out)
 }
@@ -523,7 +525,7 @@ test_that("datasets with bit64::integer64 columns fall back to full mode, load b
   d_max <- prepare_data(raw_max, "study", "d", variance = "vi", es_id = "eff", filters = c(big_f = "big_f"), direction = "positive")
   app_max <- build_fixture_app(d_max, "Int64MaxApp", models = metaui_default_models()[1:2, ], options = list(opening_results = FALSE))
   sp_max <- metaUI:::metaUI_slider_spec(d_max$metaUI__filter_big_f)
-  expect_true(is.finite(sp_max$min) && is.finite(sp_max$max) && sp_max$min < sp_max$max && sp_max$max >= 9223372036854775808)
+  expect_true(is.finite(sp_max$min) && is.finite(sp_max$max) && sp_max$min < sp_max$max && sp_max$max >= 2^63)
   env_max <- local_app(app_max)
   shiny::testServer(env_max$server, {
     expect_no_warning(session$setInputs(go = 1, metaUI__filter_big_f = c(sp_max$min, sp_max$max),
@@ -536,9 +538,10 @@ test_that("datasets with bit64::integer64 columns fall back to full mode, load b
     expect_identical(num_sum$Value[num_sum$Statistic == "Max"], "9223372036854775004")
   })
   # Histogram of clustered large integer64 values preserves all 5 distinct values in separate bins without warnings.
+  hist_cols <- utils::modifyList(env_max$metaUI_plot_colours(), list(family = ""))
   hist_png <- tempfile(fileext = ".png"); on.exit(unlink(hist_png), add = TRUE)
   grDevices::png(hist_png, width = 320, height = 180)
-  h_max <- tryCatch(expect_no_warning(env_max$metaUI_hist_base(d_max$metaUI__filter_big_f)), finally = grDevices::dev.off())
+  h_max <- tryCatch(expect_no_warning(env_max$metaUI_hist_base(d_max$metaUI__filter_big_f, colours = hist_cols)), finally = grDevices::dev.off())
   expect_identical(sum(h_max$counts), 5L)
   expect_identical(sum(h_max$counts > 0L), 5L)
   # Wide integer64 range preserves exact mean without overflow, equal rational means round identically,
@@ -551,7 +554,7 @@ test_that("datasets with bit64::integer64 columns fall back to full mode, load b
   expect_match(eq_b$Value[eq_b$Statistic == "Mean (SD)"], "^0\\.08 \\(")
   for (pair in list(c("9007199254740991", "9007199254740992"), c("9007199254740992", "9007199254740993"))) {
     grDevices::png(hist_png, width = 320, height = 180)
-    h_pair <- tryCatch(expect_no_warning(env_max$metaUI_hist_base(bit64::as.integer64(pair))),
+    h_pair <- tryCatch(expect_no_warning(env_max$metaUI_hist_base(bit64::as.integer64(pair), colours = hist_cols)),
       finally = grDevices::dev.off())
     expect_identical(sum(h_pair$counts), 2L)
     expect_identical(sum(h_pair$counts > 0L), 2L)
@@ -603,8 +606,8 @@ test_that("datasets with bit64::integer64 columns fall back to full mode, load b
   sp_top <- metaUI:::metaUI_slider_spec(d_top$metaUI__filter_big_f)
   sp_other <- metaUI:::metaUI_slider_spec(d_top$metaUI__filter_other_f)
   sp_single <- metaUI:::metaUI_slider_spec(bit64::as.integer64(rep("9223372036854775807", 3L)))
-  expect_true(sp_top$min < sp_top$max && sp_top$max >= 9223372036854775808)
-  expect_true(sp_single$min < sp_single$max && sp_single$max >= 9223372036854775808)
+  expect_true(sp_top$min < sp_top$max && sp_top$max >= 2^63)
+  expect_true(sp_single$min < sp_single$max && sp_single$max >= 2^63)
   env_top <- local_app(app_top)
   shiny::testServer(env_top$server, {
     expect_no_warning(session$setInputs(go = 1,
@@ -617,14 +620,26 @@ test_that("datasets with bit64::integer64 columns fall back to full mode, load b
     fit_top <- env_top$metaUI_fit_models(df_filtered(), env_top$models_to_run, 0.6, "unweighted", 95)$table
     expect_identical(fit_top$status, c("ok", "ok"))
   })
+  # Sample table renders cleanly when study IDs themselves are integer64 (bit64 order() rejects method = "radix").
+  raw_st <- raw64
+  raw_st$study <- bit64::as.integer64(c("9007199254740993", "42", "100", "200", "300", "9007199254740992"))
+  d_st <- prepare_data(raw_st, "study", "d", variance = "vi", es_id = "eff", direction = "positive")
+  app_st <- build_fixture_app(d_st, "Int64StudyApp", models = metaui_default_models()[1:2, ], options = list(opening_results = FALSE))
+  env_st <- local_app(app_st)
+  shiny::testServer(env_st$server, {
+    session$setInputs(go = 1, outliers_z_scores = c(-10, 10), sample_view = "effects")
+    expect_no_error(output$sample_table)
+    session$setInputs(sample_view = "studies")
+    expect_no_error(output$sample_table)
+  })
   # Rebuilding from saved dataset.rds in a fresh R process (bit64 initially unloaded, LC_COLLATE=C) emits valid UI bounds.
   rebuilt_dir <- tempfile("rebuilt64"); on.exit(unlink(rebuilt_dir, recursive = TRUE), add = TRUE)
   pkg_dir <- find.package("metaUI")
   load_cmd <- if (file.exists(file.path(pkg_dir, "Meta", "package.rds"))) 'library(metaUI)' else sprintf('pkgload::load_all(%s, quiet = TRUE)', deparse(pkg_dir))
-  rebuilt_ui <- run_clean(c(load_cmd,
+  rebuilt_ui <- run_clean(c('invisible(Sys.setlocale("LC_COLLATE", "C"))', load_cmd,
     sprintf('ds <- readRDS(%s)', deparse(file.path(app64, "dataset.rds"))),
     sprintf('suppressMessages(generate_shiny(ds, "Rebuilt64", models = metaui_default_models()[1:2, ], options = list(opening_results = FALSE), save_to_folder = %s, launch_app = FALSE))', deparse(rebuilt_dir)),
-    sprintf('paste(readLines(%s), collapse = "\\n")', deparse(file.path(rebuilt_dir, "ui.R")))), env = "LC_COLLATE=C")
+    sprintf('paste(readLines(%s), collapse = "\\n")', deparse(file.path(rebuilt_dir, "ui.R")))), env = c(LC_COLLATE = "C"))
   expect_match(rebuilt_ui, "min = 9007199254740992", fixed = TRUE)
   expect_match(rebuilt_ui, "max = 9007199254741000", fixed = TRUE)
 })

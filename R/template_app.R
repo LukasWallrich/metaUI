@@ -1870,7 +1870,7 @@ glue_string <- ('
         `Effect size` = metaUI_show(df$metaUI__effect_size, df), metaUI__pvalue = fmt_p(df$metaUI__pvalue, include_equal = FALSE)),
       stats::setNames(lapply(filter_cols, function(col) df[[col]]), sub("^metaUI__filter_", "", filter_cols)),
       if ("metaUI__url" %in% names(df)) list(URL = df$metaUI__url)), check.names = FALSE, stringsAsFactors = FALSE)
-    out <- out[order(out$Study, method = "radix"), , drop = FALSE]
+    out <- out[if (inherits(out$Study, "integer64")) order(out$Study) else order(out$Study, method = "radix"), , drop = FALSE]
     rownames(out) <- NULL
 
     # Study labels that already name their source make the Source column a repeat.

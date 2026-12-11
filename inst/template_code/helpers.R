@@ -2,11 +2,11 @@
 
 metaUI_in_range <- function(value, bounds) {
   if (inherits(value, "integer64")) {
-    in_lo <- if (bounds[1] >= 9223372036854775808) rep(FALSE, length(value))
-      else if (bounds[1] <= -9223372036854775808) rep(TRUE, length(value))
+    in_lo <- if (bounds[1] >= 2^63) rep(FALSE, length(value))
+      else if (bounds[1] <= -2^63) rep(TRUE, length(value))
       else value >= ceiling(bounds[1])
-    in_hi <- if (bounds[2] >= 9223372036854775808) rep(TRUE, length(value))
-      else if (bounds[2] <= -9223372036854775808) rep(FALSE, length(value))
+    in_hi <- if (bounds[2] >= 2^63) rep(TRUE, length(value))
+      else if (bounds[2] <= -2^63) rep(FALSE, length(value))
       else value <= floor(bounds[2])
     return(in_lo & in_hi)
   }
@@ -22,10 +22,10 @@ metaUI_slider_spec <- function(x, integer = NULL) {
   if (is.null(integer)) integer <- all(x == round(x))
   lo <- min(x); hi <- max(x)
   gt_b <- function(a, b) if (inherits(b, "integer64")) {
-    if (a >= 9223372036854775808) TRUE else if (a <= -9223372036854775808) FALSE else isTRUE(suppressWarnings(a > b))
+    if (a >= 2^63) TRUE else if (a <= -2^63) FALSE else isTRUE(suppressWarnings(a > b))
   } else isTRUE(a > b)
   lt_b <- function(a, b) if (inherits(b, "integer64")) {
-    if (a >= 9223372036854775808) FALSE else if (a <= -9223372036854775808) TRUE else isTRUE(suppressWarnings(a < b))
+    if (a >= 2^63) FALSE else if (a <= -2^63) TRUE else isTRUE(suppressWarnings(a < b))
   } else isTRUE(a < b)
   if (lo == hi) {
     lo_num <- suppressWarnings(as.numeric(lo))
