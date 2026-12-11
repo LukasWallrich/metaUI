@@ -915,8 +915,12 @@ glue_string <- ('
     }
     df <- bg_state$df
     if (is.null(df) || !nrow(df)) { bg_cancel(clear_parts = TRUE); return(invisible(NULL)) }
-    if (!is.null(attr(fit_cached, "peek")(df, models_to_run, correlation_dependent, aggregation_method[1]))) {
-      bg_cancel(clear_parts = FALSE)
+    cached_hit <- attr(fit_cached, "peek")(df, models_to_run, correlation_dependent, aggregation_method[1])
+    if (!is.null(cached_hit)) {
+      bg_cancel(clear_parts = TRUE)
+      bg_state$latest <- list(df = df, result = cached_hit)
+      bg_part_tick(isolate(bg_part_tick()) + 1L)
+      fit_status_state(list(df = df, status = "done", precomputed = isTRUE(cached_hit$precomputed), cache_hit = TRUE, seconds = cached_hit$calculation_seconds))
       return(invisible(NULL))
     }
     h <- metaUI_bg_harvest(bg_state$proc, nrow(models_to_run), bg_state$parts)
@@ -993,8 +997,12 @@ glue_string <- ('
     if (isTRUE(session$isClosed()) || !isTRUE(bg_state$active) || !identical(bg_state$gen, gen)) return(invisible(NULL))
     df <- bg_state$df
     if (is.null(df) || !nrow(df)) { bg_state$active <- FALSE; return(invisible(NULL)) }
-    if (!is.null(attr(fit_cached, "peek")(df, models_to_run, correlation_dependent, aggregation_method[1]))) {
+    cached_hit <- attr(fit_cached, "peek")(df, models_to_run, correlation_dependent, aggregation_method[1])
+    if (!is.null(cached_hit)) {
       bg_state$active <- FALSE
+      bg_state$latest <- list(df = df, result = cached_hit)
+      bg_part_tick(isolate(bg_part_tick()) + 1L)
+      fit_status_state(list(df = df, status = "done", precomputed = isTRUE(cached_hit$precomputed), cache_hit = TRUE, seconds = cached_hit$calculation_seconds))
       return(invisible(NULL))
     }
     step_outcome <- tryCatch({

@@ -425,3 +425,74 @@ test_that("Bayesian mode accepts model tables with extra columns", {
   expect_true(inherits(env$models_to_run, "metaui_models"))
   expect_true("Bayesian normal-normal model" %in% env$models_to_run$name)
 })
+
+test_that("metaUI_restore_columns preserves distinct numeric-epsilon and separator-containing IDs", {
+  full <- data.frame(
+    metaUI__study_id = c("S1", "S1", "a\rb", "a"),
+    metaUI__effect_id = c("1", "2", "c", "b\rc"),
+    metaUI__effect_size = c(0.1, 0.2, 0.3, 0.4),
+    author_tag = c("first", "second", "third", "fourth"),
+    stringsAsFactors = FALSE
+  )
+  df_sub <- full[c(4L, 3L), c("metaUI__study_id", "metaUI__effect_id", "metaUI__effect_size")]
+  restored <- metaUI:::metaUI_restore_columns(df_sub, full)
+  expect_identical(restored$author_tag, c("fourth", "third"))
+  full_num <- data.frame(
+    metaUI__study_id = c(1, 1),
+    metaUI__effect_id = c(1, 1 + .Machine$double.eps),
+    metaUI__effect_size = c(0.1, 0.2),
+    author_tag = c("eps0", "eps1"),
+    stringsAsFactors = FALSE
+  )
+  restored_num <- metaUI:::metaUI_restore_columns(full_num[2L, 1:3, drop = FALSE], full_num)
+  expect_identical(restored_num$author_tag, "eps1")
+})
+
+test_that("slim background worker runs without dplyr, shared-cache hit wakes bg_poll, and slim arg does not fail", {
+  skip_on_cran(); skip_without_app_packages()
+  d <- slim_fixture()
+  app <- build_fixture_app(d, "SlimBgApp", models = metaui_default_models()[1:2, ],
+    options = list(opening_results = FALSE), slim = TRUE)
+  env <- local_app(app)
+  # Behavioral check: when a shared cache hit arrives while bg_poll() is running, bg_part_tick() increments
+  # and fit_status_state() marks the fit done so a waiting Summary output wakes immediately.
+  srv_fn <- source(file.path(app, "server.R"), local = new.env(parent = env))$value
+  old_wd <- setwd(app)
+  tryCatch(shiny::testServer(srv_fn, {
+    df_now <- env$metaUI__df
+    res_fake <- env$metaUI_fit_models(df_now, env$models_to_run, 0.6, "unweighted", 95)
+    attr(fit_cached, "put")(df_now, env$models_to_run, 0.6, "unweighted", res_fake)
+    bg_state$active <- TRUE
+    bg_state$gen <- 42L
+    bg_state$df <- df_now
+    bg_state$proc <- list(dir = tempfile("fakebg"), pid = NULL)
+    tick_before <- isolate(bg_part_tick())
+    bg_poll(42L)
+    expect_gt(isolate(bg_part_tick()), tick_before)
+    expect_identical(isolate(fit_status_state())$status, "done")
+    expect_true(isTRUE(isolate(fit_status_state())$cache_hit))
+    expect_false(isTRUE(bg_state$active))
+  }), finally = setwd(old_wd))
+  # Worker subprocess must complete built-in models without dplyr on slim deployments.
+  if (.Platform$OS.type == "unix") {
+    no_dplyr_lib <- tempfile("nodplyr_lib"); dir.create(no_dplyr_lib); on.exit(unlink(no_dplyr_lib, recursive = TRUE), add = TRUE)
+    for (lp in .libPaths()) {
+      for (p in list.files(lp, full.names = TRUE)) {
+        bn <- basename(p)
+        if (bn != "dplyr" && !file.exists(file.path(no_dplyr_lib, bn))) file.symlink(p, file.path(no_dplyr_lib, bn))
+      }
+    }
+    old_lp <- .libPaths()
+    on.exit(.libPaths(old_lp), add = TRUE)
+    .libPaths(no_dplyr_lib)
+    proc <- env$metaUI_bg_spawn(env$metaUI__df, env$models_to_run, 0.6, "unweighted", 95,
+      order_idx = seq_len(nrow(env$models_to_run)), app_dir = app)
+    .libPaths(old_lp)
+    on.exit(env$metaUI_bg_stop(proc, remove_dir = TRUE), add = TRUE)
+    deadline <- proc.time()[["elapsed"]] + 60
+    while (!file.exists(file.path(proc$dir, "done.txt")) && !file.exists(file.path(proc$dir, "error.rds")) &&
+           proc.time()[["elapsed"]] < deadline) Sys.sleep(0.1)
+    expect_false(file.exists(file.path(proc$dir, "error.rds")))
+    expect_true(file.exists(file.path(proc$dir, "done.txt")))
+  }
+})

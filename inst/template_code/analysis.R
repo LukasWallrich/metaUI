@@ -3019,13 +3019,15 @@ metaUI_bg_spawn <- function(df, models, correlation = .6, aggregation = "unweigh
     '    if (!grepl("emscripten", R.version$os) && requireNamespace(blas_control, quietly = TRUE)) {',
     '      try(getExportedValue(blas_control, "blas_set_num_threads")(1L), silent = TRUE)',
     '    }',
-    '    suppressPackageStartupMessages({ library(dplyr); library(shiny) })',
+    '    suppressPackageStartupMessages(library(shiny))',
     '    work_env <- new.env(parent = globalenv())',
     '    for (fn in c("helpers.R", "analysis.R", "dmetar_contributions.R")) {',
     '      if (file.exists(fn)) source(fn, local = work_env)',
     '    }',
+    '    slim_worker <- isTRUE(work_env$metaUI_models_builtin_only(job$models))',
+    '    if (!slim_worker) { dplyr_pkg <- "dplyr"; suppressPackageStartupMessages(library(dplyr_pkg, character.only = TRUE)) }',
     '    if (file.exists(cancel_path)) return(invisible(NULL))',
-    '    ctx <- work_env$metaUI_fit_prepare(job$df, job$correlation, job$aggregation, slim_agg = work_env$metaUI_models_builtin_only(job$models))',
+    '    ctx <- work_env$metaUI_fit_prepare(job$df, job$correlation, job$aggregation, slim_agg = slim_worker)',
     '    todo <- setdiff(job$order_idx, job$done_idx)',
     '    for (i in todo) {',
     '      if (file.exists(cancel_path)) return(invisible(NULL))',
@@ -3306,7 +3308,19 @@ metaUI_app_data <- function(full, slim = TRUE) {
 metaUI_restore_columns <- function(df, full) {
   missing <- setdiff(names(full), names(df))
   if (!length(missing)) return(df)
-  id <- function(x) paste(as.character(x$metaUI__study_id), as.character(x$metaUI__effect_id), sep = "\r")
+  key_part <- function(v) {
+    if (is.numeric(v)) {
+      out <- sprintf("n:%a", as.double(v))
+      out[is.na(v)] <- "n:NA"
+      out
+    } else {
+      s <- as.character(v)
+      out <- paste0("c:", nchar(s, type = "bytes"), ":", s)
+      out[is.na(s)] <- "c:NA"
+      out
+    }
+  }
+  id <- function(x) paste0(key_part(x$metaUI__study_id), "|", key_part(x$metaUI__effect_id))
   rows <- match(id(df), id(full))
   if (anyNA(rows)) stop("Selected rows are missing from the dataset.", call. = FALSE)
   out <- df[c(names(full)[names(full) %in% names(df)], setdiff(names(df), names(full)))]
@@ -3802,7 +3816,7 @@ metaUI_forest_draw <- function(layout) {
     too_wide <- graphics::strwidth(labels, units = "inches", cex = cex_label) > max_label_in
     if (any(too_wide, na.rm = TRUE)) {
       labels[too_wide] <- vapply(labels[too_wide], function(lbl) {
-        paste(metaUI_wrap_label_in(lbl, max_label_in, cex = cex_label, max_lines = 2L), collapse = "\n")
+        metaUI_wrap_label_in(lbl, max_label_in, cex = cex_label, max_lines = 1L)
       }, character(1), USE.NAMES = FALSE)
     }
   }
