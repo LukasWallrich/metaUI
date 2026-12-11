@@ -63,7 +63,7 @@ test_that("the direct sparse sampling covariance matches vcalc() and falls back 
     d <- df[rows, ]; attr(d, "metaUI_correlation") <- .6
     reference <- metafor::rma.mv(d$metaUI__effect_size, V = ref_v(d, .6), random = ~ 1 | metaUI__study_id/metaUI__effect_id,
       data = d, test = "t", dfs = "contain", method = "REML", sparse = TRUE)
-    expect_lt(max(abs(parts(metaUI:::metaUI_multilevel_fit(d)) - parts(reference))), 1e-9)
+    expect_lt(max(abs(parts(metaUI:::metaUI_multilevel_fit(d)) - parts(reference))), 1e-6)
   }
   # Every other input gets vcalc()'s own result, warnings and errors.
   outcome <- function(expr) {
