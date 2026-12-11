@@ -3319,7 +3319,7 @@ metaUI_double_zero_text <- function(built) {
 metaUI_int64_to_char <- function(x) {
   n <- length(x)
   if (!n) return(character())
-  raws <- matrix(as.integer(writeBin(unclass(as.double(x)), raw(), size = 8L, endian = .Platform$endian)), nrow = 8L)
+  raws <- matrix(as.integer(writeBin(unclass(x), raw(), size = 8L, endian = .Platform$endian)), nrow = 8L)
   if (.Platform$endian == "big") raws <- raws[8:1, , drop = FALSE]
   vapply(seq_len(n), function(j) {
     b <- raws[, j]
