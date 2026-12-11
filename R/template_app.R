@@ -632,6 +632,7 @@ glue_string <- ('
 
     source_df <- df
     available_rows <- nrow(df)
+    source_rows <- seq_len(available_rows)
     counts <- list()
     <FILTER>
     for (i in filters) {
@@ -644,6 +645,7 @@ glue_string <- ('
         keep <- df[[i$col]] %in% input[[i$id]]
       }
       df <- df[keep, , drop = FALSE]
+      source_rows <- source_rows[keep]
       counts[[i$id]] <- before - nrow(df)
     }
     </FILTER>
@@ -651,10 +653,13 @@ glue_string <- ('
     metaUI_validate_prepared(df)
     # Filter by zscore
     before <- nrow(df)
-    df <- df[df$metaUI__es_z >= input$outliers_z_scores[1] & df$metaUI__es_z <= input$outliers_z_scores[2], ]
+    z_keep <- df$metaUI__es_z >= input$outliers_z_scores[1] & df$metaUI__es_z <= input$outliers_z_scores[2]
+    df <- df[z_keep, , drop = FALSE]
+    source_rows <- source_rows[z_keep]
     counts$outliers_z_scores <- before - nrow(df)
     if (length(metaUI_computation_specs(metaUI__df))) df <- metaUI_select_computation(df,
       if (is.null(input$computation)) "primary" else input$computation, contract = source_df)
+    attr(df, "metaUI_source_rows") <- source_rows
     attr(df, "metaUI_author_es_label") <- metaUI_has_author_es_label(source_df)
     # The published data, never an upload: only its fits may be shared with other sessions.
     attr(df, "metaUI_is_builtin") <- is.null(state_values$uploaded_data) && isTRUE(attr(source_df, "metaUI_is_builtin"))

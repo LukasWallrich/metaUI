@@ -394,6 +394,7 @@ test_that("forest PNG wraps long study labels within the device width instead of
   skip_on_cran()
   f <- forest_fixture(); rows <- f$rows
   rows$label[rows$kind == "Selected effect"][1] <- paste(rep("VeryLongStudyAuthorName", 12), collapse = " ")
+  rows$label[rows$kind == "Selected effect"][2] <- "Short\nSecondLine"
   layout <- metaUI:::metaUI_forest_plot(rows, "SMD", primary_model = "Random-Effects Multilevel Model")
   png <- tempfile(fileext = ".png"); on.exit(unlink(png), add = TRUE)
   expect_no_error(metaUI:::metaUI_forest_png_write(png, layout, width = 10, height = 4, res = 120))
@@ -426,7 +427,7 @@ test_that("Bayesian mode accepts model tables with extra columns", {
   expect_true("Bayesian normal-normal model" %in% env$models_to_run$name)
 })
 
-test_that("metaUI_restore_columns preserves distinct numeric-epsilon and separator-containing IDs", {
+test_that("metaUI_restore_columns preserves distinct IDs (epsilon, separator, POSIXct DST, integer64), matrices, and 0-row selections", {
   full <- data.frame(
     metaUI__study_id = c("S1", "S1", "a\rb", "a"),
     metaUI__effect_id = c("1", "2", "c", "b\rc"),
@@ -434,26 +435,45 @@ test_that("metaUI_restore_columns preserves distinct numeric-epsilon and separat
     author_tag = c("first", "second", "third", "fourth"),
     stringsAsFactors = FALSE
   )
+  full$author_mat <- matrix(c(1, 2, 3, 4, 10, 20, 30, 40), nrow = 4L, ncol = 2L)
   df_sub <- full[c(4L, 3L), c("metaUI__study_id", "metaUI__effect_id", "metaUI__effect_size")]
   restored <- metaUI:::metaUI_restore_columns(df_sub, full)
   expect_identical(restored$author_tag, c("fourth", "third"))
-  full_num <- data.frame(
-    metaUI__study_id = c(1, 1),
-    metaUI__effect_id = c(1, 1 + .Machine$double.eps),
-    metaUI__effect_size = c(0.1, 0.2),
-    author_tag = c("eps0", "eps1"),
-    stringsAsFactors = FALSE
+  expect_true(is.matrix(restored$author_mat))
+  expect_identical(restored$author_mat[1L, ], c(4, 40))
+  # 0-row selection keeps every column and matrix dimensions without throwing.
+  empty_res <- metaUI:::metaUI_restore_columns(df_sub[0L, , drop = FALSE], full)
+  expect_identical(nrow(empty_res), 0L)
+  expect_identical(names(empty_res), names(full))
+  expect_true(is.matrix(empty_res$author_mat) && ncol(empty_res$author_mat) == 2L)
+  # POSIXct DST-ambiguous IDs and numeric double-epsilon IDs (both via slim_df row index and direct fallback).
+  t1 <- as.POSIXct("2024-10-27 00:30:00", tz = "UTC")
+  t2 <- t1 + 3600
+  attr(t1, "tzone") <- "Europe/London"; attr(t2, "tzone") <- "Europe/London"
+  full_dst <- data.frame(
+    metaUI__study_id = c("S1", "S1"), metaUI__effect_id = c(t1, t2),
+    metaUI__effect_size = c(0.1, 0.2), note = c("bst", "gmt"), stringsAsFactors = FALSE
   )
-  restored_num <- metaUI:::metaUI_restore_columns(full_num[2L, 1:3, drop = FALSE], full_num)
-  expect_identical(restored_num$author_tag, "eps1")
+  slim_dst <- metaUI:::metaUI_app_data(full_dst, slim = TRUE)
+  sub_dst <- slim_dst$data[2L, , drop = FALSE]
+  attr(sub_dst, "metaUI_source_rows") <- 2L
+  expect_identical(metaUI:::metaUI_restore_columns(sub_dst, slim_dst$full)$note, "gmt")
+  expect_identical(metaUI:::metaUI_restore_columns(full_dst[2L, 1:3, drop = FALSE], full_dst)$note, "gmt")
+  full_num <- data.frame(
+    metaUI__study_id = c(1, 1), metaUI__effect_id = c(1, 1 + .Machine$double.eps),
+    metaUI__effect_size = c(0.1, 0.2), author_tag = c("eps0", "eps1"), stringsAsFactors = FALSE
+  )
+  expect_identical(metaUI:::metaUI_restore_columns(full_num[2L, 1:3, drop = FALSE], full_num)$author_tag, "eps1")
 })
 
 test_that("slim background worker runs without dplyr, shared-cache hit wakes bg_poll, and slim arg does not fail", {
   skip_on_cran(); skip_without_app_packages()
   d <- slim_fixture()
   app <- build_fixture_app(d, "SlimBgApp", models = metaui_default_models()[1:2, ],
+    bayesian = list(enabled = TRUE, tau_scale = 0.5),
     options = list(opening_results = FALSE), slim = TRUE)
   env <- local_app(app)
+  expect_true(env$metaUI_models_builtin_only(env$models_to_run))
   # Behavioral check: when a shared cache hit arrives while bg_poll() is running, bg_part_tick() increments
   # and fit_status_state() marks the fit done so a waiting Summary output wakes immediately.
   srv_fn <- source(file.path(app, "server.R"), local = new.env(parent = env))$value
@@ -473,7 +493,7 @@ test_that("slim background worker runs without dplyr, shared-cache hit wakes bg_
     expect_true(isTRUE(isolate(fit_status_state())$cache_hit))
     expect_false(isTRUE(bg_state$active))
   }), finally = setwd(old_wd))
-  # Worker subprocess must complete built-in models without loading dplyr (shadowed with a broken stub ahead of all libs).
+  # Worker subprocess must complete built-in models (even when Bayesian row is present) without loading dplyr.
   no_dplyr_lib <- tempfile("nodplyr_lib")
   dir.create(file.path(no_dplyr_lib, "dplyr"), recursive = TRUE)
   on.exit(unlink(no_dplyr_lib, recursive = TRUE), add = TRUE)
@@ -488,7 +508,7 @@ test_that("slim background worker runs without dplyr, shared-cache hit wakes bg_
   expect_true(any(grepl("not a valid installed package", chk, fixed = TRUE)))
   .libPaths(shadow_lp)
   proc <- env$metaUI_bg_spawn(env$metaUI__df, env$models_to_run, 0.6, "unweighted", 95,
-    order_idx = seq_len(nrow(env$models_to_run)), app_dir = app)
+    order_idx = env$metaUI_bg_builtin_indices(env$models_to_run), app_dir = app)
   .libPaths(old_lp)
   on.exit(env$metaUI_bg_stop(proc, remove_dir = TRUE), add = TRUE)
   deadline <- proc.time()[["elapsed"]] + 60

@@ -2060,10 +2060,32 @@ metaUI_rve_ce <- function(y, v, study, rho = .6, X = matrix(1, length(y), 1, dim
     small = TRUE, ml = stats::as.formula("y ~ 1", env = baseenv()), labels = colnames(X)), class = c("metaUI_rve", "robu"))
 }
 
+# Whether a single model row is an unchanged built-in Bayesian specification (metaUI_bayesian_spec()).
+metaUI_is_builtin_bayesian <- function(spec) {
+  if (!isTRUE(spec$aggregated[1])) return(FALSE)
+  parsed <- metaUI_bg_parse_expr(spec$code[1])
+  if (is.null(parsed) || !is.call(parsed$expr) || !identical(parsed$expr[[1L]], as.name("metaUI_bayesian_fit"))) return(FALSE)
+  args <- as.list(parsed$expr)[-1L]
+  if (!length(args) || !identical(args[[1L]], as.name("df"))) return(FALSE)
+  named <- args[-1L]
+  if (!length(named) || is.null(names(named)) || !all(names(named) %in% c("tau_scale", "max_studies")) || !"tau_scale" %in% names(named))
+    return(FALSE)
+  if (!all(vapply(named, function(v) is.numeric(v) && length(v) == 1L && is.finite(v), logical(1)))) return(FALSE)
+  bay_ex <- c(es = "mod$qposterior(mu.p = 0.5)", LCL = "mod$qposterior(mu.p = 0.025)", UCL = "mod$qposterior(mu.p = 0.975)",
+    k = "length(mod$y)", LCL90 = "mod$qposterior(mu.p = 0.05)", UCL90 = "mod$qposterior(mu.p = 0.95)")
+  for (f in names(bay_ex)) {
+    actual <- if (f %in% names(spec)) metaUI_bg_parse_expr(spec[[f]][1]) else NULL
+    if (f %in% c("LCL90", "UCL90") && is.null(actual)) next
+    if (!identical(actual, metaUI_bg_parse_expr(bay_ex[[f]]))) return(FALSE)
+  }
+  TRUE
+}
+
 # Whether every row in a models table is an unchanged built-in specification.
 metaUI_models_builtin_only <- function(models) {
-  is.data.frame(models) && nrow(models) > 0L &&
-    length(metaUI_bg_builtin_indices(models)) == nrow(models)
+  if (!is.data.frame(models) || !nrow(models)) return(FALSE)
+  rest <- setdiff(seq_len(nrow(models)), metaUI_bg_builtin_indices(models))
+  !length(rest) || all(vapply(rest, function(i) metaUI_is_builtin_bayesian(models[i, , drop = FALSE]), logical(1)))
 }
 
 # Compact hash of a prepared selection for session cache keys, avoiding retaining full
@@ -2073,6 +2095,7 @@ metaUI_df_hash <- function(df, all_cols = FALSE) {
   if (is.character(df) && length(df) == 1L) return(df)
   if (isTRUE(all_cols)) {
     attr(df, "metaUI_source_data") <- NULL
+    attr(df, "metaUI_source_rows") <- NULL
     return(rlang::hash(list(all_cols = TRUE, df = df)))
   }
   core_cols <- intersect(c("metaUI__study_id", "metaUI__effect_id", "metaUI__effect_size",
@@ -3021,14 +3044,14 @@ metaUI_bg_spawn <- function(df, models, correlation = .6, aggregation = "unweigh
     '    }',
     '    suppressPackageStartupMessages(library(shiny))',
     '    work_env <- new.env(parent = globalenv())',
-    '    for (fn in c("helpers.R", "analysis.R", "dmetar_contributions.R")) {',
+    '    for (fn in c("helpers.R", "analysis.R", "bayesian.R", "dmetar_contributions.R")) {',
     '      if (file.exists(fn)) source(fn, local = work_env)',
     '    }',
-    '    slim_worker <- isTRUE(work_env$metaUI_models_builtin_only(job$models))',
+    '    todo <- setdiff(job$order_idx, job$done_idx)',
+    '    slim_worker <- !length(todo) || isTRUE(work_env$metaUI_models_builtin_only(job$models[todo, , drop = FALSE]))',
     '    if (!slim_worker) { dplyr_pkg <- "dplyr"; suppressPackageStartupMessages(library(dplyr_pkg, character.only = TRUE)) }',
     '    if (file.exists(cancel_path)) return(invisible(NULL))',
     '    ctx <- work_env$metaUI_fit_prepare(job$df, job$correlation, job$aggregation, slim_agg = slim_worker)',
-    '    todo <- setdiff(job$order_idx, job$done_idx)',
     '    for (i in todo) {',
     '      if (file.exists(cancel_path)) return(invisible(NULL))',
     '      t0 <- proc.time()[["elapsed"]]',
@@ -3303,30 +3326,47 @@ metaUI_app_data <- function(full, slim = TRUE) {
 }
 
 # Selected rows (`df`) with every column of the authors' data, in the order of `full`: the rows are
-# matched by study and effect ID, and the analysed (metaUI__) columns are those of `df`, which may hold
-# another effect-size computation. Returns `df` unchanged when it already has every column.
+# matched by original row index when carried by `df_reactive` (or exact study and effect ID otherwise),
+# and the analysed (metaUI__) columns are those of `df`, which may hold another effect-size computation.
+# Returns `df` unchanged when it already has every column.
 metaUI_restore_columns <- function(df, full) {
   missing <- setdiff(names(full), names(df))
   if (!length(missing)) return(df)
-  key_part <- function(v) {
-    if (is.numeric(v)) {
-      out <- sprintf("n:%a", as.double(v))
-      out[is.na(v)] <- "n:NA"
-      out
-    } else {
-      s <- as.character(v)
-      out <- paste0("c:", nchar(s, type = "bytes"), ":", s)
-      out[is.na(s)] <- "c:NA"
-      out
+  src_rows <- attr(df, "metaUI_source_rows")
+  if (!nrow(df)) {
+    rows <- integer()
+  } else if (is.integer(src_rows) && length(src_rows) == nrow(df) && !anyNA(src_rows) && all(src_rows >= 1L & src_rows <= nrow(full))) {
+    rows <- src_rows
+  } else {
+    key_part <- function(v) {
+      if (inherits(v, "POSIXt")) {
+        out <- sprintf("t:%a", as.double(as.POSIXct(v)))
+        out[is.na(v)] <- "t:NA"
+        out
+      } else if (inherits(v, "integer64")) {
+        s <- as.character(v)
+        out <- paste0("i64:", s)
+        out[is.na(s)] <- "i64:NA"
+        out
+      } else if (is.numeric(v)) {
+        out <- sprintf("n:%a", as.double(v))
+        out[is.na(v)] <- "n:NA"
+        out
+      } else {
+        s <- as.character(v)
+        out <- paste0("c:", nchar(s, type = "bytes"), ":", s)
+        out[is.na(s)] <- "c:NA"
+        out
+      }
     }
+    id <- function(x) paste0(key_part(x$metaUI__study_id), "|", key_part(x$metaUI__effect_id))
+    rows <- match(id(df), id(full))
+    if (anyNA(rows)) stop("Selected rows are missing from the dataset.", call. = FALSE)
   }
-  id <- function(x) paste0(key_part(x$metaUI__study_id), "|", key_part(x$metaUI__effect_id))
-  rows <- match(id(df), id(full))
-  if (anyNA(rows)) stop("Selected rows are missing from the dataset.", call. = FALSE)
-  out <- df[c(names(full)[names(full) %in% names(df)], setdiff(names(df), names(full)))]
-  for (col in missing) out[[col]] <- full[[col]][rows]
+  out <- full[rows, , drop = FALSE]
+  for (col in names(df)) out[[col]] <- df[[col]]
   out <- out[c(names(full), setdiff(names(df), names(full)))]
-  extra <- setdiff(names(attributes(df)), c("names", "row.names", "class"))
+  extra <- setdiff(names(attributes(df)), c("names", "row.names", "class", "metaUI_source_rows"))
   attributes(out)[extra] <- attributes(df)[extra]
   out
 }
@@ -3811,7 +3851,7 @@ metaUI_forest_draw <- function(layout) {
   value_in <- max(c(.3, graphics::strwidth(layout$values, units = "inches", cex = cex_value)), na.rm = TRUE)
   if (is.finite(dev_w) && dev_w > 0) value_in <- min(value_in, max(.3, dev_w * .35))
   max_label_in <- if (is.finite(dev_w) && dev_w > 0) max(.5, dev_w - value_in - .45 - max(1.5, dev_w * .25)) else Inf
-  labels <- as.character(rows$label)
+  labels <- if (isTRUE(layout$narrow)) as.character(rows$label) else gsub("[\r\n]+", " ", as.character(rows$label))
   if (is.finite(max_label_in)) {
     too_wide <- graphics::strwidth(labels, units = "inches", cex = cex_label) > max_label_in
     if (any(too_wide, na.rm = TRUE)) {
