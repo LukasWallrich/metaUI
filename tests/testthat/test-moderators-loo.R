@@ -405,6 +405,9 @@ test_that("heterogeneity and LOO fall back cleanly when custom models omit prima
     loo <- loo_source()
     expect_null(loo$error)
     expect_equal(loo$model, "Random-Effects Multilevel Model")
+    expect_null(loo$refit)
+    expect_false(loo_result()$pending)
+    expect_false(any(loo_result()$table$exact))
     session$setInputs(metaui_tabs = "Summary")
     tbl <- estimatesfiltered()
     expect_equal(tbl$Model, "Aggregated FE")
@@ -477,6 +480,14 @@ test_that("background subprocess worker orders models, harvests parts cleanly, a
   expect_true(file.exists(file.path(proc$dir, "exited.txt")))
   expect_false(metaUI:::metaUI_bg_alive(proc))
   expect_false(metaUI:::metaUI_bg_pid_matches(Sys.getpid(), proc$dir))
+  # The same worker can fit a queue of omissions instead of Summary models.
+  job <- metaUI:::metaUI_bg_spawn(d, m2[1, ], app_dir = path, loo = list(studies = c("C", "B"), budget = 0))
+  on.exit(metaUI:::metaUI_bg_stop(job, remove_dir = TRUE), add = TRUE)
+  deadline <- proc.time()[["elapsed"]] + 30
+  while (metaUI:::metaUI_bg_alive(job) && proc.time()[["elapsed"]] < deadline) Sys.sleep(.05)
+  checked <- readRDS(file.path(job$dir, "loo.rds"))
+  expect_identical(checked$study, "C")
+  expect_equal(checked$es, metaUI:::metaUI_loo_refit(d, m2[1, ], studies = "C")$es)
   # Custom author models AND built-in fits with custom extractors are excluded from subprocess execution
   # so parent options and metaUI__df stay exact.
   custom_m <- metaui_model(
@@ -751,5 +762,72 @@ test_that("Outlier diagnostics updates LOO heading for source mode, places Show 
     expect_lt(pos_all_e, pos_tbl_e)
     expect_lt(pos_csv_e, pos_tbl_e)
     expect_match(p_expanded, 'id="loo_all_bottom"', fixed = TRUE)
+  })
+})
+
+test_that("near-null checks rank both endpoints on the log ratio scale before clipping", {
+  x <- data.frame(study = letters[1:6], es = 1, LCL = c(.18, -2, -.02, 0, NA, .21),
+    UCL = c(2.18, -.10, 1, 0, 1, 2.21))
+  expect_identical(metaUI:::metaUI_loo_near(x, data.frame(metaUI__es_type = "OR")), c("c", "b", "a"))
+  expect_identical(metaUI:::metaUI_loo_near(x, data.frame(metaUI__es_type = "COR")), c("c", "b", "a"))
+})
+
+test_that("only successful checks replace shortcut rows before ranking and flagging", {
+  x <- data.frame(study = letters[1:3], effects = 1, es = c(.11, .14, .12), se = .05,
+    LCL = c(.01, -.01, .01), UCL = .22)
+  exact <- x[c(2, 3, 1), ]
+  exact$status <- c("ok", "failed", "ok")
+  exact$LCL <- c(.02, NA, -.02)
+  exact$es <- c(.12, NA, .03)
+  rows <- metaUI:::metaUI_loo_merge(x, exact)
+  expect_equal(rows$es, c(.03, .12, .12))
+  expect_identical(rows$exact, c(TRUE, TRUE, FALSE))
+  expect_false(any(metaUI:::metaUI_loo_merge(x, NULL)$exact))
+  result <- metaUI:::metaUI_leave_one_out(rows, c(es = .1, LCL = -.01, UCL = .2, se = .05),
+    data.frame(metaUI__es_type = "OR"))
+  expect_identical(result$study, letters[1:3])
+  expect_equal(result$es, exp(rows$es))
+  expect_identical(result$significance_changes, c(FALSE, TRUE, TRUE))
+  expect_null(result$tau)
+})
+
+test_that("source checks discard stale work and refit-all reuses completed checks", {
+  x <- fixture()[rep(1:16, 3), ]
+  x$study <- rep(letters[1:24], each = 2)
+  x$source <- rep(LETTERS[1:12], each = 4)
+  d <- prepared(x, article_label = "source")
+  path <- build_fixture_app(d, models = metaui_default_models()[1, ], primary_model = "Random-Effects Multilevel Model")
+  env <- local_app(path)
+  # Simulate a slow opening model and four borderline intervals.
+  env$metaUI_opening$fit$value$table$fit_seconds <- 9
+  env$metaUI_loo_near <- function(estimates, df) estimates$study[1:4]
+  calls <- character()
+  env$metaUI_loo_refit <- function(df, spec, correlation, aggregation, studies, ...) {
+    calls <<- c(calls, studies)
+    rows <- metaUI:::metaUI_loo_refit(df, spec, correlation, aggregation, studies, ...)
+    if (identical(studies, "B")) rows$status <- "failed"
+    if (identical(studies, "C")) attr(rows, "seconds") <- 11
+    rows
+  }
+  shiny::testServer(env$server, {
+    do.call(session$setInputs, c(default_inputs(env), list(metaui_tabs = "Outlier diagnostics", go = 1)))
+    expect_true(loo_result()$pending)
+    session$setInputs(loo_unit = "source")
+    expect_true(loo_result()$pending)
+    for (i in 1:30) {
+      later::run_now(.1)
+      if (!loo_result()$pending) break
+    }
+    session$flushReact()
+    # B failed and C exhausted the budget before D. Both B and D keep their warning.
+    expect_equal(calls[calls %in% LETTERS], c("A", "B", "C"))
+    expect_equal(sum(loo_result()$table$exact), 2)
+    expect_equal(loo_result()$unchecked, 2)
+    expect_match(output$loo_panel$html, "Exact refit")
+    expect_match(output$loo_panel$html, "For 2 sources, the approximate 95% CI ends close")
+    expect_no_match(output$loo_panel$html, "Across omissions")
+    session$setInputs(loo_refit = 1)
+    expect_true(loo_result()$refit)
+    expect_equal(calls[calls %in% LETTERS], c("A", "B", "C", "B", LETTERS[4:12]))
   })
 })
