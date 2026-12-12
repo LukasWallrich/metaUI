@@ -15,7 +15,7 @@ server is needed."><meta property="og:image" content="https://lukaswallrich.gith
 
     <a class="navbar-brand me-2" href="../index.html">metaUI</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.2.0.9048</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.2.0.9049</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -122,7 +122,7 @@ Selection links skip the preview. Export provenance is stored in
 <code>metaui-preview/provenance.json</code>. Visitors download about 140 MB; models fit
 more slowly than on a server. The dataset is shipped to every visitor, so only
 export data that may be published. Every file in <code>app_dir</code> is published, including
-files that metaUI did not write (except hidden files at its top level); the export
+files that metaUI did not write (except hidden files at its top level and <code>deploy_packages.R</code>, which names server-only packages); the export
 names those, so that private files can be moved out first. With <code>overwrite = TRUE</code>, the previous export is restored if the new
 one fails.</p>
 <p>When apps share <code>dest_dir</code>, their package inventories, notices and About

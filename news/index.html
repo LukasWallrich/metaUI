@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">metaUI</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.2.0.9048</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.2.0.9049</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -36,6 +36,10 @@
       <small>Source: <a href="https://github.com/LukasWallrich/metaUI/blob/main/NEWS.md" class="external-link"><code>NEWS.md</code></a></small>
     </div>
 
+    <div class="section level2">
+<h2 class="pkg-version" data-toc-text="0.2.0.9049" id="metaui-0209049">metaUI 0.2.0.9049<a class="anchor" aria-label="anchor" href="#metaui-0209049"></a></h2>
+<ul><li>Generated apps include <code>deploy_packages.R</code>, which names ragg and systemfonts (those of the two installed when the app is built; without either, no file is written) for deployment tools that find an app’s packages by scanning its code (rsconnect for shinyapps.io and Posit Connect, renv). Since 0.2.0.9046, plots have loaded these packages by name only, so that static exports do not bundle them; as a result, deployed apps drew plots in a fallback font with another graphics device. The app never runs the file, and <code><a href="../reference/export_static.html">export_static()</a></code> leaves it out.</li>
+</ul></div>
     <div class="section level2">
 <h2 class="pkg-version" data-toc-text="0.2.0.9048" id="metaui-0209048">metaUI 0.2.0.9048<a class="anchor" aria-label="anchor" href="#metaui-0209048"></a></h2>
 <ul><li>Phone layouts: the outlier distribution plot enlarges its text when it is narrower than 560px (about 10px on a 390px phone instead of 5px), with wider left and bottom margins for the larger labels and a short “median” label that keeps clear of the outlier dots; the forest plot wraps a single effect’s description under the study name instead of running it into the plot; and the funnel plot keeps the 0 tick label on phones (every fourth tick below 330px when that still leaves three).</li>

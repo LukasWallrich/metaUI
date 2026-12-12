@@ -83,8 +83,9 @@ provenance is stored in `metaui-preview/provenance.json`. Visitors
 download about 140 MB; models fit more slowly than on a server. The
 dataset is shipped to every visitor, so only export data that may be
 published. Every file in `app_dir` is published, including files that
-metaUI did not write (except hidden files at its top level); the export
-names those, so that private files can be moved out first. With
+metaUI did not write (except hidden files at its top level and
+`deploy_packages.R`, which names server-only packages); the export names
+those, so that private files can be moved out first. With
 `overwrite = TRUE`, the previous export is restored if the new one
 fails.
 
