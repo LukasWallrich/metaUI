@@ -949,17 +949,24 @@ body.metaui-show-edit .metaui-author-tag { display: block; margin: .2rem 0 .4rem
 .metaui-dist-iqr { stroke: var(--metaui-slate); stroke-width: 5; }
 .metaui-dist-med { stroke: var(--metaui-ink); stroke-width: 2; }
 .metaui-dist-med-short { display: none; }
-/* The drawing is 760 units wide; narrower plots enlarge its text so that it stays readable at about 10px. */
+/* The drawing is 760 units wide; narrower plots enlarge its text in steps, so that it renders at
+   about 10.5-13px from 400px up (8.7px on a 320px phone) instead of shrinking with the plot. */
+@container (max-width: 659px) {
+  .metaui-dist-svg text, .metaui-dist-svg .metaui-dist-ttl { font-size: 15px; }
+  .metaui-dist-svg .metaui-dist-xtick { transform: translateY(1.5px); }
+}
 @container (max-width: 559px) {
-  .metaui-dist-svg text { font-size: 19px; }
-  .metaui-dist-svg .metaui-dist-ttl { font-size: 19.5px; }
-  .metaui-dist-svg .metaui-dist-xtick { transform: translateY(5px); }
+  .metaui-dist-svg text, .metaui-dist-svg .metaui-dist-ttl { font-size: 17.5px; }
+  .metaui-dist-svg .metaui-dist-xtick { transform: translateY(3px); }
   .metaui-dist-svg .metaui-dist-med-long { display: none; }
   .metaui-dist-svg .metaui-dist-med-short { display: inline; }
 }
+@container (max-width: 479px) {
+  .metaui-dist-svg text, .metaui-dist-svg .metaui-dist-ttl { font-size: 20px; }
+  .metaui-dist-svg .metaui-dist-xtick { transform: translateY(5px); }
+}
 @container (max-width: 399px) {
-  .metaui-dist-svg text { font-size: 23px; }
-  .metaui-dist-svg .metaui-dist-ttl { font-size: 23.5px; }
+  .metaui-dist-svg text, .metaui-dist-svg .metaui-dist-ttl { font-size: 23px; }
   .metaui-dist-svg .metaui-dist-xtick { transform: translateY(7px); }
   .metaui-dist-svg .metaui-dist-fence { transform: translateY(3px); }
 }

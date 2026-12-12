@@ -1214,7 +1214,8 @@ metaUI_outlier_plot_html <- function(df, scale_label = "Effect size", ratio_scal
   # margins leave room for that text beside and below the plot.
   W <- 760
   H <- 408
-  ml <- if (max(nchar(as.character(y_ticks))) >= 4L) 82 else 68
+  # About 13 units per digit at the largest phone text (23 units), plus room for the rotated title.
+  ml <- 30 + 13 * max(nchar(as.character(y_ticks)))
   mr <- 12
   mt <- 8
   mb <- 56

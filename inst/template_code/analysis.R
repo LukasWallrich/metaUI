@@ -492,7 +492,9 @@ metaUI_funnel <- function(fit, xlab, colours = metaUI_plot_colours(), width = NU
   # On phones every other tick (every fourth on the narrowest), counted from zero, so that their labels keep apart.
   thin <- function(ticks, range) {
     if (width >= 560 || sum(ticks >= range[1] & ticks <= range[2]) <= 6L) return(ticks)
-    ticks[round(ticks / diff(ticks)[1]) %% (if (width < 330) 4L else 2L) == 0]
+    every <- function(k) ticks[round(ticks / diff(ticks)[1]) %% k == 0]
+    fourth <- every(4L)
+    if (width < 330 && sum(fourth >= range[1] & fourth <= range[2]) >= 3L) fourth else every(2L)
   }
   centre <- as.numeric(fit$b)
   se <- sqrt(fit$vi); yi <- as.numeric(fit$yi)

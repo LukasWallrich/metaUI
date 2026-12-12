@@ -1,6 +1,6 @@
 # metaUI 0.2.0.9048
 
-- Phone layouts: the outlier distribution plot enlarges its text when it is narrower than 560px (about 10px on a 390px phone instead of 5px), with wider left and bottom margins for the larger labels and a short "median" label that keeps clear of the outlier dots; the forest plot wraps a single effect's description under the study name instead of running it into the plot; and the funnel plot keeps the 0 tick label on phones (every fourth tick below 330px).
+- Phone layouts: the outlier distribution plot enlarges its text when it is narrower than 560px (about 10px on a 390px phone instead of 5px), with wider left and bottom margins for the larger labels and a short "median" label that keeps clear of the outlier dots; the forest plot wraps a single effect's description under the study name instead of running it into the plot; and the funnel plot keeps the 0 tick label on phones (every fourth tick below 330px when that still leaves three).
 
 # metaUI 0.2.0.9047
 
