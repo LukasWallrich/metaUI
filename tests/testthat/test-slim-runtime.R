@@ -16,7 +16,17 @@ test_that("default builds run without the tidyverse and analyse only the mapped 
   expect_false(any(grepl("dplyr|bind_rows|%>%", readLines(file.path(app, "models.R")))))
   if (requireNamespace("renv", quietly = TRUE)) {
     found <- unique(renv::dependencies(app, quiet = TRUE, progress = FALSE)$Package)
-    expect_length(intersect(found, c(tidyverse, "stringi", "robumeta", "ragg", "systemfonts")), 0L)
+    expect_length(intersect(found, c(tidyverse, "stringi", "robumeta")), 0L)
+    # Server deployments find ragg and systemfonts through deploy_packages.R; static exports,
+    # which leave that file out, do not.
+    installed <- Filter(function(p) requireNamespace(p, quietly = TRUE), c("ragg", "systemfonts"))
+    expect_true(all(installed %in% found))
+    static <- file.path(tempfile("static-scan-"), "app")
+    dir.create(static, recursive = TRUE); on.exit(unlink(dirname(static), recursive = TRUE), add = TRUE)
+    file.copy(list.files(app, full.names = TRUE), static, recursive = TRUE)
+    unlink(file.path(static, "deploy_packages.R"))
+    static_found <- unique(renv::dependencies(static, quiet = TRUE, progress = FALSE)$Package)
+    expect_length(intersect(static_found, c(tidyverse, "stringi", "robumeta", "ragg", "systemfonts")), 0L)
   }
   env <- local_app(app)
   expect_true(env$metaUI_slim_runtime)

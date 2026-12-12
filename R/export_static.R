@@ -18,7 +18,7 @@
 #' `metaui-preview/provenance.json`. Visitors download about 140 MB; models fit
 #' more slowly than on a server. The dataset is shipped to every visitor, so only
 #' export data that may be published. Every file in `app_dir` is published, including
-#' files that metaUI did not write (except hidden files at its top level); the export
+#' files that metaUI did not write (except hidden files at its top level and `deploy_packages.R`, which names server-only packages); the export
 #' names those, so that private files can be moved out first. With `overwrite = TRUE`, the previous export is restored if the new
 #' one fails.
 #'
@@ -99,6 +99,8 @@ export_static <- function(app_dir, dest_dir, subdir = "", overwrite = FALSE, pre
   dir.create(staging)
   on.exit(unlink(staging, recursive = TRUE), add = TRUE)
   file.copy(list.files(app_dir, full.names = TRUE, all.files = FALSE), staging, recursive = TRUE)
+  # Server deployments install ragg and systemfonts from this file; webR draws without them.
+  unlink(file.path(staging, "deploy_packages.R"))
   bridge <- readLines(system.file("template_code", "metaui-static.js", package = "metaUI"))
   cat(c("", bridge), file = file.path(staging, "www", "metaui.js"), sep = "\n", append = TRUE)
 

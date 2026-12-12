@@ -2505,7 +2505,7 @@ metaUI_expr_uses_package <- function(expr, pkg) {
 }
 
 metaUI_opening_files <- function(dir = ".") {
-  files <- c(setdiff(list.files(dir, pattern = "[.]R$"), "ui.R"), "dataset.rds")
+  files <- c(setdiff(list.files(dir, pattern = "[.]R$"), c("ui.R", "deploy_packages.R")), "dataset.rds")
   author_files <- setdiff(files, c("dataset.rds", "global.R", "server.R", "analysis.R", "bayesian.R",
     "code_export.R", "computations.R", "dmetar_contributions.R", "selection_links.R"))
   dep_path <- file.path(dir, "dependencies.csv")

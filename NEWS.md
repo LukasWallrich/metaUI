@@ -1,3 +1,7 @@
+# metaUI 0.2.0.9049
+
+- Generated apps include `deploy_packages.R`, which names ragg and systemfonts (those of the two installed when the app is built; without either, no file is written) for deployment tools that find an app's packages by scanning its code (rsconnect for shinyapps.io and Posit Connect, renv). Since 0.2.0.9046, plots have loaded these packages by name only, so that static exports do not bundle them; as a result, deployed apps drew plots in a fallback font with another graphics device. The app never runs the file, and `export_static()` leaves it out.
+
 # metaUI 0.2.0.9048
 
 - Phone layouts: the outlier distribution plot enlarges its text when it is narrower than 560px (about 10px on a 390px phone instead of 5px), with wider left and bottom margins for the larger labels and a short "median" label that keeps clear of the outlier dots; the forest plot wraps a single effect's description under the study name instead of running it into the plot; and the funnel plot keeps the 0 tick label on phones (every fourth tick below 330px when that still leaves three).
