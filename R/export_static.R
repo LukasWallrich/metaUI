@@ -99,6 +99,8 @@ export_static <- function(app_dir, dest_dir, subdir = "", overwrite = FALSE, pre
   dir.create(staging)
   on.exit(unlink(staging, recursive = TRUE), add = TRUE)
   file.copy(list.files(app_dir, full.names = TRUE, all.files = FALSE), staging, recursive = TRUE)
+  # Server deployments install ragg and systemfonts from this file; webR draws without them.
+  unlink(file.path(staging, "deploy_packages.R"))
   bridge <- readLines(system.file("template_code", "metaui-static.js", package = "metaUI"))
   cat(c("", bridge), file = file.path(staging, "www", "metaui.js"), sep = "\n", append = TRUE)
 

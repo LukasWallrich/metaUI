@@ -17,6 +17,7 @@ test_that("export_static() writes a static site with the bridge and notices", {
   expect_match(Filter(function(f) f$name == "www/metaui.js", files)[[1]]$content, "Static hosting (shinylive)", fixed = TRUE)
   # webR starts from the study details formatted at build, not from the native opening results.
   expect_true("study_details.rds" %in% vapply(files, `[[`, "", "name") && !"opening_results.rds" %in% vapply(files, `[[`, "", "name"))
+  expect_false("deploy_packages.R" %in% vapply(files, `[[`, "", "name"))
   expect_true(all(c("metafor", "shiny", "bslib") %in% utils::read.csv(file.path(out, "bundled-packages.csv"))$package))
   expect_silent(parse(text = Filter(function(f) f$name == "ui.R", files)[[1]]$content))
   expect_error(export_static(app, site, subdir = "fixture"), "Destination exists")

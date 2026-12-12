@@ -589,6 +589,7 @@ generate_shiny <- function(dataset, dataset_name, eff_size_type_label = NA,
   versions <- data.frame(package = dependencies,
     version = vapply(dependencies, function(x) as.character(utils::packageVersion(x)), character(1)))
   utils::write.csv(versions, file.path(save_to_folder, "dependencies.csv"), row.names = FALSE)
+  metaUI_write_deploy_packages(save_to_folder)
   file.copy(system.file("COPYRIGHTS", package = "metaUI"), file.path(save_to_folder, "COPYRIGHTS"), overwrite = TRUE)
   gpl3_src <- file.path(R.home("share"), "licenses", "GPL-3")
   if (file.exists(gpl3_src)) file.copy(gpl3_src, file.path(save_to_folder, "LICENSE"), overwrite = TRUE)
@@ -633,12 +634,28 @@ metaUI_package_rows <- function(models) {
   }, logical(1)))
 }
 
+# Plots load ragg and systemfonts by name only (metaUI_plot_family()), so that static exports do not
+# bundle them. This file names them for the tools that find a server app's packages by scanning its
+# code (rsconnect for shinyapps.io and Posit Connect, renv); without it, servers draw plots in a
+# fallback font with another device. It is never sourced, and export_static() leaves it out.
+metaUI_deploy_packages <- c("ragg", "systemfonts")
+metaUI_write_deploy_packages <- function(folder) {
+  path <- file.path(folder, "deploy_packages.R")
+  installed <- metaUI_deploy_packages[vapply(metaUI_deploy_packages, requireNamespace, logical(1), quietly = TRUE)]
+  if (!length(installed)) return(invisible(unlink(path)))
+  writeLines(c("# Packages that the app loads by name when it draws plots. Deployment tools that scan",
+    "# the code (rsconnect, renv) install them from here; the app never runs this file, and",
+    "# metaUI::export_static() leaves it out of static exports.",
+    "if (FALSE) {", paste0("  library(", installed, ")"), "}"), path)
+  invisible(path)
+}
+
 # The files generate_shiny() writes or removes, relative to the app folder. Their checksums are recorded
 # after each build, so that a later build can tell whether an author has edited them since.
 metaUI_manifest_file <- ".metaui-generated.json"
 metaUI_generated_paths <- function() {
   c("helpers.R", "analysis.R", "bayesian.R", "code_export.R", "computations.R", "dmetar_contributions.R",
-    "selection_links.R", "models.R", "labels_and_options.R", "ui.R", "server.R", "global.R",
+    "selection_links.R", "models.R", "labels_and_options.R", "ui.R", "server.R", "global.R", "deploy_packages.R",
     "validation.json", "dependencies.csv", "COPYRIGHTS", "LICENSE", "dataset.rds", "opening_results.rds",
     "design.json", "study_info.rds", "study_details.rds", file.path("www", c("favicon.svg", "metaui.css", "metaui.js", "app-design.css")),
     file.path("www", "fonts", list.files(system.file("template_code", "fonts", package = "metaUI"))))

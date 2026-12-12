@@ -339,6 +339,8 @@ test_that("opening results and startup stay slim without eagerly loading model o
     })
     expect_false("puniform" %in% scanned)
     expect_false("plotly" %in% scanned)
+    # Server deployments find the plot device and font packages that plots load by name.
+    for (pkg in metaUI:::metaUI_deploy_packages) if (requireNamespace(pkg, quietly = TRUE)) expect_true(pkg %in% scanned)
   }
   # Author puniform usage in any executable model field (including k) adds puniform to dependencies.csv.
   if (requireNamespace("puniform", quietly = TRUE)) {
