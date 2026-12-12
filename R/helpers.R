@@ -1210,12 +1210,14 @@ metaUI_outlier_plot_html <- function(df, scale_label = "Effect size", ratio_scal
   }
   y_upper <- max(top * 1.3, if (n_out) max(outlier_y) + top * 0.12 else 0)
 
+  # Phones show this 760-unit drawing at about half size with larger text (metaui.css), so the
+  # margins leave room for that text beside and below the plot.
   W <- 760
-  H <- 400
-  ml <- if (max(nchar(as.character(y_ticks))) >= 4L) 50 else 44
+  H <- 408
+  ml <- if (max(nchar(as.character(y_ticks))) >= 4L) 82 else 68
   mr <- 12
   mt <- 8
-  mb <- 48
+  mb <- 56
   PW <- W - ml - mr
   PH <- H - mt - mb
   sx <- function(v) ml + (v - span[1]) / (span[2] - span[1]) * PW
@@ -1252,7 +1254,7 @@ metaUI_outlier_plot_html <- function(df, scale_label = "Effect size", ratio_scal
       tx <- fmt2(sx(ticks[k]))
       paste0('<line class="metaui-dist-axis" x1="', tx, '" x2="', tx,
         '" y1="', fmt2(sy(0)), '" y2="', fmt2(sy(0) + 3), '"/>',
-        '<text x="', tx, '" y="', fmt2(sy(0) + 16.5), '" text-anchor="middle">', esc(tick_text[k]), "</text>")
+        '<text class="metaui-dist-xtick" x="', tx, '" y="', fmt2(sy(0) + 16.5), '" text-anchor="middle">', esc(tick_text[k]), "</text>")
     }, character(1)),
     collapse = ""
   )
@@ -1263,9 +1265,10 @@ metaUI_outlier_plot_html <- function(df, scale_label = "Effect size", ratio_scal
 
   strip_y <- sy(strip)
   med_x <- max(ml + 75, min(W - mr - 75, sx(qs[[2]])))
-  med_label <- paste0("middle 50%, median ", metaUI_minus(round_(as_read(qs[[2]]), 2)))
+  med_value <- metaUI_minus(round_(as_read(qs[[2]]), 2))
+  med_label <- paste0("middle 50%, median ", med_value)
   left_fence <- if (n_out && any(outlier_x < qs[[1]])) {
-    paste0('<text class="metaui-dist-fence" x="', fmt2(max(ml, sx(min(outlier_x)))),
+    paste0('<text class="metaui-dist-fence" x="', fmt2(max(ml + 8, sx(min(outlier_x)))),
       '" y="', fmt2(strip_y + 22), '" text-anchor="start">beyond 1.5 IQR</text>')
   } else ""
   right_fence <- if (n_out && any(outlier_x > qs[[3]])) {
@@ -1319,13 +1322,15 @@ metaUI_outlier_plot_html <- function(df, scale_label = "Effect size", ratio_scal
     '<line class="metaui-dist-axis" x1="', ml, '" x2="', W - mr, '" y1="', fmt2(sy(0)), '" y2="', fmt2(sy(0)), '"/>',
     xticks_svg,
     '<text class="metaui-dist-ttl" x="', fmt2(ml + PW / 2), '" y="', H - 9, '" text-anchor="middle">', svg_label, "</text>",
-    '<text class="metaui-dist-ttl" transform="translate(13 ', fmt2(mt + PH / 2), ') rotate(-90)" text-anchor="middle">Effects</text>',
+    '<text class="metaui-dist-ttl" transform="translate(16 ', fmt2(mt + PH / 2), ') rotate(-90)" text-anchor="middle">Effects</text>',
     zero_svg,
     "</g>",
     '<g class="metaui-dist-box">',
     '<line class="metaui-dist-iqr" x1="', fmt2(sx(qs[[1]])), '" x2="', fmt2(sx(qs[[3]])), '" y1="', fmt2(strip_y), '" y2="', fmt2(strip_y), '"/>',
     '<line class="metaui-dist-med" x1="', fmt2(sx(qs[[2]])), '" x2="', fmt2(sx(qs[[2]])), '" y1="', fmt2(sy(strip - top * .03)), '" y2="', fmt2(sy(strip + top * .03)), '"/>',
-    '<text x="', fmt2(med_x), '" y="', fmt2(strip_y - 13.5), '" text-anchor="middle">', esc(med_label), "</text>",
+    # Phones show the short label, which keeps clear of the outlier dots at the larger text size.
+    '<text class="metaui-dist-med-long" x="', fmt2(med_x), '" y="', fmt2(strip_y - 13.5), '" text-anchor="middle">', esc(med_label), "</text>",
+    '<text class="metaui-dist-med-short" x="', fmt2(max(ml + 70, min(W - mr - 70, sx(qs[[2]])))), '" y="', fmt2(strip_y - 13.5), '" text-anchor="middle">median ', esc(med_value), "</text>",
     left_fence, right_fence,
     "</g>",
     '<g class="metaui-dist-dots">', dots_svg, "</g>",

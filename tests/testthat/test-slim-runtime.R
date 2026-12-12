@@ -342,6 +342,12 @@ test_that("the funnel plot keeps the summary and null centres, contours, inverte
   z <- expect_no_warning(metaUI:::metaUI_funnel(metafor::rma(atanh(c(.1, .3, .2, .5)), c(.02, .03, .05, .01)), xlab = "Correlation r", back = "ZCOR"))
   expect_equal(as.numeric(gsub("−", "-", z$ticks$label)), tanh(z$ticks$at), tolerance = 1e-8)
   expect_match(z$ylab, "Fisher")
+  # Phones: every other r tick, every fourth on the narrowest, always keeping 0.
+  wide <- metafor::rma(atanh(c(-.8, .7, .1, .2, -.3, .5, .05)), c(.3, .25, .02, .05, .1, .2, .01))
+  phone <- metaUI:::metaUI_funnel(wide, xlab = "Correlation r", back = "ZCOR", width = 360)
+  narrow <- metaUI:::metaUI_funnel(wide, xlab = "Correlation r", back = "ZCOR", width = 300)
+  expect_true("0.0" %in% phone$ticks$label && "0.0" %in% narrow$ticks$label)
+  expect_lt(nrow(narrow$ticks), nrow(phone$ticks))
 })
 
 test_that("the p-curve plot shows the observed and expected shares with their labels and legend", {

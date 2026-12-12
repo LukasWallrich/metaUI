@@ -682,6 +682,9 @@ test_that("metaUI_outlier_plot_html builds inline SVG + JSON, collapses newlines
   expect_identical(payload$points[[2]]$effect, "literal &lt;!-- comment &lt;/script&gt;")
   expect_no_match(payload$points[[1]]$title, "[\r\n]|<br")
   expect_true(is.numeric(payload$stripY) && payload$stripY > 0)
+  # Narrow plots swap in the short median label (metaui.css), which keeps clear of the dots at their larger text.
+  expect_match(html_many, 'class="metaui-dist-med-long"[^>]*>middle 50%, median ')
+  expect_match(html_many, 'class="metaui-dist-med-short"[^>]*>median ')
 
   # Single-outlier case keeps points as a JSON array of length 1 and singular label.
   d_one <- d_nl[-12, , drop = FALSE]
