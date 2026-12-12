@@ -489,10 +489,12 @@ metaUI_funnel <- function(fit, xlab, colours = metaUI_plot_colours(), width = NU
   scale <- metaUI_scale(if (isTRUE(back)) "ZCOR" else if (is.character(back)) back else "")
   back <- !identical(scale$back, identity)
   if (is.null(width)) width <- 700
-  # On phones every other tick, counted from zero, so that their labels keep apart.
+  # On phones every other tick (every fourth on the narrowest), counted from zero, so that their labels keep apart.
   thin <- function(ticks, range) {
     if (width >= 560 || sum(ticks >= range[1] & ticks <= range[2]) <= 6L) return(ticks)
-    ticks[round(ticks / diff(ticks)[1]) %% 2 == 0]
+    every <- function(k) ticks[round(ticks / diff(ticks)[1]) %% k == 0]
+    fourth <- every(4L)
+    if (width < 330 && sum(fourth >= range[1] & fourth <= range[2]) >= 3L) fourth else every(2L)
   }
   centre <- as.numeric(fit$b)
   se <- sqrt(fit$vi); yi <- as.numeric(fit$yi)
@@ -574,7 +576,8 @@ metaUI_funnel <- function(fit, xlab, colours = metaUI_plot_colours(), width = NU
   label(pooled, pooled_text, colours$accent)
   graphics::par(xpd = NA)
   graphics::segments(limits[1], ymax, limits[2], ymax, col = colours$slate, lwd = .8)
-  graphics::axis(1, at = at, labels = tick_labels, lwd = 0, lwd.ticks = .8, col.ticks = colours$slate, cex.axis = metaUI_pt(14))
+  # A small gap.axis keeps labels that only nearly touch, such as 0.0 between -0.4 and 0.4 on phones.
+  graphics::axis(1, at = at, labels = tick_labels, lwd = 0, lwd.ticks = .8, col.ticks = colours$slate, cex.axis = metaUI_pt(14), gap.axis = .25)
   graphics::axis(2, at = se_ticks, labels = metaUI_minus(format(se_ticks, trim = TRUE)), lwd = 0, lwd.ticks = 0, cex.axis = metaUI_pt(14))
   graphics::title(xlab = metaUI_label_expr(xlab), cex.lab = metaUI_pt(14.5), line = 2.7)
   graphics::title(ylab = ylab, cex.lab = metaUI_pt(14.5), line = 3.7)
