@@ -350,7 +350,7 @@ test_that("the funnel plot keeps the summary and null centres, contours, inverte
   expect_lt(nrow(narrow$ticks), nrow(phone$ticks))
   # Here every fourth tick (−0.8, 0, 0.8) would leave 0 alone in range, so every other tick is kept.
   close <- metaUI:::metaUI_funnel(metafor::rma(atanh(c(-.3, .25, .1, .2, -.1, .15, .05)), c(.04, .03, .02, .16, .03, .04, .01)), xlab = "Correlation r", back = "ZCOR", width = 300)
-  expect_gte(nrow(close$ticks), 3L)
+  expect_identical(close$ticks$label, c("\u22120.4", "0.0", "0.4"))
 })
 
 test_that("the p-curve plot shows the observed and expected shares with their labels and legend", {
