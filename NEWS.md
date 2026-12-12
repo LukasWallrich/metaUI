@@ -1,6 +1,6 @@
 # metaUI 0.2.0.9049
 
-- Generated apps include `deploy_packages.R`, which names ragg and systemfonts for deployment tools that find an app's packages by scanning its code (rsconnect for shinyapps.io and Posit Connect, renv). Since 0.2.0.9046, plots have loaded these packages by name only, so that static exports do not bundle them; as a result, deployed apps drew plots in a fallback font with another graphics device. The app never runs the file, and `export_static()` leaves it out.
+- Generated apps include `deploy_packages.R`, which names ragg and systemfonts (those of the two installed when the app is built; without either, no file is written) for deployment tools that find an app's packages by scanning its code (rsconnect for shinyapps.io and Posit Connect, renv). Since 0.2.0.9046, plots have loaded these packages by name only, so that static exports do not bundle them; as a result, deployed apps drew plots in a fallback font with another graphics device. The app never runs the file, and `export_static()` leaves it out.
 
 # metaUI 0.2.0.9048
 
