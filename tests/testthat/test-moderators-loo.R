@@ -791,43 +791,57 @@ test_that("only successful checks replace shortcut rows before ranking and flagg
   expect_null(result$tau)
 })
 
-test_that("source checks discard stale work and refit-all reuses completed checks", {
-  x <- fixture()[rep(1:16, 3), ]
-  x$study <- rep(letters[1:24], each = 2)
-  x$source <- rep(LETTERS[1:12], each = 4)
+test_that("near-null checks publish together and reuse successes after a timeout or failure", {
+  x <- fixture()[rep(1:16, 5), ]
+  x$study <- rep(paste0("s", 1:40), each = 2)
+  x$source <- rep(LETTERS[1:20], each = 4)
   d <- prepared(x, article_label = "source")
   path <- build_fixture_app(d, models = metaui_default_models()[1, ], primary_model = "Random-Effects Multilevel Model")
   env <- local_app(path)
-  # Simulate a slow opening model and four borderline intervals.
-  env$metaUI_opening$fit$value$table$fit_seconds <- 9
-  env$metaUI_loo_near <- function(estimates, df) estimates$study[1:4]
+  # Four studies fit the automatic budget, twelve sources require a click.
+  env$metaUI_opening$fit$value$table$fit_seconds <- 2
+  env$metaUI_loo_near <- function(estimates, df) head(estimates$study, if (nrow(estimates) == 40) 4 else 12)
   calls <- character()
   env$metaUI_loo_refit <- function(df, spec, correlation, aggregation, studies, ...) {
     calls <<- c(calls, studies)
     rows <- metaUI:::metaUI_loo_refit(df, spec, correlation, aggregation, studies, ...)
-    if (identical(studies, "B")) rows$status <- "failed"
-    if (identical(studies, "C")) attr(rows, "seconds") <- 11
+    if (identical(studies, "B") && sum(calls == "B") == 1) rows$status <- "failed"
+    if (length(calls) == 1) attr(rows, "seconds") <- 11
     rows
   }
   shiny::testServer(env$server, {
-    do.call(session$setInputs, c(default_inputs(env), list(metaui_tabs = "Outlier diagnostics", go = 1)))
-    expect_true(loo_result()$pending)
-    session$setInputs(loo_unit = "source")
-    expect_true(loo_result()$pending)
-    for (i in 1:30) {
-      later::run_now(.1)
-      if (!loo_result()$pending) break
+    finish_checks <- function() {
+      deadline <- proc.time()[["elapsed"]] + 15
+      while (isTRUE(loo_result()$pending) && proc.time()[["elapsed"]] < deadline) later::run_now(.1)
+      session$flushReact()
+      expect_false(loo_result()$pending)
     }
-    session$flushReact()
-    # B failed and C exhausted the budget before D. Both B and D keep their warning.
-    expect_equal(calls[calls %in% LETTERS], c("A", "B", "C"))
-    expect_equal(sum(loo_result()$table$exact), 2)
-    expect_equal(loo_result()$unchecked, 2)
+    do.call(session$setInputs, c(default_inputs(env), list(metaui_tabs = "Outlier diagnostics", go = 1)))
+    finish_checks()
+    expect_length(calls, 1)
+    expect_false(any(loo_result()$table$exact))
+    expect_equal(loo_result()$unchecked, 4)
+    expect_match(output$loo_panel$html, "Retry intervals near 0")
+    session$setInputs(loo_unit = "source")
+    expect_false(loo_result()$pending)
+    expect_match(output$loo_panel$html, "Check intervals near 0")
+    before <- loo_result()$table
+    session$setInputs(loo_check_all = 1)
+    expect_true(loo_result()$pending)
+    expect_false(bg_state$active)
+    finish_checks()
+    expect_identical(loo_result()$table, before)
+    expect_equal(loo_result()$unchecked, 12)
+    expect_equal(calls[-1], LETTERS[1:12])
+    session$setInputs(loo_check_all = 2)
+    finish_checks()
+    expect_equal(calls[-1], c(LETTERS[1:12], "B"))
+    expect_equal(sum(loo_result()$table$exact), 12)
+    expect_equal(loo_result()$unchecked, 0)
     expect_match(output$loo_panel$html, "Exact refit")
-    expect_match(output$loo_panel$html, "For 2 sources, the approximate 95% CI ends close")
-    expect_no_match(output$loo_panel$html, "Across omissions")
+    expect_no_match(output$loo_panel$html, "Across omissions|ends close|loo_check_all")
     session$setInputs(loo_refit = 1)
     expect_true(loo_result()$refit)
-    expect_equal(calls[calls %in% LETTERS], c("A", "B", "C", "B", LETTERS[4:12]))
+    expect_equal(calls[-1], c(LETTERS[1:12], "B", LETTERS[13:20]))
   })
 })
