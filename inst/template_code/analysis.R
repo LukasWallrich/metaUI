@@ -4828,12 +4828,12 @@ metaUI_loo_html <- function(table, full, axis_title = "Effect size", bound = NUL
     '</td><td class="metaui-unit"></td><td class="metaui-track-cell">', metaUI_track_row(scale, es, lcl, ucl, b$band, ref = full[["es"]]), "</td></tr>")
   body <- vapply(seq_len(nrow(rows)), function(i) {
     row <- rows[i, ]
-    flags <- c(if (isTRUE(row$exact)) "Exact refit",
-      if (!is.finite(row$es)) paste("not estimated without this", unit),
+    flags <- c(if (!is.finite(row$es)) paste("not estimated without this", unit),
       if (isTRUE(row$significance_changes)) paste(interval, if (excludes) "now includes" else "now excludes", null),
       if (isTRUE(row$crosses_bound)) paste("estimate now", if (b$outside(row$es)) b$beyond else "within", b$label))
     line(paste0(htmltools::htmlEscape(row$study), '<span class="metaui-row-note metaui-loo-count">', if (isTRUE(row$studies > 1L)) paste0(row$studies, " studies, ") else "",
-      format(row$effects, big.mark = ","), if (row$effects == 1L) " effect" else " effects", "</span>",
+      format(row$effects, big.mark = ","), if (row$effects == 1L) " effect" else " effects",
+      if (isTRUE(row$exact)) " \u00b7 exact refit", "</span>",
       if (length(flags)) paste0('<span class="metaui-row-note">', paste(flags, collapse = "; "), "</span>")),
       row$es, row$LCL, row$UCL, change(row$change, row$change_se))
   }, character(1))

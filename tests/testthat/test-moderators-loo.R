@@ -838,7 +838,7 @@ test_that("near-null checks publish together and reuse successes after a timeout
     expect_equal(calls[-1], c(LETTERS[1:12], "B"))
     expect_equal(sum(loo_result()$table$exact), 12)
     expect_equal(loo_result()$unchecked, 0)
-    expect_match(output$loo_panel$html, "Exact refit")
+    expect_match(output$loo_panel$html, "effects? \u00b7 exact refit")
     expect_no_match(output$loo_panel$html, "Across omissions|ends close|loo_check_all")
     session$setInputs(loo_refit = 1)
     expect_true(loo_result()$refit)
