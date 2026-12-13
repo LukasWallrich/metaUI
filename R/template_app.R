@@ -3046,7 +3046,7 @@ glue_string <- ('
       "Based on the ", htmltools::htmlEscape(result$model), if (result$primary) " (primary model)" else "", ".",
       if (!is.null(result$why)) paste0(" The primary model (", htmltools::htmlEscape(metaUI_primary_label(primary_model, primary_model, primary_note)), ") is not used because ", htmltools::htmlEscape(result$why), ".") else "",
       if (result$refit) paste0(" Each row refits the model without that ", unit, ".") else paste0(
-        if (any(table$exact)) " Rows marked <b>Exact refit</b> use newly estimated variance components. Other rows hold them fixed."
+        if (any(table$exact)) " Rows marked exact refit use newly estimated variance components. Other rows hold them fixed."
         else " The approximation holds variance components fixed.",
         if (result$pending) paste0(" Checking intervals close to ", null, " with exact refits."),
         if (!is.null(result$plan) && isTRUE(result$attempted)) " The checks did not all finish successfully, so all rows still use the approximation.",
