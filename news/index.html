@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">metaUI</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.2.0.9049</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.2.0.9050</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -36,6 +36,10 @@
       <small>Source: <a href="https://github.com/LukasWallrich/metaUI/blob/main/NEWS.md" class="external-link"><code>NEWS.md</code></a></small>
     </div>
 
+    <div class="section level2">
+<h2 class="pkg-version" data-toc-text="0.2.0.9050" id="metaui-0209050">metaUI 0.2.0.9050<a class="anchor" aria-label="anchor" href="#metaui-0209050"></a></h2>
+<ul><li>Leave-one-out sensitivity now checks approximate intervals that end within a tenth of their width of no effect (on the log scale for ratios). If checking all these intervals is expected to take more than 10 seconds, visitors can start the checks with a button. The table and download keep every approximation until all checks succeed, then mark the checked rows as exact refits. In the diversity and team performance app, excluding articles and book chapters selected 2 of 142 studies for refitting. The largest estimate rose from 0.015 to 0.016. Every interval still included zero.</li>
+</ul></div>
     <div class="section level2">
 <h2 class="pkg-version" data-toc-text="0.2.0.9049" id="metaui-0209049">metaUI 0.2.0.9049<a class="anchor" aria-label="anchor" href="#metaui-0209049"></a></h2>
 <ul><li>Generated apps include <code>deploy_packages.R</code>, which names ragg and systemfonts (those of the two installed when the app is built; without either, no file is written) for deployment tools that find an app’s packages by scanning its code (rsconnect for shinyapps.io and Posit Connect, renv). Since 0.2.0.9046, plots have loaded these packages by name only, so that static exports do not bundle them; as a result, deployed apps drew plots in a fallback font with another graphics device. The app never runs the file, and <code><a href="../reference/export_static.html">export_static()</a></code> leaves it out.</li>
