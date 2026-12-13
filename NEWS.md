@@ -1,3 +1,7 @@
+# metaUI 0.2.0.9050
+
+- Leave-one-out sensitivity now checks approximate intervals that end within a tenth of their width of no effect (on the log scale for ratios). If checking all these intervals is expected to take more than 10 seconds, visitors can start the checks with a button. The table and download keep every approximation until all checks succeed, then mark the checked rows as exact refits. In the diversity and team performance app, excluding articles and book chapters selected 2 of 142 studies for refitting. The largest estimate rose from 0.015 to 0.016. Every interval still included zero.
+
 # metaUI 0.2.0.9049
 
 - Generated apps include `deploy_packages.R`, which names ragg and systemfonts (those of the two installed when the app is built; without either, no file is written) for deployment tools that find an app's packages by scanning its code (rsconnect for shinyapps.io and Posit Connect, renv). Since 0.2.0.9046, plots have loaded these packages by name only, so that static exports do not bundle them; as a result, deployed apps drew plots in a fallback font with another graphics device. The app never runs the file, and `export_static()` leaves it out.

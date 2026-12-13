@@ -1268,6 +1268,17 @@ glue_string <- ('
   observeEvent(input$moderator, bg_yield(), ignoreInit = TRUE, priority = 10)
   </FILTER>
 
+  bg_preload <- function() {
+    tab_now <- isolate(input$metaui_tabs)
+    if (is.null(loo_job$current) && !is.null(tab_now) && !identical(tab_now, "Summary") && !isTRUE(bg_state$active)) {
+      df_now <- tryCatch(isolate(df_filtered()), error = function(e) NULL)
+      if (!is.null(df_now) && nrow(df_now) &&
+          is.null(attr(fit_cached, "peek")(df_now, models_to_run, correlation_dependent, aggregation_method[1])) &&
+          !(identical(bg_state$latest$df, df_now))) {
+        bg_start(df_now)
+      }
+    }
+  }
   # Tell the browser when the visible tab finishes flushing for this update, then start background
   # Summary fitting if not already running (covers Forest/PubBias/Outliers after subset_fit_cache
   # seeding, plus the later::later() fallback on webR, single-core hosts, and testServer).
@@ -1275,15 +1286,7 @@ glue_string <- ('
     go_val <- as.integer(input$go)
     session$onFlushed(function() {
       session$sendCustomMessage("metaui_fit_done", list(go = go_val))
-      tab_now <- isolate(input$metaui_tabs)
-      if (!is.null(tab_now) && !identical(tab_now, "Summary") && !isTRUE(bg_state$active)) {
-        df_now <- tryCatch(isolate(df_filtered()), error = function(e) NULL)
-        if (!is.null(df_now) && nrow(df_now) &&
-            is.null(attr(fit_cached, "peek")(df_now, models_to_run, correlation_dependent, aggregation_method[1])) &&
-            !(identical(bg_state$latest$df, df_now))) {
-          bg_start(df_now)
-        }
-      }
+      bg_preload()
     }, once = TRUE)
   }, priority = -10)
 
@@ -2816,35 +2819,123 @@ glue_string <- ('
   loo_webr_factor <- 3
   loo_few_studies <- 30L
   loo_few_seconds <- 10
-  loo_refits <- reactiveVal(NULL)
-  loo_run_refits <- function(src, previous = NULL, budget = Inf, progress = NULL) {
-    df <- df_filtered()
-    units <- loo_units()
-    done <- if (is.null(previous)) character() else previous$estimates$study
-    todo <- setdiff(unique(metaUI_loo_unit_of(df$metaUI__study_id, units$groups)), done)
+  loo_check_seconds <- 10
+  loo_job <- new.env(parent = emptyenv())
+  loo_cancel <- function() {
+    loo_job$current <- NULL
+    metaUI_bg_stop(loo_job$proc, remove_dir = TRUE)
+    loo_job$proc <- NULL
+  }
+  session$onSessionEnded(loo_cancel)
+  observeEvent(list(input$go, input$loo_unit), loo_cancel(), priority = 10, ignoreInit = TRUE)
+
+  loo_append <- function(src, previous, more, count) {
+    estimates <- rbind(previous$estimates, more)
+    seconds <- (if (is.null(previous)) 0 else previous$seconds) + attr(more, "seconds")
+    list(model = src$refit$model, full = src$refit$full, interval = src$refit$interval, estimates = estimates,
+      seconds = seconds, complete = nrow(estimates) == count)
+  }
+  loo_run_refits <- function(src, df, units, previous = NULL, budget = Inf, progress = NULL, studies = NULL) {
+    ids <- unique(metaUI_loo_unit_of(df$metaUI__study_id, units$groups))
+    todo <- setdiff(if (is.null(studies)) ids else studies, previous$estimates$study)
     more <- metaUI_loo_refit(df, src$refit$spec, correlation_dependent, aggregation_method[1], todo, budget, progress, groups = units$groups,
       prediction_level = prediction_level)
-    estimates <- rbind(if (!is.null(previous)) previous$estimates, more)
-    seconds <- (if (is.null(previous)) 0 else previous$seconds) + attr(more, "seconds")
-    list(df = df, unit = units$unit, model = src$refit$model, full = src$refit$full, interval = src$refit$interval, estimates = estimates, seconds = seconds,
-      complete = nrow(estimates) == loo_unit_count(df, units))
+    loo_append(src, previous, more, length(ids))
   }
-  # Tried only when the fit time of the model leaves a chance of finishing within the budget.
+  # Each selection owns its result, including while another tab hides the panel.
+  # Use the Summary worker where supported. On small hosts and webR, yield to
+  # Shiny between omissions. The time budget cannot interrupt a single fit.
+  loo_check <- function(src, df, units, state, previous, todo, budget) {
+    # Pause any existing Summary preload. The post-flush hook also waits for
+    # this batch, so the two workers never start together on a filter update.
+    if (isTRUE(bg_state$active)) {
+      bg_cancel(clear_parts = TRUE)
+      fit_status_state(NULL)
+    }
+    loo_job$current <- state
+    count <- loo_unit_count(df, units)
+    current <- function() !isTRUE(session$isClosed()) && identical(loo_job$current, state)
+    finish <- function(result) {
+      loo_cancel()
+      # A failed targeted check keeps the shortcut and can be retried with Refit all.
+      if (!is.null(result)) {
+        result$estimates <- result$estimates[metaUI_loo_success(result$estimates), , drop = FALSE]
+        result$complete <- nrow(result$estimates) == count
+      }
+      state(list(stored = result, pending = FALSE, attempted = TRUE))
+      bg_preload()
+    }
+    poll <- function() {
+      if (!current()) return()
+      proc <- loo_job$proc
+      if (metaUI_bg_alive(proc)) return(later::later(poll, 0.15))
+      path <- file.path(proc$dir, "loo.rds")
+      more <- if (file.exists(path)) tryCatch(readRDS(path), error = function(e) NULL)
+      finish(if (is.null(more)) previous else loo_append(src, previous, more, count))
+    }
+    step <- function(i, result, left) {
+      if (!current()) return()
+      next_result <- loo_run_refits(src, df, units, result, budget = left, studies = todo[i])
+      remaining <- left - (next_result$seconds - if (is.null(result)) 0 else result$seconds)
+      if (i == length(todo) || remaining <= 0) return(finish(next_result))
+      later::later(function() step(i + 1L, next_result, remaining), 0.05)
+    }
+    if (length(metaUI_bg_builtin_indices(src$refit$spec)) && metaUI_bg_worker_supported(session, bg_state$app_dir)) {
+      loo_job$proc <- tryCatch(metaUI_bg_spawn(df, src$refit$spec, correlation_dependent, aggregation_method[1],
+        prediction_level, app_dir = bg_state$app_dir, loo = list(studies = todo, groups = units$groups, budget = budget)),
+        error = function(e) NULL)
+    }
+    # Leave time to render the shortcut and handle immediate input before the first fit.
+    if (!is.null(loo_job$proc)) later::later(poll, 0.15) else later::later(function() step(1L, previous, budget), 0.2)
+  }
+  loo_plan <- function(src, near, stored) {
+    if (is.null(src$spec) || !identical(src$spec, src$refit$spec)) return(NULL)
+    todo <- setdiff(near, stored$estimates$study)
+    if (!length(todo)) return(NULL)
+    seconds <- if (!is.null(stored) && nrow(stored$estimates) > 0L) stored$seconds / nrow(stored$estimates) else src$refit$seconds
+    list(todo = todo, seconds = seconds * length(todo))
+  }
   loo_auto <- reactive({
+    loo_cancel()
     src <- loo_source()
+    validate(need(is.null(src$error), src$error))
     df <- df_filtered()
-    count <- loo_unit_count(df, loo_units())
-    # Few studies are where refits matter, so they get a longer budget, still within a background tab.
+    units <- loo_units()
+    count <- loo_unit_count(df, units)
     budget <- if (length(unique(df$metaUI__study_id)) < loo_few_studies) loo_few_seconds else loo_quick_seconds
-    if (is.null(src$error) && !is.null(src$refit) && src$refit$seconds * count <= 10 * budget) loo_run_refits(src, budget = budget)
+    seconds <- src$refit$seconds
+    stored <- NULL
+    if (!is.null(src$refit$spec) && isTRUE(seconds * count <= 10 * budget)) stored <- loo_run_refits(src, df, units, budget = budget)
+    shortcut <- NULL
+    near <- character()
+    if (!isTRUE(stored$complete) && is.null(src$loo$reason)) {
+      shortcut <- metaUI_loo_estimates(src$loo, groups = units$groups)
+      if (is.finite(src$full[["LCL"]])) near <- metaUI_loo_near(shortcut, loo_scale(src$model, df))
+      if (!is.null(stored)) stored$estimates <- stored$estimates[metaUI_loo_success(stored$estimates), , drop = FALSE]
+    }
+    plan <- loo_plan(src, near, stored)
+    pending <- isTRUE(plan$seconds <= loo_check_seconds)
+    state <- reactiveVal(list(stored = stored, pending = pending))
+    if (pending) loo_check(src, df, units, state, stored, plan$todo, loo_check_seconds)
+    list(state = state, shortcut = shortcut, near = near)
+  })
+  observeEvent(input$loo_check_all, {
+    auto <- loo_auto()
+    checks <- auto$state()
+    src <- loo_source()
+    plan <- loo_plan(src, auto$near, checks$stored)
+    req(!checks$pending, !is.null(plan), !isTRUE(checks$stored$complete))
+    auto$state(list(stored = checks$stored, pending = TRUE))
+    loo_check(src, df_filtered(), loo_units(), auto$state, checks$stored, plan$todo, Inf)
   })
   observeEvent(input$loo_refit, {
     src <- loo_source()
     req(!is.null(src$refit))
-    previous <- isolate(loo_auto())
+    state <- loo_auto()$state
+    req(!state()$pending)
     result <- withProgress(message = "Refitting without each one", value = 0,
-      loo_run_refits(src, previous, progress = function(i, n) setProgress(i / n, detail = paste(i, "of", n))))
-    loo_refits(result)
+      loo_run_refits(src, df_filtered(), loo_units(), state()$stored, progress = function(i, n) setProgress(i / n, detail = paste(i, "of", n))))
+    state(list(stored = result, pending = FALSE))
   })
   # Bias models of correlations fitted on r report on Fisher z (metaUI_bias_data), so their refits are shown from z.
   loo_scale <- function(model, df) {
@@ -2858,8 +2949,9 @@ glue_string <- ('
     df <- df_filtered()
     units <- loo_units()
     bound <- tryCatch(chosen_bound(), error = function(e) NULL)
-    stored <- loo_refits()
-    if (is.null(stored) || !identical(stored$df, df) || !identical(stored$unit, units$unit)) stored <- loo_auto()
+    auto <- loo_auto()
+    checks <- auto$state()
+    stored <- checks$stored
     if (!is.null(stored) && stored$complete) return(list(table = metaUI_leave_one_out(stored$estimates, stored$full, loo_scale(stored$model, df), bound), full = stored$full,
       scale = loo_scale(stored$model, df), model = stored$model, primary = identical(stored$model, primary_model), refit = TRUE, why = NULL, unit = units$unit, problem = units$problem,
       interval = if (is.null(stored$interval)) "95% CI" else stored$interval))
@@ -2867,19 +2959,22 @@ glue_string <- ('
     count <- loo_unit_count(df, units)
     # The time for the remaining refits, from those already timed, or else from the fit of the model itself.
     estimate <- if (is.null(src$refit)) Inf else if (!is.null(stored) && nrow(stored$estimates)) stored$seconds / nrow(stored$estimates) * (count - nrow(stored$estimates)) else src$refit$seconds * count
-    list(table = metaUI_leave_one_out(metaUI_loo_estimates(src$loo, groups = units$groups), src$full, loo_scale(src$model, df), bound), full = src$full,
+    plan <- loo_plan(src, auto$near, stored)
+    # Keep partial work for retries, but never publish a subset of the checks
+    # or unrelated rows from an interrupted attempt to refit every omission.
+    checked <- if (!is.null(src$spec) && identical(src$spec, src$refit$spec) && is.null(plan) && length(auto$near))
+      stored$estimates[match(auto$near, stored$estimates$study), , drop = FALSE]
+    rows <- metaUI_loo_merge(auto$shortcut, checked)
+    list(table = metaUI_leave_one_out(rows, src$full, loo_scale(src$model, df), bound), full = src$full,
+      pending = checks$pending, plan = plan, attempted = checks$attempted, unchecked = sum(!rows$exact & rows$study %in% auto$near),
       scale = loo_scale(src$model, df), model = src$model,
       primary = src$primary, refit = FALSE, why = src$why, estimate = estimate, refit_model = src$refit$model, unit = units$unit, problem = units$problem,
       interval = "95% CI") # the fast route only takes metafor models with model-based confidence intervals
   })
-  near_null <- function(table, estimated, null, ratio, ci, unit, units, refit, full) {
-    if (refit || !is.finite(full[["LCL"]]) || !any(estimated)) return("")
-    lo <- table$LCL; hi <- table$UCL; at <- null
-    if (ratio) { lo <- log(lo); hi <- log(hi); at <- 0 }
-    k <- sum(estimated & is.finite(lo) & is.finite(hi) & pmin(abs(lo - at), abs(hi - at)) < 0.1 * (hi - lo))
-    if (!k) return("")
-    paste0("Without ", if (k == 1L) paste("one", unit) else paste(k, units), ", the ", ci, " ends close to ", null,
-      ", so a full refit could mark ", if (k == 1L) "this" else "these", " differently.")
+  near_null <- function(k, null, ci, unit, units) {
+    if (!length(k) || !k) return("")
+    paste0("For ", if (k == 1L) paste("one", unit) else paste(k, units), ", the approximate ", ci, " ends close to ", null,
+      ". Refitting could change whether it includes ", null, ".")
   }
   loo_show_all <- reactiveVal(FALSE)
   observeEvent(df_filtered(), loo_show_all(FALSE))
@@ -2890,6 +2985,7 @@ glue_string <- ('
     tags$h3(paste0("Leave-one-", unit, "-out sensitivity"))
   })
   output$loo_panel <- renderUI({
+    req(is.null(input$metaui_tabs) || identical(input$metaui_tabs, "Outlier diagnostics"))
     result <- loo_result()
     df <- df_filtered()
     table <- metaUI_truncate(result$table, value_bounds)
@@ -2921,10 +3017,7 @@ glue_string <- ('
     significance <- sum(table$significance_changes, na.rm = TRUE)
     reading <- paste(reading, if (!is.finite(full[["LCL"]]) || !any(estimated)) "" else if (!significance) paste0("No single ", unit, " changes whether the ", ci, " ", if (excludes) "excludes" else "includes", " ", null, ".") else
       paste0("Leaving out ", if (significance == 1L) paste("<b>one</b>", unit) else paste0("<b>", significance, "</b> ", units), " (each on its own) makes the ", ci, " ", if (excludes) "include" else "exclude", " ", null, " (marked below)."),
-      # Benchmarks: with variances held fixed, intervals ending near 0 are sometimes marked differently than after refits,
-      # in both directions. Said only when some interval ends within a tenth of its width of no effect
-      # (computed intervals, before truncation at -1 or 1, so clipped intervals are not judged too narrow).
-      near_null(result$table, estimated, null, ratio, ci, unit, units, result$refit, full))
+      near_null(result$unchecked, null, ci, unit, units))
     if (!is.null(bound) && any(estimated)) {
       crossing <- sum(table$crosses_bound, na.rm = TRUE)
       b <- metaUI_loo_bound(bound, ratio)
@@ -2952,11 +3045,15 @@ glue_string <- ('
     model_note <- paste0(if (!is.null(result$problem)) paste0(result$problem, " ") else "",
       "Based on the ", htmltools::htmlEscape(result$model), if (result$primary) " (primary model)" else "", ".",
       if (!is.null(result$why)) paste0(" The primary model (", htmltools::htmlEscape(metaUI_primary_label(primary_model, primary_model, primary_note)), ") is not used because ", htmltools::htmlEscape(result$why), ".") else "",
-      if (result$refit) paste0(" Each row refits the model without that ", unit, ".") else paste0(" Uses a fast approximation holding variance components fixed; refit for exact intervals near ", null, " and heterogeneity changes.",
+      if (result$refit) paste0(" Each row refits the model without that ", unit, ".") else paste0(
+        if (any(table$exact)) " Rows marked <b>Exact refit</b> use newly estimated variance components. Other rows hold them fixed."
+        else " The approximation holds variance components fixed.",
+        if (result$pending) paste0(" Checking intervals close to ", null, " with exact refits."),
+        if (!is.null(result$plan) && isTRUE(result$attempted)) " The checks did not all finish successfully, so all rows still use the approximation.",
         if (studies < loo_few_studies) " With few studies, refitting is recommended for exact rankings." else ""),
       if (unit == "source") " Dropping a source removes all of its studies." else if (sources) " Switch to source-level above to test studies reported together." else "")
     minutes <- function(s) if (s < 90) paste(max(5, 5 * round(s / 5)), "seconds") else paste(round(s / 60), "minutes")
-    refit_offer <- if (!result$refit && is.finite(result$estimate) && result$estimate <= loo_longest_seconds)
+    refit_offer <- if (isTRUE(result$pending)) NULL else if (!result$refit && is.finite(result$estimate) && result$estimate <= loo_longest_seconds)
       div(class = "metaui-export-actions metaui-loo-actions", actionButton("loo_refit", paste0("Refit ", if (identical(result$refit_model, result$model)) "the model" else result$refit_model, " without each ", unit, " (about ", minutes(result$estimate), ")")))
       else if (!result$refit && is.finite(result$estimate) && result$estimate > loo_longest_seconds)
       p(class = "metaui-note", paste0("Full refits would take about ", minutes(result$estimate), ", so they are not offered here."))
@@ -2964,6 +3061,10 @@ glue_string <- ('
       p(class = "metaui-reading", HTML(reading)),
       if (nzchar(spread)) p(class = "metaui-reading", HTML(spread)),
       p(class = "metaui-note", HTML(model_note)),
+      if (!is.null(result$plan) && !result$pending)
+        div(class = "metaui-export-actions metaui-loo-actions",
+          actionButton("loo_check_all", paste0(if (isTRUE(result$attempted)) "Retry" else "Check",
+            " intervals near ", null, if (isTRUE(is.finite(result$plan$seconds))) paste0(" (about ", minutes(result$plan$seconds), ")")))),
       div(class = "metaui-export-actions metaui-loo-actions",
         if (count > length(shown) || loo_show_all()) actionButton("loo_all", if (loo_show_all()) "Show the largest changes" else paste("Show all", format(count, big.mark = ","), units)),
         downloadButton("loo_csv", "Download table (.csv)")),
@@ -2982,7 +3083,8 @@ glue_string <- ('
     out$left_out <- result$unit
     out$model <- result$model
     out$interval <- result$interval
-    out$method <- if (result$refit) "full refit" else "variance components held at full-selection values"
+    out$method <- if (result$refit) "full refit" else ifelse(out$exact, "full refit", "variance components held at full-selection values")
+    out$exact <- NULL
     utils::write.csv(out, file, row.names = FALSE)
   })
 

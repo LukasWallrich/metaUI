@@ -3180,7 +3180,7 @@ metaUI_bg_worker_supported <- function(session = NULL, app_dir = ".",
 
 metaUI_bg_spawn <- function(df, models, correlation = .6, aggregation = "unweighted",
                             prediction_level = 95, order_idx = seq_len(nrow(models)),
-                            done_idx = integer(), app_dir = ".") {
+                            done_idx = integer(), app_dir = ".", loo = NULL) {
   rscript <- metaUI_bg_rscript()
   if (!nzchar(rscript)) stop("Rscript executable not found.")
   job_dir <- tempfile("metaui-bg-")
@@ -3194,7 +3194,7 @@ metaUI_bg_spawn <- function(df, models, correlation = .6, aggregation = "unweigh
     aggregation = aggregation,
     prediction_level = prediction_level,
     order_idx = as.integer(order_idx),
-    done_idx = as.integer(done_idx)
+    loo = loo, done_idx = as.integer(done_idx)
   ), file.path(job_dir, "job.rds"))
   worker_code <- c(
     'run_worker <- function() {',
@@ -3233,6 +3233,12 @@ metaUI_bg_spawn <- function(df, models, correlation = .6, aggregation = "unweigh
     '    slim_worker <- !has_int64 && (!length(todo) || isTRUE(work_env$metaUI_models_builtin_only(job$models[todo, , drop = FALSE])))',
     '    if (!slim_worker) { dplyr_pkg <- "dplyr"; suppressPackageStartupMessages(library(dplyr_pkg, character.only = TRUE)) }',
     '    if (file.exists(cancel_path)) return(invisible(NULL))',
+    '    if (!is.null(job$loo)) {',
+    '      rows <- work_env$metaUI_loo_refit(job$df, job$models, job$correlation, job$aggregation,',
+    '        job$loo$studies, job$loo$budget, groups = job$loo$groups, prediction_level = job$prediction_level)',
+    '      atomic_save_rds(rows, file.path(job_dir, "loo.rds"))',
+    '      return(invisible(NULL))',
+    '    }',
     '    ctx <- work_env$metaUI_fit_prepare(job$df, job$correlation, job$aggregation, slim_agg = slim_worker)',
     '    for (i in todo) {',
     '      if (file.exists(cancel_path)) return(invisible(NULL))',
@@ -4696,6 +4702,35 @@ metaUI_loo_estimates <- function(loo, leave = TRUE, groups = NULL) {
     es = es, se = sqrt(variance), LCL = es - crit * sqrt(variance), UCL = es + crit * sqrt(variance), row.names = NULL)
 }
 
+# Compare untruncated shortcut endpoints on the display scale (log for ratios,
+# already the fitting scale). A tenth of a normal 95% CI spans about 0.4 SE.
+# This is a queue for checking both sides of the null, never a significance test.
+metaUI_loo_near <- function(estimates, df) {
+  limits <- function(x) if (isTRUE(metaUI_scale(df$metaUI__es_type[1])$ratio)) x else metaUI_show(x, df)
+  lo <- limits(estimates$LCL)
+  hi <- limits(estimates$UCL)
+  distance <- pmin(abs(lo), abs(hi)) / (hi - lo)
+  i <- which(is.finite(estimates$es) & hi > lo & is.finite(distance) & distance < 0.1)
+  estimates$study[i[order(distance[i], estimates$study[i])]]
+}
+
+metaUI_loo_success <- function(rows) {
+  rows$status %in% "ok" & is.finite(rows$es) & is.finite(rows$LCL) & is.finite(rows$UCL)
+}
+
+# Replace on the fitting scale before computing shifts, ordering and flags.
+# Failed checks leave the shortcut and its warning intact.
+metaUI_loo_merge <- function(estimates, refits) {
+  estimates$exact <- FALSE
+  if (is.null(refits)) return(estimates)
+  rows <- refits[metaUI_loo_success(refits), , drop = FALSE]
+  i <- match(estimates$study, rows$study)
+  estimates$exact <- !is.na(i)
+  cols <- c("es", "se", "LCL", "UCL")
+  estimates[!is.na(i), cols] <- rows[i[!is.na(i)], cols, drop = FALSE]
+  estimates
+}
+
 # The full-refit route: the model's own code run again without each study, so that variance
 # components are re-estimated, and with them the prediction interval and tau (fitting scale). Works
 # for any model. Units are studies, or sources with `groups` (see metaUI_loo_unit_of). `studies`
@@ -4750,6 +4785,7 @@ metaUI_leave_one_out <- function(estimates, full, df, bound = NULL) {
   full_se <- if ("se" %in% names(full)) unname(full[["se"]]) else NA_real_
   out <- data.frame(study = estimates$study, studies = if (is.null(estimates$studies)) 1L else estimates$studies, effects = estimates$effects,
     es = show(estimates$es), LCL = show(estimates$LCL), UCL = show(estimates$UCL), row.names = NULL)
+  if (!is.null(estimates$exact)) out$exact <- estimates$exact
   out$change <- out$es - show(full[["es"]])
   out$change_se <- if (isTRUE(is.finite(full_se) && full_se > 0)) (estimates$es - full[["es"]]) / full_se else NA_real_
   if (!is.null(estimates$PI_LCL)) { out$PI_LCL <- show(estimates$PI_LCL); out$PI_UCL <- show(estimates$PI_UCL); out$tau <- estimates$tau }
@@ -4792,7 +4828,8 @@ metaUI_loo_html <- function(table, full, axis_title = "Effect size", bound = NUL
     '</td><td class="metaui-unit"></td><td class="metaui-track-cell">', metaUI_track_row(scale, es, lcl, ucl, b$band, ref = full[["es"]]), "</td></tr>")
   body <- vapply(seq_len(nrow(rows)), function(i) {
     row <- rows[i, ]
-    flags <- c(if (!is.finite(row$es)) paste("not estimated without this", unit),
+    flags <- c(if (isTRUE(row$exact)) "Exact refit",
+      if (!is.finite(row$es)) paste("not estimated without this", unit),
       if (isTRUE(row$significance_changes)) paste(interval, if (excludes) "now includes" else "now excludes", null),
       if (isTRUE(row$crosses_bound)) paste("estimate now", if (b$outside(row$es)) b$beyond else "within", b$label))
     line(paste0(htmltools::htmlEscape(row$study), '<span class="metaui-row-note metaui-loo-count">', if (isTRUE(row$studies > 1L)) paste0(row$studies, " studies, ") else "",
