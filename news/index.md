@@ -1,5 +1,11 @@
 # Changelog
 
+## metaUI 0.2.0.9051
+
+- Leave-one-out rows checked by an exact refit say so in grey after
+  their effect count (“42 effects · exact refit”), instead of in the
+  orange used for changes such as “95% CI now includes 0”.
+
 ## metaUI 0.2.0.9050
 
 - Leave-one-out sensitivity now checks approximate intervals that end
