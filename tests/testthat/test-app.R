@@ -112,8 +112,29 @@ test_that("build_app() builds from JSON with GLS options, handles overwrite, and
   }
   alternatives <- config; alternatives$mapping$alternatives <- list(Corrected = list(es_field = "yi", variance = "vi", es_type = "SMD", justification = "x"))
   expect_error(build_app(alternatives), "Set schema_version to 2 to use alternatives")
+  justified <- config
+  justified$mapping$primary_justification <- "As reported."
+  expect_error(build_app(justified), "Set schema_version to 2 to use primary_justification")
   no_dir <- config; no_dir$mapping$direction <- NULL
   expect_error(build_app(no_dir), "Mapping requires.*direction")
+})
+
+test_that("moderators omitted from opening results are fitted on demand", {
+  skip_on_cran()
+  x <- fixture()
+  x$year <- 2001:2016
+  x$group <- rep(c("East", "West"), each = 8)
+  path <- build_fixture_app(prepared(x, filters = c(Year = "year", Group = "group")),
+    options = list(opening_results = FALSE))
+  expect_true(metaUI:::opening_precompute(path, moderator_bytes = 1))
+  env <- local_app(path)
+  expect_length(env$metaUI_opening$moderators, 0L)
+  shiny::testServer(env$server, {
+    do.call(session$setInputs, default_inputs(env))
+    session$setInputs(go = 1, moderator = "metaUI__filter_Group")
+    expect_true(estimatesreactive()$precomputed)
+    expect_false(is.null(moderator_fit()))
+  })
 })
 
 test_that("one effect per study: defaults to one random-effects model and refuses dependent uploads", {

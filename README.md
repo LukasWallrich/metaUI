@@ -168,6 +168,9 @@ checks it by refitting where possible. Visitors can start slower checks.
 By default, the build saves results for the initial selection, including custom
 models. Set `options = list(opening_results = FALSE)` if each visitor should
 get a fresh fit, for example when a model uses random draws or external data.
+With `static_folder`, this also skips the Summary preview, so visitors wait for
+R to fit the models in their browser. For a separate `export_static()` call,
+use `precompute = FALSE` to skip the preview.
 
 With built-in models, each session caches up to three recent Summary selections
 and up to 16 MiB of moderator results. Sessions in the same R process can reuse
@@ -334,9 +337,11 @@ become interactive once R has loaded. The default app needs only files from
 the site. Custom models and external links may need other network access.
 
 To build both folders at once, pass `static_folder = "my-site"` to
-`generate_shiny()`. Keep edits in the app folder. Re-exporting with
-`overwrite = TRUE` **replaces the entire static destination**, including
-unrelated files.
+`generate_shiny()`. To customise the site, edit `www/metaui.css` or
+`www/metaui.js` in the app folder and run `export_static()` again.
+Rebuilding the app with `generate_shiny(overwrite = TRUE)` replaces those
+edits. Re-exporting with `export_static(overwrite = TRUE)` **replaces the
+entire static destination**, including unrelated files.
 
 ## Not included, and why
 

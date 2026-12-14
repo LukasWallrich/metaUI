@@ -19,9 +19,10 @@ otherwise the generated app directory.
 \description{
 Start with the bundled \code{examples/tiny.json}. Set \code{data} to your CSV file,
 \code{mapping} to your column names and analysis settings, \code{dataset_name} to the
-app title, and \code{output} to the app folder. Relative paths start at the
-folder containing the JSON file. See \code{examples/config.schema.json} for all
-accepted fields. Building the app does not launch or publish it.
+app title, and \code{output} to the app folder. Relative paths start in the
+JSON file's folder or, for a named list, the working directory.
+See \code{examples/config.schema.json} for all accepted fields. Building the
+app does not launch or publish it.
 }
 \details{
 \code{study_info} is either the path to a CSV of study details or a lookup object,

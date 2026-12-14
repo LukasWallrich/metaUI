@@ -220,9 +220,11 @@ create_about <- function(dataset_name, date = format(Sys.Date(), "%d %b %Y"), ci
 #'     session. Zero disables fit caching.
 #'   - `opening_results` Save the initial results at build time (default `TRUE`),
 #'     independently of the fit caches. This includes custom models and, where
-#'     supported, comparisons of alternative computations. Set to `FALSE` for a
-#'     fresh fit at launch, for example when models use random draws or external
-#'     data. This also disables the saved Summary for `static_folder`.
+#'     supported, comparisons of alternative computations. The build saves up
+#'     to 16 MiB of moderator results and the app fits the rest on demand.
+#'     Set to `FALSE` for a fresh fit at launch, for example when models use
+#'     random draws or external data. This also disables the saved Summary
+#'     for `static_folder`.
 #'   - `prediction_level` Numeric. The level, in percent, of the prediction intervals that intercept-only metafor models give (where true effects in a comparable new study are expected to lie), shown in the Summary, the leave-one-out diagnostics and the downloads. Defaults to 95, as in metafor; 80 is common in some fields.
 #'   - `primary_note` Character. Optional short label shown next to `primary_model` in the Summary, tables, forest plot and Methods (for example `"as in paper"`), without renaming or duplicating a default model. Requires `primary_model` to be set. The model keeps its canonical name for Methods help, known-interval checks and code export.
 #'   - `selection_list_threshold` Numeric. From how many filter levels should a selection box be shown instead of check boxes? Defaults to 6.

@@ -175,7 +175,7 @@ static_default_inputs <- function(env) {
 
 # The default analysis, fitted once at build by the generated server itself, so that visitors
 # see it at once. Failure is not fatal: the app then fits it when first opened.
-opening_precompute <- function(app_dir, enabled = TRUE) {
+opening_precompute <- function(app_dir, enabled = TRUE, moderator_bytes = 16 * 1024^2) {
   path <- file.path(app_dir, "opening_results.rds")
   unlink(path)
   # Off only when the author asks for fresh fits at opening (options$opening_results = FALSE).
@@ -209,13 +209,18 @@ opening_precompute <- function(app_dir, enabled = TRUE) {
       captured$value <<- get("estimatesreactive")()
       captured$html <<- list(selection_overview = output$selection_overview,
         primary_estimate = output$primary_estimate$html, effectestimate = output$effectestimate)
-      # Every moderator's test for the default selection, so that Moderation opens at once.
+      # Save moderator results in filter order, up to the byte limit.
+      # The app calculates any omitted results on demand.
       if (exists("moderator_fit")) {
         saved_moderators <- list()
+        remaining <- moderator_bytes
         for (moderator in grep("^metaUI__filter_", names(env$metaUI__df), value = TRUE)) {
           session$setInputs(moderator = moderator)
           value <- try(get("moderator_fit")(), silent = TRUE)
           if (!inherits(value, "try-error")) {
+            bytes <- as.numeric(utils::object.size(value))
+            if (bytes > remaining) next
+            remaining <- remaining - bytes
             key <- get("moderator_key")(df_open, moderator)
             saved_moderators[[key]] <- value
           }

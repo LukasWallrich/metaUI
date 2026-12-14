@@ -95,9 +95,13 @@ The declaration is stored in the generated `labels_and_options.R` and in
 | File | Edit here to change |
 | --- | --- |
 | `models.R` | Summary models and their helper functions (see `vignette("customise_models")`) |
-| `labels_and_options.R` | Welcome message, headings, aggregation settings, and plot colours |
+| `labels_and_options.R` | Welcome message, headings, and plot colours |
 | `ui.R` | Layout, tabs, and About content |
 | `server.R` | Responses to inputs, calculations, and downloads |
+
+Set `aggregation_method` in the `options` argument to `generate_shiny()` and
+rebuild to change how the app combines effects within a study. This keeps
+the analysis and `validation.json` in sync.
 
 Restart the app after editing. In `server.R`, `df_reactive()` follows the current
 controls and `df_filtered()` holds the selection last applied with **Update results**.

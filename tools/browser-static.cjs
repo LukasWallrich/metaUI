@@ -34,11 +34,16 @@ async function checkStaticApp(url) {
     await live.locator('#resetFilters').click();
     await live.locator('#selection_overview').filter({hasText: /^16 of 16/}).waitFor();
     await live.getByText('Data & code', {exact: true}).click();
-    for (const button of ['#downloadData', '#downloadBundle']) {
-      if (button === '#downloadBundle' && !await live.locator(button).count()) continue;
-      const pending = page.waitForEvent('download');
-      await live.locator(button).click();
-      const download = await pending;
+    const expectBundle = process.env.METAUI_NO_ZIP !== '1';
+    assert.equal(await live.locator('#downloadBundle').count(), expectBundle ? 1 : 0,
+      'Unexpected ZIP button availability. Set METAUI_NO_ZIP=1 only for builds without zip.');
+    const buttons = ['#downloadData'];
+    if (expectBundle) buttons.push('#downloadBundle');
+    for (const button of buttons) {
+      const [download] = await Promise.all([
+        page.waitForEvent('download'),
+        live.locator(button).click()
+      ]);
       assert.equal(await download.failure(), null);
       assert.match(download.suggestedFilename(), button === '#downloadData' ? /[.]xlsx$/ : /[.]zip$/);
     }

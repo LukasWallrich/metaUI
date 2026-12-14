@@ -186,10 +186,11 @@ generate_shiny(my_data, "My meta-analysis",
                models = "app/models.R", save_to_folder = "app")
 ```
 
-The file is copied with its helpers. Use `metaui_model()` without a
-`metaUI::` prefix. Keep code self-contained and only use model files you
-trust, as they run during the build. To add the Bayesian model, pass a
-model table instead of a file. For a function, only its return value is saved.
+The builder copies the file with its helpers. The only metaUI function you
+can call in the file is `metaui_model()`. Call it without the `metaUI::` prefix.
+Use only files you trust because they run during the build. To add the
+Bayesian model, pass a model table instead of a file. If you pass a function,
+the builder saves only its return value.
 
 Rebuild after changing dependencies. Unchanged built-in models can run
 without dplyr and use only mapped columns for fits. An author's model file

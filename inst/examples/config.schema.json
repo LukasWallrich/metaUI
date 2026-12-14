@@ -841,6 +841,11 @@
                     },
                     {
                       "required": [
+                        "primary_justification"
+                      ]
+                    },
+                    {
+                      "required": [
                         "counts"
                       ]
                     },

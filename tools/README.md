@@ -6,7 +6,8 @@ To change what future builds produce, start in the package source.
 | Change | Source |
 | --- | --- |
 | File copying, build checks, dependencies and startup code | [R/create_app.R](../R/create_app.R) |
-| Text, settings, palettes, tabs and filter controls | [R/template_app.R](../R/template_app.R) |
+| Colour palettes | [`design_palettes()` in R/design.R](../R/design.R) |
+| Text, settings, tabs and filter controls | [R/template_app.R](../R/template_app.R) |
 | Per-session state, fits, outputs, downloads and uploads | [inst/template_code/server.R](../inst/template_code/server.R) |
 | Browser events and layout | [metaui.js](../inst/template_code/metaui.js) and [metaui.css](../inst/template_code/metaui.css) |
 | Model fitting, caches and plot calculations | [R/analysis.R](../R/analysis.R) |
@@ -41,8 +42,8 @@ the webR package repository. For browser changes, follow the
 and run the Chromium checks. They exercise downloads, workbook restoration,
 light and dark designs, and mobile outlier controls.
 
-For the optional static browser check, use the same Playwright installation
-as the browser job. From the repository root, build and serve a fresh fixture.
+For the optional static browser check, build and serve a fresh fixture from
+the repository root.
 
 ```sh
 fixture=$(mktemp -d)
@@ -51,6 +52,17 @@ Rscript --vanilla -e 'metaUI::export_static(commandArgs(TRUE)[1], commandArgs(TR
 python3 -m http.server 8768 --bind 127.0.0.1 --directory "$fixture/site"
 ```
 
-In a second terminal, run `node tools/browser-static.cjs http://127.0.0.1:8768/`
-from the repository root. The check blocks outside connections and exercises
-the live app, including filters, Reset and downloads. Stop the server with Ctrl+C.
+In a second terminal, install Playwright in a temporary folder and run the
+check from the repository root.
+
+```sh
+browser=$(mktemp -d)
+npm install --prefix "$browser" --no-save playwright@1.63.0
+"$browser/node_modules/.bin/playwright" install chromium
+NODE_PATH="$browser/node_modules" node tools/browser-static.cjs http://127.0.0.1:8768/
+```
+
+The check blocks outside connections and exercises filters, Reset and both
+workbook and ZIP downloads. For a fixture built without `zip` 2.1.0 or later,
+set `METAUI_NO_ZIP=1` to check that the ZIP button is absent. Stop the server
+with Ctrl+C.

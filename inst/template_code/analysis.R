@@ -2305,7 +2305,9 @@ metaUI_df_hash <- function(df, all_cols = FALSE) {
   ))
 }
 
-# Evict the least recently used results when the entry or byte limit is reached.
+# Callers supply keys. A zero entry limit disables storage. Values larger than
+# the byte limit are skipped. Otherwise, evict the least recently used results
+# until both limits are met.
 # global.R creates stores for published data shared across sessions. The server
 # creates a separate store for each visitor's moderator fits, including uploads.
 metaUI_shared_cache <- function(max_entries = 3L, max_bytes = 64 * 1024^2) {

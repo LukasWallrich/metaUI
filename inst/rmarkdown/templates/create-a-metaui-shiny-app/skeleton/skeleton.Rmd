@@ -116,8 +116,8 @@ The [Getting started guide](https://lukaswallrich.github.io/metaUI/articles/gett
 
 ## Share it
 
-Download the full workbook and check that all columns can be shared,
-including any you left unmapped. Remove private columns before step 3 and
-rebuild. Check the estimates against your analysis and test a filtered
-selection. Then deploy the app folder to your Shiny host using its
-publishing instructions.
+In the app, open **Data & code** and select **Full workbook (.xlsx)**.
+Check that you can share every column, including those you left unmapped.
+Remove private columns before step 3 and rebuild. Check the estimates
+against your analysis and test a filtered selection. Then deploy the app
+folder to your Shiny host using its publishing instructions.
