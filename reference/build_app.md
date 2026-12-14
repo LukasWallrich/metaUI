@@ -1,19 +1,11 @@
-# Build an app from a declarative JSON configuration
+# Build an app from a JSON file
 
-Relative data, output and static_folder paths resolve against the
-configuration file. Building never launches or deploys an app. The
-configuration is deliberately limited to data mapping, scientific
-scale/direction, an optional declared primary model, metadata,
-presentation options, and optional study details (schema version 2).
-`study_info` is either the path to a CSV of study details or a lookup
-object,
-`{"cache": "study-metadata.csv", "abstracts": "open_licence", "openalex": true}`,
-which runs
-[`fetch_study_metadata()`](https://lukaswallrich.github.io/metaUI/reference/fetch_study_metadata.md)
-on the mapped `url` column and writes its result to the cache CSV. Only
-the cache is required. The lookup is the only network access during a
-build; DOIs already found in the cache are not queried again. The
-generated app never queries external services.
+Start with the bundled `examples/tiny.json`. Set `data` to your CSV
+file, `mapping` to your column names and analysis settings,
+`dataset_name` to the app title, and `output` to the app folder.
+Relative paths start in the JSON file's folder or, for a named list, the
+working directory. See `examples/config.schema.json` for all accepted
+fields. Building the app does not launch or publish it.
 
 ## Usage
 
@@ -41,6 +33,16 @@ otherwise the generated app directory.
 
 ## Details
 
+`study_info` is either the path to a CSV of study details or a lookup
+object,
+`{"cache": "study-metadata.csv", "abstracts": "open_licence", "openalex": true}`,
+which runs
+[`fetch_study_metadata()`](https://lukaswallrich.github.io/metaUI/reference/fetch_study_metadata.md)
+on the mapped `url` column and writes its result to the cache CSV. Only
+the cache path is required. Cached matches are reused. The generated app
+reads study details locally. A static export also needs network access
+to fetch the browser runtime and packages.
+
 Set the optional `static_folder` string to generate a static shinylive
 site in one step, using the same semantics as
 [`generate_shiny()`](https://lukaswallrich.github.io/metaUI/reference/generate_shiny.md).
@@ -65,7 +67,7 @@ file.copy(
 # \donttest{
 build_app(file.path(root, "tiny.json"))
 #> direction = "unspecified" in prepare_data(), so P-uniform star, Hedges-Vevea Selection Model, and P-curve are omitted and PET-PEESE uses a two-sided intercept test. If your hypothesis predicts a direction, set direction = "positive" or "negative".
-#> Built the app in /tmp/RtmpTtqqYE/metaui-build-1cb316421794/tiny-app (12 effects from 6 studies).
+#> Built the app in /tmp/RtmpHMqcEY/metaui-build-1d9e1dc6159a/tiny-app (12 effects from 6 studies).
 #> 
 #> Before publishing, check:
 #> - Direction is set to "unspecified", so P-uniform star, Hedges-Vevea Selection Model
@@ -91,7 +93,7 @@ build_app(file.path(root, "tiny.json"))
 #> - Studies have no references for visitors to open. Map DOIs with url in prepare_data(),
 #>   then add study_info = fetch_study_metadata(data) to generate_shiny().
 #> 
-#> See these notes in the app with metaUI::preview_app("/tmp/RtmpTtqqYE/metaui-build-1cb316421794/tiny-app").
+#> See these notes in the app with metaUI::preview_app("/tmp/RtmpHMqcEY/metaui-build-1d9e1dc6159a/tiny-app").
 # }
 unlink(root, recursive = TRUE)
 ```

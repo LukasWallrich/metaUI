@@ -1,52 +1,28 @@
 # Getting started
 
-This vignette shows how to use `metaUI` to generate a Shiny app in a few
-simple steps. Firstly, you need to make sure that you have the package
-installed, and then load it.
-
-``` r
-
-# To install the package, paste one of these into your Console and remove the #.
-# dependencies = TRUE also installs the packages that generated apps use.
-# The released version, from CRAN (once metaUI is released there):
-# install.packages("metaUI", dependencies = TRUE)
-# The development version, from GitHub:
-# if (!require(remotes)) install.packages("remotes")
-# remotes::install_github("LukasWallrich/metaUI", dependencies = TRUE)
-
-library(metaUI)
-library(dplyr)
-```
+Build a Shiny app from the 12 mental-health effects bundled with metaUI.
+The example runs locally. To follow it with your own data, replace the
+input file and the column names in
+[`prepare_data()`](https://lukaswallrich.github.io/metaUI/reference/prepare_data.md).
 
 ## Prepare the data
 
-In a first step, you will need to load and import data. For metaUI, your
-datafile needs to contain:
-
-- a **study label** to identify individual samples (You can include
-  multiple effect sizes with the same study label to indicate that they
-  are dependent.),
-- an **effect size** measure,
-- the **variance** or the **standard error** of the effect size (at
-  least one; the other is derived)
-- optionally, the **sample size** it is based on (shown with each
-  effect; p-curve’s effect-size estimate for SMDs needs it, while the
-  p-curve itself and the primary fits do not)
-- optionally, source **p-values**, retained with their provenance
-- data on any **moderators / filters** you want to include
-
-Note that some of the fields can be calculated based on others. If you
-have effect sizes and their variance, for instance, you can calculate
-the standard error (by taking the square root of the variance), or if
-you have effect sizes, sample sizes and *p* values, you can calculate
-their standard error using the `se.from.p` function included in this
-package.
-
-As a first step towards your metaUI app, **load the data.**
+Use one row per effect. Give effects from the same sample the same study
+ID. Supply the effect size and either its sampling variance or standard
+error. The app can also use sample sizes, reported *p* values, and
+moderators. The p-curve estimate of a standardised mean difference needs
+sample sizes.
 
 ``` r
 
-app_data <- read.csv(system.file("examples", "dannheim", "mental-health.csv", package = "metaUI"))
+library(metaUI)
+csv <- system.file("examples", "dannheim", "mental-health.csv", package = "metaUI")
+raw <- read.csv(csv)
+head(raw[c("study", "g", "se_g")], 3)
+#>                     study     g      se_g
+#> 1               Igu, 2023 -1.45 0.2551067
+#> 2            Shonin, 2014 -1.09 0.1760236
+#> 3 Zolnierczyk-Zreda, 2016 -0.91 0.1734726
 ```
 
 These 12 mental-health effects come from Dannheim et al. (2025),
@@ -57,19 +33,19 @@ normal 95% CI-width rule provides `se_g`, and variance is its square.
 Rounded inputs reproduce the published REML/Hartung–Knapp result
 approximately. Read the packaged example’s README and provenance before
 interpretation; no sample counts or p-values are inferred. The default
-metaUI model rows are explorations with different methods; copy the
-example’s `models.R` to include its verified source-reference row.
+metaUI model rows are explorations with different methods; pass the
+example’s `models.R` to `generate_shiny(models = ...)` to include its
+source-reference row.
 
 Map the effect, uncertainty and study/effect identifiers explicitly.
 Direction is unspecified because a negative improvement convention does
-not itself declare a one-sided selection-model hypothesis. No moderator
-coding is invented here. For your own data, map documented moderators
-via `filters`: numeric columns become range filters, and text, logical
-or factor columns become categories.
+not itself declare a one-sided selection-model hypothesis. For your own
+data, map documented moderators via `filters`: numeric columns become
+range filters, and text, logical or factor columns become categories.
 
 ``` r
 
-app_data <- prepare_data(app_data,
+app_data <- prepare_data(raw,
   study_label = "study", es_label = "study", es_id = "row_uid",
   es_field = "g", se = "se_g", es_type = "SMD",
   direction = "unspecified")
@@ -77,37 +53,31 @@ app_data <- prepare_data(app_data,
 
 ## Build and run the app
 
-[`generate_shiny()`](https://lukaswallrich.github.io/metaUI/reference/generate_shiny.md)
-writes the app to a folder and lists in the console what to check before
-publishing.
-[`preview_app()`](https://lukaswallrich.github.io/metaUI/reference/preview_app.md)
-opens the app in your browser with the same notes beside the parts
-concerned, and a switch that shows where each text is set;
-[`shiny::runApp()`](https://rdrr.io/pkg/shiny/man/runApp.html) opens it
-as visitors will see it. While the app runs, the R console is busy; stop
-the app (the Stop button in RStudio, or Escape) to return to it.
+Save the app in a new folder. The build prints a checklist. In the
+preview, the same notes appear beside the parts of the app they refer
+to.
 
 ``` r
 
-app_folder <- generate_shiny(app_data,
-               dataset_name = "Dannheim et al. (2025) - Mental health",
-               eff_size_type_label = "Hedges g (negative = improvement)",
-               save_to_folder = "my_app_folder",
-               citation = "Dannheim et al. (2025). doi:10.5271/sjweh.4219. CC-BY-4.0. Reanalysis, not author endorsement.")
-# add your own contact address via `contact = "..."` if you want visitors to reach you
+app_folder <- generate_shiny(
+  app_data,
+  dataset_name = "Dannheim et al. (2025) - Mental health",
+  eff_size_type_label = "Hedges g (negative = improvement)",
+  save_to_folder = "my_app_folder",
+  citation = paste("Dannheim et al. (2025). doi:10.5271/sjweh.4219.",
+                   "CC-BY-4.0. Reanalysis, not author endorsement.")
+)
 preview_app(app_folder)
 ```
 
-Run
-[`generate_shiny()`](https://lukaswallrich.github.io/metaUI/reference/generate_shiny.md)
-again whenever you change the data or the options: it rebuilds the app
-in the same folder. If you have edited any of the generated files by
-hand since the last build, it stops and names them, so that the edits
-are not lost; `overwrite = TRUE` replaces them. Without
-`save_to_folder`,
-[`generate_shiny()`](https://lukaswallrich.github.io/metaUI/reference/generate_shiny.md)
-builds into a temporary folder and opens the app straight away, which is
-handy for a first look.
+Press **Stop** in RStudio or Escape to return to the console.
+`shiny::runApp(app_folder)` shows the visitor view. To try an app
+without saving a folder, omit `save_to_folder` and print the returned
+app.
+
+After changing data or options, run the build again. If you edited
+generated files, metaUI names them and stops. Choose another folder to
+keep both versions, or use `overwrite = TRUE` to replace those edits.
 
 If one model is your primary analysis, name it with `primary_model`,
 using the model’s `name` exactly as given in its
@@ -123,23 +93,24 @@ model. Without `primary_model`, the app states that it does not choose
 between estimators. The declaration is stored in the generated
 `labels_and_options.R` and in `validation.json`.
 
-To further customize the app, consider editing:
+### Edit the generated files
 
-- `models.R` to adjust the meta-analytic models that are compared on the
-  main page. See
-  [`vignette("customise_models")`](https://lukaswallrich.github.io/metaUI/articles/customise_models.md)
-  for instructions on how to do that.
+| File | Edit here to change |
+|----|----|
+| `models.R` | Summary models and their helper functions (see [`vignette("customise_models")`](https://lukaswallrich.github.io/metaUI/articles/customise_models.md)) |
+| `labels_and_options.R` | Welcome message, headings, and plot colours |
+| `ui.R` | Layout, tabs, and About content |
+| `server.R` | Responses to inputs, calculations, and downloads |
 
-- `ui.R` to edit the user interface (e.g., labels or the About section)
-  or to drop certain parts of the output apart from the main models
-  (e.g., to display only a *z*-curve or only a *p*-curve),
+Set `aggregation_method` in the `options` argument to
+[`generate_shiny()`](https://lukaswallrich.github.io/metaUI/reference/generate_shiny.md)
+and rebuild to change how the app combines effects within a study. This
+keeps the analysis and `validation.json` in sync.
 
-- `server.R` to modify other parts of the output (for instance, to use a
-  different theme for the graphs),
-
-- `labels_and_options.R` to change the dynamically displayed text (e.g.,
-  the welcome message) and some fundamental options (e.g., for
-  aggregating dependent effect sizes).
+Restart the app after editing. In `server.R`, `df_reactive()` follows
+the current controls and `df_filtered()` holds the selection last
+applied with **Update results**. Use the latter for outputs that should
+agree with the displayed estimates.
 
 ## Other effect-size types
 
@@ -212,9 +183,9 @@ or configured headlessly from JSON with
   list via `generate_shiny(..., design = design)`.
 - **Study details
   ([`fetch_study_metadata()`](https://lukaswallrich.github.io/metaUI/reference/fetch_study_metadata.md)):**
-  When `prepare_data(..., url = ...)` maps a DOI column, call
-  `fetch_study_metadata(app_data, cache = "study-metadata.csv")` while
-  authoring and pass `study_info = info` to
+  When `prepare_data(..., url = ...)` maps a DOI column, run
+  `info <- fetch_study_metadata(app_data, cache = "study-metadata.csv")`
+  while authoring and pass `study_info = info` to
   [`generate_shiny()`](https://lukaswallrich.github.io/metaUI/reference/generate_shiny.md).
   Visitors can then expand study rows for APA references, DOI links and
   openly licensed abstracts, and download references as text, BibTeX or
@@ -225,61 +196,38 @@ or configured headlessly from JSON with
   to add a study-level Bayesian normal-normal model (computed via grid
   quadrature, with prior sensitivity), or supply up to five alternative
   effect-size computations via `prepare_data(..., alternatives = ...)`.
-- **Reproducible exploration:** Every generated app lets visitors copy a
-  shareable selection link, download the data and results as an `.xlsx`
-  workbook (which can be edited and uploaded back), download an R script
-  or Quarto file that reproduces the applied selection without `metaUI`,
-  and inspect leave-one-out influence diagnostics under **Outlier
-  diagnostics**.
+- **Reproducing results.** Under **Data & code**, download **Workbook +
+  code (.zip)** and extract all three files together. Run the R script
+  from that folder or render the Quarto file to reproduce the selected
+  Summary results. If the optional `zip` package is unavailable,
+  download the full workbook and code separately before changing the
+  selection.
 
-## Deploy to Posit Connect Cloud or publish as a static website
+## Share the app
 
-If you want to host the app on a managed Shiny server, [Posit Connect
-Cloud](https://connect.posit.cloud/) (Posit’s successor to shinyapps.io)
-offers a free plan to start. Follow Posit’s publishing instructions at
-[docs.posit.co/connect-cloud](https://docs.posit.co/connect-cloud/). You
-can publish directly from RStudio or Positron, connect a GitHub
-repository (after generating a dependency manifest with
-`rsconnect::writeManifest(appDir = "my_app_folder")` or
-[`renv::snapshot()`](https://rstudio.github.io/renv/reference/snapshot.html)),
-or deploy from the R console with `rsconnect`:
+Review `validation.json` and download the full workbook before
+publishing. Remove any private columns from the source data and rebuild.
+Visitors can download unmapped columns even if they do not appear in the
+app.
 
-``` r
+For a Shiny server, deploy the entire app folder. Check
+`dependencies.csv` and any packages you use in custom models. For [Posit
+Connect Cloud](https://docs.posit.co/connect-cloud/), follow the host’s
+publishing instructions. The app runs without metaUI.
 
-rsconnect::deployApp(appDir = "my_app_folder")
-```
+### Static website (experimental)
 
-Note on compute resources: the Posit Connect Cloud free plan provides 1
-CPU and 4 GB RAM, which suits small-to-medium datasets (metaUI
-automatically detects container CPU and memory limits and keeps fitting
-in-process on 1-vCPU or under-2 GB hosts). For large multi-level
-datasets or multiple concurrent visitors, use a plan with at least 2
-vCPUs and ~2 GB of available memory (where metaUI automatically offloads
-built-in Summary models to a background worker) or self-hosted Posit
-Connect / Shiny Server.
-
-Alternatively, you can publish the app as a **static website**
-(experimental; no Shiny server needed — runs R in the visitor’s browser
-via `shinylive`/WebAssembly). Install the suggested `shinylive` package
-first (`install.packages("shinylive")`), then use `static_folder` or
-[`export_static()`](https://lukaswallrich.github.io/metaUI/reference/export_static.md):
+With the suggested `shinylive` package installed, you can export the
+saved app to a separate folder. R runs in the visitor’s browser. The
+initial Summary is visible while R loads if you keep the default
+`precompute = TRUE`.
 
 ``` r
 
-# Generate editable app and static site in one step:
-generate_shiny(app_data,
-               dataset_name = "Dannheim et al. (2025) - Mental health",
-               save_to_folder = "my_app_folder",
-               static_folder = "my_static_site")
-
-# Or re-export after editing files in my_app_folder
-# (overwrite = TRUE deletes and rewrites the entire static destination, including
-# hand edits and unrelated files — keep hand edits in my_app_folder):
-export_static("my_app_folder", "my_static_site", overwrite = TRUE)
+export_static(app_folder, "my_static_site")
 ```
 
-Host the static folder over HTTPS (for example, on GitHub Pages) or
-preview it from `localhost` (e.g.,
-`httpuv::runStaticServer("my_static_site")`). Because the full dataset
-and generated app code are sent to every visitor, publish only shareable
-material.
+Host the exported folder over HTTPS or preview it on localhost. Every
+visitor receives the app code and data. Keep edits in the original app
+folder. Re-exporting with `overwrite = TRUE` replaces **everything** in
+the static destination, including unrelated files.

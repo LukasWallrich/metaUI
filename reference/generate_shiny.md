@@ -1,12 +1,13 @@
-# Generate Shiny app
+# Build an editable Shiny app
 
-This function generates the Shiny app. It is the main function of the
-package. The app can either be launched directly, or saved to a folder.
-If saved, that folder will contain all the code and data needed to run
-the app. The app can then be launched using
-[`shiny::shinyAppDir()`](https://rdrr.io/pkg/shiny/man/shinyApp.html) on
-that folder, or modified by editing server.R, ui.R, global.R and
-models.R in the folder.
+Supply a dataset from
+[`prepare_data()`](https://lukaswallrich.github.io/metaUI/reference/prepare_data.md)
+and a title. With `save_to_folder`, the function writes a standalone app
+and returns its path by default. Use
+[`preview_app()`](https://lukaswallrich.github.io/metaUI/reference/preview_app.md)
+for the author checklist or
+[`shiny::runApp()`](https://rdrr.io/pkg/shiny/man/runApp.html) for the
+visitor view. Without a folder, printing the returned app launches it.
 
 ## Usage
 
@@ -34,8 +35,8 @@ generate_shiny(
 
 - dataset:
 
-  Dataframe as returned from
-  [`prepare_data()`](https://lukaswallrich.github.io/metaUI/reference/prepare_data.md)
+  A data frame returned by
+  [`prepare_data()`](https://lukaswallrich.github.io/metaUI/reference/prepare_data.md).
 
 - dataset_name:
 
@@ -141,14 +142,11 @@ generate_shiny(
 
 - options:
 
-  List of more detailed options to customise your app. They all have
-  sensible defaults and are thus rarely needed.
+  Named list of settings for the generated app.
 
-  - `max_forest_plot_rows` Numeric. How many effects fit on one page of
-    the forest plot's PDF download, which holds every selected study?
-    Defaults to 60; a study with more effects gets a page of its own.
-    The plot on screen shows 50 studies to a page, and its PNG download
-    the page shown.
+  - `max_forest_plot_rows` Maximum effects per A4 PDF page (default 60).
+    Long studies continue on subsequent pages. The screen shows up to 50
+    studies per page. The PNG captures the current page.
 
   - `shiny_theme` Character. One of the shinythemes that style the app.
     Defaults to "yeti", see
@@ -159,25 +157,20 @@ generate_shiny(
     stating the question and, for visitors new to the scale, what
     positive values mean.
 
-  - `fit_cache_entries` Integer 0 to 3. How many recent selections each
-    visitor session keeps fitted, so that returning to one does not fit
-    the models again; 0 turns this off. Defaults to 3 for the package's
-    models, including any selection of rows from
-    [`metaui_default_models()`](https://lukaswallrich.github.io/metaUI/reference/metaui_default_models.md),
-    and 0 for custom code, which may draw random numbers or read
-    external data.
+  - `fit_cache_entries` Number of recent Summary selections to cache per
+    session (0 to 3). Defaults to 3 for built-in models and 0 for custom
+    code. The moderator cache holds at most `fit_cache_entries` times
+    the number of filters, up to 16 MiB in total. Sessions in the same
+    process can share built-in fits of published data. Uploads stay in
+    the visitor's session. Zero disables fit caching.
 
-  - `opening_results` Logical. Fit the default selection when the app is
-    built, so that visitors see its results as soon as the app opens;
-    with alternative effect-size computations, this includes their
-    comparison under the package's multilevel, RVE and random-effects
-    models. Defaults to TRUE, for custom models too. Set it to FALSE if
-    your models draw random numbers or read data that can change after
-    the build, and visitors should see a fresh fit instead; with
-    `static_folder` this also leaves out the static site's saved
-    Summary, which
-    [`export_static()`](https://lukaswallrich.github.io/metaUI/reference/export_static.md)
-    otherwise adds unless `precompute = FALSE`.
+  - `opening_results` Save the initial results at build time (default
+    `TRUE`), independently of the fit caches. This includes custom
+    models and, where supported, comparisons of alternative
+    computations. The build saves up to 16 MiB of moderator results and
+    the app fits the rest on demand. Set to `FALSE` for a fresh fit at
+    launch, for example when models use random draws or external data.
+    This also disables the saved Summary for `static_folder`.
 
   - `prediction_level` Numeric. The level, in percent, of the prediction
     intervals that intercept-only metafor models give (where true
@@ -281,14 +274,19 @@ printing it launches the app and blocks the console until it stops.
 
 ## Details
 
-Use `generate_shiny(static_folder = ...)` to generate and publish static
-files in one step. After editing the generated app files, use
-[`export_static()`](https://lukaswallrich.github.io/metaUI/reference/export_static.md)
-to re-export them; regenerating the app would overwrite those edits.
-With `overwrite = TRUE`, the existing static site folder is deleted
-entirely and rewritten, including unrelated files. Keep hand edits in
-the editable app folder and re-export it with
+Before sharing, check `validation.json` and review all columns. Visitors
+can download the full workbook, including columns you did not map. With
+the optional `zip` package installed at build time and on the host,
+visitors can download the workbook, R script and Quarto file together.
+
+Edit `models.R` for model definitions, `labels_and_options.R` for text
+and settings, `ui.R` for layout, and `server.R` for outputs and
+interactions. Restart the app to apply edits. To export an edited app,
+use
 [`export_static()`](https://lukaswallrich.github.io/metaUI/reference/export_static.md).
+With `overwrite = TRUE`, a static export replaces the entire
+destination, including unrelated files. Keep it separate from the
+editable app folder.
 
 ## Examples
 
@@ -302,7 +300,7 @@ generate_shiny(app_data, dataset_name = "Example",
                options = list(primary_note = "as in paper"),
                save_to_folder = folder, launch_app = FALSE)
 #> Every study has one effect, so the default models use one random-effects model (metafor::rma.uni, REML, Hartung-Knapp interval) instead of the multilevel model and robust variance estimation. To keep those, pass models = metaui_default_models().
-#> Built the app in /tmp/RtmpTtqqYE/metaui-example-1cb35e3393b7 (6 effects from 6 studies).
+#> Built the app in /tmp/RtmpHMqcEY/metaui-example-1d9e1504e54e (6 effects from 6 studies).
 #> 
 #> Before publishing, check:
 #> - Hedges-Vevea Selection Model gives a warning on the full data: Few studies fall in
@@ -321,6 +319,6 @@ generate_shiny(app_data, dataset_name = "Example",
 #> - Studies have no references for visitors to open. Map DOIs with url in prepare_data(),
 #>   then add study_info = fetch_study_metadata(data) to generate_shiny().
 #> 
-#> See these notes in the app with metaUI::preview_app("/tmp/RtmpTtqqYE/metaui-example-1cb35e3393b7").
+#> See these notes in the app with metaUI::preview_app("/tmp/RtmpHMqcEY/metaui-example-1d9e1504e54e").
 unlink(folder, recursive = TRUE)
 ```

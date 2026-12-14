@@ -39,17 +39,17 @@ che_cr2 <- metaui_model("CHE Multilevel Model + CR2",
   interval_type = "95% CI (CR2 cluster-robust)")
 ```
 
-Models combine with
-[`dplyr::bind_rows()`](https://dplyr.tidyverse.org/reference/bind_rows.html),
-and the default models filter by name like any table:
+Combine model rows with [`rbind()`](https://rdrr.io/r/base/cbind.html)
+or
+[`dplyr::bind_rows()`](https://dplyr.tidyverse.org/reference/bind_rows.html).
+For example, compare the new estimate with the default multilevel model
+and trim-and-fill.
 
 ``` r
 
-models <- dplyr::bind_rows(
-  che_cr2,
-  dplyr::filter(metaui_default_models(), name %in% c("Random-Effects Multilevel Model",
-                                                     "Trim-and-fill"))
-)
+defaults <- metaui_default_models()
+keep <- defaults$name %in% c("Random-Effects Multilevel Model", "Trim-and-fill")
+models <- rbind(che_cr2, defaults[keep, ])
 models$name
 #> [1] "CHE Multilevel Model + CR2"      "Random-Effects Multilevel Model"
 #> [3] "Trim-and-fill"
@@ -206,19 +206,28 @@ models_to_run <- rbind(
 )
 ```
 
-To rebuild from an edited file, pass its path:
-`generate_shiny(my_data, ..., models = "app/models.R", save_to_folder = "app")`.
-If you edited a default app’s `models.R` in place to use `dplyr` verbs
-or extra packages, rebuild through this route before deploying to a
-clean server or static export so `dependencies.csv` records those
-packages. A file is copied into the app as it is, with its helpers, so
-it may call
-[`metaui_model()`](https://lukaswallrich.github.io/metaUI/reference/metaui_model.md)
-but no other metaUI function and no `metaUI::` prefix; the build stops
-and says so otherwise. A file cannot be combined with
-`bayesian = list(enabled = TRUE)`; pass the models as a table in that
-case. A function that returns models also works, but only its result is
-kept, not helpers it defines.
+To rebuild an app using an edited model file, pass it back to the
+builder.
+
+``` r
+
+generate_shiny(my_data, "My meta-analysis",
+               models = "app/models.R", save_to_folder = "app")
+```
+
+The builder copies the file with its helpers. The only metaUI function
+you can call in the file is
+[`metaui_model()`](https://lukaswallrich.github.io/metaUI/reference/metaui_model.md).
+Call it without the `metaUI::` prefix. Use only files you trust because
+they run during the build. To add the Bayesian model, pass a model table
+instead of a file. If you pass a function, the builder saves only its
+return value.
+
+Rebuild after changing dependencies. Unchanged built-in models can run
+without dplyr and use only mapped columns for fits. An author’s model
+file can use additional columns and packages. Verify the deployment
+includes these packages. `dependencies.csv` records the packages metaUI
+checks and does not cover arbitrary calls in your own code.
 
 The default multilevel and RVE specifications call helpers in the
 generated `analysis.R`, as does study-level aggregation

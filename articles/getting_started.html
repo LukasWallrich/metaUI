@@ -24,7 +24,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">metaUI</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.2.0.9051</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.2.0.9053</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -69,50 +69,27 @@
 
     
     
-<p>This vignette shows how to use <code>metaUI</code> to generate a
-Shiny app in a few simple steps. Firstly, you need to make sure that you
-have the package installed, and then load it.</p>
-<div class="sourceCode" id="cb1"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="co"># To install the package, paste one of these into your Console and remove the #.</span></span>
-<span><span class="co"># dependencies = TRUE also installs the packages that generated apps use.</span></span>
-<span><span class="co"># The released version, from CRAN (once metaUI is released there):</span></span>
-<span><span class="co"># install.packages("metaUI", dependencies = TRUE)</span></span>
-<span><span class="co"># The development version, from GitHub:</span></span>
-<span><span class="co"># if (!require(remotes)) install.packages("remotes")</span></span>
-<span><span class="co"># remotes::install_github("LukasWallrich/metaUI", dependencies = TRUE)</span></span>
-<span></span>
-<span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://lukaswallrich.github.io/metaUI/">metaUI</a></span><span class="op">)</span></span>
-<span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://dplyr.tidyverse.org" class="external-link">dplyr</a></span><span class="op">)</span></span></code></pre></div>
+<p>Build a Shiny app from the 12 mental-health effects bundled with
+metaUI. The example runs locally. To follow it with your own data,
+replace the input file and the column names in
+<code><a href="../reference/prepare_data.html">prepare_data()</a></code>.</p>
 <div class="section level2">
 <h2 id="prepare-the-data">Prepare the data<a class="anchor" aria-label="anchor" href="#prepare-the-data"></a>
 </h2>
-<p>In a first step, you will need to load and import data. For metaUI,
-your datafile needs to contain:</p>
-<ul>
-<li>a <strong>study label</strong> to identify individual samples (You
-can include multiple effect sizes with the same study label to indicate
-that they are dependent.),</li>
-<li>an <strong>effect size</strong> measure,</li>
-<li>the <strong>variance</strong> or the <strong>standard error</strong>
-of the effect size (at least one; the other is derived)</li>
-<li>optionally, the <strong>sample size</strong> it is based on (shown
-with each effect; p-curve’s effect-size estimate for SMDs needs it,
-while the p-curve itself and the primary fits do not)</li>
-<li>optionally, source <strong>p-values</strong>, retained with their
-provenance</li>
-<li>data on any <strong>moderators / filters</strong> you want to
-include</li>
-</ul>
-<p>Note that some of the fields can be calculated based on others. If
-you have effect sizes and their variance, for instance, you can
-calculate the standard error (by taking the square root of the
-variance), or if you have effect sizes, sample sizes and <em>p</em>
-values, you can calculate their standard error using the
-<code>se.from.p</code> function included in this package.</p>
-<p>As a first step towards your metaUI app, <strong>load the
-data.</strong></p>
-<div class="sourceCode" id="cb2"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">app_data</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/utils/read.table.html" class="external-link">read.csv</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/system.file.html" class="external-link">system.file</a></span><span class="op">(</span><span class="st">"examples"</span>, <span class="st">"dannheim"</span>, <span class="st">"mental-health.csv"</span>, package <span class="op">=</span> <span class="st">"metaUI"</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
+<p>Use one row per effect. Give effects from the same sample the same
+study ID. Supply the effect size and either its sampling variance or
+standard error. The app can also use sample sizes, reported <em>p</em>
+values, and moderators. The p-curve estimate of a standardised mean
+difference needs sample sizes.</p>
+<div class="sourceCode" id="cb1"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://lukaswallrich.github.io/metaUI/">metaUI</a></span><span class="op">)</span></span>
+<span><span class="va">csv</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/system.file.html" class="external-link">system.file</a></span><span class="op">(</span><span class="st">"examples"</span>, <span class="st">"dannheim"</span>, <span class="st">"mental-health.csv"</span>, package <span class="op">=</span> <span class="st">"metaUI"</span><span class="op">)</span></span>
+<span><span class="va">raw</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/utils/read.table.html" class="external-link">read.csv</a></span><span class="op">(</span><span class="va">csv</span><span class="op">)</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/utils/head.html" class="external-link">head</a></span><span class="op">(</span><span class="va">raw</span><span class="op">[</span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"study"</span>, <span class="st">"g"</span>, <span class="st">"se_g"</span><span class="op">)</span><span class="op">]</span>, <span class="fl">3</span><span class="op">)</span></span>
+<span><span class="co">#&gt;                     study     g      se_g</span></span>
+<span><span class="co">#&gt; 1               Igu, 2023 -1.45 0.2551067</span></span>
+<span><span class="co">#&gt; 2            Shonin, 2014 -1.09 0.1760236</span></span>
+<span><span class="co">#&gt; 3 Zolnierczyk-Zreda, 2016 -0.91 0.1734726</span></span></code></pre></div>
 <p>These 12 mental-health effects come from Dannheim et al. (2025), <a href="https://doi.org/10.5271/sjweh.4219" class="external-link">doi:10.5271/sjweh.4219</a>,
 licensed CC-BY-4.0. Each row is the authors’ composite for a distinct
 study. The original signed Hedges g is retained; negative means
@@ -121,16 +98,17 @@ and variance is its square. Rounded inputs reproduce the published
 REML/Hartung–Knapp result approximately. Read the packaged example’s
 README and provenance before interpretation; no sample counts or
 p-values are inferred. The default metaUI model rows are explorations
-with different methods; copy the example’s <code>models.R</code> to
-include its verified source-reference row.</p>
+with different methods; pass the example’s <code>models.R</code> to
+<code>generate_shiny(models = ...)</code> to include its
+source-reference row.</p>
 <p>Map the effect, uncertainty and study/effect identifiers explicitly.
 Direction is unspecified because a negative improvement convention does
-not itself declare a one-sided selection-model hypothesis. No moderator
-coding is invented here. For your own data, map documented moderators
-via <code>filters</code>: numeric columns become range filters, and
-text, logical or factor columns become categories.</p>
-<div class="sourceCode" id="cb3"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">app_data</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/prepare_data.html">prepare_data</a></span><span class="op">(</span><span class="va">app_data</span>,</span>
+not itself declare a one-sided selection-model hypothesis. For your own
+data, map documented moderators via <code>filters</code>: numeric
+columns become range filters, and text, logical or factor columns become
+categories.</p>
+<div class="sourceCode" id="cb2"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">app_data</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/prepare_data.html">prepare_data</a></span><span class="op">(</span><span class="va">raw</span>,</span>
 <span>  study_label <span class="op">=</span> <span class="st">"study"</span>, es_label <span class="op">=</span> <span class="st">"study"</span>, es_id <span class="op">=</span> <span class="st">"row_uid"</span>,</span>
 <span>  es_field <span class="op">=</span> <span class="st">"g"</span>, se <span class="op">=</span> <span class="st">"se_g"</span>, es_type <span class="op">=</span> <span class="st">"SMD"</span>,</span>
 <span>  direction <span class="op">=</span> <span class="st">"unspecified"</span><span class="op">)</span></span></code></pre></div>
@@ -138,29 +116,27 @@ text, logical or factor columns become categories.</p>
 <div class="section level2">
 <h2 id="build-and-run-the-app">Build and run the app<a class="anchor" aria-label="anchor" href="#build-and-run-the-app"></a>
 </h2>
-<p><code><a href="../reference/generate_shiny.html">generate_shiny()</a></code> writes the app to a folder and lists in
-the console what to check before publishing. <code><a href="../reference/preview_app.html">preview_app()</a></code>
-opens the app in your browser with the same notes beside the parts
-concerned, and a switch that shows where each text is set;
-<code><a href="https://rdrr.io/pkg/shiny/man/runApp.html" class="external-link">shiny::runApp()</a></code> opens it as visitors will see it. While the
-app runs, the R console is busy; stop the app (the Stop button in
-RStudio, or Escape) to return to it.</p>
-<div class="sourceCode" id="cb4"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">app_folder</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/generate_shiny.html">generate_shiny</a></span><span class="op">(</span><span class="va">app_data</span>,</span>
-<span>               dataset_name <span class="op">=</span> <span class="st">"Dannheim et al. (2025) - Mental health"</span>,</span>
-<span>               eff_size_type_label <span class="op">=</span> <span class="st">"Hedges g (negative = improvement)"</span>,</span>
-<span>               save_to_folder <span class="op">=</span> <span class="st">"my_app_folder"</span>,</span>
-<span>               citation <span class="op">=</span> <span class="st">"Dannheim et al. (2025). doi:10.5271/sjweh.4219. CC-BY-4.0. Reanalysis, not author endorsement."</span><span class="op">)</span></span>
-<span><span class="co"># add your own contact address via `contact = "..."` if you want visitors to reach you</span></span>
+<p>Save the app in a new folder. The build prints a checklist. In the
+preview, the same notes appear beside the parts of the app they refer
+to.</p>
+<div class="sourceCode" id="cb3"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">app_folder</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/generate_shiny.html">generate_shiny</a></span><span class="op">(</span></span>
+<span>  <span class="va">app_data</span>,</span>
+<span>  dataset_name <span class="op">=</span> <span class="st">"Dannheim et al. (2025) - Mental health"</span>,</span>
+<span>  eff_size_type_label <span class="op">=</span> <span class="st">"Hedges g (negative = improvement)"</span>,</span>
+<span>  save_to_folder <span class="op">=</span> <span class="st">"my_app_folder"</span>,</span>
+<span>  citation <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/paste.html" class="external-link">paste</a></span><span class="op">(</span><span class="st">"Dannheim et al. (2025). doi:10.5271/sjweh.4219."</span>,</span>
+<span>                   <span class="st">"CC-BY-4.0. Reanalysis, not author endorsement."</span><span class="op">)</span></span>
+<span><span class="op">)</span></span>
 <span><span class="fu"><a href="../reference/preview_app.html">preview_app</a></span><span class="op">(</span><span class="va">app_folder</span><span class="op">)</span></span></code></pre></div>
-<p>Run <code><a href="../reference/generate_shiny.html">generate_shiny()</a></code> again whenever you change the data
-or the options: it rebuilds the app in the same folder. If you have
-edited any of the generated files by hand since the last build, it stops
-and names them, so that the edits are not lost;
-<code>overwrite = TRUE</code> replaces them. Without
-<code>save_to_folder</code>, <code><a href="../reference/generate_shiny.html">generate_shiny()</a></code> builds into a
-temporary folder and opens the app straight away, which is handy for a
-first look.</p>
+<p>Press <strong>Stop</strong> in RStudio or Escape to return to the
+console. <code>shiny::runApp(app_folder)</code> shows the visitor view.
+To try an app without saving a folder, omit <code>save_to_folder</code>
+and print the returned app.</p>
+<p>After changing data or options, run the build again. If you edited
+generated files, metaUI names them and stops. Choose another folder to
+keep both versions, or use <code>overwrite = TRUE</code> to replace
+those edits.</p>
 <p>If one model is your primary analysis, name it with
 <code>primary_model</code>, using the model’s <code>name</code> exactly
 as given in its <code><a href="../reference/metaui_model.html">metaui_model()</a></code> call or in
@@ -175,21 +151,48 @@ model. Without <code>primary_model</code>, the app states that it does
 not choose between estimators. The declaration is stored in the
 generated <code>labels_and_options.R</code> and in
 <code>validation.json</code>.</p>
-<p>To further customize the app, consider editing:</p>
-<ul>
-<li><p><code>models.R</code> to adjust the meta-analytic models that are
-compared on the main page. See <code><a href="../articles/customise_models.html">vignette("customise_models")</a></code>
-for instructions on how to do that.</p></li>
-<li><p><code>ui.R</code> to edit the user interface (e.g., labels or the
-About section) or to drop certain parts of the output apart from the
-main models (e.g., to display only a <em>z</em>-curve or only a
-<em>p</em>-curve),</p></li>
-<li><p><code>server.R</code> to modify other parts of the output (for
-instance, to use a different theme for the graphs),</p></li>
-<li><p><code>labels_and_options.R</code> to change the dynamically
-displayed text (e.g., the welcome message) and some fundamental options
-(e.g., for aggregating dependent effect sizes).</p></li>
-</ul>
+<div class="section level3">
+<h3 id="edit-the-generated-files">Edit the generated files<a class="anchor" aria-label="anchor" href="#edit-the-generated-files"></a>
+</h3>
+<table class="table">
+<colgroup>
+<col width="50%">
+<col width="50%">
+</colgroup>
+<thead><tr class="header">
+<th>File</th>
+<th>Edit here to change</th>
+</tr></thead>
+<tbody>
+<tr class="odd">
+<td><code>models.R</code></td>
+<td>Summary models and their helper functions (see
+<code><a href="../articles/customise_models.html">vignette("customise_models")</a></code>)</td>
+</tr>
+<tr class="even">
+<td><code>labels_and_options.R</code></td>
+<td>Welcome message, headings, and plot colours</td>
+</tr>
+<tr class="odd">
+<td><code>ui.R</code></td>
+<td>Layout, tabs, and About content</td>
+</tr>
+<tr class="even">
+<td><code>server.R</code></td>
+<td>Responses to inputs, calculations, and downloads</td>
+</tr>
+</tbody>
+</table>
+<p>Set <code>aggregation_method</code> in the <code>options</code>
+argument to <code><a href="../reference/generate_shiny.html">generate_shiny()</a></code> and rebuild to change how the
+app combines effects within a study. This keeps the analysis and
+<code>validation.json</code> in sync.</p>
+<p>Restart the app after editing. In <code>server.R</code>,
+<code>df_reactive()</code> follows the current controls and
+<code>df_filtered()</code> holds the selection last applied with
+<strong>Update results</strong>. Use the latter for outputs that should
+agree with the displayed estimates.</p>
+</div>
 </div>
 <div class="section level2">
 <h2 id="other-effect-size-types">Other effect-size types<a class="anchor" aria-label="anchor" href="#other-effect-size-types"></a>
@@ -220,7 +223,7 @@ study p-value.</p>
 (<code>es_type = "RR"</code>). Supply log ratios and their log-scale
 variances, as <code><a href="https://wviechtb.github.io/metafor/reference/escalc.html" class="external-link">metafor::escalc()</a></code> returns them, or the 2x2
 counts:</p>
-<div class="sourceCode" id="cb5"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb4"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="co"># Two authors each report two independent trials, so author and year label each trial.</span></span>
 <span><span class="va">bcg</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/transform.html" class="external-link">transform</a></span><span class="op">(</span><span class="fu">metadat</span><span class="fu">::</span><span class="va"><a href="https://wviechtb.github.io/metadat/reference/dat.bcg.html" class="external-link">dat.bcg</a></span>, study <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/paste.html" class="external-link">paste0</a></span><span class="op">(</span><span class="va">author</span>, <span class="st">" ("</span>, <span class="va">year</span>, <span class="st">")"</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="va">bcg</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/prepare_data.html">prepare_data</a></span><span class="op">(</span><span class="va">bcg</span>, <span class="st">"study"</span>, es_type <span class="op">=</span> <span class="st">"RR"</span>, direction <span class="op">=</span> <span class="st">"negative"</span>,</span>
@@ -256,8 +259,8 @@ radii, then pass the resulting <code><a href="../reference/app_design.html">app_
 <li>
 <strong>Study details
 (<code><a href="../reference/fetch_study_metadata.html">fetch_study_metadata()</a></code>):</strong> When
-<code>prepare_data(..., url = ...)</code> maps a DOI column, call
-<code>fetch_study_metadata(app_data, cache = "study-metadata.csv")</code>
+<code>prepare_data(..., url = ...)</code> maps a DOI column, run
+<code>info &lt;- fetch_study_metadata(app_data, cache = "study-metadata.csv")</code>
 while authoring and pass <code>study_info = info</code> to
 <code><a href="../reference/generate_shiny.html">generate_shiny()</a></code>. Visitors can then expand study rows for
 APA references, DOI links and openly licensed abstracts, and download
@@ -270,57 +273,41 @@ normal-normal model (computed via grid quadrature, with prior
 sensitivity), or supply up to five alternative effect-size computations
 via <code>prepare_data(..., alternatives = ...)</code>.</li>
 <li>
-<strong>Reproducible exploration:</strong> Every generated app lets
-visitors copy a shareable selection link, download the data and results
-as an <code>.xlsx</code> workbook (which can be edited and uploaded
-back), download an R script or Quarto file that reproduces the applied
-selection without <code>metaUI</code>, and inspect leave-one-out
-influence diagnostics under <strong>Outlier diagnostics</strong>.</li>
+<strong>Reproducing results.</strong> Under <strong>Data &amp;
+code</strong>, download <strong>Workbook + code (.zip)</strong> and
+extract all three files together. Run the R script from that folder or
+render the Quarto file to reproduce the selected Summary results. If the
+optional <code>zip</code> package is unavailable, download the full
+workbook and code separately before changing the selection.</li>
 </ul>
 </div>
 <div class="section level2">
-<h2 id="deploy-to-posit-connect-cloud-or-publish-as-a-static-website">Deploy to Posit Connect Cloud or publish as a static website<a class="anchor" aria-label="anchor" href="#deploy-to-posit-connect-cloud-or-publish-as-a-static-website"></a>
+<h2 id="share-the-app">Share the app<a class="anchor" aria-label="anchor" href="#share-the-app"></a>
 </h2>
-<p>If you want to host the app on a managed Shiny server, <a href="https://connect.posit.cloud/" class="external-link">Posit Connect Cloud</a> (Posit’s
-successor to shinyapps.io) offers a free plan to start. Follow Posit’s
-publishing instructions at <a href="https://docs.posit.co/connect-cloud/" class="external-link">docs.posit.co/connect-cloud</a>.
-You can publish directly from RStudio or Positron, connect a GitHub
-repository (after generating a dependency manifest with
-<code>rsconnect::writeManifest(appDir = "my_app_folder")</code> or
-<code><a href="https://rstudio.github.io/renv/reference/snapshot.html" class="external-link">renv::snapshot()</a></code>), or deploy from the R console with
-<code>rsconnect</code>:</p>
-<div class="sourceCode" id="cb6"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="fu">rsconnect</span><span class="fu">::</span><span class="fu">deployApp</span><span class="op">(</span>appDir <span class="op">=</span> <span class="st">"my_app_folder"</span><span class="op">)</span></span></code></pre></div>
-<p>Note on compute resources: the Posit Connect Cloud free plan provides
-1 CPU and 4 GB RAM, which suits small-to-medium datasets (metaUI
-automatically detects container CPU and memory limits and keeps fitting
-in-process on 1-vCPU or under-2 GB hosts). For large multi-level
-datasets or multiple concurrent visitors, use a plan with at least 2
-vCPUs and ~2 GB of available memory (where metaUI automatically offloads
-built-in Summary models to a background worker) or self-hosted Posit
-Connect / Shiny Server.</p>
-<p>Alternatively, you can publish the app as a <strong>static
-website</strong> (experimental; no Shiny server needed — runs R in the
-visitor’s browser via <code>shinylive</code>/WebAssembly). Install the
-suggested <code>shinylive</code> package first
-(<code>install.packages("shinylive")</code>), then use
-<code>static_folder</code> or <code><a href="../reference/export_static.html">export_static()</a></code>:</p>
-<div class="sourceCode" id="cb7"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="co"># Generate editable app and static site in one step:</span></span>
-<span><span class="fu"><a href="../reference/generate_shiny.html">generate_shiny</a></span><span class="op">(</span><span class="va">app_data</span>,</span>
-<span>               dataset_name <span class="op">=</span> <span class="st">"Dannheim et al. (2025) - Mental health"</span>,</span>
-<span>               save_to_folder <span class="op">=</span> <span class="st">"my_app_folder"</span>,</span>
-<span>               static_folder <span class="op">=</span> <span class="st">"my_static_site"</span><span class="op">)</span></span>
-<span></span>
-<span><span class="co"># Or re-export after editing files in my_app_folder</span></span>
-<span><span class="co"># (overwrite = TRUE deletes and rewrites the entire static destination, including</span></span>
-<span><span class="co"># hand edits and unrelated files — keep hand edits in my_app_folder):</span></span>
-<span><span class="fu"><a href="../reference/export_static.html">export_static</a></span><span class="op">(</span><span class="st">"my_app_folder"</span>, <span class="st">"my_static_site"</span>, overwrite <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span></code></pre></div>
-<p>Host the static folder over HTTPS (for example, on GitHub Pages) or
-preview it from <code>localhost</code> (e.g.,
-<code>httpuv::runStaticServer("my_static_site")</code>). Because the
-full dataset and generated app code are sent to every visitor, publish
-only shareable material.</p>
+<p>Review <code>validation.json</code> and download the full workbook
+before publishing. Remove any private columns from the source data and
+rebuild. Visitors can download unmapped columns even if they do not
+appear in the app.</p>
+<p>For a Shiny server, deploy the entire app folder. Check
+<code>dependencies.csv</code> and any packages you use in custom models.
+For <a href="https://docs.posit.co/connect-cloud/" class="external-link">Posit Connect
+Cloud</a>, follow the host’s publishing instructions. The app runs
+without metaUI.</p>
+<div class="section level3">
+<h3 id="static-website-experimental">Static website (experimental)<a class="anchor" aria-label="anchor" href="#static-website-experimental"></a>
+</h3>
+<p>With the suggested <code>shinylive</code> package installed, you can
+export the saved app to a separate folder. R runs in the visitor’s
+browser. The initial Summary is visible while R loads if you keep the
+default <code>precompute = TRUE</code>.</p>
+<div class="sourceCode" id="cb5"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="fu"><a href="../reference/export_static.html">export_static</a></span><span class="op">(</span><span class="va">app_folder</span>, <span class="st">"my_static_site"</span><span class="op">)</span></span></code></pre></div>
+<p>Host the exported folder over HTTPS or preview it on localhost. Every
+visitor receives the app code and data. Keep edits in the original app
+folder. Re-exporting with <code>overwrite = TRUE</code> replaces
+<strong>everything</strong> in the static destination, including
+unrelated files.</p>
+</div>
 </div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>
     </nav></aside>

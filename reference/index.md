@@ -5,11 +5,11 @@
 - [`prepare_data()`](https://lukaswallrich.github.io/metaUI/reference/prepare_data.md)
   : Import data from a file and return a data frame
 - [`generate_shiny()`](https://lukaswallrich.github.io/metaUI/reference/generate_shiny.md)
-  : Generate Shiny app
+  : Build an editable Shiny app
 - [`preview_app()`](https://lukaswallrich.github.io/metaUI/reference/preview_app.md)
   : Preview an app with notes for its authors
 - [`build_app()`](https://lukaswallrich.github.io/metaUI/reference/build_app.md)
-  : Build an app from a declarative JSON configuration
+  : Build an app from a JSON file
 
 ## Customise models and appearance
 

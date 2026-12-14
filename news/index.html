@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">metaUI</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.2.0.9051</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.2.0.9053</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -36,6 +36,22 @@
       <small>Source: <a href="https://github.com/LukasWallrich/metaUI/blob/main/NEWS.md" class="external-link"><code>NEWS.md</code></a></small>
     </div>
 
+    <div class="section level2">
+<h2 class="pkg-version" data-toc-text="0.2.0.9053" id="metaui-0209053">metaUI 0.2.0.9053<a class="anchor" aria-label="anchor" href="#metaui-0209053"></a></h2>
+<ul><li>
+<strong>Workbook + code (.zip)</strong> downloads the full workbook and both reproduction files together when <code>zip</code> 2.1.0 or later is available.</li>
+<li>The default static app recognises its built-in models across R and webR and uses local fonts. It can load without reaching an external package or font server.</li>
+<li>Missing-value counts reuse one count of exclusions per row. Each session limits the number and total size of cached moderator results. The app loads up to 16 MiB of saved moderator results for the initial selection and fits the rest on demand.</li>
+<li>The JSON example accepts all configuration options. The help starts with the example and explains which fields to edit.</li>
+</ul></div>
+    <div class="section level2">
+<h2 class="pkg-version" data-toc-text="0.2.0.9052" id="metaui-0209052">metaUI 0.2.0.9052<a class="anchor" aria-label="anchor" href="#metaui-0209052"></a></h2>
+<ul><li>Reset waits for the restored filters before applying the full selection, including new categories and values outside the original range in uploaded workbooks.</li>
+<li>The calculation status now follows the Summary fit without starting one, avoiding conflicting Shiny progress messages in static apps.</li>
+<li>Generated apps use a standalone <code>server.R</code> that can be read and checked directly. Plot colours and server settings are in <code>labels_and_options.R</code>. Each Sample breakdown uses the same renderer for its filter type.</li>
+<li>Columns with <code>metaUI__filter_</code> in the middle of their names no longer create unwanted filter controls. The builder also catches labels that conflict with a numeric filter’s missing-value checkbox. The JSON schema now documents <code>primary_justification</code>.</li>
+<li>The README starts with a runnable example. The authoring template, guides, and function help explain which files to edit, what visitors can download, and how the app reuses fits.</li>
+</ul></div>
     <div class="section level2">
 <h2 class="pkg-version" data-toc-text="0.2.0.9051" id="metaui-0209051">metaUI 0.2.0.9051<a class="anchor" aria-label="anchor" href="#metaui-0209051"></a></h2>
 <ul><li>Leave-one-out rows checked by an exact refit say so in grey after their effect count (“42 effects · exact refit”), instead of in the orange used for changes such as “95% CI now includes 0”.</li>
