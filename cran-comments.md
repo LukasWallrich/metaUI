@@ -1,51 +1,39 @@
-## Release submission: metaUI 0.2.0
+## Release preparation for metaUI 0.2.0.9053
 
-This release consolidates all changes since 0.1.1: explicit statistical/data
-contracts (including odds and risk ratios from log ratios or 2x2 counts, CHE
-default multilevel models, small-sample corrections, and cluster-robust
-moderation), opt-in Bayesian analysis via grid quadrature, leave-one-out
-influence diagnostics, author-defined effect computations, build-time study
-metadata, reproducible R/Quarto code export, shareable selection links,
-experimental static (`shinylive`) export, an author design helper, and a
-redesigned accessible UI.
+This is a development build. Choose the release version, consolidate the
+development entries in NEWS and repeat the checks on the release tarball
+before submission.
 
-## R CMD check results
+## Local checks
 
-0 errors | 0 warnings | 2 notes
+On Ubuntu 24.04.4 LTS, x86_64, R 4.6.1, the 14 December 2026 check completed
+with 0 errors, 0 warnings and 1 note. The source build includes both vignettes.
+The local `R CMD check --as-cran` run includes the PDF manual, HTML validation
+and the examples marked `\donttest`.
 
-Local `R CMD check --as-cran` (with the PDF manual) on Ubuntu 24.04, R 4.6.1:
+Chromium exercised the standalone app, including the light and dark designs,
+mobile outlier controls, filters, workbook uploads and Reset. Downloaded R
+scripts reproduced the displayed Summary in fresh sessions for selections
+from both the original data and an uploaded workbook.
 
-* New submission, with the URL responses described under Notes.
-* HTML validation of the manual was skipped because HTML Tidy is not installed
-  on the check machine.
+The default static export ran in Chromium with outside connections blocked.
+Filtering, Reset, workbook and ZIP downloads worked. The R script in the ZIP
+reproduced all five Summary rows. The exporter reported different local and
+webR versions of writexl and rbibutils.
 
-Tests take about 75 seconds under CRAN settings: one test builds and runs a
-generated app end to end, and the other app-building tests are skipped on CRAN
-and run on GitHub Actions.
+## Notes for submission
 
-## Test environments
+- The incoming check reports a new submission and the development version
+  component. Two original source links in the documentation of the internal
+  p-curve helper return HTTP 406 to automated requests. The links credit the
+  P-curve supplement and the code for version 4.052. The package, examples
+  and vignettes do not fetch them.
+- Packages needed only by generated apps are listed in Suggests. The builder
+  checks the required set for each app and gives an installation command for
+  missing packages. Generated apps check again at startup.
+- `inst/COPYRIGHTS` and `DESCRIPTION` document the bundled code, fonts and data.
 
-* Local Ubuntu 24.04, R 4.6.1: `R CMD check --as-cran`, offline vignettes,
-  full test suite.
-* GitHub Actions: Ubuntu (R release and oldrel-1), macOS (R release), Windows
-  (R release), plus generated standalone Shiny app tests in Chromium.
+## Remaining checks
 
-## Notes
-
-* Packages used only by generated standalone Shiny apps are listed in `Suggests`.
-  `generate_shiny()` checks them before building and stops with an install
-  command if any are missing; examples and tests skip cleanly when they are
-  absent (checked with those packages uninstalled). Generated `global.R`
-  checks them again and `dependencies.csv` records versions.
-* Bundled code, font, and dataset licences are documented in `inst/COPYRIGHTS`
-  and `DESCRIPTION` (`Authors@R` and `Copyright: see file COPYRIGHTS`). The
-  previous Barroso et al. (2021) CSV with unverifiable redistribution terms was
-  replaced by a migration stub pointing to the licensed bundled examples.
-* Examples do not launch apps, install packages, access the network, or write
-  outside `tempdir()`.
-* `man/pcurve.Rd` (internal helper adapted from `dmetar`) cites original
-  `p-curve.com` attribution URLs, and `README.md` links to `https://groundhogr.com/`;
-  those hosts return HTTP 406 to automated URL checkers (`curl`), though they
-  load in a browser. Package code, examples, and vignettes do not fetch them.
-  Two external `shinyapps.io` references in `README.md` occasionally exceed
-  `urlchecker`'s 5-second timeout when cold-starting, but return HTTP 200.
+Verify the release build on Windows, macOS and Linux, including the previous
+R release. Check the two p-curve links again at submission.

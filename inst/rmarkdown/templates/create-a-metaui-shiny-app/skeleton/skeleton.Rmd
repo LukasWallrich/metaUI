@@ -2,7 +2,7 @@
 title: "My metaUI app"
 ---
 
-This template turns your meta-analysis dataset into a Shiny app in four steps. Fill in the blanks marked `____`, then run each code chunk with its green arrow. It reads best in RStudio's Visual editor (the **Visual** button above this file). More help is on [the metaUI website](https://lukaswallrich.github.io/metaUI/).
+This template turns your meta-analysis dataset into a Shiny app in four steps. Run the chunks in order with their green arrows. Replace each `____` with your own name or label. It reads best in RStudio's Visual editor (the **Visual** button above this file). More help is on [the metaUI website](https://lukaswallrich.github.io/metaUI/).
 
 ```{r setup}
 library(metaUI)
@@ -18,7 +18,7 @@ Your data need one row per effect size, with columns for:
 -   its **sampling variance** or **standard error**,
 -   any **moderators** that visitors should be able to filter by.
 
-```{r}
+```{r load-data}
 # file.choose() opens a window to pick the file; you can also write its path, e.g. read.csv("data/effects.csv").
 # For Excel files, use readxl::read_excel() instead.
 my_data <- read.csv(file.choose())
@@ -35,7 +35,7 @@ Numeric columns become range filters, and text columns become categories, listed
 
 Running the chunk unchanged leaves the data as they are. Remove the `#` from a line to use it, and change the column names to yours.
 
-```{r}
+```{r tidy-data}
 my_data <- my_data %>% mutate(
   # study_label = paste0(author, " (", year, ")"),
   # se = sqrt(variance),
@@ -46,17 +46,19 @@ my_data <- my_data %>% mutate(
 
 ## 3. Tell metaUI which column is which
 
-Write the column names from `names(my_data)` in quotes.
+Use the names printed by `names(my_data)`. For standard errors, replace
+`variance` with `se`. To add filters, uncomment the example and change the
+column names on the right. The names on the left are what visitors see.
 
-```{r}
-my_data <- prepare_data(my_data,
-  study_label = "____", # identifies the study
-  es_field = "____",    # the effect sizes
-  variance = "____",    # their sampling variances; or replace this line with se = "____"
-  es_type = "SMD",      # see the list below
-  direction = "unspecified", # "positive" or "negative" if your hypothesis predicts it; see below
-  # Filters, as "Name shown in the app" = "column"; add as many as you like, or delete this line for none
-  filters = c("____" = "____", "____" = "____")
+```{r map-columns}
+app_data <- prepare_data(
+  my_data,
+  study_label = "____", # same ID for dependent effects
+  es_field = "____",
+  variance = "____",
+  # filters = c(Country = "country", Year = "year"),
+  es_type = "SMD",
+  direction = "unspecified"
 )
 ```
 
@@ -69,17 +71,19 @@ Choose `es_type` to match your effect sizes:
 
 For correlations, also map `sample_size`: metaUI then checks that the variances are on the scale that `es_type` implies, and warns if they look like the other one.
 
-Set `direction` only when your hypothesis predicts which way the effects go: p-uniform\*, the selection model and p-curve need it, and the app says so where it is missing.
+Always supply `direction`. Use `"positive"` or `"negative"` if your hypothesis
+predicts the direction. Otherwise keep `"unspecified"`. The default app then
+omits p-uniform\*, the selection model, and p-curve, and tests PET two-sided.
 
 Optional columns can be added in the same way: `sample_size` (for p-curve's effect estimate), `pvalue` (shown with each effect) and `url` (a DOI or link for each study). `?prepare_data` lists them all.
 
 ## 4. Build the app and open it
 
-```{r}
-app_folder <- generate_shiny(my_data,
+```{r build-and-preview}
+app_folder <- generate_shiny(app_data,
   dataset_name = "____",        # title shown at the top of the app
   eff_size_type_label = "____", # axis label, such as "Hedges' g"
-  save_to_folder = "my-app",    # created next to this file
+  save_to_folder = "my-app",    # relative to getwd()
   citation = "",                # how to cite your meta-analysis (shown under About)
   contact = ""                  # an email address for questions (shown under About)
 )
@@ -92,7 +96,7 @@ Run this chunk again whenever you change something above: metaUI rebuilds the ap
 
 Some options worth knowing, which you can add to `generate_shiny()` above:
 
--   `primary_model = "Random-Effects Multilevel Model"` shows your main model first and labels the others as explorations (use the model name exactly as the app shows it).
+-   `primary_model` puts the named model first. Use its exact name in `models.R`, for example `"Random-Effects Model"` for one effect per study or `"Random-Effects Multilevel Model"` for dependent effects.
 -   `options = list(intro = "One or two sentences on the question this app answers.")` adds an introduction under the title.
 -   `design = app_design(...)` changes colours and fonts; run `design_app()` to choose them with a live preview.
 
@@ -103,7 +107,7 @@ Some options worth knowing, which you can add to `generate_shiny()` above:
 The app folder holds ordinary R code that you can edit:
 
 -   `models.R`: the meta-analytic models shown on the Summary tab (see `vignette("customise_models")`),
--   `labels_and_options.R`: the welcome text and other wording,
+-   `labels_and_options.R`: the welcome text, other wording, and plot colours,
 -   `ui.R` and `server.R`: the layout and the outputs.
 
 After editing files by hand, start the app with `preview_app(app_folder)` rather than running step 4 again: step 4 would stop and name the edited files. Add `overwrite = TRUE` to `generate_shiny()` only if you want to replace those edits.
@@ -112,10 +116,8 @@ The [Getting started guide](https://lukaswallrich.github.io/metaUI/articles/gett
 
 ## Share it
 
-To put the app online, [set up a free shinyapps.io account](https://shiny.posit.co/r/articles/share/shinyapps/) and connect it with the `rsconnect` package. Then run:
-
-```{r eval=FALSE}
-rsconnect::deployApp(appDir = app_folder)
-```
-
-The app opens in your browser when it is ready; its address is the link to share.
+In the app, open **Data & code** and select **Full workbook (.xlsx)**.
+Check that you can share every column, including those you left unmapped.
+Remove private columns before step 3 and rebuild. Check the estimates
+against your analysis and test a filtered selection. Then deploy the app
+folder to your Shiny host using its publishing instructions.

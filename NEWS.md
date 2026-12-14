@@ -1,3 +1,18 @@
+# metaUI 0.2.0.9053
+
+- **Workbook + code (.zip)** downloads the full workbook and both reproduction files together when `zip` 2.1.0 or later is available.
+- The default static app recognises its built-in models across R and webR and uses local fonts. It can load without reaching an external package or font server.
+- Missing-value counts reuse one count of exclusions per row. Each session limits the number and total size of cached moderator results. The app loads up to 16 MiB of saved moderator results for the initial selection and fits the rest on demand.
+- The JSON example accepts all configuration options. The help starts with the example and explains which fields to edit.
+
+# metaUI 0.2.0.9052
+
+- Reset waits for the restored filters before applying the full selection, including new categories and values outside the original range in uploaded workbooks.
+- The calculation status now follows the Summary fit without starting one, avoiding conflicting Shiny progress messages in static apps.
+- Generated apps use a standalone `server.R` that can be read and checked directly. Plot colours and server settings are in `labels_and_options.R`. Each Sample breakdown uses the same renderer for its filter type.
+- Columns with `metaUI__filter_` in the middle of their names no longer create unwanted filter controls. The builder also catches labels that conflict with a numeric filter’s missing-value checkbox. The JSON schema now documents `primary_justification`.
+- The README starts with a runnable example. The authoring template, guides, and function help explain which files to edit, what visitors can download, and how the app reuses fits.
+
 # metaUI 0.2.0.9051
 
 - Leave-one-out rows checked by an exact refit say so in grey after their effect count ("42 effects · exact refit"), instead of in the orange used for changes such as "95% CI now includes 0".

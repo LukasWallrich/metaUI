@@ -2,7 +2,7 @@
 % Please edit documentation in R/config.R
 \name{build_app}
 \alias{build_app}
-\title{Build an app from a declarative JSON configuration}
+\title{Build an app from a JSON file}
 \usage{
 build_app(config, overwrite = FALSE)
 }
@@ -17,18 +17,21 @@ Invisibly, the static site directory when static_folder is supplied;
 otherwise the generated app directory.
 }
 \description{
-Relative data, output and static_folder paths resolve against the configuration file. Building
-never launches or deploys an app. The configuration is deliberately limited to
-data mapping, scientific scale/direction, an optional declared primary model,
-metadata, presentation options, and optional study details (schema version 2).
+Start with the bundled \code{examples/tiny.json}. Set \code{data} to your CSV file,
+\code{mapping} to your column names and analysis settings, \code{dataset_name} to the
+app title, and \code{output} to the app folder. Relative paths start in the
+JSON file's folder or, for a named list, the working directory.
+See \code{examples/config.schema.json} for all accepted fields. Building the
+app does not launch or publish it.
+}
+\details{
 \code{study_info} is either the path to a CSV of study details or a lookup object,
 \verb{\{"cache": "study-metadata.csv", "abstracts": "open_licence", "openalex": true\}},
 which runs \code{\link[=fetch_study_metadata]{fetch_study_metadata()}} on the mapped \code{url} column and writes its result
-to the cache CSV. Only the cache is required. The lookup is the only network access
-during a build; DOIs already found in the cache are not queried again. The generated
-app never queries external services.
-}
-\details{
+to the cache CSV. Only the cache path is required. Cached matches are reused.
+The generated app reads study details locally. A static export also needs
+network access to fetch the browser runtime and packages.
+
 Set the optional \code{static_folder} string to generate a static shinylive site
 in one step, using the same semantics as \code{\link[=generate_shiny]{generate_shiny()}}. The \code{output}
 folder retains the editable app. With \code{overwrite = TRUE}, the existing static

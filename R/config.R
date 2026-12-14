@@ -1,15 +1,18 @@
-#' Build an app from a declarative JSON configuration
+#' Build an app from a JSON file
 #'
-#' Relative data, output and static_folder paths resolve against the configuration file. Building
-#' never launches or deploys an app. The configuration is deliberately limited to
-#' data mapping, scientific scale/direction, an optional declared primary model,
-#' metadata, presentation options, and optional study details (schema version 2).
+#' Start with the bundled `examples/tiny.json`. Set `data` to your CSV file,
+#' `mapping` to your column names and analysis settings, `dataset_name` to the
+#' app title, and `output` to the app folder. Relative paths start in the
+#' JSON file's folder or, for a named list, the working directory.
+#' See `examples/config.schema.json` for all accepted fields. Building the
+#' app does not launch or publish it.
+#'
 #' `study_info` is either the path to a CSV of study details or a lookup object,
 #' `{"cache": "study-metadata.csv", "abstracts": "open_licence", "openalex": true}`,
 #' which runs [fetch_study_metadata()] on the mapped `url` column and writes its result
-#' to the cache CSV. Only the cache is required. The lookup is the only network access
-#' during a build; DOIs already found in the cache are not queried again. The generated
-#' app never queries external services.
+#' to the cache CSV. Only the cache path is required. Cached matches are reused.
+#' The generated app reads study details locally. A static export also needs
+#' network access to fetch the browser runtime and packages.
 #' @param config Path to JSON, or a named list with the same schema.
 #' @param overwrite Replace generated files in a nonempty output folder, including edited ones, as in
 #'   [generate_shiny()]. Unrelated files are retained. Checked before any lookup.
@@ -45,7 +48,11 @@ build_app <- function(config, overwrite = FALSE) {
   unknown <- setdiff(names(config), allowed)
   if (length(unknown)) stop("Unknown configuration fields: ", paste(unknown, collapse = ", "))
   if (length(config$schema_version) != 1L || !is.numeric(config$schema_version) || !config$schema_version %in% c(1, 2)) stop("schema_version must be 1 or 2")
-  if (config$schema_version == 1 && (any(c("bayesian", "study_info") %in% names(config)) || any(c("alternatives", "primary_label", "counts", "double_zero") %in% names(config$mapping)))) stop("New computation/Bayesian/study_info/count fields require schema_version 2")
+  if (config$schema_version == 1) {
+    fields <- c(intersect(names(config), c("bayesian", "study_info")),
+      intersect(names(config$mapping), c("alternatives", "primary_label", "primary_justification", "counts", "double_zero")))
+    if (length(fields)) stop("Set schema_version to 2 to use ", paste(fields, collapse = ", "), ".")
+  }
   for (key in c("data", "dataset_name", "output"))
     if (!is.character(config[[key]]) || length(config[[key]]) != 1L || !nzchar(config[[key]])) stop("Required scalar string: ", key)
   if (!is.null(config$eff_size_type_label) &&

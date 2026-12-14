@@ -17,16 +17,14 @@ models_use_package <- function(code, pkg) {
   metaUI_expr_uses_package(parsed, pkg)
 }
 
-models_use_meta <- function(code) models_use_package(code, "meta")
-
 # Used only inside generated apps and the model fits they run; listed in Suggests.
 # meta, puniform and robumeta are added only when author model code uses them directly; weightr also with
 # the authors' own models (metaUI fits the default selection model itself).
 metaUI_app_suggests <- c("clubSandwich", "DT", "ggplot2", "readxl",
   "shinycssloaders", "shinyjs", "writexl", "zcurve")
 
-# Packages that metaUI uses to build apps, and that apps with the authors' own models attach or list,
-# since their models.R may use them (global.R attaches dplyr). Apps with only metaUI's models run without them.
+# Custom models.R files may use these packages. Their apps list all six and attach
+# dplyr. Apps with only the built-in models omit them, including the build dependencies.
 metaUI_tidyverse <- c("dplyr", "glue", "purrr", "stringr", "tibble", "tidyr")
 
 # slim = TRUE: an app whose models are all metaUI's own (see metaUI_slim_runtime()).
@@ -162,13 +160,14 @@ create_about <- function(dataset_name, date = format(Sys.Date(), "%d %b %Y"), ci
   }
 }
 
-#' Generate Shiny app
+#' Build an editable Shiny app
 #'
-#' This function generates the Shiny app. It is the main function of the package. The app can either be launched directly, or saved to
-#' a folder. If saved, that folder will contain all the code and data needed to run the app. The app can then be launched using `shiny::shinyAppDir()`
-#' on that folder, or modified by editing server.R, ui.R, global.R and models.R in the folder.
+#' Supply a dataset from [prepare_data()] and a title. With `save_to_folder`,
+#' the function writes a standalone app and returns its path by default.
+#' Use [preview_app()] for the author checklist or [shiny::runApp()] for the
+#' visitor view. Without a folder, printing the returned app launches it.
 #'
-#' @param dataset Dataframe as returned from [prepare_data()]
+#' @param dataset A data frame returned by [prepare_data()].
 #' @param eff_size_type_label The label to be used to describe the effect size. If NA, uses `"Standardized mean difference"` for SMDs, `"Correlation r"` for correlations, and `"Odds ratio"` or `"Risk ratio"` for ratios.
 #' @param models The models to compare in the app: [metaui_model()] rows combined with [rbind()] or [dplyr::bind_rows()]
 #' (for example with [metaui_default_models()]), a function returning them, or the path to an R file that assigns them to
@@ -207,12 +206,25 @@ create_about <- function(dataset_name, date = format(Sys.Date(), "%d %b %Y"), ci
 #' only abstracts you may republish.
 #' @param overwrite Explicit opt-in to replace generated files in a nonempty destination, including files edited since the last build. Unrelated files are retained.
 #' @param launch_app Should the app be launched? Defaults to TRUE if save_to_folder is NA and static_folder is NULL, FALSE otherwise. Interactive auto-printing of the returned app launches it and blocks the R console until the app stops. Use launch_app = FALSE to build without launching, then run shiny::runApp() separately when ready.
-#' @param options List of more detailed options to customise your app. They all have sensible defaults and are thus rarely needed.
-#'   - `max_forest_plot_rows` Numeric. How many effects fit on one page of the forest plot's PDF download, which holds every selected study? Defaults to 60; a study with more effects gets a page of its own. The plot on screen shows 50 studies to a page, and its PNG download the page shown.
+#' @param options Named list of settings for the generated app.
+#'   - `max_forest_plot_rows` Maximum effects per A4 PDF page (default 60).
+#'     Long studies continue on subsequent pages. The screen shows up to 50 studies
+#'     per page. The PNG captures the current page.
 #'   - `shiny_theme` Character. One of the shinythemes that style the app. Defaults to "yeti", see `?shinythemes::shinythemes` for all options.
 #'   - `intro` Optional HTML shown under the title: one or two sentences stating the question and, for visitors new to the scale, what positive values mean.
-#'   - `fit_cache_entries` Integer 0 to 3. How many recent selections each visitor session keeps fitted, so that returning to one does not fit the models again; 0 turns this off. Defaults to 3 for the package's models, including any selection of rows from [metaui_default_models()], and 0 for custom code, which may draw random numbers or read external data.
-#'   - `opening_results` Logical. Fit the default selection when the app is built, so that visitors see its results as soon as the app opens; with alternative effect-size computations, this includes their comparison under the package's multilevel, RVE and random-effects models. Defaults to TRUE, for custom models too. Set it to FALSE if your models draw random numbers or read data that can change after the build, and visitors should see a fresh fit instead; with `static_folder` this also leaves out the static site's saved Summary, which [export_static()] otherwise adds unless `precompute = FALSE`.
+#'   - `fit_cache_entries` Number of recent Summary selections to cache per
+#'     session (0 to 3). Defaults to 3 for built-in models and 0 for custom code.
+#'     The moderator cache holds at most `fit_cache_entries` times the number
+#'     of filters, up to 16 MiB in total. Sessions in the same process
+#'     can share built-in fits of published data. Uploads stay in the visitor's
+#'     session. Zero disables fit caching.
+#'   - `opening_results` Save the initial results at build time (default `TRUE`),
+#'     independently of the fit caches. This includes custom models and, where
+#'     supported, comparisons of alternative computations. The build saves up
+#'     to 16 MiB of moderator results and the app fits the rest on demand.
+#'     Set to `FALSE` for a fresh fit at launch, for example when models use
+#'     random draws or external data. This also disables the saved Summary
+#'     for `static_folder`.
 #'   - `prediction_level` Numeric. The level, in percent, of the prediction intervals that intercept-only metafor models give (where true effects in a comparable new study are expected to lie), shown in the Summary, the leave-one-out diagnostics and the downloads. Defaults to 95, as in metafor; 80 is common in some fields.
 #'   - `primary_note` Character. Optional short label shown next to `primary_model` in the Summary, tables, forest plot and Methods (for example `"as in paper"`), without renaming or duplicating a default model. Requires `primary_model` to be set. The model keeps its canonical name for Methods help, known-interval checks and code export.
 #'   - `selection_list_threshold` Numeric. From how many filter levels should a selection box be shown instead of check boxes? Defaults to 6.
@@ -222,12 +234,16 @@ create_about <- function(dataset_name, date = format(Sys.Date(), "%d %b %Y"), ci
 #' @inheritDotParams create_about -dataset_name -meta -puniform -robumeta -slim -weightr -bit64
 #'
 #' @details
-#' Use `generate_shiny(static_folder = ...)` to generate and publish static files
-#' in one step. After editing the generated app files, use [export_static()] to
-#' re-export them; regenerating the app would overwrite those edits.
-#' With `overwrite = TRUE`, the existing static site folder is deleted entirely
-#' and rewritten, including unrelated files. Keep hand edits in the editable app
-#' folder and re-export it with [export_static()].
+#' Before sharing, check `validation.json` and review all columns. Visitors can
+#' download the full workbook, including columns you did not map. With the
+#' optional `zip` package installed at build time and on the host, visitors can
+#' download the workbook, R script and Quarto file together.
+#'
+#' Edit `models.R` for model definitions, `labels_and_options.R` for text and
+#' settings, `ui.R` for layout, and `server.R` for outputs and interactions.
+#' Restart the app to apply edits. To export an edited app, use [export_static()].
+#' With `overwrite = TRUE`, a static export replaces the entire destination,
+#' including unrelated files. Keep it separate from the editable app folder.
 #'
 #' @returns With static_folder supplied, invisibly returns the static site path.
 #'   Otherwise, with launch_app = FALSE, invisibly returns the generated app folder path. With launch_app = TRUE, returns a Shiny app object; printing it launches the app and blocks the console until it stops.
@@ -527,7 +543,6 @@ generate_shiny <- function(dataset, dataset_name, eff_size_type_label = NA,
   }
   opts$has_custom_models <- !package_models
   ui <- generate_ui(dataset, dataset_name, about, filter_popups, opts = opts)
-  server <- generate_server(dataset, opts = opts)
 
   # An unedited earlier build in the same folder is replaced without overwrite = TRUE.
   # A models.R edited in place and passed back as `models` is the author's input, not an edit to protect.
@@ -539,16 +554,17 @@ generate_shiny <- function(dataset, dataset_name, eff_size_type_label = NA,
     dir.create(file.path(save_to_folder, "www"))
   }
 
-  file.copy(system.file("template_code", "helpers.R", package="metaUI"),
-            file.path(save_to_folder, "helpers.R"), overwrite = TRUE)
-  file.copy(system.file("template_code", "favicon.svg", package="metaUI"),
-            file.path(save_to_folder, "www", "favicon.svg"), overwrite = TRUE)
-  for (asset in c("metaui.css", "metaui.js"))
-    file.copy(system.file("template_code", asset, package="metaUI"),
-              file.path(save_to_folder, "www", asset), overwrite = TRUE)
-  dir.create(file.path(save_to_folder, "www", "fonts"), showWarnings = FALSE)
-  file.copy(list.files(system.file("template_code", "fonts", package = "metaUI"), full.names = TRUE),
-            file.path(save_to_folder, "www", "fonts"), overwrite = TRUE)
+  template <- system.file("template_code", package = "metaUI", mustWork = TRUE)
+  copy_template <- function(files, destination) {
+    copied <- file.copy(file.path(template, files), destination, overwrite = TRUE)
+    if (!all(copied))
+      stop("Could not copy app files: ", paste(files[!copied], collapse = ", "), call. = FALSE)
+  }
+  copy_template(metaUI_app_modules, save_to_folder)
+  copy_template(metaUI_app_assets, file.path(save_to_folder, "www"))
+  fonts <- file.path(save_to_folder, "www", "fonts")
+  dir.create(fonts, showWarnings = FALSE)
+  copy_template(file.path("fonts", list.files(file.path(template, "fonts"))), fonts)
   if (!is.null(opts$design)) writeLines(design_css(opts$design), file.path(save_to_folder, "www", "app-design.css"))
   # Rebuilding without design settings must not retain a previous theme.
   if (is.null(opts$design) && file.exists(file.path(save_to_folder, "www", "app-design.css")))
@@ -560,32 +576,19 @@ generate_shiny <- function(dataset, dataset_name, eff_size_type_label = NA,
   if (is.null(study_info) && file.exists(file.path(save_to_folder, "study_info.rds")))
     unlink(file.path(save_to_folder, "study_info.rds"))
   metaUI_study_details_write(save_to_folder, study_info) # after helpers.R and study_info.rds, whose checksums it records
-  file.copy(system.file("template_code", "dmetar_contributions.R", package="metaUI"),
-            file.path(save_to_folder, "dmetar_contributions.R"), overwrite = TRUE)
   if (is.character(models)) {
-    if (is.null(own_models)) file.copy(models, file.path(save_to_folder, "models.R"), overwrite = replace)
+    if (is.null(own_models) && !file.copy(models, file.path(save_to_folder, "models.R"), overwrite = replace))
+      stop("Could not copy the model file into the app folder.", call. = FALSE)
   } else {
     writeLines(metaUI_models_code(models_to_run), file.path(save_to_folder, "models.R"))
-    if (is.function(models_from_function)) {
-      if (!(identical(models_from_function, metaui_default_models))) {
-      message("Models tibble was created from a function. Note that any side effects (e.g., helper functions)",
-        " of that function were not saved. If you need them, edit the models.R file manually.",
-        call. = FALSE, immediate. = TRUE)
-      }
+    if (is.function(models_from_function) && !identical(models_from_function, metaui_default_models)) {
+      message("Only the model table returned by your function was saved. ",
+        "Add any helper functions it needs to models.R.")
     }
   }
-  file.copy(system.file("template_code", "bayesian.R", package = "metaUI"),
-            file.path(save_to_folder, "bayesian.R"), overwrite = TRUE)
-  file.copy(system.file("template_code", "selection_links.R", package = "metaUI"),
-            file.path(save_to_folder, "selection_links.R"), overwrite = TRUE)
-  file.copy(system.file("template_code", "code_export.R", package = "metaUI"),
-            file.path(save_to_folder, "code_export.R"), overwrite = TRUE)
-  file.copy(system.file("template_code", "computations.R", package = "metaUI"),
-            file.path(save_to_folder, "computations.R"), overwrite = TRUE)
-  file.copy(system.file("template_code", "analysis.R", package = "metaUI"),
-            file.path(save_to_folder, "analysis.R"), overwrite = TRUE)
   jsonlite::write_json(report, file.path(save_to_folder, "validation.json"), auto_unbox = TRUE, pretty = TRUE, na = "null")
   dependencies <- app_dependencies(uses_meta, puniform = uses_puniform, robumeta = uses_robumeta, slim = slim, weightr = uses_weightr, bit64 = uses_bit64)
+  if (metaUI_has_zip()) dependencies <- sort(c(dependencies, "zip"))
   versions <- data.frame(package = dependencies,
     version = vapply(dependencies, function(x) as.character(utils::packageVersion(x)), character(1)))
   utils::write.csv(versions, file.path(save_to_folder, "dependencies.csv"), row.names = FALSE)
@@ -593,9 +596,11 @@ generate_shiny <- function(dataset, dataset_name, eff_size_type_label = NA,
   file.copy(system.file("COPYRIGHTS", package = "metaUI"), file.path(save_to_folder, "COPYRIGHTS"), overwrite = TRUE)
   gpl3_src <- file.path(R.home("share"), "licenses", "GPL-3")
   if (file.exists(gpl3_src)) file.copy(gpl3_src, file.path(save_to_folder, "LICENSE"), overwrite = TRUE)
-  # Could consider keeping all labels in this file - but then ui.R needs less readable glue::glue syntax
+
   custom_specs <- models_to_run[!models_to_run$name %in% c(opts$known_interval_models, if (is.null(bayesian)) character() else "Bayesian normal-normal model"), , drop = FALSE]
-  writeLines(labels_and_options(dataset_name, correlation, primary_model, primary_note = opts$primary_note, bayesian = !is.null(bayesian), scale = dataset$metaUI__es_type[1], custom_models = !package_models, random_default = random_default,
+  labels <- labels_and_options(dataset_name, correlation, primary_model,
+    primary_note = opts$primary_note, bayesian = !is.null(bayesian),
+    scale = dataset$metaUI__es_type[1], custom_models = !package_models, random_default = random_default,
     aggregation = aggregation, prediction_level = opts$prediction_level, defaults = opts$known_interval_models,
     model_descriptions = stats::setNames(if ("description" %in% names(custom_specs)) as.character(custom_specs$description) else rep(NA_character_, nrow(custom_specs)), custom_specs$name),
     model_codes = stats::setNames(as.character(custom_specs$code), custom_specs$name),
@@ -603,10 +608,11 @@ generate_shiny <- function(dataset, dataset_name, eff_size_type_label = NA,
     builtin_weightfunct = any(grepl("metaUI_weightfunct_fit\\(", models_to_run$code)),
     effects = nrow(dataset), studies = length(unique(dataset$metaUI__study_id)),
     strip = metaUI_effects_strip(metaUI_show(dataset$metaUI__effect_size, dataset), eff_size_type_label, metaUI_scale(dataset$metaUI__es_type[1])$ratio),
-    citation = if (is.null(about_args$citation)) "" else as.character(about_args$citation), intro = if (is.null(opts$intro)) "" else as.character(opts$intro)), file.path(save_to_folder, "labels_and_options.R"))
+    citation = if (is.null(about_args$citation)) "" else as.character(about_args$citation),
+    intro = if (is.null(opts$intro)) "" else as.character(opts$intro))
+  writeLines(c(labels, "", server_settings(opts)), file.path(save_to_folder, "labels_and_options.R"))
   writeLines(ui, file.path(save_to_folder, "ui.R"))
-  writeLines(server, file.path(save_to_folder, "server.R"))
-  models_digest <- if (slim) rlang::hash(readLines(file.path(save_to_folder, "models.R"), warn = FALSE)) else NULL
+  models_digest <- if (slim) metaUI_models_digest(file.path(save_to_folder, "models.R")) else NULL
   writeLines(generate_global.R(eff_size_type_label, uses_meta, uses_puniform, uses_robumeta, slim = slim, uses_weightr = uses_weightr,
     fit_cache_entries = opts$fit_cache_entries, models_digest = models_digest, uses_bit64 = uses_bit64), file.path(save_to_folder, "global.R"))
   saveRDS(dataset, file.path(save_to_folder, "dataset.rds"))
@@ -652,12 +658,14 @@ metaUI_write_deploy_packages <- function(folder) {
 
 # The files generate_shiny() writes or removes, relative to the app folder. Their checksums are recorded
 # after each build, so that a later build can tell whether an author has edited them since.
+metaUI_app_modules <- c("helpers.R", "analysis.R", "bayesian.R", "code_export.R", "computations.R",
+  "dmetar_contributions.R", "selection_links.R", "server.R")
+metaUI_app_assets <- c("favicon.svg", "metaui.css", "metaui.js")
 metaUI_manifest_file <- ".metaui-generated.json"
 metaUI_generated_paths <- function() {
-  c("helpers.R", "analysis.R", "bayesian.R", "code_export.R", "computations.R", "dmetar_contributions.R",
-    "selection_links.R", "models.R", "labels_and_options.R", "ui.R", "server.R", "global.R", "deploy_packages.R",
+  c(metaUI_app_modules, "models.R", "labels_and_options.R", "ui.R", "global.R", "deploy_packages.R",
     "validation.json", "dependencies.csv", "COPYRIGHTS", "LICENSE", "dataset.rds", "opening_results.rds",
-    "design.json", "study_info.rds", "study_details.rds", file.path("www", c("favicon.svg", "metaui.css", "metaui.js", "app-design.css")),
+    "design.json", "study_info.rds", "study_details.rds", file.path("www", c(metaUI_app_assets, "app-design.css")),
     file.path("www", "fonts", list.files(system.file("template_code", "fonts", package = "metaUI"))))
 }
 
@@ -693,13 +701,12 @@ metaUI_check_destination <- function(folder, overwrite = FALSE, flag = "overwrit
   TRUE
 }
 
-#' Generate global.R to prepare for launch of Shiny app
-#'
-#' This function creates the global.R file that will be used if the app is saved. It complements ui.R and server.R
-#' to prepare the workspace before the app is launched
-#'
-#' @noRd
+# ZIP downloads are optional. Apps built without zip still have all individual files.
+metaUI_has_zip <- function() {
+  nzchar(system.file(package = "zip")) && utils::packageVersion("zip") >= "2.1.0"
+}
 
+# Startup code for the standalone app, run once per R process.
 generate_global.R <- function(metaUI_eff_size_type_label, uses_meta = FALSE, uses_puniform = FALSE, uses_robumeta = FALSE,
                               slim = FALSE, fit_cache_entries = 0L, models_digest = NULL, uses_weightr = FALSE, uses_bit64 = FALSE) {
   req_packages <- app_dependencies(uses_meta, puniform = uses_puniform, robumeta = uses_robumeta, slim = slim, weightr = uses_weightr, bit64 = uses_bit64)
@@ -729,7 +736,7 @@ generate_global.R <- function(metaUI_eff_size_type_label, uses_meta = FALSE, use
     paste0(
       "# Decide slim mode at startup so editing models.R in place keeps dplyr (if installed) and every data column.\n",
       "  metaUI_slim_runtime <- file.exists(file.path(f, 'models.R')) &&\n",
-      "    identical(rlang::hash(readLines(file.path(f, 'models.R'), warn = FALSE)), ", deparse(as.character(models_digest)), ")\n",
+      "    identical(metaUI_models_digest(file.path(f, 'models.R')), ", deparse(as.character(models_digest)), ")\n",
       "  if (!metaUI_slim_runtime) {\n",
       "    dplyr_pkg <- \"dplyr\"\n",
       "    if (requireNamespace(dplyr_pkg, quietly = TRUE))\n",
@@ -738,11 +745,19 @@ generate_global.R <- function(metaUI_eff_size_type_label, uses_meta = FALSE, use
       "  }"
     )
   }
+  # Include a literal zip::zipr call only in builds that can bundle the package.
+  zip_code <- if (metaUI_has_zip()) {
+    'metaUI_zip <- if (nzchar(system.file(package = "zip")) && utils::packageVersion("zip") >= "2.1.0")
+    function(file, paths) zip::zipr(file, paths, compression_level = 1)'
+  } else "metaUI_zip <- NULL"
   out <- glue::glue("
 
   # To launch the app manually, use shiny::shinyAppDir(YOURPATH) or the Run App button in RStudio
 
   {attach_code}
+
+  # Combined download, where the optional zip package is installed.
+  {zip_code}
 
   # Model fits use small matrices, which a multithreaded BLAS (such as OpenBLAS) slows down badly
   # when other processes share the cores. One BLAS thread where RhpcBLASctl is installed; not in

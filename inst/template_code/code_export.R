@@ -1,4 +1,3 @@
-# This file is copied verbatim into generated apps. Keep it independent of metaUI.
 # Writes an R script or Quarto file that reproduces one applied selection from the
 # app's workbook. It copies the app's models.R and the fitting functions it needs,
 # so the exported code runs the same code path as the app, without metaUI.

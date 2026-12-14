@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "metaUI app configuration versions 1 and 2",
+  "title": "metaUI app configuration",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -180,6 +180,12 @@
           "type": "string",
           "minLength": 1,
           "pattern": "\\S"
+        },
+        "primary_justification": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S",
+          "description": "Explanation shown when visitors select the primary computation."
         },
         "alternatives": {
           "type": "object",
@@ -831,6 +837,11 @@
                     {
                       "required": [
                         "primary_label"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "primary_justification"
                       ]
                     },
                     {

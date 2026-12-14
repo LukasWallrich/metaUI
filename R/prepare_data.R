@@ -489,7 +489,12 @@ metaUI_check_filter_columns <- function(cols, values = NULL) {
     paste0("\"", labels[clash], "\"", collapse = ", "), ". Rename one of them.")
   if (!is.null(values)) for (i in seq_along(cols)) {
     x <- values[[i]]
-    if (is.numeric(x) && !any(is.finite(x))) stop("Numeric filter \"", labels[i], "\" has no values. Leave it out until it is coded.")
+    if (!is.numeric(x)) next
+    # Numeric filters also own a checkbox, even if only an upload introduces NAs.
+    other <- match(paste0(ids[i], "_include_NA"), ids)
+    if (!is.na(other)) stop('Filter "', labels[other], '" conflicts with the missing-value checkbox for "',
+      labels[i], '". Rename one of the filters.', call. = FALSE)
+    if (!any(is.finite(x))) stop("Numeric filter \"", labels[i], "\" has no values. Leave it out until it is coded.")
   }
   invisible(TRUE)
 }

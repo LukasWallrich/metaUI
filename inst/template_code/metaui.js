@@ -1136,34 +1136,6 @@
   });
 })(jQuery);
 
-/* Reset brings back the results for the default selection. The reset filters reach the server
-   over several round trips; once no filter has changed for a moment, the server is idle and it
-   marks Update as needed, Update is pressed for the visitor (the default fit is cached, so this
-   is quick). Shiny handles messages in order, so the click always follows the reset values. */
-(function ($) {
-  'use strict';
-  var poll;
-  function stop() { clearInterval(poll); poll = null; $(document).off('.metauiReset'); }
-  $(document).on('click', '#resetFilters', function () {
-    stop();
-    var started = Date.now(), lastChange = started, lastIdle = 0;
-    // Tabs drawn in the background keep the server briefly busy, so only filter changes count.
-    $(document).on('shiny:inputchanged.metauiReset', function (event) {
-      if (event.el && event.el.closest && event.el.closest('form.well')) lastChange = Date.now();
-    }).on('shiny:idle.metauiReset', function () { lastIdle = Date.now(); });
-    poll = setInterval(function () {
-      var go = document.getElementById('go');
-      if (Date.now() - started > 15000) return stop();
-      // The server has answered since the last filter change, which has had time to settle.
-      if (!go || Date.now() - lastChange < 600 || lastIdle < lastChange + 50 ||
-        !go.classList.contains('metaui-needs-run') || go.disabled) return;
-      stop();
-      // Marked as automatic: the visitor stays in the filters they just reset.
-      $(go).trigger('click', [{ auto: true }]);
-    }, 200);
-  });
-})(jQuery);
-
 /* A disclosure opened near the foot of the filters scrolls into view above the sticky update bar. */
 document.addEventListener('toggle', function (event) {
   var details = event.target;

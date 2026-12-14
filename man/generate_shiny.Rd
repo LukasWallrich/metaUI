@@ -2,7 +2,7 @@
 % Please edit documentation in R/create_app.R
 \name{generate_shiny}
 \alias{generate_shiny}
-\title{Generate Shiny app}
+\title{Build an editable Shiny app}
 \usage{
 generate_shiny(
   dataset,
@@ -23,7 +23,7 @@ generate_shiny(
 )
 }
 \arguments{
-\item{dataset}{Dataframe as returned from \code{\link[=prepare_data]{prepare_data()}}}
+\item{dataset}{A data frame returned by \code{\link[=prepare_data]{prepare_data()}}.}
 
 \item{dataset_name}{Name of the dataset}
 
@@ -65,13 +65,26 @@ used in the default configuration. To display different packages (e.g., because 
 a character vector with all packages to display.}
   }}
 
-\item{options}{List of more detailed options to customise your app. They all have sensible defaults and are thus rarely needed.
+\item{options}{Named list of settings for the generated app.
 \itemize{
-\item \code{max_forest_plot_rows} Numeric. How many effects fit on one page of the forest plot's PDF download, which holds every selected study? Defaults to 60; a study with more effects gets a page of its own. The plot on screen shows 50 studies to a page, and its PNG download the page shown.
+\item \code{max_forest_plot_rows} Maximum effects per A4 PDF page (default 60).
+Long studies continue on subsequent pages. The screen shows up to 50 studies
+per page. The PNG captures the current page.
 \item \code{shiny_theme} Character. One of the shinythemes that style the app. Defaults to "yeti", see \code{?shinythemes::shinythemes} for all options.
 \item \code{intro} Optional HTML shown under the title: one or two sentences stating the question and, for visitors new to the scale, what positive values mean.
-\item \code{fit_cache_entries} Integer 0 to 3. How many recent selections each visitor session keeps fitted, so that returning to one does not fit the models again; 0 turns this off. Defaults to 3 for the package's models, including any selection of rows from \code{\link[=metaui_default_models]{metaui_default_models()}}, and 0 for custom code, which may draw random numbers or read external data.
-\item \code{opening_results} Logical. Fit the default selection when the app is built, so that visitors see its results as soon as the app opens; with alternative effect-size computations, this includes their comparison under the package's multilevel, RVE and random-effects models. Defaults to TRUE, for custom models too. Set it to FALSE if your models draw random numbers or read data that can change after the build, and visitors should see a fresh fit instead; with \code{static_folder} this also leaves out the static site's saved Summary, which \code{\link[=export_static]{export_static()}} otherwise adds unless \code{precompute = FALSE}.
+\item \code{fit_cache_entries} Number of recent Summary selections to cache per
+session (0 to 3). Defaults to 3 for built-in models and 0 for custom code.
+The moderator cache holds at most \code{fit_cache_entries} times the number
+of filters, up to 16 MiB in total. Sessions in the same process
+can share built-in fits of published data. Uploads stay in the visitor's
+session. Zero disables fit caching.
+\item \code{opening_results} Save the initial results at build time (default \code{TRUE}),
+independently of the fit caches. This includes custom models and, where
+supported, comparisons of alternative computations. The build saves up
+to 16 MiB of moderator results and the app fits the rest on demand.
+Set to \code{FALSE} for a fresh fit at launch, for example when models use
+random draws or external data. This also disables the saved Summary
+for \code{static_folder}.
 \item \code{prediction_level} Numeric. The level, in percent, of the prediction intervals that intercept-only metafor models give (where true effects in a comparable new study are expected to lie), shown in the Summary, the leave-one-out diagnostics and the downloads. Defaults to 95, as in metafor; 80 is common in some fields.
 \item \code{primary_note} Character. Optional short label shown next to \code{primary_model} in the Summary, tables, forest plot and Methods (for example \code{"as in paper"}), without renaming or duplicating a default model. Requires \code{primary_model} to be set. The model keeps its canonical name for Methods help, known-interval checks and code export.
 \item \code{selection_list_threshold} Numeric. From how many filter levels should a selection box be shown instead of check boxes? Defaults to 6.
@@ -109,17 +122,22 @@ With static_folder supplied, invisibly returns the static site path.
 Otherwise, with launch_app = FALSE, invisibly returns the generated app folder path. With launch_app = TRUE, returns a Shiny app object; printing it launches the app and blocks the console until it stops.
 }
 \description{
-This function generates the Shiny app. It is the main function of the package. The app can either be launched directly, or saved to
-a folder. If saved, that folder will contain all the code and data needed to run the app. The app can then be launched using \code{shiny::shinyAppDir()}
-on that folder, or modified by editing server.R, ui.R, global.R and models.R in the folder.
+Supply a dataset from \code{\link[=prepare_data]{prepare_data()}} and a title. With \code{save_to_folder},
+the function writes a standalone app and returns its path by default.
+Use \code{\link[=preview_app]{preview_app()}} for the author checklist or \code{\link[shiny:runApp]{shiny::runApp()}} for the
+visitor view. Without a folder, printing the returned app launches it.
 }
 \details{
-Use \code{generate_shiny(static_folder = ...)} to generate and publish static files
-in one step. After editing the generated app files, use \code{\link[=export_static]{export_static()}} to
-re-export them; regenerating the app would overwrite those edits.
-With \code{overwrite = TRUE}, the existing static site folder is deleted entirely
-and rewritten, including unrelated files. Keep hand edits in the editable app
-folder and re-export it with \code{\link[=export_static]{export_static()}}.
+Before sharing, check \code{validation.json} and review all columns. Visitors can
+download the full workbook, including columns you did not map. With the
+optional \code{zip} package installed at build time and on the host, visitors can
+download the workbook, R script and Quarto file together.
+
+Edit \code{models.R} for model definitions, \code{labels_and_options.R} for text and
+settings, \code{ui.R} for layout, and \code{server.R} for outputs and interactions.
+Restart the app to apply edits. To export an edited app, use \code{\link[=export_static]{export_static()}}.
+With \code{overwrite = TRUE}, a static export replaces the entire destination,
+including unrelated files. Keep it separate from the editable app folder.
 }
 \examples{
 \dontshow{if (metaUI:::metaUI_app_ready()) withAutoprint(\{ # examplesIf}

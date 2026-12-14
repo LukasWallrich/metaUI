@@ -34,6 +34,8 @@ test_that("filters keep unmapped NAs, distinct unambiguous IDs and explicit cate
   expect_identical(levels(prepared(x, filters = c(Group = "grp", Dose = "dose"))$metaUI__filter_Group), c("a", "b", "(Missing)"))
   x$kind <- factor(rep(c("x", "y"), each = 8)); x$none <- NA_real_; x$txt <- rep(c("b", "a"), 8)
   expect_error(prepared(x, filters = c("A B" = "grp", A_B = "kind")), "differ only in spaces or symbols")
+  expect_error(prepared(x, filters = c(Dose = "dose", "Dose include NA" = "grp")), "missing-value checkbox")
+  expect_no_error(prepared(x, filters = c(Group = "grp", Group_include_NA = "kind")))
   expect_error(prepared(x, filters = "none"), "has no values")
   ids <- metaUI:::metaUI_filter_id(c("metaUI__filter_Größe", "metaUI__filter_Grüße", "metaUI__filter_国家", "metaUI__filter_Dose (mg)"))
   expect_true(anyDuplicated(ids) == 0L && all(grepl("^[A-Za-z0-9_-]+$", ids)))

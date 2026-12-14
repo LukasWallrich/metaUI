@@ -98,6 +98,11 @@ test_that("editing models.R in place on a default build restores dplyr, all colu
   expect_true(crlf_res$slim)
   expect_false(crlf_res$attached)
 
+  # shinylive writes an extra newline when copying models.R into webR.
+  cat("\n", file = models_path, append = TRUE)
+  expect_identical(metaUI:::metaUI_models_digest(models_path),
+    digest::digest(paste(orig_lines, collapse = "\n"), algo = "md5", serialize = FALSE))
+
   # Hand-editing models.R in place with %>%, filter() and unmapped columns works on restart.
   writeLines(c(
     "rated <- function(df) df %>% filter(!is.na(quality))",
@@ -194,6 +199,11 @@ test_that("sessions share fits of the published data only, keyed by ordered rows
     session$setInputs(moderator = "metaUI__filter_Group")
     moderator_fit()
     expect_identical(env$metaUI_shared_moderators$size()$entries, 1L)
+    expect_identical(moderator_store$size()$entries, 1L)
+    original <- moderator_store$keys()
+    for (i in 1:3) moderator_store$put(as.character(i), i)
+    expect_identical(moderator_store$size()$entries, 3L)
+    expect_null(moderator_store$get(original))
   })
   expect_gte(fits$size()$entries, 1L)
   shiny::testServer(env$server, {
@@ -256,6 +266,9 @@ test_that("fit_cache_entries = 0 shares nothing between sessions", {
   for (i in 1:2) shiny::testServer(env$server, {
     do.call(session$setInputs, inputs); session$setInputs(go = 1)
     expect_false(isTRUE(estimatesreactive()$cache_hit))
+    session$setInputs(moderator = "metaUI__filter_Group")
+    moderator_fit()
+    expect_identical(moderator_store$size()$entries, 0L)
   })
   expect_identical(env$metaUI_shared_fits$size()$entries, 0L)
   expect_identical(env$metaUI_shared_moderators$size()$entries, 0L)
