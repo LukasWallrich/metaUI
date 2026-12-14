@@ -147,7 +147,7 @@ test_that("generate_shiny() and build_app() accept main-colour shorthand, custom
   # 1. Preset string shorthand in generate_shiny()
   path_preset <- build_fixture_app(d, "Burgundy app", design = "burgundy", options = list(opening_results = FALSE))
   ui_preset <- paste(readLines(file.path(path_preset, "ui.R")), collapse = "\n")
-  server_preset <- paste(readLines(file.path(path_preset, "server.R")), collapse = "\n")
+  settings_preset <- paste(readLines(file.path(path_preset, "labels_and_options.R")), collapse = "\n")
   css_preset <- paste(readLines(file.path(path_preset, "www", "app-design.css")), collapse = "\n")
   json_preset <- jsonlite::read_json(file.path(path_preset, "design.json"))
   dk_burgundy <- metaUI:::design_dark_tokens("#8E2944")
@@ -156,7 +156,7 @@ test_that("generate_shiny() and build_app() accept main-colour shorthand, custom
   expect_match(ui_preset, 'data-metaui-dark` = "auto"', fixed = TRUE)
   expect_match(css_preset, "--metaui-accent:#8E2944;", fixed = TRUE)
   expect_match(css_preset, paste0("--metaui-accent:", dk_burgundy[["accent"]], ";"), fixed = TRUE)
-  expect_match(server_preset, paste0('accent = "', dk_burgundy[["accent"]], '"'), fixed = TRUE)
+  expect_match(settings_preset, paste0('accent = "', dk_burgundy[["accent"]], '"'), fixed = TRUE)
   for (f in c("global.R", "ui.R", "server.R")) expect_silent(parse(file.path(path_preset, f)))
 
   # Generated server switches plot_palette() between light and derived dark accents
@@ -179,11 +179,11 @@ test_that("generate_shiny() and build_app() accept main-colour shorthand, custom
   # 3. Custom canvas disables automatic dark mode in UI, CSS, and server plot_colours_dark
   path_canvas <- build_fixture_app(d, "Warm paper app", design = app_design(accent = "terracotta", background = "#FAF8F5"), options = list(opening_results = FALSE))
   ui_canvas <- paste(readLines(file.path(path_canvas, "ui.R")), collapse = "\n")
-  server_canvas <- paste(readLines(file.path(path_canvas, "server.R")), collapse = "\n")
+  settings_canvas <- paste(readLines(file.path(path_canvas, "labels_and_options.R")), collapse = "\n")
   css_canvas <- paste(readLines(file.path(path_canvas, "www", "app-design.css")), collapse = "\n")
   expect_false(grepl("data-metaui-dark", ui_canvas, fixed = TRUE))
   expect_false(grepl("prefers-color-scheme: dark", css_canvas, fixed = TRUE))
-  expect_match(server_canvas, "plot_colours_dark <- plot_colours", fixed = TRUE)
+  expect_match(settings_canvas, "plot_colours_dark <- plot_colours", fixed = TRUE)
   env_canvas <- local_app(path_canvas)
   shiny::testServer(env_canvas$server, {
     session$setInputs(metaui_dark = TRUE)

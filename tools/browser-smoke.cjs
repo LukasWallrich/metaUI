@@ -64,6 +64,11 @@ function reproduce(script, workbook, selected) {
     ...(process.env.METAUI_CHROMIUM ? {executablePath:process.env.METAUI_CHROMIUM}: {})});
   page=await browser.newPage({viewport:{width:1440,height:1000}});
   page.on('pageerror',e=>errors.push(e.message));
+  // Shiny reports conflicting progress messages on the console, not as page errors.
+  page.on('console', message => {
+    if (message.text().includes('calculation_status') && message.text().includes('unexpected state'))
+      errors.push(message.text());
+  });
   // Saved opening results must stay until the server's own values replace them.
   await page.addInitScript(()=>{
     window.__metauiBlanked=[];
@@ -146,6 +151,14 @@ function reproduce(script, workbook, selected) {
   await page.locator('.metaui-moderator-effects[data-value="hide"]').first().click();
   await page.waitForFunction(()=>document.querySelector('table.metaui-moderators-plain'),null,{timeout:60000});
   await page.getByRole('tab',{name:'Summary',exact:true}).click();
+  // Reset must apply the full published dataset without a second Update click.
+  await page.evaluate(() => $('#metaUI__filter_Group').selectpicker('val', ['G1', 'G2']).trigger('change'));
+  await page.locator('#apply_state_box').waitFor({state:'visible'});
+  await page.locator('#go').click();
+  await settledSample(4);
+  await page.locator('#resetFilters').click();
+  await settledSample(16);
+  await page.locator('#apply_state_box').waitFor({state:'hidden'});
   await page.getByText('Assess practical equivalence', {exact:true}).click();
   await page.waitForFunction(()=>document.querySelector('#equivalence')?.innerText.includes('90% interval lies within'));
   await page.locator('#sesoi').fill('1');
@@ -217,9 +230,10 @@ function reproduce(script, workbook, selected) {
   await page.locator('#apply_state_box').waitFor({state:'hidden'});
   await page.locator('#resetFilters').click();
   await page.waitForFunction(()=>document.querySelector('#metaUI__filter_Group').selectedOptions.length===8);
-  await page.locator('#go').click(); await settledSample(15);
-  // Reset restores the built year range, deliberately excluding the new 1900 row.
-  assert((await page.locator('#selection_status').innerText()).includes('Excluded 1'));
+  // Reset applies automatically, including the uploaded 1900 row and missing year.
+  await settledSample(16);
+  assert.equal(await page.locator('#apply_state').textContent(), '');
+  assert.equal(await page.locator('#metaUI__filter_Year_include_NA').isChecked(), true);
   assert.deepEqual(errors,[]);
   // Opened tabs may report that this small selection is too small for some methods.
   const failed = await page.locator('.shiny-output-error:not(.shiny-output-error-validation)').evaluateAll(els=>els.map(el=>el.id+': '+el.textContent.trim().slice(0,200)));
@@ -228,6 +242,8 @@ function reproduce(script, workbook, selected) {
   const expected = [/^Not estimated: Egger's test needs at least three studies\.$/, /^Z-curve could not be estimated for this selection; reason below\.$/, /^Not estimated: Requires an expected direction, which was not specified\.$/, /^Leaving out one study at a time needs at least three studies\.$/, /^Moderator model could not be estimated for this selection: /];
   for (const text of validation) assert(expected.some(rx=>rx.test(text.trim())), 'unexpected validation message: ' + text);
   await page.setViewportSize({width:390,height:844});
+  await page.locator('#metaui_results .tab-pane.active.metaui-pane-loading').waitFor({state:'hidden'});
+  await page.locator('#effectestimate table').first().waitFor({state:'visible'});
   await page.screenshot({path:path.join(evidence,'mobile.png')});
   // Crowded moderator levels: the data here are too few to need it, so a table is added to the page.
   const moderatorTable = (dots, hidden = false) => page.evaluate(([dots, hidden]) => {

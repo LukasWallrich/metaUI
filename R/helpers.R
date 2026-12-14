@@ -1,4 +1,6 @@
-# Ensure this is aligned in /R and /inst as it is used by both this package and the Shiny apps. Locally ensured with git pre-commit hook
+# This file is copied verbatim into generated apps. Keep it independent of metaUI.
+
+# Numeric ranges and sliders ----
 
 metaUI_in_range <- function(value, bounds) {
   if (inherits(value, "integer64")) {
@@ -91,6 +93,8 @@ metaUI_slider_input <- function(inputId, label, spec, value = c(spec$min, spec$m
     addAttrs(`data-grid-num` = spec$ticks)$allTags()
 }
 
+# Shiny controls and opening results ----
+
 # One result's statistics as label and value rows, for two-column display tables.
 metaUI_statistics_rows <- function(row) {
   data.frame(Statistic = names(row), Value = vapply(row, function(x) as.character(x[1]), character(1)), row.names = NULL)
@@ -158,17 +162,11 @@ metaUI_plot_width <- function(width, min_width) {
   max(width, min(min_width, max(480, 1.5 * width)))
 }
 
-#' Format p-value in line with APA standard (no leading 0)
-#'
-#' Formats p-value in line with APA standard, returning it without leading 0 and
-#' as < .001 and > .99 when it is extremely small or large.
-#'
-#' @param p_value Numeric, or a vector of numbers
-#' @param digits Number of significant digits, defaults to 3
-#' @param include_equal Should precise p-values by prefixed with =? Useful for in-text reporting, less so in tables
-#' @source Taken from timesaveR package, copyright also Lukas Wallrich (2023)
-#' @noRd
+# Sample summaries and filter IDs ----
 
+# Format p-values to a fixed number of decimal places, omitting the leading zero.
+# Values outside the displayed range use inequalities, e.g. < .001 or > .99.
+# From timesaveR, copyright Lukas Wallrich (2023).
 fmt_p <- function(p_value, digits = 3, include_equal = TRUE) {
   fmt <- paste0("%.", digits, "f")
   fmt_p <- function(x, include_equal) {
@@ -295,17 +293,10 @@ summarise_categorical <- function(x, name) {
 }
 
 
-#' Format confidence interval based on the bounds
-#'
-#' Constructs a confidence intervals from upper and lower bounds,
-#' placing them in between square brackets
-#'
-#' @param lower Lower bound(s) of confidence interval(s). Numeric, or a vector of numbers
-#' @param upper Lower bound(s) of confidence interval(s). Numeric, or a vector of numbers
-#' @param digits Number of significant digits, defaults to 2
-#' @source Taken from timesaveR package, copyright also Lukas Wallrich (2023)
-#' @noRd
+# Formatting and study references ----
 
+# Format matching lower and upper limits as [lower, upper].
+# From timesaveR, copyright Lukas Wallrich (2023).
 fmt_ci <- function(lower, upper, digits = 2) {
   if (!(length(lower) == length(upper))) stop("lower and upper must have the same length.")
   out <- paste0("[", round_(lower, digits), ", ", round_(upper, digits), "]")
@@ -313,19 +304,8 @@ fmt_ci <- function(lower, upper, digits = 2) {
   out
 }
 
-#' Round function that returns trailing zeroes
-#'
-#' Particularly when creating tables, it is often desirable to keep
-#' all numbers to the same width. `round()` and similar functions drop
-#' trailing zeros - this version keeps them and thus rounds 1.201 to 1.20
-#' rather than 1.2 when 2 digits are requested.
-#'
-#' @param x Numeric vector to be rounded
-#' @param digits Number of significant digits
-#' @return Character vector of rounded values, with trailing zeroes as needed to show `digits` figures after the decimal point
-#' @source Taken from timesaveR package, copyright also Lukas Wallrich (2023)
-#' @noRd
-
+# Keep trailing zeros so the column has consistent decimal places.
+# From timesaveR, copyright Lukas Wallrich (2023).
 round_ <- function(x, digits = 2) {
   fmt <- paste0("%.", digits, "f")
   out <- sprintf(fmt, x)
@@ -483,6 +463,8 @@ metaUI_study_ref_html <- function(info, i, extra_class = NULL, allow_empty = FAL
     metaUI_copy_icon, "</button><span class=\"metaui-copy-status\" role=\"status\"></span></p>")
 }
 
+# Study details and stored metadata ----
+
 metaUI_study_details <- function(info) {
   vapply(seq_len(nrow(info)), function(i) {
     get <- function(name) {
@@ -557,6 +539,8 @@ metaUI_study_reference <- function(info) {
     paste(ifelse(grepl("[.?!]$", parts), parts, paste0(parts, ".")), collapse = " ")
   }, character(1))
 }
+
+# BibTeX escaping and citation downloads ----
 
 # Decode HTML entities that commonly appear in bibliographic metadata and escape LaTeX specials
 # across one or more concatenated BibTeX value fragments without breaking already-escaped
@@ -934,6 +918,8 @@ metaUI_selected_references <- function(info, studies) {
   out[order(tolower(key[keep])), , drop = FALSE]
 }
 
+# Study rows and outlier details ----
+
 # Effect-list metadata lookup: keeps `label` as plain text (so server-side DataTables search
 # and sort operate strictly on study/source names, never button HTML), and returns `ref_title`
 # (hover citation) and `details` (popover HTML) for hidden DataTables columns.
@@ -1147,6 +1133,8 @@ metaUI_outlier_details <- function(outliers, df, scale_label = "Effect size", va
   list(title = titles, effect_label = effect_labels, tooltip_html = tooltips, html = htmls, summary = summaries, records = records,
     mod_keys = mod_keys)
 }
+
+# Interactive outlier plot ----
 
 # Interactive SVG distribution histogram + stacked 1.5-IQR outlier dot strip + embedded JSON payload.
 # Pairs with the responsive Option A (right panel) / Option F (in-plot readout + card) controller in metaui.js.
@@ -1374,6 +1362,8 @@ metaUI_outlier_plot_html <- function(df, scale_label = "Effect size", ratio_scal
     "</div>"
   )
 }
+
+# Author preview notes ----
 
 # Notes for authors. metaUI::preview_app() sets this option while it runs the app; published
 # apps never have it, so these functions then return nothing.

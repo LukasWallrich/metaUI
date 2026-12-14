@@ -14,6 +14,7 @@
 NULL
 
 #' @import shiny
+#' @importClassesFrom Matrix dgCMatrix
 #' @importFrom rlang := .data
 #' @importFrom stats sd lm confint aggregate na.omit
 #' @importFrom utils read.csv
@@ -25,23 +26,3 @@ utils::globalVariables(".")
 utils::globalVariables(c("models_to_run", "n", "Count"))
 # metaui_model() captures model code unevaluated; these names exist only when the app fits a model.
 utils::globalVariables(c("df", "mod", "metaUI__effect_size", "metaUI__variance", "aggregated"))
-
-my_assign <- function(name, value, envir = 1L) assign(name, value, pos = envir)
-
-# Dummy function to remove CMD CHECK warning for packages only used in code saved as character
-# Since most of the code for the Shiny app is not actually saved as code in this package
-# but as text to be customized, these packages are not recognized otherwise
-
-no_check_warnings <- function() {
-  return(TRUE)
-
-  # Imports used only in generated-app code strings. Packages used only by
-  # generated apps are in Suggests and checked by generate_shiny().
-  shinyWidgets::pickerInput()
-  shinythemes::themeSelector()
-  htmltools::htmlEscape()
-  jsonlite::write_json()
-  tools::md5sum()
-  metafor::rma.mv()
-}
-

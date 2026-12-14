@@ -18,15 +18,15 @@ otherwise the generated app directory.
 }
 \description{
 Relative data, output and static_folder paths resolve against the configuration file. Building
-never launches or deploys an app. The configuration is deliberately limited to
-data mapping, scientific scale/direction, an optional declared primary model,
-metadata, presentation options, and optional study details (schema version 2).
+never launches or deploys an app. Use schema version 2 for alternative
+computations, 2x2 counts, Bayesian analysis, or study details. The bundled
+\code{examples/config.schema.json} lists the fields for both versions.
 \code{study_info} is either the path to a CSV of study details or a lookup object,
 \verb{\{"cache": "study-metadata.csv", "abstracts": "open_licence", "openalex": true\}},
 which runs \code{\link[=fetch_study_metadata]{fetch_study_metadata()}} on the mapped \code{url} column and writes its result
-to the cache CSV. Only the cache is required. The lookup is the only network access
-during a build; DOIs already found in the cache are not queried again. The generated
-app never queries external services.
+to the cache CSV. Only the cache path is required. Cached matches are reused.
+The generated app reads study details locally. A static export also needs
+network access to fetch the browser runtime and packages.
 }
 \details{
 Set the optional \code{static_folder} string to generate a static shinylive site

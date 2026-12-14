@@ -1,15 +1,15 @@
 #' Build an app from a declarative JSON configuration
 #'
 #' Relative data, output and static_folder paths resolve against the configuration file. Building
-#' never launches or deploys an app. The configuration is deliberately limited to
-#' data mapping, scientific scale/direction, an optional declared primary model,
-#' metadata, presentation options, and optional study details (schema version 2).
+#' never launches or deploys an app. Use schema version 2 for alternative
+#' computations, 2x2 counts, Bayesian analysis, or study details. The bundled
+#' `examples/config.schema.json` lists the fields for both versions.
 #' `study_info` is either the path to a CSV of study details or a lookup object,
 #' `{"cache": "study-metadata.csv", "abstracts": "open_licence", "openalex": true}`,
 #' which runs [fetch_study_metadata()] on the mapped `url` column and writes its result
-#' to the cache CSV. Only the cache is required. The lookup is the only network access
-#' during a build; DOIs already found in the cache are not queried again. The generated
-#' app never queries external services.
+#' to the cache CSV. Only the cache path is required. Cached matches are reused.
+#' The generated app reads study details locally. A static export also needs
+#' network access to fetch the browser runtime and packages.
 #' @param config Path to JSON, or a named list with the same schema.
 #' @param overwrite Replace generated files in a nonempty output folder, including edited ones, as in
 #'   [generate_shiny()]. Unrelated files are retained. Checked before any lookup.

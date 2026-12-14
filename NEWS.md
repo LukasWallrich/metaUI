@@ -1,3 +1,11 @@
+# metaUI 0.2.0.9052
+
+- Reset waits for the restored filters before applying the full selection, including new categories and values outside the original range in uploaded workbooks.
+- The calculation status now follows the Summary fit without starting one, avoiding conflicting Shiny progress messages in static apps.
+- Generated apps use a standalone `server.R` that can be read and checked directly. Plot colours and server settings are in `labels_and_options.R`. Each Sample breakdown uses the same renderer for its filter type.
+- Columns with `metaUI__filter_` in the middle of their names no longer create unwanted filter controls. The builder also catches labels that conflict with a numeric filter’s missing-value checkbox. The JSON schema now documents `primary_justification`.
+- The README starts with a runnable example. The authoring template, guides, and function help explain which files to edit, what visitors can download, and how the app reuses fits.
+
 # metaUI 0.2.0.9051
 
 - Leave-one-out rows checked by an exact refit say so in grey after their effect count ("42 effects · exact refit"), instead of in the orange used for changes such as "95% CI now includes 0".

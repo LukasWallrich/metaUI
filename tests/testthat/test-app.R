@@ -425,3 +425,27 @@ test_that("generated apps precompile hot kernels, drop template srcrefs, guard J
   expect_false(grepl("metaui-preloading|backgroundOrder", js))
   expect_true(grepl("Preparing ", js, fixed = TRUE) && grepl("metaui-pane-loading", js, fixed = TRUE) && grepl("hide.bs.tab", js, fixed = TRUE))
 })
+
+test_that("only mapped filters create controls and each Sample output uses its own column", {
+  skip_on_cran()
+  x <- fixture()
+  x$raw_metaUI__filter_notes <- "unmapped"
+  x$group <- rep(c("Group A", "Group B"), 8)
+  x$year <- 2001:2016
+  x$score <- 1:16
+  d <- prepared(x, filters = c(Year = "year", Group = "group", Score = "score"))
+  app <- build_fixture_app(d, options = list(opening_results = FALSE))
+  expect_identical(readLines(file.path(app, "server.R")),
+    readLines(system.file("template_code", "server.R", package = "metaUI")))
+  env <- local_app(app)
+  expect_false(grepl("raw_metaUI__filter_notes", as.character(env$ui), fixed = TRUE))
+  shiny::testServer(env$server, {
+    do.call(session$setInputs, default_inputs(env))
+    session$setInputs(go = 1)
+    expect_length(filters, 3)
+    expect_match(output$summary_metaUI__filter_Year_table, "2001")
+    expect_match(output$summary_metaUI__filter_Group_table, "Group A")
+    expect_false(grepl("2001", output$summary_metaUI__filter_Score_table, fixed = TRUE))
+    expect_identical(nrow(df_filtered()), nrow(d))
+  })
+})

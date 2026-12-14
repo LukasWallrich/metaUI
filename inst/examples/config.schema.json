@@ -181,6 +181,12 @@
           "minLength": 1,
           "pattern": "\\S"
         },
+        "primary_justification": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S",
+          "description": "Explanation shown when visitors select the primary computation."
+        },
         "alternatives": {
           "type": "object",
           "maxProperties": 5,

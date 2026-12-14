@@ -252,6 +252,8 @@ metaUI_legacy_default_code <- c(
     "::weightfunct(df$metaUI__effect_size, df$metaUI__variance, steps = c(0.025, 1), fe = FALSE)")
 )
 
+# Univariate fits, Egger's test and the selection model ----
+
 # ML/REML with unmodified Hartung-Knapp intervals (no ad hoc correction).
 # Retries once with damped Fisher scoring if default control fails to converge.
 metaUI_univariate <- function(y, se, method = "ML", control = list()) {
@@ -398,6 +400,8 @@ metaUI_weightfunct_fit <- function(effect, v, steps = c(0.025, 1), fe = FALSE) {
     ci.lb_unadj = cbind(unadj$par - z * unadj_se), ci.ub_unadj = cbind(unadj$par + z * unadj_se),
     ci.lb_adj = cbind(adj$par - z * adj_se), ci.ub_adj = cbind(adj$par + z * adj_se))
 }
+
+# Effect scales and funnel plots ----
 
 # Summary-centred normal pseudo-CI; grey p < .05 contours centred on zero.
 # The two centres deliberately differ, as in meta::funnel.meta.
@@ -585,6 +589,8 @@ metaUI_funnel <- function(fit, xlab, colours = metaUI_plot_colours(), width = NU
     ticks = data.frame(at = at, label = tick_labels), se_ticks = se_ticks, xlab = xlab, ylab = ylab,
     labels = list(pooled = pooled, limit = limit, below = below, above = above), pooled_text = pooled_text))
 }
+
+# Plot labels, devices and bias diagnostics ----
 
 # Effect-size labels ending in a statistic's single letter ("Hedges g", "Correlation r") set it in italics.
 metaUI_label_html <- function(label) {
@@ -853,6 +859,9 @@ metaUI_plot_theme <- function(colours, family = metaUI_plot_font(colours)) {
 # Displays cut such limits at the bound (`bounds`, NULL for other scales); the "truncated"
 # attribute says whether any limit was cut. Downloads keep the computed limits (metaUI_truncation_label).
 metaUI_interval_columns <- c("LCL", "UCL", "PI_LCL", "PI_UCL")
+
+# Interval displays and the opening effect strip ----
+
 # For tables, `width = TRUE` keeps the computed LCL-UCL width as `computed_width` (forest marker sizes).
 metaUI_truncate <- function(x, bounds, cols = metaUI_interval_columns, width = FALSE) {
   if (is.null(x)) return(x)
@@ -1020,6 +1029,9 @@ metaUI_visitor_messages <- c(
   "Robust variance estimation needs at least two studies" = "Needs at least two studies.",
   "non-conformable arguments" = "The model could not be fitted to so few effects.",
   "Small-sample degrees of freedom below 4" = "Small-sample degrees of freedom are below 4, so the interval and p-value are unreliable.")
+
+# Summary messages and estimates ----
+
 metaUI_visitor_message <- function(x) {
   hit <- names(metaUI_visitor_messages)[vapply(names(metaUI_visitor_messages), grepl, logical(1), x = x, fixed = TRUE)]
   if (length(hit)) unname(metaUI_visitor_messages[hit[1]]) else x
@@ -1135,6 +1147,8 @@ metaUI_estimates_html <- function(table, first = integer(), axis_title = "Effect
     interval_head, '</th><th class="num metaui-k" title="Number of effects or studies the model uses; trim-and-fill counts observed studies, not imputed ones."><i>k</i></th><th></th><th class="metaui-track-cell">', metaUI_track_axis(scale, axis_title), "</th></tr></thead><tbody>",
     paste(rows, collapse = ""), '</tbody><tfoot class="metaui-phone-axis"><tr><td colspan="5"></td><td class="metaui-track-cell">', metaUI_track_axis(scale, axis_title), "</td></tr></tfoot></table>", others, bias, notes)
 }
+
+# Interactive forest and sample tables ----
 
 # The forest plot as a table: the same drawn axis, with exact values beside each interval,
 # effects grouped under their study, and marker area following precision.
@@ -1832,6 +1846,8 @@ metaUI_moderation_svg_html <- function(df, moderator, fitted, colours = metaUI_p
   )
 }
 
+# Sample histograms ----
+
 # Lightweight base-R histogram for numeric distributions on the Sample tab (avoids loading ggplot2).
 # Draws 24 equal-width bins, horizontal gridlines, a full-width solid x-axis line with ticks, and "Effects" y-label.
 metaUI_hist_base <- function(values, colours = metaUI_plot_colours(), bg = NA) {
@@ -1904,6 +1920,8 @@ metaUI_hist_base <- function(values, colours = metaUI_plot_colours(), bg = NA) {
   graphics::mtext("Effects", side = 2, line = mtext_line, las = 0, cex = 0.92, col = colours$ink)
   invisible(h)
 }
+
+# Trim-and-fill and p-uniform* ----
 
 # Duval-Tweedie L0, adapted from meta 8.5.0 trimfill.meta and estimate.missing
 # (Guido Schwarzer et al., GPL >= 2). Common-effect trimming, average-rank ties,
@@ -2086,6 +2104,8 @@ metaUI_puni_star_interval <- function(mod, df, level = .90, alpha = NULL) {
   remember(if (side == "left") c(-ub, -lb) else c(lb, ub))
 }
 
+# Multilevel models and robust variance estimation ----
+
 # Containment degrees of freedom: t tests count studies rather than effects, so that many effects
 # from few studies do not narrow the interval. Sparse matrices pay off only for larger data: up to
 # about 250 effects, dense fits were 2 to 10 times faster (native R and webR); at 2,600 effects,
@@ -2229,6 +2249,8 @@ metaUI_rve_ce <- function(y, v, study, rho = .6, X = matrix(1, length(y), 1, dim
     mod_notice = "Note: If df < 4, do not trust the results", modelweights = "CORR", user_weighting = FALSE,
     small = TRUE, ml = stats::as.formula("y ~ 1", env = baseenv()), labels = colnames(X)), class = c("metaUI_rve", "robu"))
 }
+
+# Built-in models, cache keys and fit reuse ----
 
 # Whether a single model row is an unchanged built-in Bayesian specification (metaUI_bayesian_spec()).
 metaUI_is_builtin_bayesian <- function(spec) {
@@ -2504,6 +2526,8 @@ metaUI_expr_uses_package <- function(expr, pkg) {
   FALSE
 }
 
+# Saved opening results ----
+
 metaUI_opening_files <- function(dir = ".") {
   files <- c(setdiff(list.files(dir, pattern = "[.]R$"), c("ui.R", "deploy_packages.R")), "dataset.rds")
   author_files <- setdiff(files, c("dataset.rds", "global.R", "server.R", "analysis.R", "bayesian.R",
@@ -2545,6 +2569,8 @@ metaUI_reuse_fit <- function(results, models, code, df, fallback) {
   }
   fallback()
 }
+
+# Heterogeneity and study-level aggregation ----
 
 # Typical sampling variance (k - 1) / tr(P) of an intercept-only model whose sampling covariance V
 # is block-diagonal by study (metafor's I^2 for multilevel models); with independent sampling errors
@@ -2699,6 +2725,8 @@ metaUI_gls_note <- function(diag) {
       else " combined estimates lie outside their studies\u2019 observed effects)") else "",
     " (minimum weight ", metaUI_minus(min_w), ").")
 }
+
+# Model preparation, fitting and results ----
 
 # Identify default estimators by their complete code, so renaming a model keeps its
 # input checks and sign handling. Edited or unrecognised code returns `fallback`.
@@ -2938,6 +2966,8 @@ metaUI_fit_models <- function(df, models, correlation = .6, aggregation = "unwei
   })
   metaUI_fit_assemble(ctx, parts, models)
 }
+
+# Background fit workers ----
 
 # Background Summary worker helpers (used when fitting Summary in a clean Rscript subprocess on
 # multi-core native R so long estimators like P-uniform* never block the Shiny worker; webR,
@@ -3361,6 +3391,8 @@ metaUI_bg_stop <- function(proc, remove_dir = FALSE) {
   invisible(NULL)
 }
 
+# PET-PEESE and input checks ----
+
 # The conditional PET-PEESE estimate (Stanley & Doucouliagos, 2014): PEESE when PET's intercept
 # differs from zero at the 10% level (Stanley, 2017), PET otherwise. Marked only when both rows
 # are estimated, and only for one PET and one PEESE row.
@@ -3495,6 +3527,8 @@ metaUI_double_zero_text <- function(built) {
     if (n) paste0("With 0.5 added to each cell, a double-zero table gives a ratio driven mainly by group sizes with a wide interval",
       if (built$metaUI__es_type[1] == "RR") "; an all-event table gives a risk ratio near 1 that can have a narrow interval" else "", ". ") else "")
 }
+
+# App data, workbook downloads and uploads ----
 
 # The dataset as an app holds it. `full` keeps every column of the authors' data, for the workbook,
 # the selected-data downloads, uploads and code export. With slim = TRUE (apps whose models are all
@@ -3756,6 +3790,8 @@ metaUI_validate_upload <- function(df, built) {
   df
 }
 
+# P-curve inputs and fit ----
+
 metaUI_pcurve_data <- function(df, selection = "first", require_N = FALSE) {
   metaUI_validate_prepared(df)
   df <- metaUI_bias_data(df)
@@ -3790,6 +3826,8 @@ metaUI_pcurve_fit <- function(df, selection = "first") {
   if (df$metaUI__direction[1] == "negative") mod$dEstimate <- -mod$dEstimate
   mod
 }
+
+# Forest plot rows, pagination and CSV export ----
 
 # Forest rows retain fitting-scale values and add the visitor-facing scale.
 # Effect intervals are normal sampling intervals, not shrunk predictions.
@@ -3933,6 +3971,8 @@ metaUI_forest_chunks <- function(rows, order, per_page) {
   }
   lapply(split(order, page), function(studies) metaUI_forest_subset(rows, studies))
 }
+
+# Forest plots and PNG export ----
 
 # The forest plot of one page, as drawn by metaUI_forest_draw() (base graphics): which rows, labels,
 # values, bands and summary diamonds it shows, and its axis. `data` holds the rows in drawing order,
@@ -4098,6 +4138,8 @@ metaUI_forest_png_write <- function(file, layout, width = 10, height = 6, res = 
   metaUI_forest_draw(layout)
   invisible(layout)
 }
+
+# Forest PDF layout and export ----
 
 # Word-wrap a label to fit within max_in inches on the active graphics device.
 # Only middle-elides when a token or remainder exceeds the line budget, preserving the distinguishing tail.
@@ -4582,6 +4624,8 @@ metaUI_forest_pdf_write <- function(file, rows, order = NULL, scale, colours = m
   invisible(list(pages = n_pages, landscape = landscape, width_in = page_w, height_in = page_h, cairo = cairo))
 }
 
+# Practical equivalence ----
+
 # Descriptive containment of each model's 90% interval, without refitting or assuming
 # custom-model coverage. A 90% CI inside the bounds is the conventional pair of one-sided
 # tests at .05 (TOST). Equality at a bound is deliberately inconclusive.
@@ -4615,7 +4659,7 @@ metaUI_interval_assessment <- function(estimates, bound = NULL, scale = "SMD", k
       ifelse(estimates$Model %in% known_models, "90% CI", "Author-defined 90% interval; error rate unknown")))))
 }
 
-# LEAVE ONE STUDY OUT -----------------------------------------------------------------------------
+# Leave-one-out diagnostics ----
 # What leaving out each study needs from an intercept-only metafor fit whose variance components are
 # held at their full-data estimates. With M the model's marginal covariance (sampling error plus random
 # effects) and no covariance between studies, each study s contributes a = 1'M_s^-1 1, c = 1'M_s^-1 y_s
