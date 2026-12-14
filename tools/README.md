@@ -53,7 +53,9 @@ python3 -m http.server 8768 --bind 127.0.0.1 --directory "$fixture/site"
 ```
 
 In a second terminal, install Playwright in a temporary folder and run the
-check from the repository root.
+check from the repository root. On a fresh Linux system, use
+`install --with-deps chromium` in place of `install chromium` below to install
+Chromium's system libraries too. This may require administrator privileges.
 
 ```sh
 browser=$(mktemp -d)
