@@ -1,3 +1,10 @@
+# metaUI 0.2.0.9053
+
+- **Workbook + code (.zip)** downloads the full workbook and both reproduction files together when the optional `zip` package is available.
+- The default static app recognises its built-in models across R and webR and uses local fonts. It can load without reaching an external package or font server.
+- Missing-value counts reuse one count of exclusions per row. Each session limits the number and total size of cached moderator results. Saved opening results stay available.
+- The JSON example accepts all configuration options. The help starts with the example and explains which fields to edit.
+
 # metaUI 0.2.0.9052
 
 - Reset waits for the restored filters before applying the full selection, including new categories and values outside the original range in uploaded workbooks.

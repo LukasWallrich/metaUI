@@ -211,14 +211,16 @@ opening_precompute <- function(app_dir, enabled = TRUE) {
         primary_estimate = output$primary_estimate$html, effectestimate = output$effectestimate)
       # Every moderator's test for the default selection, so that Moderation opens at once.
       if (exists("moderator_fit")) {
+        saved_moderators <- list()
         for (moderator in grep("^metaUI__filter_", names(env$metaUI__df), value = TRUE)) {
           session$setInputs(moderator = moderator)
           value <- try(get("moderator_fit")(), silent = TRUE)
-          # Saved here too, since a session without a cache keeps none of its own fits.
-          if (!inherits(value, "try-error"))
-            assign(get("moderator_key")(get("df_filtered")(), moderator), value, envir = get("moderator_store"))
+          if (!inherits(value, "try-error")) {
+            key <- get("moderator_key")(df_open, moderator)
+            saved_moderators[[key]] <- value
+          }
         }
-        captured$moderators <<- as.list(get("moderator_store"))
+        captured$moderators <<- saved_moderators
       }
       # The comparison of effect-size computations for the default selection, when its models are built-in.
       if (exists("comparison_opening")) captured$comparison <<- tryCatch(get("comparison_opening")(), error = identity)

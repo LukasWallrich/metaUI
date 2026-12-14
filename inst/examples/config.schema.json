@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "metaUI app configuration versions 1 and 2",
+  "title": "metaUI app configuration",
   "type": "object",
   "additionalProperties": false,
   "required": [

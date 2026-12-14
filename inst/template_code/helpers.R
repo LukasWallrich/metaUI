@@ -1,4 +1,23 @@
-# This file is copied verbatim into generated apps. Keep it independent of metaUI.
+# A browser export can add a final newline. Compare the model text across
+# native R and webR without depending on how either serialises R objects.
+metaUI_models_digest <- function(path) {
+  lines <- readLines(path, warn = FALSE, encoding = "UTF-8")
+  text <- sub("\n+$", "", paste(lines, collapse = "\n"))
+  digest::digest(text, algo = "md5", serialize = FALSE)
+}
+
+# The app supplies its own fonts. In webR, serve the theme locally without
+# its Google Fonts request. Keep the original paths to the theme's icons.
+metaUI_theme <- function(name) {
+  theme <- shinythemes::shinytheme(name)
+  if (!grepl("emscripten", R.version$os)) return(theme)
+  path <- system.file(theme, package = "shinythemes", mustWork = TRUE)
+  css <- paste(readLines(path, warn = FALSE), collapse = "\n")
+  css <- gsub("@import[^;]*fonts[.]googleapis[.]com[^;]*;", "", css)
+  css <- gsub("../fonts/", "shinythemes/fonts/", css, fixed = TRUE)
+  writeLines(css, "www/metaui-theme.css")
+  "metaui-theme.css"
+}
 
 # Numeric ranges and sliders ----
 

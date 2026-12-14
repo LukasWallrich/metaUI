@@ -314,7 +314,7 @@ generate_ui <- function(data, dataset_name, about, filter_popups, opts = list())
   out <- glue::glue('
 
   fluidPage(lang = "en",
-    theme = shinythemes::shinytheme("{opts$shiny_theme}"),
+    theme = metaUI_theme("{opts$shiny_theme}"),
     # The version in each address makes browsers fetch a changed file rather than reuse a cached one.
     tags$head(tags$link(rel = "stylesheet", href = "metaui.css?v={metaUI_asset_version("metaui.css")}"), tags$script(src = "metaui.js?v={metaUI_asset_version("metaui.js")}")),
     {if (!is.null(opts$design)) if (design_supports_dark(opts$design)) \'tags$head(tags$link(rel = "stylesheet", href = "app-design.css", `data-metaui-dark` = "auto")),\' else \'tags$head(tags$link(rel = "stylesheet", href = "app-design.css")),\' else ""}
@@ -361,7 +361,8 @@ generate_ui <- function(data, dataset_name, about, filter_popups, opts = list())
           actionButton("downloadSelectedXlsx", "Excel (.xlsx)", icon = icon("download")),
           actionButton("downloadSelectedCsv", "CSV (.csv)", icon = icon("download"))),
         div(class = "metaui-code-actions", tags$span(class = "metaui-code-label", "Full workbook (for reanalysis or code)"),
-          actionButton("downloadData", "Full workbook (.xlsx)", icon = icon("download"))),
+          actionButton("downloadData", "Full workbook (.xlsx)", icon = icon("download")),
+          if (!is.null(metaUI_zip)) actionButton("downloadBundle", "Workbook + code (.zip)", icon = icon("download"))),
         div(class = "metaui-code-actions", tags$span(class = "metaui-code-label", "Reproduction code"),
           actionButton("downloadCode", "R script", icon = icon("download")),
           actionButton("downloadQuarto", "Quarto file", icon = icon("download"))),
@@ -369,6 +370,7 @@ generate_ui <- function(data, dataset_name, about, filter_popups, opts = list())
           downloadButton("executeSelectedXlsx", "Execute the selected data Excel download"),
           downloadButton("executeSelectedCsv", "Execute the selected data CSV download"),
           downloadButton("executeDownload", "Execute the download"),
+          if (!is.null(metaUI_zip)) downloadButton("executeBundleDownload", "Download workbook and code together"),
           downloadButton("executeCodeDownload", "Execute the R script download"),
           downloadButton("executeQuartoDownload", "Execute the Quarto download")
         ),

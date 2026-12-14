@@ -73,8 +73,9 @@ function(input, output, session) {
     filter_selections
   }
 
-  if (any(vapply(filters, function(f) f$type == "numeric", logical(1)))) {
-    # The count beside "Include missing values" is for the effects that the other filters, as now set, keep.
+  numeric_filters <- which(vapply(filters, function(f) f$type == "numeric", logical(1)))
+  if (length(numeric_filters)) {
+    # Each count ignores its own checkbox but respects every other filter.
     missing_counts <- shiny::debounce(reactive({
       df <- if (is.null(state_values$uploaded_data)) metaUI__df else state_values$uploaded_data
       z <- input[["outliers_z_scores"]]
@@ -85,9 +86,14 @@ function(input, output, session) {
         if (length(set) != 2L) return(rep(TRUE, nrow(df)))
         (!is.na(value) & metaUI_in_range(value, set)) | (is.na(value) & !identical(input[[paste0(i$id, "_include_NA")]], FALSE))
       })
-      numeric <- which(vapply(filters, function(i) i$type == "numeric", logical(1)))
-      counts <- vapply(numeric, function(j) sum(is.na(df[[filters[[j]]$col]]) & keep & Reduce(`&`, kept_by[-j], TRUE)), integer(1))
-      stats::setNames(counts, vapply(filters[numeric], function(i) i$id, character(1)))
+      # Count exclusions once per row. A missing value qualifies if the only
+      # filter excluding it is its own, or if no filter excludes it.
+      excluded <- Reduce(function(n, kept) n + !kept, kept_by, init = 0L)
+      counts <- vapply(numeric_filters, function(j) {
+        missing <- is.na(df[[filters[[j]]$col]])
+        sum(missing & keep & (excluded == as.integer(!kept_by[[j]])))
+      }, integer(1))
+      stats::setNames(counts, vapply(filters[numeric_filters], function(i) i$id, character(1)))
     }), 300)
     observe({
       counts <- missing_counts()
@@ -1549,9 +1555,9 @@ function(input, output, session) {
       }
       out
     }
-    # Saved summaries (default selection, every moderator) seed a small store for the session.
+    # Keep recent selections in this session. Saved opening results are separate.
     moderator_key <- function(df, moderator) rlang::hash(list(df[c("metaUI__effect_id", "metaUI__study_id", "metaUI__effect_size", "metaUI__variance", moderator)], moderator))
-    moderator_store <- list2env(if (is.null(metaUI_opening$moderators)) list() else metaUI_opening$moderators)
+    moderator_store <- metaUI_shared_cache(fit_cache_entries * length(filters), max_bytes = 16 * 1024^2)
     # Moderator tests of the published data with metaUI's own models are shared with the app's other sessions
     # (metaUI_shared_moderators, from global.R), keyed like shared fits plus the moderator and its coding.
     moderator_shared_key <- function(df, moderator) {
@@ -1566,19 +1572,23 @@ function(input, output, session) {
     moderator_fit <- reactive({
       df <- df_filtered()
       key <- moderator_key(df, input$moderator)
-      # The tests saved at build always answer; with the session cache off, other fits are not kept.
-      if (exists(key, envir = moderator_store, inherits = FALSE)) return(get(key, envir = moderator_store))
+      if (is.null(attr(df, "metaUI_upload_info"))) {
+        opening <- metaUI_opening$moderators[[key]]
+        if (!is.null(opening)) return(opening)
+      }
+      value <- moderator_store$get(key)
+      if (!is.null(value)) return(value)
       shared_key <- moderator_shared_key(df, input$moderator)
       value <- if (!is.null(shared_key)) metaUI_shared_moderators$get(shared_key)
       if (!is.null(value)) {
-        if (fit_cache_entries > 0) assign(key, value, envir = moderator_store)
+        moderator_store$put(key, value)
         return(value)
       }
       prog <- shiny::Progress$new(session, min = 0, max = 1)
       on.exit(prog$close(), add = TRUE)
       prog$set(message = "Updating results", value = 0, detail = "Fitting moderation model")
       value <- moderator_summary(df, input$moderator, moderator_start(df))
-      if (fit_cache_entries > 0) assign(key, value, envir = moderator_store)
+      moderator_store$put(key, value)
       if (!is.null(shared_key)) metaUI_shared_moderators$put(shared_key, value)
       go_now <- as.integer(if (is.null(isolate(input$go))) 0L else isolate(input$go))
       session$onFlushed(function() session$sendCustomMessage("metaui_fit_done", list(go = go_now)), once = TRUE)
@@ -2632,13 +2642,13 @@ function(input, output, session) {
 
   # Reproduction code ----
   # Script for the applied selection; it reads the workbook of the same analysis.
-  reproduction_code <- function(format) {
+  reproduction_code <- function(format, workbook = workbook_name()) {
     req(is.null(state_values$pending_upload_filters))
     df <- df_filtered()
     metaUI_reproduction_code(format, applied = attr(df, "metaUI_applied_filters"), filters = filters,
       source = metaUI_workbook_dataset(applied_source_full(), metaUI__df_full), built = metaUI__df_full, models = models_to_run,
       estimates = if (nrow(df)) estimates_table_sync() else NULL,
-      settings = list(dataset_name = dataset_name, workbook = workbook_name(), primary_model = primary_model, primary_note = primary_note,
+      settings = list(dataset_name = dataset_name, workbook = workbook, primary_model = primary_model, primary_note = primary_note,
         correlation = correlation_dependent, aggregation = aggregation_method[1], prediction_level = prediction_level,
         bound = tryCatch(chosen_bound(), error = function(e) NULL), known_models = known_interval_models,
         upload = attr(df, "metaUI_upload_info"), selected_rows = nrow(df), attach_dplyr = !isTRUE(metaUI_slim_runtime),
@@ -2666,6 +2676,26 @@ function(input, output, session) {
   }
   observeEvent(input$downloadCode, request_code("executeCodeDownload"))
   observeEvent(input$downloadQuarto, request_code("executeQuartoDownload"))
+
+  # Keep the workbook and both scripts together, from one applied selection.
+  if (!is.null(metaUI_zip)) {
+    output$executeBundleDownload <- downloadHandler(
+      filename = function() download_name("analysis.zip"),
+      contentType = "application/zip",
+      content = function(file) {
+        folder <- tempfile("metaui-analysis-")
+        dir.create(folder)
+        on.exit(unlink(folder, recursive = TRUE), add = TRUE)
+        paths <- file.path(folder, c("data.xlsx", "analysis.R", "analysis.qmd"))
+        writexl::write_xlsx(data_list(), paths[1])
+        writeLines(reproduction_code("R", "data.xlsx"), paths[2], useBytes = TRUE)
+        writeLines(reproduction_code("qmd", "data.xlsx"), paths[3], useBytes = TRUE)
+        metaUI_zip(file, paths)
+      }
+    )
+    outputOptions(output, "executeBundleDownload", suspendWhenHidden = FALSE)
+    observeEvent(input$downloadBundle, request_code("executeBundleDownload"))
+  }
 
   # Workbook upload ----
 
@@ -2752,7 +2782,7 @@ function(input, output, session) {
     attr(fit_cached, "clear")()
     attr(subset_fit_cache, "clear")()
     # Moderation exists only in apps with filters.
-    if (length(filters)) rm(list = ls(moderator_store, all.names = TRUE), envir = moderator_store)
+    if (length(filters)) moderator_store$clear()
     state_values$uploaded_data <- upload$data
     shinyjs::removeClass(selector = ".metaui-no-missing", class = "metaui-no-missing")
     derivation <- attr(upload$data, "metaUI_upload_derivations")

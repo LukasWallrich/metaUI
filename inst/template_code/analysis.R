@@ -1,5 +1,3 @@
-# This file is copied verbatim into generated apps. Keep it independent of metaUI.
-
 # Model specifications ---------------------------------------------------------
 # metaui_model() describes one model for the app; rows combine with rbind() (or dplyr::bind_rows()).
 # Its fit and extraction code is captured unevaluated and stored as R text (canonical, or the
@@ -2307,11 +2305,9 @@ metaUI_df_hash <- function(df, all_cols = FALSE) {
   ))
 }
 
-# A least-recently-used store that the sessions of one app share, bounded by its number of entries and
-# by the memory its values take (utils::object.size()); a value larger than max_bytes is not kept.
-# Created in the app's global.R, so it belongs to that app and lasts only as long as its R process.
-# Keys are strings (hashes) built by the caller, who also decides what may enter: the app admits only
-# fits of its own published data, never uploads. max_entries = 0 keeps nothing.
+# Evict the least recently used results when the entry or byte limit is reached.
+# global.R creates stores for published data shared across sessions. The server
+# creates a separate store for each visitor's moderator fits, including uploads.
 metaUI_shared_cache <- function(max_entries = 3L, max_bytes = 64 * 1024^2) {
   if (length(max_entries) != 1L || !is.numeric(max_entries) || !is.finite(max_entries) || max_entries < 0)
     stop("max_entries must be a nonnegative number.")

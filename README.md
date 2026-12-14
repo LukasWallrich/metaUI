@@ -112,8 +112,8 @@ those edits. After a manual edit, restart the app to see the change.
 
 For scripted builds, copy the bundled `examples/tiny.json` and `examples/tiny.csv`
 into the same directory and run `metaUI::build_app("tiny.json")` there. Paths
-are relative to the configuration file. Use [schema version 2](https://github.com/LukasWallrich/metaUI/blob/main/inst/examples/config.schema.json)
-for alternative computations, Bayesian analysis, study metadata, or 2×2 counts.
+are relative to the configuration file. The [JSON schema](https://github.com/LukasWallrich/metaUI/blob/main/inst/examples/config.schema.json)
+lists the available settings.
 
 ### Default models
 
@@ -169,10 +169,10 @@ By default, the build saves results for the initial selection, including custom
 models. Set `options = list(opening_results = FALSE)` if each visitor should
 get a fresh fit, for example when a model uses random draws or external data.
 
-Each session caches up to three recent Summary selections with built-in models.
-Sessions in the same R process can also reuse built-in fits of the published
-data. Uploaded data stay in the visitor's session. Custom models default to
-no session cache. Set `fit_cache_entries = 0` in `options` to disable fit caches
+With built-in models, each session caches up to three recent Summary selections
+and up to 16 MiB of moderator results. Sessions in the same R process can reuse
+built-in fits of the published data. Uploaded data stay in the visitor's session.
+Custom models default to no session cache. Set `fit_cache_entries = 0` in `options` to disable fit caches
 independently of the saved opening results.
 
 Tabs render on demand. After a filter update outside Summary, the app draws
@@ -193,9 +193,14 @@ Follow its `instructions` sheet to edit and upload data. The app recalculates
 derived values. If a selection is empty, previous results stay labelled until
 the visitor applies a nonempty selection.
 
-Download the R script or Quarto file **with the full workbook from the same
-analysis**. The code reruns the applied selection and Summary models without
-metaUI and checks agreement. It records package versions and includes an
+Choose **Workbook + code (.zip)** to get the full workbook, R script and
+Quarto file for one selection. Unzip them together and run the script from
+that folder or render the Quarto file. This option requires the `zip` package
+when building and hosting the app. You can always download the files separately.
+Keep the full workbook from the same analysis with the code.
+
+The code reruns the applied selection and Summary models without metaUI and
+checks agreement. It records package versions and includes an
 optional [groundhog](https://CRAN.R-project.org/package=groundhog) setup. Randomness, external data,
 and package versions can affect reproducibility. The code omits plots and
 diagnostic tabs.
@@ -255,8 +260,9 @@ See [Röver et al.](https://doi.org/10.1002/jrsm.1475) for the prior rationale.
 
 Visitors can open a row in the list of effect sizes to see the study's reference
 and, where permitted, its abstract. Authors supply the details as
-`generate_shiny(study_info = ...)` or as a `study_info` CSV in a schema version 2
-configuration: one row per study, with a `study` column matching the study IDs.
+a data frame in `generate_shiny(study_info = ...)` or a CSV path in the
+`study_info` field of the JSON file. Use one row per study and a `study` column
+matching the study IDs.
 To fill this from DOIs, call `fetch_study_metadata()` while authoring. It queries the
 free Crossref REST API once per DOI, asks OpenAlex for licences and abstracts that
 Crossref lacks, and can cache results in a CSV. The generated app stores the result
@@ -270,7 +276,7 @@ metaUI::generate_shiny(data, "My meta-analysis", study_info = info,
                       save_to_folder = "my-app", launch_app = FALSE)
 ```
 
-In a schema version 2 configuration for `build_app()`, `study_info` can instead run
+In `build_app()`, `study_info` can instead run
 the lookup on the mapped `url` column while building and save the result for review:
 
 ```json
@@ -324,7 +330,8 @@ own model code uses.
 With `shinylive` installed, run `metaUI::export_static(app_folder, "my-site")`.
 This copies the app and bundles R for the browser. Serve the site over HTTPS
 or preview on localhost. Visitors receive the app code and data, and controls
-become interactive once R has loaded.
+become interactive once R has loaded. The default app needs only files from
+the site. Custom models and external links may need other network access.
 
 To build both folders at once, pass `static_folder = "my-site"` to
 `generate_shiny()`. Keep edits in the app folder. Re-exporting with

@@ -15,6 +15,7 @@ test_that("a default build parses quoted labels, runs its server, handles upload
   # Opening results answer the first visit; editing an analysis file retires them so the server fits fresh.
   env <- local_app(path)
   expect_match(as.character(env$ui), "&quot;quoted&quot; G1", fixed = TRUE)
+  expect_length(env$metaUI_opening$moderators, 2L)
   opening_tbl <- env$metaUI_opening$fit$value$table
   shiny::testServer(env$server, { do.call(session$setInputs, default_inputs(env)); session$setInputs(go = 1); expect_true(estimatesreactive()$precomputed) })
   writeLines("# hand edit", "author.R")
@@ -42,8 +43,10 @@ test_that("a default build parses quoted labels, runs its server, handles upload
     expect_true(filters_changed() && nrow(df_filtered()) == 16L)
     session$setInputs(outliers_z_scores = init$outliers_z_scores, go = 2)
     expect_true(estimatesreactive()$cache_hit && identical(estimatesfiltered()$fit_es, table$fit_es))
+    moderator_store$put("before-upload", TRUE)
     # Uploaded workbook replaces data, restores saved filters (extreme + NA), and invalidates the cache.
     session$setInputs(uploadData = list(datapath = xlsx, name = "extremes.xlsx"), executeUpload = 1)
+    expect_null(moderator_store$get("before-upload"))
     expect_true(!is.null(state_values$pending_upload_filters))
     expect_error(data_list(), class = "shiny.silent.error")
     session$setInputs(outliers_z_scores = c(-100, 100), metaUI__filter_Year = c(1800, 2100),
@@ -108,7 +111,7 @@ test_that("build_app() builds from JSON with GLS options, handles overwrite, and
     write(utils::modifyList(config, item$c)); expect_error(build_app(path), item$p); expect_false(dir.exists(file.path(root, "other")))
   }
   alternatives <- config; alternatives$mapping$alternatives <- list(Corrected = list(es_field = "yi", variance = "vi", es_type = "SMD", justification = "x"))
-  expect_error(build_app(alternatives), "schema_version 2")
+  expect_error(build_app(alternatives), "Set schema_version to 2 to use alternatives")
   no_dir <- config; no_dir$mapping$direction <- NULL
   expect_error(build_app(no_dir), "Mapping requires.*direction")
 })
@@ -432,7 +435,9 @@ test_that("only mapped filters create controls and each Sample output uses its o
   x$raw_metaUI__filter_notes <- "unmapped"
   x$group <- rep(c("Group A", "Group B"), 8)
   x$year <- 2001:2016
+  x$year[c(1, 2, 3)] <- NA
   x$score <- 1:16
+  x$score[c(1, 4)] <- NA
   d <- prepared(x, filters = c(Year = "year", Group = "group", Score = "score"))
   app <- build_fixture_app(d, options = list(opening_results = FALSE))
   expect_identical(readLines(file.path(app, "server.R")),
@@ -443,9 +448,17 @@ test_that("only mapped filters create controls and each Sample output uses its o
     do.call(session$setInputs, default_inputs(env))
     session$setInputs(go = 1)
     expect_length(filters, 3)
-    expect_match(output$summary_metaUI__filter_Year_table, "2001")
+    expect_match(output$summary_metaUI__filter_Year_table, "2004")
     expect_match(output$summary_metaUI__filter_Group_table, "Group A")
-    expect_false(grepl("2001", output$summary_metaUI__filter_Score_table, fixed = TRUE))
+    expect_false(grepl("2004", output$summary_metaUI__filter_Score_table, fixed = TRUE))
     expect_identical(nrow(df_filtered()), nrow(d))
+    expect_equal(unname(missing_counts()), c(3, 2))
+    # Both checkboxes off. The row missing both values fails the other filter.
+    session$setInputs(metaUI__filter_Year_include_NA = FALSE, metaUI__filter_Score_include_NA = FALSE)
+    session$elapse(350)
+    expect_equal(unname(missing_counts()), c(2, 1))
+    session$setInputs(metaUI__filter_Group = "Group A")
+    session$elapse(350)
+    expect_equal(unname(missing_counts()), c(1, 0))
   })
 })

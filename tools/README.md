@@ -40,3 +40,17 @@ the webR package repository. For browser changes, follow the
 [browser job](../.github/workflows/R-CMD-check.yaml) to build fresh fixtures
 and run the Chromium checks. They exercise downloads, workbook restoration,
 light and dark designs, and mobile outlier controls.
+
+For the optional static browser check, use the same Playwright installation
+as the browser job. From the repository root, build and serve a fresh fixture.
+
+```sh
+fixture=$(mktemp -d)
+Rscript --vanilla tools/browser-fixture.R "$fixture/smoke"
+Rscript --vanilla -e 'metaUI::export_static(commandArgs(TRUE)[1], commandArgs(TRUE)[2])' "$fixture/smoke/app" "$fixture/site"
+python3 -m http.server 8768 --bind 127.0.0.1 --directory "$fixture/site"
+```
+
+In a second terminal, run `node tools/browser-static.cjs http://127.0.0.1:8768/`
+from the repository root. The check blocks outside connections and exercises
+the live app, including filters, Reset and downloads. Stop the server with Ctrl+C.

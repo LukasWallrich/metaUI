@@ -74,8 +74,10 @@ per page. The PNG captures the current page.
 \item \code{intro} Optional HTML shown under the title: one or two sentences stating the question and, for visitors new to the scale, what positive values mean.
 \item \code{fit_cache_entries} Number of recent Summary selections to cache per
 session (0 to 3). Defaults to 3 for built-in models and 0 for custom code.
-Sessions in the same process can also share built-in fits of the published
-data. Uploads stay in the visitor's session. Zero disables both caches.
+The moderator cache holds at most \code{fit_cache_entries} times the number
+of filters, up to 16 MiB in total. Sessions in the same process
+can share built-in fits of published data. Uploads stay in the visitor's
+session. Zero disables fit caching.
 \item \code{opening_results} Save the initial results at build time (default \code{TRUE}),
 independently of the fit caches. This includes custom models and, where
 supported, comparisons of alternative computations. Set to \code{FALSE} for a
@@ -125,7 +127,9 @@ visitor view. Without a folder, printing the returned app launches it.
 }
 \details{
 Before sharing, check \code{validation.json} and review all columns. Visitors can
-download the full workbook, including columns you did not map.
+download the full workbook, including columns you did not map. With the
+optional \code{zip} package installed at build time and on the host, visitors can
+download the workbook, R script and Quarto file together.
 
 Edit \code{models.R} for model definitions, \code{labels_and_options.R} for text and
 settings, \code{ui.R} for layout, and \code{server.R} for outputs and interactions.

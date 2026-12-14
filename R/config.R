@@ -1,9 +1,11 @@
-#' Build an app from a declarative JSON configuration
+#' Build an app from a JSON file
 #'
-#' Relative data, output and static_folder paths resolve against the configuration file. Building
-#' never launches or deploys an app. Use schema version 2 for alternative
-#' computations, 2x2 counts, Bayesian analysis, or study details. The bundled
-#' `examples/config.schema.json` lists the fields for both versions.
+#' Start with the bundled `examples/tiny.json`. Set `data` to your CSV file,
+#' `mapping` to your column names and analysis settings, `dataset_name` to the
+#' app title, and `output` to the app folder. Relative paths start at the
+#' folder containing the JSON file. See `examples/config.schema.json` for all
+#' accepted fields. Building the app does not launch or publish it.
+#'
 #' `study_info` is either the path to a CSV of study details or a lookup object,
 #' `{"cache": "study-metadata.csv", "abstracts": "open_licence", "openalex": true}`,
 #' which runs [fetch_study_metadata()] on the mapped `url` column and writes its result
@@ -45,7 +47,11 @@ build_app <- function(config, overwrite = FALSE) {
   unknown <- setdiff(names(config), allowed)
   if (length(unknown)) stop("Unknown configuration fields: ", paste(unknown, collapse = ", "))
   if (length(config$schema_version) != 1L || !is.numeric(config$schema_version) || !config$schema_version %in% c(1, 2)) stop("schema_version must be 1 or 2")
-  if (config$schema_version == 1 && (any(c("bayesian", "study_info") %in% names(config)) || any(c("alternatives", "primary_label", "counts", "double_zero") %in% names(config$mapping)))) stop("New computation/Bayesian/study_info/count fields require schema_version 2")
+  if (config$schema_version == 1) {
+    fields <- c(intersect(names(config), c("bayesian", "study_info")),
+      intersect(names(config$mapping), c("alternatives", "primary_label", "counts", "double_zero")))
+    if (length(fields)) stop("Set schema_version to 2 to use ", paste(fields, collapse = ", "), ".")
+  }
   for (key in c("data", "dataset_name", "output"))
     if (!is.character(config[[key]]) || length(config[[key]]) != 1L || !nzchar(config[[key]])) stop("Required scalar string: ", key)
   if (!is.null(config$eff_size_type_label) &&

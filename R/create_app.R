@@ -214,8 +214,10 @@ create_about <- function(dataset_name, date = format(Sys.Date(), "%d %b %Y"), ci
 #'   - `intro` Optional HTML shown under the title: one or two sentences stating the question and, for visitors new to the scale, what positive values mean.
 #'   - `fit_cache_entries` Number of recent Summary selections to cache per
 #'     session (0 to 3). Defaults to 3 for built-in models and 0 for custom code.
-#'     Sessions in the same process can also share built-in fits of the published
-#'     data. Uploads stay in the visitor's session. Zero disables both caches.
+#'     The moderator cache holds at most `fit_cache_entries` times the number
+#'     of filters, up to 16 MiB in total. Sessions in the same process
+#'     can share built-in fits of published data. Uploads stay in the visitor's
+#'     session. Zero disables fit caching.
 #'   - `opening_results` Save the initial results at build time (default `TRUE`),
 #'     independently of the fit caches. This includes custom models and, where
 #'     supported, comparisons of alternative computations. Set to `FALSE` for a
@@ -231,7 +233,9 @@ create_about <- function(dataset_name, date = format(Sys.Date(), "%d %b %Y"), ci
 #'
 #' @details
 #' Before sharing, check `validation.json` and review all columns. Visitors can
-#' download the full workbook, including columns you did not map.
+#' download the full workbook, including columns you did not map. With the
+#' optional `zip` package installed at build time and on the host, visitors can
+#' download the workbook, R script and Quarto file together.
 #'
 #' Edit `models.R` for model definitions, `labels_and_options.R` for text and
 #' settings, `ui.R` for layout, and `server.R` for outputs and interactions.
@@ -582,6 +586,7 @@ generate_shiny <- function(dataset, dataset_name, eff_size_type_label = NA,
   }
   jsonlite::write_json(report, file.path(save_to_folder, "validation.json"), auto_unbox = TRUE, pretty = TRUE, na = "null")
   dependencies <- app_dependencies(uses_meta, puniform = uses_puniform, robumeta = uses_robumeta, slim = slim, weightr = uses_weightr, bit64 = uses_bit64)
+  if (metaUI_has_zip()) dependencies <- sort(c(dependencies, "zip"))
   versions <- data.frame(package = dependencies,
     version = vapply(dependencies, function(x) as.character(utils::packageVersion(x)), character(1)))
   utils::write.csv(versions, file.path(save_to_folder, "dependencies.csv"), row.names = FALSE)
@@ -605,7 +610,7 @@ generate_shiny <- function(dataset, dataset_name, eff_size_type_label = NA,
     intro = if (is.null(opts$intro)) "" else as.character(opts$intro))
   writeLines(c(labels, "", server_settings(opts)), file.path(save_to_folder, "labels_and_options.R"))
   writeLines(ui, file.path(save_to_folder, "ui.R"))
-  models_digest <- if (slim) rlang::hash(readLines(file.path(save_to_folder, "models.R"), warn = FALSE)) else NULL
+  models_digest <- if (slim) metaUI_models_digest(file.path(save_to_folder, "models.R")) else NULL
   writeLines(generate_global.R(eff_size_type_label, uses_meta, uses_puniform, uses_robumeta, slim = slim, uses_weightr = uses_weightr,
     fit_cache_entries = opts$fit_cache_entries, models_digest = models_digest, uses_bit64 = uses_bit64), file.path(save_to_folder, "global.R"))
   saveRDS(dataset, file.path(save_to_folder, "dataset.rds"))
@@ -694,13 +699,12 @@ metaUI_check_destination <- function(folder, overwrite = FALSE, flag = "overwrit
   TRUE
 }
 
-#' Generate global.R to prepare for launch of Shiny app
-#'
-#' This function creates the global.R file that will be used if the app is saved. It complements ui.R and server.R
-#' to prepare the workspace before the app is launched
-#'
-#' @noRd
+# ZIP downloads are optional. Apps built without zip still have all individual files.
+metaUI_has_zip <- function() {
+  nzchar(system.file(package = "zip")) && utils::packageVersion("zip") >= "2.1.0"
+}
 
+# Startup code for the standalone app, run once per R process.
 generate_global.R <- function(metaUI_eff_size_type_label, uses_meta = FALSE, uses_puniform = FALSE, uses_robumeta = FALSE,
                               slim = FALSE, fit_cache_entries = 0L, models_digest = NULL, uses_weightr = FALSE, uses_bit64 = FALSE) {
   req_packages <- app_dependencies(uses_meta, puniform = uses_puniform, robumeta = uses_robumeta, slim = slim, weightr = uses_weightr, bit64 = uses_bit64)
@@ -730,7 +734,7 @@ generate_global.R <- function(metaUI_eff_size_type_label, uses_meta = FALSE, use
     paste0(
       "# Decide slim mode at startup so editing models.R in place keeps dplyr (if installed) and every data column.\n",
       "  metaUI_slim_runtime <- file.exists(file.path(f, 'models.R')) &&\n",
-      "    identical(rlang::hash(readLines(file.path(f, 'models.R'), warn = FALSE)), ", deparse(as.character(models_digest)), ")\n",
+      "    identical(metaUI_models_digest(file.path(f, 'models.R')), ", deparse(as.character(models_digest)), ")\n",
       "  if (!metaUI_slim_runtime) {\n",
       "    dplyr_pkg <- \"dplyr\"\n",
       "    if (requireNamespace(dplyr_pkg, quietly = TRUE))\n",
@@ -739,11 +743,19 @@ generate_global.R <- function(metaUI_eff_size_type_label, uses_meta = FALSE, use
       "  }"
     )
   }
+  # Include a literal zip::zipr call only in builds that can bundle the package.
+  zip_code <- if (metaUI_has_zip()) {
+    'metaUI_zip <- if (nzchar(system.file(package = "zip")) && utils::packageVersion("zip") >= "2.1.0")
+    function(file, paths) zip::zipr(file, paths, compression_level = 1)'
+  } else "metaUI_zip <- NULL"
   out <- glue::glue("
 
   # To launch the app manually, use shiny::shinyAppDir(YOURPATH) or the Run App button in RStudio
 
   {attach_code}
+
+  # Combined download, where the optional zip package is installed.
+  {zip_code}
 
   # Model fits use small matrices, which a multithreaded BLAS (such as OpenBLAS) slows down badly
   # when other processes share the cores. One BLAS thread where RhpcBLASctl is installed; not in

@@ -49,8 +49,10 @@ async function saveDownload(selector, name) {
 }
 // Exported code runs in a fresh R process against the workbook of the same analysis.
 function reproduce(script, workbook, selected) {
-  const run = spawnSync('Rscript', ['--vanilla', path.basename(script), path.basename(workbook)],
-    {cwd:evidence, env:process.env, encoding:'utf8', timeout:180000});
+  const args = ['--vanilla', path.basename(script)];
+  if (workbook) args.push(path.basename(workbook));
+  const run = spawnSync('Rscript', args,
+    {cwd:path.dirname(script), env:process.env, encoding:'utf8', timeout:180000});
   const output = (run.stdout || '') + (run.stderr || '');
   fs.writeFileSync(script + '.log', output);
   assert.equal(run.status, 0, 'exported script failed: ' + output);
@@ -200,6 +202,20 @@ function reproduce(script, workbook, selected) {
   const uploadedScript = await saveDownload('#downloadCode', 'uploaded-selection.R');
   assert(fs.readFileSync(uploadedScript, 'utf8').includes('uploaded data (upload.xlsx'), 'R script does not disclose uploaded data');
   reproduce(uploadedScript, uploadedWorkbook, 4);
+  // The ZIP should reproduce an uploaded selection without any file arguments.
+  const dependencies = fs.readFileSync(path.join(root, 'app', 'dependencies.csv'), 'utf8');
+  const includesZip = /^"zip",/m.test(dependencies);
+  assert.equal(await page.locator('#downloadBundle').count(), Number(includesZip));
+  if (includesZip) {
+    const archive = await saveDownload('#downloadBundle', 'analysis.zip');
+    const folder = fs.mkdtempSync(path.join(evidence, 'bundle-'));
+    const unpack = spawnSync('Rscript', ['--vanilla', '-e', 'utils::unzip(commandArgs(TRUE)[1])', archive],
+      {cwd:folder, encoding:'utf8'});
+    assert.equal(unpack.status, 0, unpack.stderr);
+    assert.deepEqual(fs.readdirSync(folder).sort(), ['analysis.R', 'analysis.qmd', 'data.xlsx']);
+    reproduce(path.join(folder, 'analysis.R'), null, 4);
+    assert.match(fs.readFileSync(path.join(folder, 'analysis.qmd'), 'utf8'), /workbook <- "data[.]xlsx"/);
+  }
   // A single excluded year makes the next result three effects.
   await page.locator('#metaUI__filter_Year_include_NA').uncheck();
   await page.waitForFunction(()=>document.querySelector('#metaUI__filter_Year').closest('.shiny-input-container').classList.contains('metaui-narrowed'),
