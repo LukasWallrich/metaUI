@@ -8,7 +8,7 @@ navbar:
   components:
     demo:
       text: Live demo
-      href: https://lukaswallrich.github.io/metaUI/demo/
+      href: articles/live_demo.html
 
 reference:
   - title: Prepare data and build apps
