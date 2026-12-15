@@ -47,29 +47,82 @@ is unspecified because a negative improvement convention does not itself declare
 a one-sided selection-model hypothesis.
 For your own data, map documented moderators via `filters`: numeric columns become range filters, and text, logical or factor columns become categories.
 
+Visitors can download every column that you pass in, so keep only those you want to share.
+The second group of arguments is optional, but fill in any that your data have. This
+dataset has no sample sizes, *p* values, study DOIs or moderators, so they keep their defaults.
+
 ```{r map-columns}
-app_data <- prepare_data(raw,
-  study_label = "study", es_label = "study", es_id = "row_uid",
-  es_field = "g", se = "se_g", es_type = "SMD",
-  direction = "unspecified")
+shared <- raw[c("row_uid", "study", "g", "se_g")]
+app_data <- prepare_data(
+  shared,
+
+  # Fill these in.
+  study_label = "study",     # same ID for effects from the same sample
+  es_field = "g",
+  se = "se_g",               # or variance = "..."
+  es_type = "SMD",           # or "COR", "ZCOR", "OR", "RR"
+  direction = "unspecified", # or "positive", "negative" if your hypothesis predicts it
+  es_id = "row_uid",         # unique ID for each effect
+  es_label = "study",        # label for each effect
+
+  # Fill these in if your data have them.
+  sample_size = NULL,        # column with N, shown in the effect lists
+  pvalue = NULL,             # column with reported p values
+  url = NA,                  # column with each study's DOI or link
+  filters = character()      # such as c(Country = "country", Year = "year")
+)
 ```
+
+`?prepare_data` describes the remaining arguments.
 
 ## Build and run the app
 
-Save the app in a new folder. The build prints a checklist. In the preview,
-the same notes appear beside the parts of the app they refer to.
+Save the app in a new folder. This command shows every argument. Fill in the first
+group for your own app. The second group shows the defaults, which you can leave out.
 
-```{r build-and-preview, eval = FALSE}
+```{r build-app, eval = FALSE}
 app_folder <- generate_shiny(
   app_data,
+
+  # Fill these in: visitors see them in the app.
   dataset_name = "Dannheim et al. (2025) - Mental health",
   eff_size_type_label = "Hedges g (negative = improvement)",
-  save_to_folder = "my_app_folder",
+  primary_model = "Random-Effects Model", # your main analysis, shown first
+  options = list(
+    intro = paste("How well do stress management interventions aimed at leaders",
+                  "improve mental health? Negative values mean improvement.")
+  ),
   citation = paste("Dannheim et al. (2025). doi:10.5271/sjweh.4219.",
-                   "CC-BY-4.0. Reanalysis, not author endorsement.")
+                   "CC-BY-4.0. Reanalysis, not author endorsement."),
+  contact = "you@example.org",
+  osf_link = "", # link to your data and materials
+  save_to_folder = "my_app_folder",
+
+  # Optional: these are the defaults.
+  date = format(Sys.Date(), "%d %b %Y"), # date of the last update
+  list_packages = TRUE,           # list the R packages under About
+  models = metaui_default_models, # see vignette("customise_models")
+  filter_popups = list(),         # help text for each filter
+  study_info = NULL,              # with DOIs in url: fetch_study_metadata(app_data)
+  bayesian = NULL,                # list(enabled = TRUE) adds a Bayesian model
+  design = NULL,                  # colours and fonts, see app_design()
+  static_folder = NULL,           # also export a static website
+  overwrite = FALSE,              # TRUE replaces files you edited by hand
+  launch_app = FALSE
 )
+```
+
+The build prints a checklist. Open the preview to see the same notes beside the
+parts of the app they refer to:
+
+```{r preview-app, eval = FALSE}
 preview_app(app_folder)
 ```
+
+For this example, the checklist still mentions the unspecified direction, which is
+deliberate here, and the effect ID column `row_uid`, which is safe to share.
+It also suggests sample sizes and study references, which this dataset does not include.
+`?generate_shiny` describes each argument and the other `options`.
 
 Press **Stop** in RStudio or Escape to return to the console.
 `shiny::runApp(app_folder)` shows the visitor view. To try an app without
