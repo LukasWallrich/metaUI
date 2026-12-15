@@ -2,6 +2,24 @@ url: https://lukaswallrich.github.io/metaUI/
 template:
   bootstrap: 5
 
+articles:
+  - title: Build an app
+    navbar: ~
+    contents:
+      - getting_started
+      - customise_models
+      - effect_size_types
+      - optional_features
+  - title: Use and share it
+    navbar: Use and share it
+    contents:
+      - app_walkthrough
+      - publishing
+  - title: About metaUI
+    navbar: About metaUI
+    contents:
+      - background
+
 reference:
   - title: Prepare data and build apps
     contents:

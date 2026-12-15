@@ -14,16 +14,17 @@ knitr::opts_chunk$set(
 )
 ```
 
-Build a Shiny app from the 12 mental-health effects bundled with metaUI.
-The example runs locally. To follow it with your own data, replace the input
-file and the column names in `prepare_data()`.
+In this guide you turn 12 effects bundled with metaUI into an app like this one:
 
-## Prepare the data
+```{r summary-image, echo = FALSE, out.width = "100%", fig.alt = "The finished app: an introduction under the title, the primary estimate as a headline, and four models compared in a table and on a shared axis"}
+knitr::include_graphics("../man/figures/guide-summary.png")
+```
 
-Use one row per effect. Give effects from the same sample the same study ID.
-Supply the effect size and either its sampling variance or standard error.
-The app can also use sample sizes, reported *p* values, and moderators. The
-p-curve estimate of a standardised mean difference needs sample sizes.
+To use your own data, change the input file and the column names in step 1.
+
+## 1. Prepare the data
+
+You need one row per effect, with the effect size and its variance or standard error.
 
 ```{r load-data, message=FALSE}
 library(metaUI)
@@ -32,38 +33,42 @@ raw <- read.csv(csv)
 head(raw[c("study", "g", "se_g")], 3)
 ```
 
-These 12 mental-health effects come from Dannheim et al. (2025),
-[doi:10.5271/sjweh.4219](https://doi.org/10.5271/sjweh.4219), licensed CC-BY-4.0.
-Each row is the authors' composite for a distinct study. The original signed
-Hedges g is retained; negative means improvement. The normal 95% CI-width rule
-provides `se_g`, and variance is its square. Rounded inputs reproduce the
-published REML/Hartung–Knapp result approximately. Read the packaged example's
-README and provenance before interpretation; no sample counts or p-values are
-inferred. The default metaUI model rows are explorations with different methods;
-pass the example's `models.R` to `generate_shiny(models = ...)` to include its source-reference row.
-
-Map the effect, uncertainty and study/effect identifiers explicitly. Direction
-is unspecified because a negative improvement convention does not itself declare
-a one-sided selection-model hypothesis.
-For your own data, map documented moderators via `filters`: numeric columns become range filters, and text, logical or factor columns become categories.
+Keep only the columns you want to share, because visitors can download all of them. Then
+tell metaUI which column is which:
 
 ```{r map-columns}
-app_data <- prepare_data(raw,
+shared <- raw[c("row_uid", "study", "g", "se_g")]
+app_data <- prepare_data(shared,
   study_label = "study", es_label = "study", es_id = "row_uid",
   es_field = "g", se = "se_g", es_type = "SMD",
   direction = "unspecified")
 ```
 
-## Build and run the app
+For your own data (keep any extra columns you map in `shared`):
 
-Save the app in a new folder. The build prints a checklist. In the preview,
-the same notes appear beside the parts of the app they refer to.
+- **Several effects per sample?** Give them the same study ID.
+- **Moderators?** Add `filters = c(Country = "country", Year = "year")`. Numeric columns
+  become range sliders; text, logical and factor columns become categories.
+- **Sample sizes, *p* values or DOIs?** Map them with `sample_size`, `pvalue` and `url`.
+- **A directional hypothesis?** Set `direction` to `"positive"` or `"negative"`. With
+  `"unspecified"`, the app omits p-curve, p-uniform\* and the selection model, and PET is
+  two-sided.
+- **Correlations, odds ratios or risk ratios?** See
+  [Correlations, odds ratios and risk ratios](effect_size_types.html).
+
+## 2. Build and preview the app
 
 ```{r build-and-preview, eval = FALSE}
 app_folder <- generate_shiny(
   app_data,
   dataset_name = "Dannheim et al. (2025) - Mental health",
   eff_size_type_label = "Hedges g (negative = improvement)",
+  primary_model = "Random-Effects Model",  # your main analysis, shown first
+  options = list(
+    intro = paste("How well do stress management interventions aimed at leaders",
+                  "improve mental health? Negative values mean improvement.")
+  ),
+  contact = "you@example.org",
   save_to_folder = "my_app_folder",
   citation = paste("Dannheim et al. (2025). doi:10.5271/sjweh.4219.",
                    "CC-BY-4.0. Reanalysis, not author endorsement.")
@@ -71,110 +76,69 @@ app_folder <- generate_shiny(
 preview_app(app_folder)
 ```
 
-Press **Stop** in RStudio or Escape to return to the console.
-`shiny::runApp(app_folder)` shows the visitor view. To try an app without
-saving a folder, omit `save_to_folder` and print the returned app.
+To link to your data and materials, add `osf_link`. `?generate_shiny` describes every
+argument.
 
-After changing data or options, run the build again. If you edited generated
-files, metaUI names them and stops. Choose another folder to keep both
-versions, or use `overwrite = TRUE` to replace those edits.
+The preview marks what to check before publishing in purple. Visitors never see these
+notes. Here, the unspecified direction is deliberate and `row_uid` is safe to share.
 
-If one model is your primary analysis, name it with `primary_model`, using the
-model's `name` exactly as given in its `metaui_model()` call or in `models.R` (for
-example `primary_model = "Random-Effects Model"` for datasets with one effect
-per study like this one, or `primary_model = "Random-Effects Multilevel Model"`
-when studies contribute multiple effects). The app shows that
-model first and labels the other rows as explorations. If it cannot be estimated
-for a visitor's selection, the app says why and does not substitute another model.
-Without `primary_model`, the app states that it does not choose between estimators.
-The declaration is stored in the generated `labels_and_options.R` and in
-`validation.json`.
+```{r preview-image, echo = FALSE, out.width = "100%", fig.alt = "The author preview: the same app with a purple note above the tabs that opens a list of two points to check before publishing"}
+knitr::include_graphics("../man/figures/guide-preview.png")
+```
 
-### Edit the generated files
+Press **Stop** in RStudio, or Escape, to return to the console. To see the app as
+visitors do, run `shiny::runApp(app_folder)`.
+
+## 3. Choose your main analysis
+
+The app leads with the model named in `primary_model` and labels the rest as explorations.
+Use the name exactly as it appears in `models.R`. With several effects per study, the main
+default is `"Random-Effects Multilevel Model"`.
+
+If the model cannot be estimated for a selection, the app says why and does not substitute
+another. To add or change models, see
+[Customising the models to compare](customise_models.html).
+
+## 4. Edit the app
+
+After changing data or settings, run `generate_shiny()` again. For anything else, edit the
+files in the app folder and restart the app:
 
 | File | Edit here to change |
 | --- | --- |
-| `models.R` | Summary models and their helper functions (see `vignette("customise_models")`) |
-| `labels_and_options.R` | Welcome message, headings, and plot colours |
-| `ui.R` | Layout, tabs, and About content |
-| `server.R` | Responses to inputs, calculations, and downloads |
+| `models.R` | Summary models and their helper functions |
+| `labels_and_options.R` | Welcome message, headings, analysis settings and plot colours |
+| `ui.R` | Layout, filters, tabs and About content |
+| `server.R` | How selections update results, plots and downloads |
+| `global.R` | Startup checks, data loading and shared caches |
 
-Set `aggregation_method` in the `options` argument to `generate_shiny()` and
-rebuild to change how the app combines effects within a study. This keeps
-the analysis and `validation.json` in sync.
+In `server.R`, `df_filtered()` is the selection last applied with **Update results**; use
+it for outputs that should match the displayed estimates. `df_reactive()` follows the
+current controls.
 
-Restart the app after editing. In `server.R`, `df_reactive()` follows the current
-controls and `df_filtered()` holds the selection last applied with **Update results**.
-Use the latter for outputs that should agree with the displayed estimates.
+> **Warning: `overwrite = TRUE` discards your edits.** Without it, a rebuild stops and
+> names the files you edited. Use a new folder to keep both versions.
 
-## Other effect-size types
+## 5. Share it
 
-For correlations, the variances must be on the scale of the effects: `COR` takes raw
-r with r-scale variances and transforms them once to Fisher's z; `ZCOR` takes Fisher z
-with z-scale variances and uses them directly. When `sample_size` is mapped,
-`prepare_data()` checks the variances against (1 - r²)²/(N - 1) for r and 1/(N - 3)
-for z, and warns if they look like the other scale or if too few rows have N to check.
-If the variances are right as they are (for example, corrected for attenuation),
-confirm the scale with `variance_scale = "r"` (or `"z"`). Summary estimates back-transform to r, while diagnostics
-retain the fitting scale. Correlations of exactly -1 or 1 have no Fisher z, so `prepare_data()` drops them
-and says so; `fitting_scale = "r"` keeps them (given a positive variance) and fits the main and moderator models to r as supplied. The
-publication-bias analyses (trim-and-fill, PET-PEESE, p-uniform\*, selection models, the funnel plot, Egger's test,
-p-curve and z-curve) still use Fisher z, without those correlations, and the app labels them as such. If a normal Wald approximation is scientifically
-appropriate, its two-sided p-value is `2 * pnorm(-abs(effect / se))`; this is an
-approximation with declared assumptions, not a recovered source study p-value.
+> **Warning: visitors can download every column in your data**, even columns you did not
+> map. Remove private columns from the source data and rebuild before publishing.
 
-Binary outcomes can be analysed as odds ratios (`es_type = "OR"`) or risk ratios
-(`es_type = "RR"`). Supply log ratios and their log-scale variances, as `metafor::escalc()` returns them, or the 2x2 counts:
+You can deploy the app folder to a Shiny server or export it as a static website.
+[Publishing your app](publishing.html) covers both, with a short checklist.
 
-```{r binary-outcomes, eval = FALSE}
-# Two authors each report two independent trials, so author and year label each trial.
-bcg <- transform(metadat::dat.bcg, study = paste0(author, " (", year, ")"))
-bcg <- prepare_data(bcg, "study", es_type = "RR", direction = "negative",
-  counts = c(ai = "tpos", bi = "tneg", ci = "cpos", di = "cneg"))
-```
+## Where next
 
-Counts are converted with `metafor::escalc()` and its defaults, which add 0.5 to
-every cell of a table with a zero cell. Double-zero tables (no events, or only
-events, in both groups) are left out by default, following the Cochrane Handbook,
-because they carry almost no information about the ratio;
-`double_zero = "keep"` keeps them with the 0.5 correction, as metafor does. N is
-the total of the counts unless `sample_size` is given, in which case rows whose N
-differs from that total are named in a warning. Models are fitted to the log ratios; the
-app shows estimates and intervals as ratios, with 1 as no effect, on log axes.
-Moderator slopes, heterogeneity variances and Egger's test stay on the log scale.
-The equivalence bound is a ratio *x*, assessed against 1/*x* and *x*. P-curve
-effect estimation remains limited to standardized mean differences.
+- [Customising the models to compare](customise_models.html)
+- [Optional features](optional_features.html): study references, design, a Bayesian model
+- [App walkthrough](app_walkthrough.html): each tab and what visitors can do there
 
-## Further authoring options
+## About the example data
 
-metaUI supports several optional features that can be passed to `generate_shiny()` or configured headlessly from JSON with `build_app()`:
-
--   **Appearance (`design_app()`, `app_design()`):** Run `design_app()` locally to pick contrast-checked colours, fonts, spacing and corner radii, then pass the resulting `app_design()` list via `generate_shiny(..., design = design)`.
--   **Study details (`fetch_study_metadata()`):** When `prepare_data(..., url = ...)` maps a DOI column, run `info <- fetch_study_metadata(app_data, cache = "study-metadata.csv")` while authoring and pass `study_info = info` to `generate_shiny()`. Visitors can then expand study rows for APA references, DOI links and openly licensed abstracts, and download references as text, BibTeX or Excel.
--   **Bayesian analysis and alternative computations:** Pass `bayesian = list(enabled = TRUE)` to `generate_shiny()` to add a study-level Bayesian normal-normal model (computed via grid quadrature, with prior sensitivity), or supply up to five alternative effect-size computations via `prepare_data(..., alternatives = ...)`.
--   **Reproducing results.** Under **Data & code**, download **Workbook + code (.zip)** and extract all three files together. Run the R script from that folder or render the Quarto file to reproduce the selected Summary results. If the optional `zip` package is unavailable, download the full workbook and code separately before changing the selection.
-
-## Share the app
-
-Review `validation.json` and download the full workbook before publishing.
-Remove any private columns from the source data and rebuild. Visitors can
-download unmapped columns even if they do not appear in the app.
-
-For a Shiny server, deploy the entire app folder. Check `dependencies.csv`
-and any packages you use in custom models. For [Posit Connect Cloud](https://docs.posit.co/connect-cloud/),
-follow the host's publishing instructions. The app runs without metaUI.
-
-### Static website (experimental)
-
-With the suggested `shinylive` package installed, you can export the saved
-app to a separate folder. R runs in the visitor's browser. The initial Summary
-is visible while R loads if you keep the default `precompute = TRUE`.
-
-```{r export-site, eval = FALSE}
-export_static(app_folder, "my_static_site")
-```
-
-Host the exported folder over HTTPS or preview it on localhost. Every visitor
-receives the app code and data. Keep edits in the original app folder.
-Re-exporting with `overwrite = TRUE` replaces **everything** in the static
-destination, including unrelated files.
+The effects are from Dannheim et al. (2025),
+[doi:10.5271/sjweh.4219](https://doi.org/10.5271/sjweh.4219), licensed CC-BY-4.0. Each row
+is the authors' composite for one study, and negative values mean improvement. `se_g` is
+derived from rounded 95% intervals, so results match the published ones only approximately.
+The default models are explorations; the example's `models.R` has the source-reference
+model. Read the README and `provenance.json` in
+`system.file("examples", "dannheim", package = "metaUI")` before interpreting the results.

@@ -18,6 +18,33 @@ knitr::opts_chunk$set(
 library(metaUI)
 ```
 
+## The default models
+
+| Dataset | Average effect | Publication bias |
+| --- | --- | --- |
+| Several effects per study | Random-effects multilevel model; robust variance estimation | Trim-and-fill, PET-PEESE |
+| One effect per study | One random-effects model (`metafor::rma.uni`, REML, Hartung-Knapp interval) | Trim-and-fill, PET-PEESE |
+
+With `direction` set to `"positive"` or `"negative"`, the app adds p-uniform\* and a
+selection model. With one effect per study, pass `models = metaui_default_models()` to keep
+the multilevel model and robust variance estimation.
+
+The multilevel model follows the correlated and hierarchical effects (CHE) approach. It
+assumes that sampling errors within a study correlate at .6; change this with
+`options = list(correlation_dependent = ...)`.
+
+### How effects within a study are combined
+
+Trim-and-fill, PET-PEESE, p-uniform\*, the selection model, the Bayesian model and combined
+forest-plot rows use one effect per study. Set how with
+`options = list(aggregation_method = ...)` and rebuild:
+
+- `"unweighted"` (default): the unweighted average, as in Borenstein et al. (2009).
+- `"gls"`: a generalised least squares average.
+- `"first"`: the first effect.
+
+`validation.json` records the choice and any GLS diagnostics.
+
 ## One model, one `metaui_model()` call
 
 Every model that an app compares is a `metaui_model()` call. It names the model, gives

@@ -1,0 +1,63 @@
+---
+title: "Correlations, odds ratios and risk ratios"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Correlations, odds ratios and risk ratios}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+Set `es_type` in `prepare_data()` to match your effects. Variances must be on the
+scale shown here.
+
+| `es_type` | Supply | Models are fitted to | The app displays |
+| --- | --- | --- | --- |
+| `"SMD"` | Standardised mean differences | The values supplied | The values supplied |
+| `"COR"` | Raw *r*, *r*-scale variances | Fisher's *z* (default) | *r* |
+| `"ZCOR"` | Fisher's *z*, *z*-scale variances | Fisher's *z* | *r* |
+| `"OR"`, `"RR"` | Log ratios, log-scale variances, or 2×2 counts | Log ratios | Ratios |
+
+## Correlations
+
+Diagnostics keep the fitting scale, while Summary estimates are shown as *r*.
+
+**Check the variance scale.** When `sample_size` is mapped, `prepare_data()` compares
+the variances with (1 - r²)²/(N - 1) for *r* and 1/(N - 3) for *z*. It warns if they
+look like the other scale, or if too few rows have N to check. If yours are right as
+they are (for example, corrected for attenuation), confirm with `variance_scale = "r"`
+or `"z"`.
+
+**Correlations of exactly -1 or 1** have no Fisher's *z*, so they are dropped with a
+message. To keep them, set `fitting_scale = "r"` and give them a positive variance. The main and moderator
+models then use *r* as supplied. Publication-bias analyses still use Fisher's *z*
+without those correlations, and the app labels them as such.
+
+## Odds and risk ratios
+
+Supply log ratios and their variances, as `metafor::escalc()` returns them, or the
+2×2 counts:
+
+```{r binary-outcomes, eval = FALSE}
+# Two authors each report two independent trials, so author and year label each trial.
+bcg <- transform(metadat::dat.bcg, study = paste0(author, " (", year, ")"))
+bcg <- prepare_data(bcg, "study", es_type = "RR", direction = "negative",
+  counts = c(ai = "tpos", bi = "tneg", ci = "cpos", di = "cneg"))
+```
+
+- **Zero cells:** `metafor::escalc()` adds 0.5 to every cell of a table with a zero cell.
+- **Double-zero tables** (no events, or only events, in both groups) carry almost no
+  information about the ratio, so they are left out, following the Cochrane Handbook.
+  `double_zero = "keep"` keeps them with the 0.5 correction.
+- **Sample size** is the total of the counts unless you map `sample_size`. A warning
+  names rows where the two differ.
+- **On the log scale:** moderator slopes, heterogeneity variances and Egger's test.
+- **Equivalence bounds** are ratios: *x* is assessed against 1/*x* and *x*.
+
+## *P* values and p-curve
+
+P-curve effect estimation is limited to standardised mean differences and needs sample
+sizes.
+
+If you have no reported *p* values and a normal Wald approximation is appropriate, the
+two-sided value is `2 * pnorm(-abs(effect / se))`. This is an approximation, not the
+*p* value reported by the source study.

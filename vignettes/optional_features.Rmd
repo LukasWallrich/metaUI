@@ -1,0 +1,108 @@
+---
+title: "Optional features"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Optional features}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+Each feature here is off until you ask for it. Pick the ones you need.
+
+| To | Use |
+| --- | --- |
+| Show references and abstracts | `fetch_study_metadata()` |
+| Change colours and fonts | `design_app()` |
+| Add a Bayesian model | `bayesian = list(enabled = TRUE)` |
+| Compare ways of computing effect sizes | `prepare_data(alternatives = ...)` |
+| Build from a configuration file | `build_app()` |
+
+## Study references and abstracts
+
+If your data has a DOI column, look up the details while building:
+
+```{r eval = FALSE}
+data <- metaUI::prepare_data("effects.csv", "study", "d", variance = "vi", url = "doi", direction = "unspecified")
+info <- metaUI::fetch_study_metadata(data, cache = "study-metadata.csv")
+metaUI::generate_shiny(data, "My meta-analysis", study_info = info,
+                      save_to_folder = "my-app", launch_app = FALSE)
+```
+
+Visitors can then open a study to see its reference and, where permitted, its abstract.
+They can download references as text, BibTeX or Excel.
+
+> **Before publishing:** review the cached CSV and the permissions for any abstracts.
+
+- **Sources:** Crossref is queried once per DOI, then OpenAlex for missing licences and
+  abstracts. The generated app contacts neither.
+- **Unmatched DOIs:** missing, malformed or unknown DOIs are listed and left without
+  details. Nothing is matched by title.
+- **Abstracts:** only those with a recognised open licence are included, with the licence
+  shown. Use `abstracts = "none"` for references only, or `"exclude_nc"` to exclude
+  non-commercial licences.
+- **Credentials:** set `METAUI_MAILTO` and, if you have one, `OPENALEX_API_KEY` in your R
+  environment.
+
+To supply details yourself, pass `study_info` a data frame with one row per study and a
+`study` column matching the study IDs. See `?fetch_study_metadata` for all options.
+
+## Colours, fonts and spacing
+
+Run `metaUI::design_app()` to choose a design with a live preview. Low-contrast choices
+cannot be exported. Copy the R settings it gives you into your build:
+
+```{r eval = FALSE}
+design <- metaUI::app_design(accent = "#69429A", font = "georgia",
+                            spacing = "compact", radius = 4)
+metaUI::generate_shiny(app_data, "My meta-analysis", design = design,
+                      save_to_folder = "my-app", launch_app = FALSE)
+```
+
+To restyle an app later, rebuild it or edit `www/app-design.css`. Source Sans and Source
+Serif are bundled; other fonts depend on visitors' devices.
+
+## Bayesian model
+
+`generate_shiny(..., bayesian = list(enabled = TRUE))` adds a study-level normal-normal
+model and a **Bayesian sensitivity** tab.
+
+| | Setting |
+| --- | --- |
+| Prior on the mean | Flat |
+| Prior on heterogeneity | Half-normal, scale 0.5 (SMD, log OR, log RR) or 0.25 (Fisher's *z*, *r*); change with `tau_scale` |
+| Reported | Posterior median and central 95% credible interval |
+| Sensitivity tab | Half and double the prior scale |
+| Study limit | None; set one with `max_studies` |
+
+It does not adjust for publication bias. It uses one combined effect per study (see
+[how effects are combined](customise_models.html#how-effects-within-a-study-are-combined)).
+See [Röver et al.](https://doi.org/10.1002/jrsm.1475) for the prior rationale and the
+[validation report](https://github.com/LukasWallrich/metaUI/blob/main/validation/bayesian-grid.md)
+for how the posterior is computed and checked.
+
+## Alternative effect-size computations
+
+Supply up to five alternatives in `prepare_data(alternatives = ...)`. Each named entry
+gives `es_field`, `variance` or `se`, `es_type`, a `justification` and, optionally,
+`variance_scale`. Use `primary_label` and `primary_justification` to describe the original.
+
+All alternatives must use the same effects and fitting scale. Visitors switch with
+**Update results**, and a comparison tab fits the effect-level summary models to each.
+The *z* filter and source *p* values stay tied to the primary computation.
+
+## Build from a JSON file
+
+Copy the bundled `examples/tiny.json` and `examples/tiny.csv` into one directory and run
+`metaUI::build_app("tiny.json")` there. Paths are relative to the configuration file.
+The [JSON schema](https://github.com/LukasWallrich/metaUI/blob/main/inst/examples/config.schema.json)
+lists every setting.
+
+- **Design:** put the JSON exported by `design_app()` in the `design` field.
+- **Study details:** give `study_info` a CSV path, or look up the mapped `url` column:
+
+```json
+"study_info": {"cache": "study-metadata.csv", "abstracts": "open_licence", "openalex": true}
+```
+
+Only `cache` is required. DOIs already in the cache are not queried again, so rebuilding
+with `metaUI::build_app("config.json", overwrite = TRUE)` reuses the CSV you reviewed.

@@ -112,7 +112,7 @@ The app folder holds ordinary R code that you can edit:
 
 After editing files by hand, start the app with `preview_app(app_folder)` rather than running step 4 again: step 4 would stop and name the edited files. Add `overwrite = TRUE` to `generate_shiny()` only if you want to replace those edits.
 
-The [Getting started guide](https://lukaswallrich.github.io/metaUI/articles/getting_started.html) also covers study details with references and abstracts, a Bayesian model, and publishing the app as a static website.
+See also [Optional features](https://lukaswallrich.github.io/metaUI/articles/optional_features.html) for study references and abstracts or a Bayesian model, and [Publishing your app](https://lukaswallrich.github.io/metaUI/articles/publishing.html) for servers and static websites.
 
 ## Share it
 
