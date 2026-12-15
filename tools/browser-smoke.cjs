@@ -298,9 +298,22 @@ function reproduce(script, workbook, selected) {
   assert.equal((await moderatorState())[0].bars,30,'a table should draw its histogram once shown');
   await page.evaluate(()=>document.querySelector('#smoke-moderators').remove());
   await page.setViewportSize({width:1440,height:1000});
+  // The colour menu overrides the system setting in the page and the server's plots, and is remembered.
+  const colours = async (theme, dark) => {
+    await page.waitForFunction(([theme,dark]) => document.querySelector('select.metaui-theme').value === theme &&
+      window.Shiny?.shinyapp?.$inputValues?.metaui_dark === dark &&
+      getComputedStyle(document.body).backgroundColor === (dark ? 'rgb(25, 28, 32)' : 'rgb(255, 255, 255)'), [theme,dark]);
+  };
+  await page.emulateMedia({colorScheme:'light'});
+  await colours('',false);
+  await page.getByLabel('Colour mode').selectOption('dark'); await colours('dark',true);
+  await page.reload(); await colours('dark',true);
+  await page.emulateMedia({colorScheme:'dark'});
+  await page.getByLabel('Colour mode').selectOption('light'); await colours('light',false);
+  await page.getByLabel('Colour mode').selectOption(''); await colours('',true);
   fs.writeFileSync(path.join(evidence,'result.json'),JSON.stringify({
     ok:true,checks:['standalone startup','analysis','cache disclosure','forest render and PDF/PNG/CSV exports','practical interval assessment',
-      'keyboard inline filter help','sample summary on its tab','download/upload round trip with equivalence bound','R/Quarto code export reproduced in fresh R (built and uploaded data)','picker and missing-value restoration','numeric filtering','reset'],
+      'keyboard inline filter help','sample summary on its tab','download/upload round trip with equivalence bound','R/Quarto code export reproduced in fresh R (built and uploaded data)','picker and missing-value restoration','numeric filtering','reset','colour mode menu'],
     uploaded_selection:selected,js_errors:errors},null,2));
   console.log('Generated-app browser smoke checks passed.');
 })().catch(async error=>{

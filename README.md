@@ -37,7 +37,8 @@ With one effect per study it uses a random-effects model with Hartung–Knapp ad
 **Publication bias** collects the funnel plot, Egger's test, p-curve and z-curve.
 Further tabs describe the **Sample** (by effect, study or source), show **Outlier
 diagnostics** with leave-one-out influence, and document the analysis under **About**.
-In the default design, apps follow the visitor's dark-mode setting, and on phones the
+Unless the author customises the background, panel or text colours, apps follow the
+visitor's dark-mode setting, and a menu in the header switches to light or dark. On phones the
 filters fold away and wide tables become cards.
 
 <p><img src="man/figures/app-publication-bias.png" alt="Publication bias tab: a funnel plot of study-level effects with shaded significance regions" width="100%"></p>

@@ -154,6 +154,7 @@ test_that("generate_shiny() and build_app() accept main-colour shorthand, custom
 
   expect_identical(json_preset$accent, "#8E2944")
   expect_match(ui_preset, 'data-metaui-dark` = "auto"', fixed = TRUE)
+  expect_match(ui_preset, "metaui-theme", fixed = TRUE)
   expect_match(css_preset, "--metaui-accent:#8E2944;", fixed = TRUE)
   expect_match(css_preset, paste0("--metaui-accent:", dk_burgundy[["accent"]], ";"), fixed = TRUE)
   expect_match(settings_preset, paste0('accent = "', dk_burgundy[["accent"]], '"'), fixed = TRUE)
@@ -182,6 +183,7 @@ test_that("generate_shiny() and build_app() accept main-colour shorthand, custom
   settings_canvas <- paste(readLines(file.path(path_canvas, "labels_and_options.R")), collapse = "\n")
   css_canvas <- paste(readLines(file.path(path_canvas, "www", "app-design.css")), collapse = "\n")
   expect_false(grepl("data-metaui-dark", ui_canvas, fixed = TRUE))
+  expect_false(grepl("metaui-theme", ui_canvas, fixed = TRUE))
   expect_false(grepl("prefers-color-scheme: dark", css_canvas, fixed = TRUE))
   expect_match(settings_canvas, "plot_colours_dark <- plot_colours", fixed = TRUE)
   env_canvas <- local_app(path_canvas)
