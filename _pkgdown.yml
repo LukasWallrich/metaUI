@@ -2,6 +2,14 @@ url: https://lukaswallrich.github.io/metaUI/
 template:
   bootstrap: 5
 
+navbar:
+  structure:
+    left: [intro, demo, reference, articles, tutorials, news]
+  components:
+    demo:
+      text: Live demo
+      href: https://lukaswallrich.github.io/metaUI/demo/
+
 reference:
   - title: Prepare data and build apps
     contents:

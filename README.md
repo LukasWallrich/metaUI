@@ -10,12 +10,16 @@ filter studies, compare models, inspect influential results, and download the
 data and R code behind a selection. Authors choose the analyses and can identify
 the model used in their paper.
 
+[Try the live demo](https://lukaswallrich.github.io/metaUI/demo/) ·
 [Build your first app](#getting-started) · [Choose models](#default-models) ·
 [Edit the app](#editing-the-app) · [Publish it](#publishing-the-app)
 
 ## What an app looks like
 
-The screenshots below show an app built with the default models from the bundled
+The [live demo](https://lukaswallrich.github.io/metaUI/demo/) runs entirely in your
+browser and is rebuilt from the current development version. It downloads about
+90 MB on the first visit and shows the initial results while R loads.
+The screenshots below show the same app, built with the default models from the bundled
 facial-feedback data of Coles et al. (2019; `inst/extdata/coles2019.csv`, MIT licence),
 with 286 effects from 138 studies. Visitors narrow the data with the filters on the left and press **Update results**. The **Summary** leads with the authors' primary model
 and draws each estimator's 95% interval on a shared axis.
