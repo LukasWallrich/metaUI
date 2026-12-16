@@ -38,10 +38,17 @@ tell metaUI which column is which:
 
 ```{r map-columns}
 shared <- raw[c("row_uid", "study", "g", "se_g")]
-app_data <- prepare_data(shared,
-  study_label = "study", es_label = "study", es_id = "row_uid",
-  es_field = "g", se = "se_g", es_type = "SMD",
-  direction = "unspecified")
+
+app_data <- prepare_data(
+  shared,
+  study_label = "study",
+  es_label = "study",
+  es_id = "row_uid",
+  es_field = "g",
+  se = "se_g",
+  es_type = "SMD",
+  direction = "unspecified"
+)
 ```
 
 For your own data (keep any extra columns you map in `shared`):
@@ -69,10 +76,11 @@ app_folder <- generate_shiny(
                   "improve mental health? Negative values mean improvement.")
   ),
   contact = "you@example.org",
-  save_to_folder = "my_app_folder",
+  save_to_folder = "my-app",
   citation = paste("Dannheim et al. (2025). doi:10.5271/sjweh.4219.",
                    "CC-BY-4.0. Reanalysis, not author endorsement.")
 )
+
 preview_app(app_folder)
 ```
 

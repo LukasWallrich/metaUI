@@ -80,13 +80,15 @@ Optional columns can be added in the same way: `sample_size` (for p-curve's effe
 ## 4. Build the app and open it
 
 ```{r build-and-preview}
-app_folder <- generate_shiny(app_data,
+app_folder <- generate_shiny(
+  app_data,
   dataset_name = "____",        # title shown at the top of the app
   eff_size_type_label = "____", # axis label, such as "Hedges' g"
   save_to_folder = "my-app",    # relative to getwd()
   citation = "",                # how to cite your meta-analysis (shown under About)
   contact = ""                  # an email address for questions (shown under About)
 )
+
 preview_app(app_folder)
 ```
 

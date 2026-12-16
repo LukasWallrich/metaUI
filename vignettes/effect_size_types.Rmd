@@ -40,8 +40,14 @@ Supply log ratios and their variances, as `metafor::escalc()` returns them, or t
 ```{r binary-outcomes, eval = FALSE}
 # Two authors each report two independent trials, so author and year label each trial.
 bcg <- transform(metadat::dat.bcg, study = paste0(author, " (", year, ")"))
-bcg <- prepare_data(bcg, "study", es_type = "RR", direction = "negative",
-  counts = c(ai = "tpos", bi = "tneg", ci = "cpos", di = "cneg"))
+
+app_data <- prepare_data(
+  bcg,
+  study_label = "study",
+  es_type = "RR",
+  direction = "negative",
+  counts = c(ai = "tpos", bi = "tneg", ci = "cpos", di = "cneg")
+)
 ```
 
 - **Zero cells:** `metafor::escalc()` adds 0.5 to every cell of a table with a zero cell.
