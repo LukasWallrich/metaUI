@@ -139,3 +139,17 @@ This tab gives the citation, software versions, data mapping and analysis settin
 
 Authors can add a [Bayesian sensitivity](optional_features.html#bayesian-model) tab and a
 comparison of [alternative effect-size computations](optional_features.html#alternative-effect-size-computations).
+
+## Not included, and why
+
+Some analyses are left out on purpose. Suggestions and arguments are welcome as
+[issues](https://github.com/LukasWallrich/metaUI/issues).
+
+- **Meta-regression with several moderators.** Moderation takes one moderator at a
+  time. With sparse categories and correlated moderators, a visitor-built model with
+  several of them invites searching for a significant combination, and fair use
+  would need model-building controls and warnings beyond the scope of an
+  exploration app.
+- **Cumulative meta-analysis.** Showing how the estimate changed as studies
+  accumulated mainly serves the history of a literature rather than visitors'
+  questions about subsets of it.

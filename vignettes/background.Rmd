@@ -7,20 +7,6 @@ vignette: >
   %\VignetteEncoding{UTF-8}
 ---
 
-## Not included, and why
-
-Some analyses are left out on purpose. Suggestions and arguments are welcome as
-[issues](https://github.com/LukasWallrich/metaUI/issues).
-
-- **Meta-regression with several moderators.** Moderation takes one moderator at a
-  time. With sparse categories and correlated moderators, a visitor-built model with
-  several of them invites searching for a significant combination, and fair use
-  would need model-building controls and warnings beyond the scope of an
-  exploration app.
-- **Cumulative meta-analysis.** Showing how the estimate changed as studies
-  accumulated mainly serves the history of a literature rather than visitors'
-  questions about subsets of it.
-
 ## Sources
 
 Much of the package code was based on two previous interactive meta-analyses apps:

@@ -86,13 +86,13 @@ Template → Create a metaUI Shiny app** for a script to adapt.
 
 | Guide | Read it to |
 | --- | --- |
-| [App walkthrough](https://lukaswallrich.github.io/metaUI/articles/app_walkthrough.html) | See each tab and what visitors can do there |
+| [App walkthrough](https://lukaswallrich.github.io/metaUI/articles/app_walkthrough.html) | See each tab, what visitors can do there and what is left out |
 | [Getting started](https://lukaswallrich.github.io/metaUI/articles/getting_started.html) | Build, preview and edit your first app |
 | [Customising models](https://lukaswallrich.github.io/metaUI/articles/customise_models.html) | See the default models and add your own |
 | [Effect-size types](https://lukaswallrich.github.io/metaUI/articles/effect_size_types.html) | Use correlations, odds ratios or risk ratios |
 | [Optional features](https://lukaswallrich.github.io/metaUI/articles/optional_features.html) | Add study references, a design or a Bayesian model |
 | [Publishing](https://lukaswallrich.github.io/metaUI/articles/publishing.html) | Put the app on a server or a static website |
-| [Background](https://lukaswallrich.github.io/metaUI/articles/background.html) | See sources, related projects and what is left out |
+| [Background](https://lukaswallrich.github.io/metaUI/articles/background.html) | See sources and related projects |
 
 Two complete examples are bundled:
 [mental health](https://github.com/LukasWallrich/metaUI/tree/main/inst/examples/dannheim) and
