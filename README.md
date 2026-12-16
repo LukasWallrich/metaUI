@@ -51,10 +51,23 @@ Build an app from a small bundled dataset:
 ```r
 library(metaUI)
 csv <- system.file("examples", "tiny.csv", package = "metaUI")
-app_data <- prepare_data(csv, study_label = "study", es_id = "effect",
-                         es_field = "yi", variance = "vi", es_type = "SMD",
-                         direction = "unspecified")
-app_folder <- generate_shiny(app_data, "Synthetic example", save_to_folder = "my-app")
+
+app_data <- prepare_data(
+  csv,
+  study_label = "study",
+  es_id = "effect",
+  es_field = "yi",
+  variance = "vi",
+  es_type = "SMD",
+  direction = "unspecified"
+)
+
+app_folder <- generate_shiny(
+  app_data,
+  dataset_name = "Synthetic example",
+  save_to_folder = "my-app"
+)
+
 preview_app(app_folder)
 ```
 

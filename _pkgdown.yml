@@ -21,16 +21,13 @@ articles:
   - title: Use and share it
     navbar: Use and share it
     contents:
+      - articles/live_demo
       - app_walkthrough
       - publishing
   - title: About metaUI
     navbar: About metaUI
     contents:
       - background
-  # Linked from the navbar instead of the Articles menu.
-  - title: internal
-    contents:
-      - articles/live_demo
 
 reference:
   - title: Prepare data and build apps
