@@ -311,6 +311,7 @@ function reproduce(script, workbook, selected) {
   await page.emulateMedia({colorScheme:'dark'});
   await page.getByLabel('Colour mode').selectOption('light'); await colours('light',false);
   await page.getByLabel('Colour mode').selectOption(''); await colours('',true);
+  assert.deepEqual(errors,[],'switching the colour mode raised page errors');
   fs.writeFileSync(path.join(evidence,'result.json'),JSON.stringify({
     ok:true,checks:['standalone startup','analysis','cache disclosure','forest render and PDF/PNG/CSV exports','practical interval assessment',
       'keyboard inline filter help','sample summary on its tab','download/upload round trip with equivalence bound','R/Quarto code export reproduced in fresh R (built and uploaded data)','picker and missing-value restoration','numeric filtering','reset','colour mode menu'],

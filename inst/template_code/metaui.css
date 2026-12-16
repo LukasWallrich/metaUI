@@ -727,7 +727,7 @@ a:focus-visible, .btn:focus-visible, summary:focus-visible, .nav-tabs > li > a:f
   .container-fluid > .row > .col-sm-3:has(> form.well) { padding: 0; }
   .metaui-header { column-gap: 12px; padding: 12px 14px; }
   .metaui-header h1 { font-size: 1.3125rem; }
-  .metaui-intro { font-size: .875rem; line-height: 1.35; margin-top: 4px; }
+  .metaui-intro { grid-column: 1 / -1; font-size: .875rem; line-height: 1.35; margin-top: 4px; }
   .metaui-header .metaui-brand { display: none; }
   .well { height: auto; padding: 10px 14px 10px; border-right: 0; border-bottom: 1px solid var(--metaui-rule); }
   /* Closed, the panel is one row, plus the update button once there is something to apply. */
