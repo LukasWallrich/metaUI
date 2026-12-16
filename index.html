@@ -36,12 +36,14 @@
 
     <div id="navbar" class="collapse navbar-collapse ms-3">
       <ul class="navbar-nav me-auto">
+<li class="nav-item"><a class="nav-link" href="articles/live_demo.html">Live demo</a></li>
 <li class="nav-item"><a class="nav-link" href="reference/index.html">Reference</a></li>
 <li class="nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-articles" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Articles</button>
   <ul class="dropdown-menu" aria-labelledby="dropdown-articles">
 <li><a class="dropdown-item" href="articles/customise_models.html">Customising the models to compare</a></li>
     <li><a class="dropdown-item" href="articles/getting_started.html">Getting started</a></li>
+    <li><a class="dropdown-item" href="articles/live_demo.html">Live demo</a></li>
   </ul>
 </li>
 <li class="nav-item"><a class="nav-link" href="news/index.html">Changelog</a></li>
@@ -66,11 +68,11 @@
 <!-- badges: start -->
 
 <p>metaUI turns a meta-analytic dataset into an editable Shiny app. Readers can filter studies, compare models, inspect influential results, and download the data and R code behind a selection. Authors choose the analyses and can identify the model used in their paper.</p>
-<p><a href="#getting-started">Build your first app</a> · <a href="#default-models">Choose models</a> · <a href="#editing-the-app">Edit the app</a> · <a href="#publishing-the-app">Publish it</a></p>
+<p><a href="https://lukaswallrich.github.io/metaUI/articles/live_demo.html">Try the live demo</a> · <a href="#getting-started">Build your first app</a> · <a href="#default-models">Choose models</a> · <a href="#editing-the-app">Edit the app</a> · <a href="#publishing-the-app">Publish it</a></p>
 <div class="section level2">
 <h2 id="what-an-app-looks-like">What an app looks like<a class="anchor" aria-label="anchor" href="#what-an-app-looks-like"></a>
 </h2>
-<p>The screenshots below show an app built with the default models from the bundled facial-feedback data of Coles et al. (2019; <code>inst/extdata/coles2019.csv</code>, MIT licence), with 286 effects from 138 studies. Visitors narrow the data with the filters on the left and press <strong>Update results</strong>. The <strong>Summary</strong> leads with the authors’ primary model and draws each estimator’s 95% interval on a shared axis.</p>
+<p>The <a href="https://lukaswallrich.github.io/metaUI/articles/live_demo.html">live demo</a> runs entirely in your browser and is rebuilt from the current development version. The screenshots below show the same app, built with the default models from the bundled facial-feedback data of Coles et al. (2019; <code>inst/extdata/coles2019.csv</code>, MIT licence), with 286 effects from 138 studies. Visitors narrow the data with the filters on the left and press <strong>Update results</strong>. The <strong>Summary</strong> leads with the authors’ primary model and draws each estimator’s 95% interval on a shared axis.</p>
 <p>
 <img src="reference/figures/app-summary.png" alt="Summary tab of a metaUI app: the primary multilevel estimate, followed by robust variance estimation and publication-bias-adjusted estimators drawn as diamonds on a shared axis" width="100%"></p>
 <p>The <strong>Forest plot</strong> pages through the studies, combines each study’s effects into one row that visitors can expand, and offers PDF, PNG and CSV downloads.</p>
