@@ -325,6 +325,7 @@ generate_ui <- function(data, dataset_name, about, filter_popups, opts = list())
     # The app name is the one top-level heading of the page.
     tags$head(tags$title({paste(deparse(paste0(dataset_name, " - metaUI")), collapse = "\n")})),
     tags$h1(class = "metaui-app-title", {get_favicon_tag(dataset_name)}),
+    {if (is.null(opts$design) || design_supports_dark(opts$design)) \'tags$select(class = "metaui-theme form-control", `aria-label` = "Colour mode", tags$option(value = "", "System colours"), tags$option(value = "light", "Light mode"), tags$option(value = "dark", "Dark mode")),\' else ""}
     metaUI_author_tag("Title: `dataset_name` in `generate_shiny()`. Introduction: `options = list(intro = ...)` in `generate_shiny()`, or `welcome_text` in `labels_and_options.R`."),
     if (nzchar(welcome_text)) div(class = "metaui-intro", welcome_text) else metaUI_author_note("intro")),
     sidebarLayout(

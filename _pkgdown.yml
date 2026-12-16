@@ -2,6 +2,14 @@ url: https://lukaswallrich.github.io/metaUI/
 template:
   bootstrap: 5
 
+navbar:
+  structure:
+    left: [intro, demo, reference, articles, tutorials, news]
+  components:
+    demo:
+      text: Live demo
+      href: articles/live_demo.html
+
 articles:
   - title: Build an app
     navbar: ~
@@ -19,6 +27,10 @@ articles:
     navbar: About metaUI
     contents:
       - background
+  # Linked from the navbar instead of the Articles menu.
+  - title: internal
+    contents:
+      - articles/live_demo
 
 reference:
   - title: Prepare data and build apps

@@ -44,3 +44,20 @@ jobs:
           clean: false
           branch: gh-pages
           folder: docs
+
+      # After the docs deploy, so that a failed WebAssembly download cannot block the docs.
+      - name: Build live demo
+        run: |
+          Rscript --vanilla tools/readme-fixture.R "$RUNNER_TEMP/demo-app"
+          Rscript -e 'metaUI::export_static(commandArgs(TRUE)[1], "demo-site", precompute = FALSE)' "$RUNNER_TEMP/demo-app"
+          sed -i 's|<title>.*</title>|<title>metaUI demo</title>|' demo-site/index.html
+          grep -q '<title>metaUI demo</title>' demo-site/index.html
+
+      # Cleans only demo/, so that superseded WebAssembly packages do not accumulate.
+      - name: Deploy live demo
+        if: github.event_name != 'pull_request'
+        uses: JamesIves/github-pages-deploy-action@v4.4.1
+        with:
+          branch: gh-pages
+          folder: demo-site
+          target-folder: demo

@@ -1,6 +1,10 @@
+# metaUI 0.2.0.9054
+
+- Visitors can choose light mode, dark mode or their system's colours from a menu in the app header. The browser remembers the choice. Designs with custom background, panel or text colours keep their fixed colours and have no menu.
+- The README is now a short introduction. Getting started has screenshots and numbered steps, an app walkthrough shows each tab, and separate guides cover effect-size types, optional features, publishing, and background.
+
 # metaUI 0.2.0.9053
 
-- The README is now a short introduction. Getting started has screenshots and numbered steps, an app walkthrough shows each tab, and separate guides cover effect-size types, optional features, publishing, and background.
 - **Workbook + code (.zip)** downloads the full workbook and both reproduction files together when `zip` 2.1.0 or later is available.
 - The default static app recognises its built-in models across R and webR and uses local fonts. It can load without reaching an external package or font server.
 - Missing-value counts reuse one count of exclusions per row. Each session limits the number and total size of cached moderator results. The app loads up to 16 MiB of saved moderator results for the initial selection and fits the rest on demand.

@@ -1278,6 +1278,26 @@ document.addEventListener('toggle', function (event) {
   });
 })(jQuery);
 
+/* The header's colour menu overrides the system setting through data-theme on the page. The
+   choice is applied before the first paint and kept in this browser, where storage is allowed. */
+(function () {
+  var root = document.documentElement, key = 'metaui-theme';
+  function apply(theme) {
+    if (theme === 'light' || theme === 'dark') root.setAttribute('data-theme', theme);
+    else root.removeAttribute('data-theme');
+  }
+  try { apply(localStorage.getItem(key)); } catch (e) { /* Storage blocked: system colours. */ }
+  document.addEventListener('DOMContentLoaded', function () {
+    var menu = document.querySelector('select.metaui-theme');
+    if (!menu) return;
+    menu.value = root.getAttribute('data-theme') || '';
+    menu.addEventListener('change', function () {
+      apply(menu.value);
+      try { localStorage.setItem(key, menu.value); } catch (e) { /* Applies to this visit only. */ }
+    });
+  });
+})();
+
 /* Plots are drawn on the server, so it is told whether the page is dark: the same rule as the
    dark colours in metaui.css and app-design.css (system setting or data-theme; never for a
    custom-canvas author design or the designer preview). */

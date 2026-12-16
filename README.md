@@ -10,6 +10,7 @@ filter studies, compare models, inspect influential results, and download the
 data and R code behind a selection. Authors choose the analyses and can identify
 the model used in their paper.
 
+[Try the live demo](https://lukaswallrich.github.io/metaUI/articles/live_demo.html) ·
 [Build your first app](#getting-started) ·
 [Choose models](https://lukaswallrich.github.io/metaUI/articles/customise_models.html) ·
 [Edit the app](https://lukaswallrich.github.io/metaUI/articles/getting_started.html#edit-the-app) ·
@@ -24,7 +25,8 @@ The app has tabs for the summary estimates, sample, moderators, forest plot, pub
 outliers, and details of the analysis. Visitors can also download the data and code, or share
 a link to their selection.
 
-**[See every tab in the app walkthrough](https://lukaswallrich.github.io/metaUI/articles/app_walkthrough.html)**
+**[Try the live demo](https://lukaswallrich.github.io/metaUI/articles/live_demo.html)** in your browser, or
+**[see every tab in the app walkthrough](https://lukaswallrich.github.io/metaUI/articles/app_walkthrough.html)**.
 
 <p><img src="man/figures/app-summary.png" alt="Summary tab of a metaUI app: the primary multilevel estimate, followed by robust variance estimation and publication-bias-adjusted estimators drawn as diamonds on a shared axis" width="100%"></p>
 

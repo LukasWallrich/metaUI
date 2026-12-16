@@ -9,10 +9,12 @@ vignette: >
 
 This is what visitors see and can do in a metaUI app. The example uses 286 effects from
 138 studies of facial feedback (Coles et al., 2019; MIT licence). Your app's filters,
-models and tabs depend on your data and settings.
+models and tabs depend on your data and settings. To try the same app yourself, open the
+[live demo](https://lukaswallrich.github.io/metaUI/articles/live_demo.html).
 
-On phones, the filters fold away and wide tables become cards. In the default design, apps
-follow the visitor's dark-mode setting.
+On phones, the filters fold away and wide tables become cards. Apps follow the visitor's
+system colours, and a menu in the header switches to light or dark mode. Apps with a custom
+background, panel or text colour keep their fixed colours and have no menu.
 
 ## Side panel: choose the studies
 
