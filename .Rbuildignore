@@ -12,5 +12,6 @@
 ^tools$
 ^validation$
 ^work$
+^vignettes/articles$
 
 ^\.git$

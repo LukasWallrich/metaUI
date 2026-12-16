@@ -1,5 +1,6 @@
 # README screenshot app (Coles et al., 2019 sample data). Arg: fresh output directory.
-# Used by tools/readme-screenshots.cjs; see that file for the full recipe.
+# Used by tools/readme-screenshots.cjs (see that file for the full recipe) and for the
+# live demo on the docs site (.github/workflows/pkgdown.yaml).
 args <- commandArgs(trailingOnly = TRUE)
 suppressPackageStartupMessages(library(metaUI))
 x <- read.csv(system.file("extdata", "coles2019.csv", package = "metaUI"))
