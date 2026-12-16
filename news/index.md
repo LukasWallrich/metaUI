@@ -1,5 +1,12 @@
 # Changelog
 
+## metaUI 0.2.0.9054
+
+- Visitors can choose light mode, dark mode or their system’s colours
+  from a menu in the app header. The browser remembers the choice.
+  Designs with custom background, panel or text colours keep their fixed
+  colours and have no menu.
+
 ## metaUI 0.2.0.9053
 
 - **Workbook + code (.zip)** downloads the full workbook and both
