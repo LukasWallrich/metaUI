@@ -71,6 +71,7 @@ p { margin: 0 0 .6em; }
 .metaui-header { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 24px; align-items: baseline; padding: 16px 28px 14px; border-bottom: 1px solid var(--metaui-rule); }
 .metaui-header h1 { font-size: 1.375rem; line-height: 1.2; margin: 0; max-width: 60ch; grid-column: 1; }
 .metaui-header .metaui-brand { grid-column: 2; grid-row: 1; font-size: .8125rem; color: var(--metaui-slate); white-space: nowrap; }
+.metaui-header .metaui-theme { grid-column: 2; grid-row: 1; width: auto; }
 .metaui-intro { grid-column: 1; margin-top: 6px; color: var(--metaui-slate); max-width: 110ch; }
 .metaui-intro p { margin: 0; }
 .metaui-header h1, .metaui-header .metaui-brand { color: inherit; }
@@ -724,9 +725,9 @@ a:focus-visible, .btn:focus-visible, summary:focus-visible, .nav-tabs > li > a:f
   .container-fluid > .row { margin: 0; }
   .container-fluid > .row > [class*="col-"] { padding: 0 14px; }
   .container-fluid > .row > .col-sm-3:has(> form.well) { padding: 0; }
-  .metaui-header { grid-template-columns: 1fr; padding: 12px 14px; }
+  .metaui-header { column-gap: 12px; padding: 12px 14px; }
   .metaui-header h1 { font-size: 1.3125rem; }
-  .metaui-intro { font-size: .875rem; line-height: 1.35; margin-top: 4px; }
+  .metaui-intro { grid-column: 1 / -1; font-size: .875rem; line-height: 1.35; margin-top: 4px; }
   .metaui-header .metaui-brand { display: none; }
   .well { height: auto; padding: 10px 14px 10px; border-right: 0; border-bottom: 1px solid var(--metaui-rule); }
   /* Closed, the panel is one row, plus the update button once there is something to apply. */
