@@ -1,6 +1,7 @@
 # metaUI 0.2.0.9054
 
 - Visitors can choose light mode, dark mode or their system's colours from a menu in the app header. The browser remembers the choice. Designs with custom background, panel or text colours keep their fixed colours and have no menu.
+- The README is now a short introduction. Getting started has screenshots and numbered steps, an app walkthrough shows each tab, and separate guides cover effect-size types, optional features, publishing, and background.
 
 # metaUI 0.2.0.9053
 

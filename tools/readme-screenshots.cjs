@@ -1,4 +1,4 @@
-// Key app screenshots for README.md and the pkgdown home page (man/figures/app-*.png).
+// Key app screenshots for README.md and vignettes/app_walkthrough.Rmd (man/figures/app-*.png).
 // 1. Rscript tools/readme-fixture.R <dir>      (fresh directory, current metaUI installed)
 // 2. Rscript -e 'shiny::runApp("<dir>", port = 8833, launch.browser = FALSE)'
 // 3. node tools/readme-screenshots.cjs [outdir]   (METAUI_PLAYWRIGHT, METAUI_CHROMIUM, METAUI_URL optional)
@@ -51,6 +51,8 @@ const tab = async (p, t) => { await p.locator('.nav-tabs > li > a', { hasText: t
   await idle(p); await idle(p);
   await panel('moderation', 780);
   await tab(p, 'Publication bias'); await panel('publication-bias', 722);
+  await tab(p, 'Sample'); await panel('sample');
+  await tab(p, 'Outlier diagnostics'); await panel('outliers');
   await browser.close();
   if (errors.length) { console.error(errors); process.exit(1); }
 })();

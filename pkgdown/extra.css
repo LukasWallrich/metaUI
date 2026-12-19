@@ -1,0 +1,2 @@
+/* pkgdown caps menus at 280px, which cuts off the Articles list; scroll only when the window is too short. */
+.navbar .dropdown-menu { max-height: calc(100vh - 4rem); }

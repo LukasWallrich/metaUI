@@ -13,6 +13,7 @@ in your browser instead of on a server. Shinylive apps **can take up to a minute
 to load**. The first visit downloads about 90 MB.
 
 Your own app will load faster if you deploy it as a standard Shiny app, because R
-then runs on a server. See [Share the app](getting_started.html#share-the-app).
+then runs on a server. See
+[Publishing your app](publishing.html#on-a-shiny-server).
 
 <a href="../demo/" target="_blank" rel="noopener" class="btn btn-primary">Open the live demo (new tab)</a>
