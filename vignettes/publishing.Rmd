@@ -45,7 +45,8 @@ export again.
 
 > **Warning: overwriting deletes files.** `export_static(overwrite = TRUE)` replaces the
 > entire static destination, including unrelated files. `generate_shiny(overwrite = TRUE)`
-> replaces your edits to generated app files.
+> replaces your edits to generated app files, including `www/metaui.css` and
+> `www/metaui.js`.
 
 ## Speed and saved results
 

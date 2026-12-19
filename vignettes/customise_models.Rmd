@@ -44,7 +44,7 @@ assumes that sampling errors within a study correlate at .6; change this with
 
 Trim-and-fill, PET-PEESE, p-uniform\*, the selection model, the Bayesian model and combined
 forest-plot rows use one effect per study. Set how with
-`options = list(aggregation_method = ...)` and rebuild:
+`options = list(aggregation_method = ...)` in `generate_shiny()`, not in the app's files:
 
 - `"unweighted"` (default): the unweighted average, as in Borenstein et al. (2009).
 - `"gls"`: a generalised least squares average.

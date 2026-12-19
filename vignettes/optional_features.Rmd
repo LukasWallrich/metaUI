@@ -81,8 +81,9 @@ generate_shiny(
 )
 ```
 
-To restyle an app later, rebuild it or edit `www/app-design.css`. Source Sans and Source
-Serif are bundled; other fonts depend on visitors' devices.
+To restyle an app later, rebuild it or edit `www/app-design.css` (`www/metaui.css` if you
+built it without `design`). Source Sans and Source Serif are bundled; other fonts depend on
+visitors' devices.
 
 ## Bayesian model
 
@@ -127,5 +128,6 @@ lists every setting.
 "study_info": {"cache": "study-metadata.csv", "abstracts": "open_licence", "openalex": true}
 ```
 
-Only `cache` is required. DOIs already in the cache are not queried again, so rebuilding
-with `build_app("config.json", overwrite = TRUE)` reuses the CSV you reviewed.
+Only `cache` is required. Rebuilding with `build_app("config.json", overwrite = TRUE)`
+reuses the details you reviewed. It queries a DOI again only if the last lookup failed or
+you changed `abstracts` or `openalex`.

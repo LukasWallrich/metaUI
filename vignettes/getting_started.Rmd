@@ -53,7 +53,9 @@ app_data <- prepare_data(
 
 For your own data (keep any extra columns you map in `shared`):
 
-- **Several effects per sample?** Give them the same study ID.
+- **Several effects per sample?** Give them the same study ID, and in step 2 set
+  `primary_model = "Random-Effects Multilevel Model"`. The example's
+  `"Random-Effects Model"` only works with one effect per study.
 - **Moderators?** Add `filters = c(Country = "country", Year = "year")`. Numeric columns
   become range sliders; text, logical and factor columns become categories.
 - **Sample sizes, *p* values or DOIs?** Map them with `sample_size`, `pvalue` and `url`.
@@ -100,8 +102,8 @@ visitors do, run `shiny::runApp(app_folder)`.
 ## 3. Choose your main analysis
 
 The app leads with the model named in `primary_model` and labels the rest as explorations.
-Use the name exactly as it appears in `models.R`. With several effects per study, the main
-default is `"Random-Effects Multilevel Model"`.
+Use the name exactly as it appears in `models.R`. Without `primary_model`, no model is
+marked as your main analysis.
 
 If the model cannot be estimated for a selection, the app says why and does not substitute
 another. To add or change models, see
@@ -115,7 +117,7 @@ files in the app folder and restart the app:
 | File | Edit here to change |
 | --- | --- |
 | `models.R` | Summary models and their helper functions |
-| `labels_and_options.R` | Welcome message, headings, analysis settings and plot colours |
+| `labels_and_options.R` | Welcome message, headings and plot colours |
 | `ui.R` | Layout, filters, tabs and About content |
 | `server.R` | How selections update results, plots and downloads |
 | `global.R` | Startup checks, data loading and shared caches |
