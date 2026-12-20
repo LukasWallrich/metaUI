@@ -19,7 +19,8 @@ scale shown here.
 
 ## Correlations
 
-Diagnostics keep the fitting scale, while Summary estimates are shown as *r*.
+Estimates and plots are shown as *r*. Numerical diagnostics (heterogeneity variances,
+moderator slopes and Egger's test) stay on the fitting scale.
 
 **Check the variance scale.** When `sample_size` is mapped, `prepare_data()` compares
 the variances with (1 - r²)²/(N - 1) for *r* and 1/(N - 3) for *z*. It warns if they
@@ -61,8 +62,12 @@ app_data <- prepare_data(
 
 ## *P* values and p-curve
 
-P-curve effect estimation is limited to standardised mean differences. It needs `direction`
-set to `"positive"` or `"negative"`, and a sample size above 2 for every effect it uses.
+The p-curve plot and evidential-value test in the **Publication bias** tab work with every
+effect-size type. P-curve effect *estimation* is off by default: it gives Cohen's *d* for
+standardised mean differences only, signed by the declared direction. To add it, uncomment
+the p-curve lines in the app's `models.R` (see [customising models](customise_models.html)).
+It needs `direction` set to `"positive"` or `"negative"`, and a sample size above 2 for
+every effect it uses.
 
 If you have no reported *p* values and a normal Wald approximation is appropriate, the
 two-sided value is `2 * pnorm(-abs(effect / se))`. This is an approximation, not the

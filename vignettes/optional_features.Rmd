@@ -88,7 +88,8 @@ visitors' devices.
 ## Bayesian model
 
 `generate_shiny(..., bayesian = list(enabled = TRUE))` adds a study-level normal-normal
-model and a **Bayesian sensitivity** tab.
+model and a **Bayesian sensitivity** tab. It needs no extra packages (no Stan or JAGS)
+and takes well under a second, even in the browser.
 
 | | Setting |
 | --- | --- |
@@ -116,8 +117,14 @@ The *z* filter and source *p* values stay tied to the primary computation.
 
 ## Build from a JSON file
 
-Copy the bundled `examples/tiny.json` and `examples/tiny.csv` into one directory and run
-`build_app("tiny.json")` there. Paths are relative to the configuration file.
+Paths in the configuration are relative to the JSON file. To try the bundled example:
+
+```{r build-json, eval = FALSE}
+ex <- system.file("examples", package = "metaUI")
+file.copy(file.path(ex, c("tiny.json", "tiny.csv")), ".")
+build_app("tiny.json")
+```
+
 The [JSON schema](https://github.com/LukasWallrich/metaUI/blob/main/inst/examples/config.schema.json)
 lists every setting.
 

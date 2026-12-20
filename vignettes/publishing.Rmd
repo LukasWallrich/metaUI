@@ -36,17 +36,18 @@ export_static(app_folder, "my-site")
 Serve the folder over HTTPS, or preview it on localhost. Every visitor receives the app
 code and data. The saved Summary shows while R loads; controls work once it has
 loaded. The default app needs only files from the site, but custom models and external
-links may need other network access.
+links may need other network access. The first visit downloads about 90–140 MB and can
+take up to a minute, and models fit more slowly than on a server.
 
 To build both folders at once, pass `static_folder = "my-site"` to `generate_shiny()`.
 
-To customise the site, edit `www/metaui.css` or `www/metaui.js` in the **app** folder and
-export again.
+To customise the site, edit `www/app-design.css` (if you built the app with `design`),
+`www/metaui.css` or `www/metaui.js` in the **app** folder and export again.
 
 > **Warning: overwriting deletes files.** `export_static(overwrite = TRUE)` replaces the
 > entire static destination, including unrelated files. `generate_shiny(overwrite = TRUE)`
-> replaces your edits to generated app files, including `www/metaui.css` and
-> `www/metaui.js`.
+> replaces your edits to generated app files, including `www/app-design.css`,
+> `www/metaui.css` and `www/metaui.js`.
 
 ## Speed and saved results
 
