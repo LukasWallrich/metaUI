@@ -14,7 +14,8 @@
 <link href="../deps/bootstrap-5.3.8/bootstrap.min.css" rel="stylesheet">
 <script src="../deps/bootstrap-5.3.8/bootstrap.bundle.min.js"></script><link href="../deps/font-awesome-6.5.2/css/all.min.css" rel="stylesheet">
 <link href="../deps/font-awesome-6.5.2/css/v4-shims.min.css" rel="stylesheet">
-<script src="../deps/headroom-0.11.0/headroom.min.js"></script><script src="../deps/headroom-0.11.0/jQuery.headroom.min.js"></script><script src="../deps/bootstrap-toc-1.0.1/bootstrap-toc.min.js"></script><script src="../deps/clipboard.js-2.0.11/clipboard.min.js"></script><script src="../deps/search-1.0.0/autocomplete.jquery.min.js"></script><script src="../deps/search-1.0.0/fuse.min.js"></script><script src="../deps/search-1.0.0/mark.min.js"></script><!-- pkgdown --><script src="../pkgdown.js"></script><meta property="og:title" content="Customising the models to compare">
+<script src="../deps/headroom-0.11.0/headroom.min.js"></script><script src="../deps/headroom-0.11.0/jQuery.headroom.min.js"></script><script src="../deps/bootstrap-toc-1.0.1/bootstrap-toc.min.js"></script><script src="../deps/clipboard.js-2.0.11/clipboard.min.js"></script><script src="../deps/search-1.0.0/autocomplete.jquery.min.js"></script><script src="../deps/search-1.0.0/fuse.min.js"></script><script src="../deps/search-1.0.0/mark.min.js"></script><!-- pkgdown --><script src="../pkgdown.js"></script><link href="../extra.css" rel="stylesheet">
+<meta property="og:title" content="Customising the models to compare">
 </head>
 <body>
     <a href="#main" class="visually-hidden-focusable">Skip to contents</a>
@@ -38,9 +39,18 @@
 <li class="active nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-articles" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Articles</button>
   <ul class="dropdown-menu" aria-labelledby="dropdown-articles">
-<li><a class="dropdown-item" href="../articles/customise_models.html">Customising the models to compare</a></li>
-    <li><a class="dropdown-item" href="../articles/getting_started.html">Getting started</a></li>
+<li><a class="dropdown-item" href="../articles/getting_started.html">Getting started</a></li>
+    <li><a class="dropdown-item" href="../articles/customise_models.html">Customising the models to compare</a></li>
+    <li><a class="dropdown-item" href="../articles/effect_size_types.html">Correlations, odds ratios and risk ratios</a></li>
+    <li><a class="dropdown-item" href="../articles/optional_features.html">Optional features</a></li>
+    <li><hr class="dropdown-divider"></li>
+    <li><h6 class="dropdown-header" data-toc-skip>Use and share it</h6></li>
     <li><a class="dropdown-item" href="../articles/live_demo.html">Live demo</a></li>
+    <li><a class="dropdown-item" href="../articles/app_walkthrough.html">App walkthrough</a></li>
+    <li><a class="dropdown-item" href="../articles/publishing.html">Publishing your app</a></li>
+    <li><hr class="dropdown-divider"></li>
+    <li><h6 class="dropdown-header" data-toc-skip>About metaUI</h6></li>
+    <li><a class="dropdown-item" href="../articles/background.html">Background and related projects</a></li>
   </ul>
 </li>
 <li class="nav-item"><a class="nav-link" href="../news/index.html">Changelog</a></li>
@@ -71,8 +81,96 @@
 
     
     
+<p>Most authors only need the first two sections: the default models,
+and how to mark one as your paper’s main analysis. Read on to add your
+own model. The <a href="#advanced">Advanced</a> section is a reference
+for fitting code, editing <code>models.R</code> and caching.</p>
+<p>In the examples, <code>app_data</code> is the result of <a href="getting_started.html#prepare-the-data"><code>prepare_data()</code></a>.</p>
 <div class="sourceCode" id="cb1"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://lukaswallrich.github.io/metaUI/">metaUI</a></span><span class="op">)</span></span></code></pre></div>
+<div class="section level2">
+<h2 id="the-default-models">The default models<a class="anchor" aria-label="anchor" href="#the-default-models"></a>
+</h2>
+<table class="table">
+<colgroup>
+<col width="33%">
+<col width="33%">
+<col width="33%">
+</colgroup>
+<thead><tr class="header">
+<th>Dataset</th>
+<th>Average effect</th>
+<th>Publication bias</th>
+</tr></thead>
+<tbody>
+<tr class="odd">
+<td>Several effects per study</td>
+<td>Random-effects multilevel model; robust variance estimation</td>
+<td>Trim-and-fill, PET-PEESE</td>
+</tr>
+<tr class="even">
+<td>One effect per study</td>
+<td>One random-effects model (<code><a href="https://wviechtb.github.io/metafor/reference/rma.uni.html" class="external-link">metafor::rma.uni</a></code>, REML,
+Hartung-Knapp interval)</td>
+<td>Trim-and-fill, PET-PEESE</td>
+</tr>
+</tbody>
+</table>
+<p>With <code>direction</code> set to <code>"positive"</code> or
+<code>"negative"</code>, the app adds p-uniform* and a selection model.
+With one effect per study, pass
+<code>models = metaui_default_models()</code> to keep the multilevel
+model and robust variance estimation.</p>
+<p>The multilevel model follows the correlated and hierarchical effects
+(CHE) approach. It assumes that sampling errors within a study correlate
+at .6; change this with
+<code>options = list(correlation_dependent = ...)</code>.</p>
+<div class="section level3">
+<h3 id="how-effects-within-a-study-are-combined">How effects within a study are combined<a class="anchor" aria-label="anchor" href="#how-effects-within-a-study-are-combined"></a>
+</h3>
+<p>Trim-and-fill, PET-PEESE, p-uniform*, the selection model, the
+Bayesian model and combined forest-plot rows use one effect per study.
+Set how with <code>options = list(aggregation_method = ...)</code> in
+<code><a href="../reference/generate_shiny.html">generate_shiny()</a></code>, not in the app’s files:</p>
+<ul>
+<li>
+<code>"unweighted"</code> (default): the unweighted average, as in
+Borenstein et al. (2009).</li>
+<li>
+<code>"gls"</code>: a generalised least squares average.</li>
+<li>
+<code>"first"</code>: the first effect.</li>
+</ul>
+<p><code>validation.json</code> records the choice and any GLS
+diagnostics.</p>
+</div>
+</div>
+<div class="section level2">
+<h2 id="marking-a-default-model-as-the-papers-primary-analysis">Marking a default model as the paper’s primary analysis<a class="anchor" aria-label="anchor" href="#marking-a-default-model-as-the-papers-primary-analysis"></a>
+</h2>
+<p>When your paper’s main analysis matches one of the built-in models
+(for example, the default CHE multilevel model at
+<code>options = list(correlation_dependent = 0.6)</code> for a
+multi-effect dataset, or <code>"Random-Effects Model"</code> for
+datasets with one effect per study), you do <strong>not</strong> need to
+add a custom copy of it. Point <code>primary_model</code> at the
+built-in model and attach a short display label with
+<code>options = list(primary_note = ...)</code>:</p>
+<div class="sourceCode" id="cb2"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="fu"><a href="../reference/generate_shiny.html">generate_shiny</a></span><span class="op">(</span></span>
+<span>  <span class="va">app_data</span>,</span>
+<span>  dataset_name <span class="op">=</span> <span class="st">"Team diversity and performance"</span>,</span>
+<span>  primary_model <span class="op">=</span> <span class="st">"Random-Effects Multilevel Model"</span>,</span>
+<span>  options <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>primary_note <span class="op">=</span> <span class="st">"as in paper"</span><span class="op">)</span>,</span>
+<span>  save_to_folder <span class="op">=</span> <span class="st">"my-app"</span></span>
+<span><span class="op">)</span></span></code></pre></div>
+<p>This shows
+<code>"Random-Effects Multilevel Model (as in paper)"</code> in the
+Summary, tables, forest plot and Methods while keeping its canonical
+name internally for Methods help, known-interval checks, session caching
+and code export — without fitting the model twice or triggering a
+duplicate-model warning.</p>
+</div>
 <div class="section level2">
 <h2 id="one-model-one-metaui_model-call">One model, one <code>metaui_model()</code> call<a class="anchor" aria-label="anchor" href="#one-model-one-metaui_model-call"></a>
 </h2>
@@ -90,34 +188,126 @@ models so that you can edit them later.</li>
 </ul>
 <p>For example, this model pairs a correlated and hierarchical effects
 (CHE) model with CR2 cluster-robust standard errors:</p>
-<div class="sourceCode" id="cb2"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">che_cr2</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/metaui_model.html">metaui_model</a></span><span class="op">(</span><span class="st">"CHE Multilevel Model + CR2"</span>,</span>
+<div class="sourceCode" id="cb3"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">che_cr2</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/metaui_model.html">metaui_model</a></span><span class="op">(</span></span>
+<span>  <span class="st">"CHE Multilevel Model + CR2"</span>,</span>
 <span>  fit <span class="op">=</span> <span class="fu">metafor</span><span class="fu">::</span><span class="fu"><a href="https://wviechtb.github.io/metafor/reference/robust.html" class="external-link">robust</a></span><span class="op">(</span></span>
-<span>    <span class="fu">metafor</span><span class="fu">::</span><span class="fu"><a href="https://wviechtb.github.io/metafor/reference/rma.mv.html" class="external-link">rma.mv</a></span><span class="op">(</span>yi <span class="op">=</span> <span class="va">metaUI__effect_size</span>,</span>
-<span>      V <span class="op">=</span> <span class="fu">metafor</span><span class="fu">::</span><span class="fu"><a href="https://wviechtb.github.io/metafor/reference/vcalc.html" class="external-link">vcalc</a></span><span class="op">(</span>vi <span class="op">=</span> <span class="va">metaUI__variance</span>, cluster <span class="op">=</span> <span class="va">metaUI__study_id</span>,</span>
-<span>                         obs <span class="op">=</span> <span class="va">metaUI__effect_id</span>, rho <span class="op">=</span> <span class="va">correlation_dependent</span>, data <span class="op">=</span> <span class="va">df</span><span class="op">)</span>,</span>
+<span>    <span class="fu">metafor</span><span class="fu">::</span><span class="fu"><a href="https://wviechtb.github.io/metafor/reference/rma.mv.html" class="external-link">rma.mv</a></span><span class="op">(</span></span>
+<span>      yi <span class="op">=</span> <span class="va">metaUI__effect_size</span>,</span>
+<span>      V <span class="op">=</span> <span class="fu">metafor</span><span class="fu">::</span><span class="fu"><a href="https://wviechtb.github.io/metafor/reference/vcalc.html" class="external-link">vcalc</a></span><span class="op">(</span></span>
+<span>        vi <span class="op">=</span> <span class="va">metaUI__variance</span>,</span>
+<span>        cluster <span class="op">=</span> <span class="va">metaUI__study_id</span>,</span>
+<span>        obs <span class="op">=</span> <span class="va">metaUI__effect_id</span>,</span>
+<span>        rho <span class="op">=</span> <span class="va">correlation_dependent</span>,</span>
+<span>        data <span class="op">=</span> <span class="va">df</span></span>
+<span>      <span class="op">)</span>,</span>
 <span>      random <span class="op">=</span> <span class="op">~</span> <span class="fl">1</span> <span class="op">|</span> <span class="va">metaUI__study_id</span> <span class="op">/</span> <span class="va">metaUI__effect_id</span>,</span>
-<span>      test <span class="op">=</span> <span class="st">"t"</span>, dfs <span class="op">=</span> <span class="st">"contain"</span>, data <span class="op">=</span> <span class="va">df</span>, method <span class="op">=</span> <span class="st">"REML"</span><span class="op">)</span>,</span>
-<span>    cluster <span class="op">=</span> <span class="va">df</span><span class="op">$</span><span class="va">metaUI__study_id</span>, clubSandwich <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span>,</span>
+<span>      test <span class="op">=</span> <span class="st">"t"</span>,</span>
+<span>      dfs <span class="op">=</span> <span class="st">"contain"</span>,</span>
+<span>      data <span class="op">=</span> <span class="va">df</span>,</span>
+<span>      method <span class="op">=</span> <span class="st">"REML"</span></span>
+<span>    <span class="op">)</span>,</span>
+<span>    cluster <span class="op">=</span> <span class="va">df</span><span class="op">$</span><span class="va">metaUI__study_id</span>,</span>
+<span>    clubSandwich <span class="op">=</span> <span class="cn">TRUE</span></span>
+<span>  <span class="op">)</span>,</span>
 <span>  extract <span class="op">=</span> <span class="st">"rma"</span>,</span>
-<span>  interval_type <span class="op">=</span> <span class="st">"95% CI (CR2 cluster-robust)"</span><span class="op">)</span></span></code></pre></div>
+<span>  interval_type <span class="op">=</span> <span class="st">"95% CI (CR2 cluster-robust)"</span></span>
+<span><span class="op">)</span></span></code></pre></div>
 <p>Combine model rows with <code><a href="https://rdrr.io/r/base/cbind.html" class="external-link">rbind()</a></code> or
 <code><a href="https://dplyr.tidyverse.org/reference/bind_rows.html" class="external-link">dplyr::bind_rows()</a></code>. For example, compare the new estimate
 with the default multilevel model and trim-and-fill.</p>
-<div class="sourceCode" id="cb3"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb4"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">defaults</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/metaui_default_models.html">metaui_default_models</a></span><span class="op">(</span><span class="op">)</span></span>
 <span><span class="va">keep</span> <span class="op">&lt;-</span> <span class="va">defaults</span><span class="op">$</span><span class="va">name</span> <span class="op"><a href="https://rdrr.io/r/base/match.html" class="external-link">%in%</a></span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"Random-Effects Multilevel Model"</span>, <span class="st">"Trim-and-fill"</span><span class="op">)</span></span>
 <span><span class="va">models</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/cbind.html" class="external-link">rbind</a></span><span class="op">(</span><span class="va">che_cr2</span>, <span class="va">defaults</span><span class="op">[</span><span class="va">keep</span>, <span class="op">]</span><span class="op">)</span></span>
 <span><span class="va">models</span><span class="op">$</span><span class="va">name</span></span>
 <span><span class="co">#&gt; [1] "CHE Multilevel Model + CR2"      "Random-Effects Multilevel Model"</span></span>
 <span><span class="co">#&gt; [3] "Trim-and-fill"</span></span></code></pre></div>
-<div class="sourceCode" id="cb4"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="fu"><a href="../reference/generate_shiny.html">generate_shiny</a></span><span class="op">(</span><span class="va">my_data</span>, dataset_name <span class="op">=</span> <span class="st">"My meta-analysis"</span>, models <span class="op">=</span> <span class="va">models</span>,</span>
-<span>               primary_model <span class="op">=</span> <span class="st">"CHE Multilevel Model + CR2"</span>, save_to_folder <span class="op">=</span> <span class="st">"app"</span><span class="op">)</span></span></code></pre></div>
+<div class="sourceCode" id="cb5"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="fu"><a href="../reference/generate_shiny.html">generate_shiny</a></span><span class="op">(</span></span>
+<span>  <span class="va">app_data</span>,</span>
+<span>  dataset_name <span class="op">=</span> <span class="st">"My meta-analysis"</span>,</span>
+<span>  models <span class="op">=</span> <span class="va">models</span>,</span>
+<span>  primary_model <span class="op">=</span> <span class="st">"CHE Multilevel Model + CR2"</span>,</span>
+<span>  save_to_folder <span class="op">=</span> <span class="st">"my-app"</span></span>
+<span><span class="op">)</span></span></code></pre></div>
 </div>
 <div class="section level2">
-<h2 id="fitting-code">Fitting code<a class="anchor" aria-label="anchor" href="#fitting-code"></a>
+<h2 id="a-worked-example-a-custom-che-model-as-the-primary-analysis">A worked example: a custom CHE model as the primary analysis<a class="anchor" aria-label="anchor" href="#a-worked-example-a-custom-che-model-as-the-primary-analysis"></a>
 </h2>
+<p>When your paper’s primary analysis differs from the default
+multilevel model (for example, using a different within-study
+correlation, a different random-effects structure or cluster-robust
+variance estimation), define it with <code><a href="../reference/metaui_model.html">metaui_model()</a></code> and
+bind it ahead of the default models:</p>
+<div class="sourceCode" id="cb6"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">che</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/metaui_model.html">metaui_model</a></span><span class="op">(</span></span>
+<span>  <span class="st">"Correlated and Hierarchical Effects Model (rho = 0.8)"</span>,</span>
+<span>  fit <span class="op">=</span> <span class="fu">metafor</span><span class="fu">::</span><span class="fu"><a href="https://wviechtb.github.io/metafor/reference/rma.mv.html" class="external-link">rma.mv</a></span><span class="op">(</span></span>
+<span>    yi <span class="op">=</span> <span class="va">metaUI__effect_size</span>,</span>
+<span>    V <span class="op">=</span> <span class="fu">metafor</span><span class="fu">::</span><span class="fu"><a href="https://wviechtb.github.io/metafor/reference/vcalc.html" class="external-link">vcalc</a></span><span class="op">(</span></span>
+<span>      vi <span class="op">=</span> <span class="va">metaUI__variance</span>,</span>
+<span>      cluster <span class="op">=</span> <span class="va">metaUI__study_id</span>,</span>
+<span>      obs <span class="op">=</span> <span class="va">metaUI__effect_id</span>,</span>
+<span>      rho <span class="op">=</span> <span class="fl">0.8</span>,</span>
+<span>      data <span class="op">=</span> <span class="va">df</span></span>
+<span>    <span class="op">)</span>,</span>
+<span>    random <span class="op">=</span> <span class="op">~</span> <span class="fl">1</span> <span class="op">|</span> <span class="va">metaUI__study_id</span> <span class="op">/</span> <span class="va">metaUI__effect_id</span>,</span>
+<span>    test <span class="op">=</span> <span class="st">"t"</span>,</span>
+<span>    dfs <span class="op">=</span> <span class="st">"contain"</span>,</span>
+<span>    data <span class="op">=</span> <span class="va">df</span>,</span>
+<span>    method <span class="op">=</span> <span class="st">"REML"</span>,</span>
+<span>    sparse <span class="op">=</span> <span class="cn">TRUE</span></span>
+<span>  <span class="op">)</span>,</span>
+<span>  extract <span class="op">=</span> <span class="st">"rma"</span>,</span>
+<span>  interval_type <span class="op">=</span> <span class="st">"95% confidence interval"</span>,</span>
+<span>  description <span class="op">=</span> <span class="st">"The paper's main analysis: random effects for studies and for effects within studies, with sampling errors of effects from the same study assumed to correlate at 0.8."</span></span>
+<span><span class="op">)</span></span>
+<span></span>
+<span><span class="fu"><a href="../reference/generate_shiny.html">generate_shiny</a></span><span class="op">(</span></span>
+<span>  <span class="va">app_data</span>,</span>
+<span>  dataset_name <span class="op">=</span> <span class="st">"Diversity and team performance"</span>,</span>
+<span>  models <span class="op">=</span> <span class="fu">dplyr</span><span class="fu">::</span><span class="fu"><a href="https://dplyr.tidyverse.org/reference/bind_rows.html" class="external-link">bind_rows</a></span><span class="op">(</span><span class="va">che</span>, <span class="fu"><a href="../reference/metaui_default_models.html">metaui_default_models</a></span><span class="op">(</span><span class="op">)</span><span class="op">)</span>,</span>
+<span>  primary_model <span class="op">=</span> <span class="va">che</span><span class="op">$</span><span class="va">name</span>,</span>
+<span>  options <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>primary_note <span class="op">=</span> <span class="st">"as in paper"</span><span class="op">)</span>,</span>
+<span>  save_to_folder <span class="op">=</span> <span class="st">"my-app"</span></span>
+<span><span class="op">)</span></span></code></pre></div>
+<p>The <strong>Moderation</strong> tab extends this model too, because
+it is an effect-level <code><a href="https://wviechtb.github.io/metafor/reference/rma.mv.html" class="external-link">metafor::rma.mv()</a></code> call (optionally
+wrapped in <code><a href="https://wviechtb.github.io/metafor/reference/robust.html" class="external-link">metafor::robust()</a></code>): it adds the moderator to
+that call. A primary model whose fit hides <code>rma.mv()</code> inside
+a helper function cannot be extended this way, and moderation then uses
+the default CHE model.</p>
+<p>If you add an author model that is your primary analysis (such as the
+Dannheim example’s source-reference row), pass its name as
+<code>generate_shiny(primary_model = ...)</code>. Renaming that model
+later requires the same change in <code>labels_and_options.R</code>; the
+app reports a primary model it cannot find instead of picking
+another.</p>
+</div>
+<div class="section level2">
+<h2 id="labels-for-readers">Labels for readers<a class="anchor" aria-label="anchor" href="#labels-for-readers"></a>
+</h2>
+<ul>
+<li>
+<code>interval_type</code> states what the interval is and what it
+covers, such as <code>"95% CI (cluster-robust)"</code>. The app shows it
+as written, in the Summary headline and, when models’ intervals differ,
+beside the model’s row. metaUI cannot tell what a custom model’s
+interval covers, so without a label the app calls it an “Author-defined
+interval (type and coverage unknown)”. The checklist after each build
+names custom models whose label gives no coverage.</li>
+<li>
+<code>description</code> is a sentence that the app’s Methods
+section shows for the model.</li>
+</ul>
+</div>
+<div class="section level2">
+<h2 id="advanced">Advanced<a class="anchor" aria-label="anchor" href="#advanced"></a>
+</h2>
+<div class="section level3">
+<h3 id="fitting-code">Fitting code<a class="anchor" aria-label="anchor" href="#fitting-code"></a>
+</h3>
 <p><code>fit</code> is ordinary R code, written without quotes. metaUI
 does not run it when you call <code><a href="../reference/metaui_model.html">metaui_model()</a></code>; the app runs
 it for every selection a visitor makes, with that selection as
@@ -153,22 +343,29 @@ appears in <code>models.R</code> as a number.</li>
 <p>Longer code can be a braced block whose last value is the fitted
 model. This model computes study composites at a correlation of .5 and
 fits REML trim-and-fill to them:</p>
-<div class="sourceCode" id="cb5"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">bhhr_tf</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/metaui_model.html">metaui_model</a></span><span class="op">(</span><span class="st">"Trim-and-fill (BHHR unweighted, r = .5)"</span>,</span>
+<div class="sourceCode" id="cb7"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">bhhr_tf</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/metaui_model.html">metaui_model</a></span><span class="op">(</span></span>
+<span>  <span class="st">"Trim-and-fill (BHHR unweighted, r = .5)"</span>,</span>
 <span>  fit <span class="op">=</span> <span class="op">{</span></span>
 <span>    <span class="va">agg</span> <span class="op">&lt;-</span> <span class="fu">metafor</span><span class="fu">::</span><span class="fu"><a href="https://wviechtb.github.io/metafor/reference/aggregate.escalc.html" class="external-link">aggregate.escalc</a></span><span class="op">(</span></span>
 <span>      <span class="fu">metafor</span><span class="fu">::</span><span class="fu"><a href="https://wviechtb.github.io/metafor/reference/escalc.html" class="external-link">escalc</a></span><span class="op">(</span>yi <span class="op">=</span> <span class="va">metaUI__effect_size</span>, vi <span class="op">=</span> <span class="va">metaUI__variance</span>, data <span class="op">=</span> <span class="va">df</span><span class="op">)</span>,</span>
-<span>      cluster <span class="op">=</span> <span class="va">metaUI__study_id</span>, rho <span class="op">=</span> <span class="fl">0.5</span>, struct <span class="op">=</span> <span class="st">"CS"</span>, weighted <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span>
+<span>      cluster <span class="op">=</span> <span class="va">metaUI__study_id</span>,</span>
+<span>      rho <span class="op">=</span> <span class="fl">0.5</span>,</span>
+<span>      struct <span class="op">=</span> <span class="st">"CS"</span>,</span>
+<span>      weighted <span class="op">=</span> <span class="cn">FALSE</span></span>
+<span>    <span class="op">)</span></span>
 <span>    <span class="fu">metafor</span><span class="fu">::</span><span class="fu"><a href="https://wviechtb.github.io/metafor/reference/trimfill.html" class="external-link">trimfill</a></span><span class="op">(</span><span class="fu">metafor</span><span class="fu">::</span><span class="fu"><a href="https://wviechtb.github.io/metafor/reference/rma.uni.html" class="external-link">rma</a></span><span class="op">(</span>yi <span class="op">=</span> <span class="va">yi</span>, vi <span class="op">=</span> <span class="va">vi</span>, data <span class="op">=</span> <span class="va">agg</span>, method <span class="op">=</span> <span class="st">"REML"</span><span class="op">)</span><span class="op">)</span></span>
 <span>  <span class="op">}</span>,</span>
-<span>  extract <span class="op">=</span> <span class="st">"rma"</span>, k <span class="op">=</span> <span class="va">mod</span><span class="op">$</span><span class="va">k</span> <span class="op">-</span> <span class="va">mod</span><span class="op">$</span><span class="va">k0</span>,  <span class="co"># count observed studies only</span></span>
-<span>  interval_type <span class="op">=</span> <span class="st">"95% CI (model-based, BHHR study composites)"</span><span class="op">)</span></span></code></pre></div>
+<span>  extract <span class="op">=</span> <span class="st">"rma"</span>,</span>
+<span>  k <span class="op">=</span> <span class="va">mod</span><span class="op">$</span><span class="va">k</span> <span class="op">-</span> <span class="va">mod</span><span class="op">$</span><span class="va">k0</span>,  <span class="co"># count observed studies only</span></span>
+<span>  interval_type <span class="op">=</span> <span class="st">"95% CI (model-based, BHHR study composites)"</span></span>
+<span><span class="op">)</span></span></code></pre></div>
 <p>Here <code>yi</code> and <code>vi</code> are the columns that
 <code><a href="https://wviechtb.github.io/metafor/reference/escalc.html" class="external-link">metafor::escalc()</a></code> creates, not mapped columns.</p>
 </div>
-<div class="section level2">
-<h2 id="reading-results-presets-and-explicit-fields">Reading results: presets and explicit fields<a class="anchor" aria-label="anchor" href="#reading-results-presets-and-explicit-fields"></a>
-</h2>
+<div class="section level3">
+<h3 id="reading-results-presets-and-explicit-fields">Reading results: presets and explicit fields<a class="anchor" aria-label="anchor" href="#reading-results-presets-and-explicit-fields"></a>
+</h3>
 <p>The app needs six values from the fitted model <code>mod</code>: the
 estimate (<code>es</code>), the 95% interval (<code>LCL</code>,
 <code>UCL</code>), the count (<code>k</code>) and the 90% interval
@@ -199,37 +396,29 @@ observed studies only. <code>LCL90 = NA, UCL90 = NA</code> removes the
 <code>UCL90</code> if the model should be assessed for equivalence.
 metaUI never fills them in from the model’s class. This is how the
 default PET row reads its intercept:</p>
-<div class="sourceCode" id="cb6"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">pet</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/metaui_model.html">metaui_model</a></span><span class="op">(</span><span class="st">"Precision Effect Test"</span>, aggregated <span class="op">=</span> <span class="cn">TRUE</span>,</span>
-<span>  fit <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/stats/lm.html" class="external-link">lm</a></span><span class="op">(</span><span class="va">metaUI__effect_size</span> <span class="op">~</span> <span class="fu"><a href="https://rdrr.io/r/base/MathFun.html" class="external-link">sqrt</a></span><span class="op">(</span><span class="va">metaUI__variance</span><span class="op">)</span>, data <span class="op">=</span> <span class="va">df</span>,</span>
-<span>           weights <span class="op">=</span> <span class="fl">1</span> <span class="op">/</span> <span class="va">metaUI__variance</span><span class="op">)</span>,</span>
-<span>  es <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/numeric.html" class="external-link">as.numeric</a></span><span class="op">(</span><span class="va">mod</span><span class="op">$</span><span class="va">coefficients</span><span class="op">[</span><span class="fl">1</span><span class="op">]</span><span class="op">)</span>, LCL <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/stats/confint.html" class="external-link">confint</a></span><span class="op">(</span><span class="va">mod</span><span class="op">)</span><span class="op">[</span><span class="fl">1</span>, <span class="fl">1</span><span class="op">]</span>,</span>
-<span>  UCL <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/stats/confint.html" class="external-link">confint</a></span><span class="op">(</span><span class="va">mod</span><span class="op">)</span><span class="op">[</span><span class="fl">1</span>, <span class="fl">2</span><span class="op">]</span>, k <span class="op">=</span> <span class="va">mod</span><span class="op">$</span><span class="va">df</span> <span class="op">+</span> <span class="fl">2</span>,</span>
-<span>  LCL90 <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/stats/confint.html" class="external-link">confint</a></span><span class="op">(</span><span class="va">mod</span>, level <span class="op">=</span> <span class="fl">.9</span><span class="op">)</span><span class="op">[</span><span class="fl">1</span>, <span class="fl">1</span><span class="op">]</span>, UCL90 <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/stats/confint.html" class="external-link">confint</a></span><span class="op">(</span><span class="va">mod</span>, level <span class="op">=</span> <span class="fl">.9</span><span class="op">)</span><span class="op">[</span><span class="fl">1</span>, <span class="fl">2</span><span class="op">]</span><span class="op">)</span></span></code></pre></div>
+<div class="sourceCode" id="cb8"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">pet</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/metaui_model.html">metaui_model</a></span><span class="op">(</span></span>
+<span>  <span class="st">"Precision Effect Test"</span>,</span>
+<span>  aggregated <span class="op">=</span> <span class="cn">TRUE</span>,</span>
+<span>  fit <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/stats/lm.html" class="external-link">lm</a></span><span class="op">(</span></span>
+<span>    <span class="va">metaUI__effect_size</span> <span class="op">~</span> <span class="fu"><a href="https://rdrr.io/r/base/MathFun.html" class="external-link">sqrt</a></span><span class="op">(</span><span class="va">metaUI__variance</span><span class="op">)</span>,</span>
+<span>    data <span class="op">=</span> <span class="va">df</span>,</span>
+<span>    weights <span class="op">=</span> <span class="fl">1</span> <span class="op">/</span> <span class="va">metaUI__variance</span></span>
+<span>  <span class="op">)</span>,</span>
+<span>  es <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/numeric.html" class="external-link">as.numeric</a></span><span class="op">(</span><span class="va">mod</span><span class="op">$</span><span class="va">coefficients</span><span class="op">[</span><span class="fl">1</span><span class="op">]</span><span class="op">)</span>,</span>
+<span>  LCL <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/stats/confint.html" class="external-link">confint</a></span><span class="op">(</span><span class="va">mod</span><span class="op">)</span><span class="op">[</span><span class="fl">1</span>, <span class="fl">1</span><span class="op">]</span>,</span>
+<span>  UCL <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/stats/confint.html" class="external-link">confint</a></span><span class="op">(</span><span class="va">mod</span><span class="op">)</span><span class="op">[</span><span class="fl">1</span>, <span class="fl">2</span><span class="op">]</span>,</span>
+<span>  k <span class="op">=</span> <span class="va">mod</span><span class="op">$</span><span class="va">df</span> <span class="op">+</span> <span class="fl">2</span>,</span>
+<span>  LCL90 <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/stats/confint.html" class="external-link">confint</a></span><span class="op">(</span><span class="va">mod</span>, level <span class="op">=</span> <span class="fl">.9</span><span class="op">)</span><span class="op">[</span><span class="fl">1</span>, <span class="fl">1</span><span class="op">]</span>,</span>
+<span>  UCL90 <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/stats/confint.html" class="external-link">confint</a></span><span class="op">(</span><span class="va">mod</span>, level <span class="op">=</span> <span class="fl">.9</span><span class="op">)</span><span class="op">[</span><span class="fl">1</span>, <span class="fl">2</span><span class="op">]</span></span>
+<span><span class="op">)</span></span></code></pre></div>
 <p><code>LCL = NA, UCL = NA</code> declares a model without an interval.
 A model whose interval code returns <code>NA</code> otherwise fails, so
 that a missing interval is never shown by accident.</p>
 </div>
-<div class="section level2">
-<h2 id="labels-for-readers">Labels for readers<a class="anchor" aria-label="anchor" href="#labels-for-readers"></a>
-</h2>
-<ul>
-<li>
-<code>interval_type</code> states what the interval is and what it
-covers, such as <code>"95% CI (cluster-robust)"</code>. The app shows it
-as written, in the Summary headline and, when models’ intervals differ,
-beside the model’s row. metaUI cannot tell what a custom model’s
-interval covers, so without a label the app calls it an “Author-defined
-interval (type and coverage unknown)”. The checklist after each build
-names custom models whose label gives no coverage.</li>
-<li>
-<code>description</code> is a sentence that the app’s Methods
-section shows for the model.</li>
-</ul>
-</div>
-<div class="section level2">
-<h2 id="editing-models-r-later">Editing <code>models.R</code> later<a class="anchor" aria-label="anchor" href="#editing-models-r-later"></a>
-</h2>
+<div class="section level3">
+<h3 id="editing-models-r-later">Editing <code>models.R</code> later<a class="anchor" aria-label="anchor" href="#editing-models-r-later"></a>
+</h3>
 <p>The generated <code>models.R</code> contains one
 <code><a href="../reference/metaui_model.html">metaui_model()</a></code> call per model. Presets are written out
 there: each call lists <code>es</code>, <code>LCL</code>,
@@ -245,25 +434,34 @@ scripts that readers download run without metaUI.</p>
 <p>To remove a model, delete its call. To change one, edit its code; the
 app picks up the change when it restarts. Helper functions go above
 <code>models_to_run</code>:</p>
-<div class="sourceCode" id="cb7"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb9"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">my_fit</span> <span class="op">&lt;-</span> <span class="kw">function</span><span class="op">(</span><span class="va">df</span><span class="op">)</span> <span class="op">{</span></span>
 <span>  <span class="fu">metafor</span><span class="fu">::</span><span class="fu"><a href="https://wviechtb.github.io/metafor/reference/rma.uni.html" class="external-link">rma</a></span><span class="op">(</span><span class="va">df</span><span class="op">$</span><span class="va">metaUI__effect_size</span>, <span class="va">df</span><span class="op">$</span><span class="va">metaUI__variance</span>, method <span class="op">=</span> <span class="st">"REML"</span><span class="op">)</span></span>
 <span><span class="op">}</span></span>
 <span></span>
 <span><span class="va">models_to_run</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/cbind.html" class="external-link">rbind</a></span><span class="op">(</span></span>
-<span>  <span class="fu"><a href="../reference/metaui_model.html">metaui_model</a></span><span class="op">(</span><span class="st">"My random-effects model"</span>,</span>
+<span>  <span class="fu"><a href="../reference/metaui_model.html">metaui_model</a></span><span class="op">(</span></span>
+<span>    <span class="st">"My random-effects model"</span>,</span>
 <span>    fit <span class="op">=</span> <span class="fu">my_fit</span><span class="op">(</span><span class="va">df</span><span class="op">)</span>,</span>
-<span>    es <span class="op">=</span> <span class="va">mod</span><span class="op">$</span><span class="va">b</span>, LCL <span class="op">=</span> <span class="va">mod</span><span class="op">$</span><span class="va">ci.lb</span>, UCL <span class="op">=</span> <span class="va">mod</span><span class="op">$</span><span class="va">ci.ub</span>, k <span class="op">=</span> <span class="va">mod</span><span class="op">$</span><span class="va">k</span>,</span>
+<span>    es <span class="op">=</span> <span class="va">mod</span><span class="op">$</span><span class="va">b</span>,</span>
+<span>    LCL <span class="op">=</span> <span class="va">mod</span><span class="op">$</span><span class="va">ci.lb</span>,</span>
+<span>    UCL <span class="op">=</span> <span class="va">mod</span><span class="op">$</span><span class="va">ci.ub</span>,</span>
+<span>    k <span class="op">=</span> <span class="va">mod</span><span class="op">$</span><span class="va">k</span>,</span>
 <span>    LCL90 <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/stats/predict.html" class="external-link">predict</a></span><span class="op">(</span><span class="va">mod</span>, level <span class="op">=</span> <span class="fl">90</span><span class="op">)</span><span class="op">$</span><span class="va">ci.lb</span>,</span>
 <span>    UCL90 <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/stats/predict.html" class="external-link">predict</a></span><span class="op">(</span><span class="va">mod</span>, level <span class="op">=</span> <span class="fl">90</span><span class="op">)</span><span class="op">$</span><span class="va">ci.ub</span>,</span>
-<span>    interval_type <span class="op">=</span> <span class="st">"95% confidence interval (Wald)"</span><span class="op">)</span>,</span>
+<span>    interval_type <span class="op">=</span> <span class="st">"95% confidence interval (Wald)"</span></span>
+<span>  <span class="op">)</span>,</span>
 <span>  <span class="va">...</span></span>
 <span><span class="op">)</span></span></code></pre></div>
 <p>To rebuild an app using an edited model file, pass it back to the
 builder.</p>
-<div class="sourceCode" id="cb8"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="fu"><a href="../reference/generate_shiny.html">generate_shiny</a></span><span class="op">(</span><span class="va">my_data</span>, <span class="st">"My meta-analysis"</span>,</span>
-<span>               models <span class="op">=</span> <span class="st">"app/models.R"</span>, save_to_folder <span class="op">=</span> <span class="st">"app"</span><span class="op">)</span></span></code></pre></div>
+<div class="sourceCode" id="cb10"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="fu"><a href="../reference/generate_shiny.html">generate_shiny</a></span><span class="op">(</span></span>
+<span>  <span class="va">app_data</span>,</span>
+<span>  dataset_name <span class="op">=</span> <span class="st">"My meta-analysis"</span>,</span>
+<span>  models <span class="op">=</span> <span class="st">"my-app/models.R"</span>,</span>
+<span>  save_to_folder <span class="op">=</span> <span class="st">"my-app"</span></span>
+<span><span class="op">)</span></span></code></pre></div>
 <p>The builder copies the file with its helpers. The only metaUI
 function you can call in the file is <code><a href="../reference/metaui_model.html">metaui_model()</a></code>. Call
 it without the <code>metaUI::</code> prefix. Use only files you trust
@@ -285,69 +483,9 @@ names them; <code>generate_shiny(overwrite = TRUE)</code> replaces them,
 so build into a fresh folder and compare changes to preserve hand edits.
 It never clears unrelated files from the folder.</p>
 </div>
-<div class="section level2">
-<h2 id="marking-a-default-model-as-the-papers-primary-analysis">Marking a default model as the paper’s primary analysis<a class="anchor" aria-label="anchor" href="#marking-a-default-model-as-the-papers-primary-analysis"></a>
-</h2>
-<p>When your paper’s main analysis matches one of the built-in models
-(for example, the default CHE multilevel model at
-<code>options = list(correlation_dependent = 0.6)</code> for a
-multi-effect dataset, or <code>"Random-Effects Model"</code> for
-datasets with one effect per study), you do <strong>not</strong> need to
-add a custom copy of it. Point <code>primary_model</code> at the
-built-in model and attach a short display label with
-<code>options = list(primary_note = ...)</code>:</p>
-<div class="sourceCode" id="cb9"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="fu"><a href="../reference/generate_shiny.html">generate_shiny</a></span><span class="op">(</span></span>
-<span>  <span class="va">my_data</span>,</span>
-<span>  dataset_name <span class="op">=</span> <span class="st">"Team diversity and performance"</span>,</span>
-<span>  primary_model <span class="op">=</span> <span class="st">"Random-Effects Multilevel Model"</span>,</span>
-<span>  options <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>primary_note <span class="op">=</span> <span class="st">"as in paper"</span><span class="op">)</span>,</span>
-<span>  save_to_folder <span class="op">=</span> <span class="st">"app"</span></span>
-<span><span class="op">)</span></span></code></pre></div>
-<p>This shows
-<code>"Random-Effects Multilevel Model (as in paper)"</code> in the
-Summary, tables, forest plot and Methods while keeping its canonical
-name internally for Methods help, known-interval checks, session caching
-and code export — without fitting the model twice or triggering a
-duplicate-model warning.</p>
-</div>
-<div class="section level2">
-<h2 id="a-worked-example-a-custom-che-model-as-the-primary-analysis">A worked example: a custom CHE model as the primary analysis<a class="anchor" aria-label="anchor" href="#a-worked-example-a-custom-che-model-as-the-primary-analysis"></a>
-</h2>
-<p>When your paper’s primary analysis differs from the default
-multilevel model (for example, using a different within-study
-correlation, a different random-effects structure or cluster-robust
-variance estimation), define it with <code><a href="../reference/metaui_model.html">metaui_model()</a></code> and
-bind it ahead of the default models:</p>
-<div class="sourceCode" id="cb10"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">che</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/metaui_model.html">metaui_model</a></span><span class="op">(</span><span class="st">"Correlated and Hierarchical Effects Model (rho = 0.8)"</span>,</span>
-<span>  fit <span class="op">=</span> <span class="fu">metafor</span><span class="fu">::</span><span class="fu"><a href="https://wviechtb.github.io/metafor/reference/rma.mv.html" class="external-link">rma.mv</a></span><span class="op">(</span></span>
-<span>    yi <span class="op">=</span> <span class="va">metaUI__effect_size</span>,</span>
-<span>    V <span class="op">=</span> <span class="fu">metafor</span><span class="fu">::</span><span class="fu"><a href="https://wviechtb.github.io/metafor/reference/vcalc.html" class="external-link">vcalc</a></span><span class="op">(</span>vi <span class="op">=</span> <span class="va">metaUI__variance</span>, cluster <span class="op">=</span> <span class="va">metaUI__study_id</span>,</span>
-<span>                       obs <span class="op">=</span> <span class="va">metaUI__effect_id</span>, rho <span class="op">=</span> <span class="fl">0.8</span>, data <span class="op">=</span> <span class="va">df</span><span class="op">)</span>,</span>
-<span>    random <span class="op">=</span> <span class="op">~</span> <span class="fl">1</span> <span class="op">|</span> <span class="va">metaUI__study_id</span><span class="op">/</span><span class="va">metaUI__effect_id</span>,</span>
-<span>    test <span class="op">=</span> <span class="st">"t"</span>, dfs <span class="op">=</span> <span class="st">"contain"</span>, data <span class="op">=</span> <span class="va">df</span>, method <span class="op">=</span> <span class="st">"REML"</span>, sparse <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span>,</span>
-<span>  extract <span class="op">=</span> <span class="st">"rma"</span>,</span>
-<span>  interval_type <span class="op">=</span> <span class="st">"95% confidence interval"</span>,</span>
-<span>  description <span class="op">=</span> <span class="st">"The paper's main analysis: random effects for studies and for effects within studies, with sampling errors of effects from the same study assumed to correlate at 0.8."</span><span class="op">)</span></span>
-<span></span>
-<span><span class="fu"><a href="../reference/generate_shiny.html">generate_shiny</a></span><span class="op">(</span><span class="va">my_data</span>, dataset_name <span class="op">=</span> <span class="st">"Diversity and team performance"</span>,</span>
-<span>               models <span class="op">=</span> <span class="fu">dplyr</span><span class="fu">::</span><span class="fu"><a href="https://dplyr.tidyverse.org/reference/bind_rows.html" class="external-link">bind_rows</a></span><span class="op">(</span><span class="va">che</span>, <span class="fu"><a href="../reference/metaui_default_models.html">metaui_default_models</a></span><span class="op">(</span><span class="op">)</span><span class="op">)</span>,</span>
-<span>               primary_model <span class="op">=</span> <span class="va">che</span><span class="op">$</span><span class="va">name</span>,</span>
-<span>               options <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>primary_note <span class="op">=</span> <span class="st">"as in paper"</span><span class="op">)</span>,</span>
-<span>               save_to_folder <span class="op">=</span> <span class="st">"app"</span><span class="op">)</span></span></code></pre></div>
-<p>The <strong>Moderation</strong> tab extends this model too, because
-it is an effect-level <code><a href="https://wviechtb.github.io/metafor/reference/rma.mv.html" class="external-link">metafor::rma.mv()</a></code> call (optionally
-wrapped in <code><a href="https://wviechtb.github.io/metafor/reference/robust.html" class="external-link">metafor::robust()</a></code>): it adds the moderator to
-that call. A primary model whose fit hides <code>rma.mv()</code> inside
-a helper function cannot be extended this way, and moderation then uses
-the default CHE model.</p>
-<p>If you add an author model that is your primary analysis (such as the
-Dannheim example’s source-reference row), pass its name as
-<code>generate_shiny(primary_model = ...)</code>. Renaming that model
-later requires the same change in <code>labels_and_options.R</code>; the
-app reports a primary model it cannot find instead of picking
-another.</p>
+<div class="section level3">
+<h3 id="saved-results-and-caching">Saved results and caching<a class="anchor" aria-label="anchor" href="#saved-results-and-caching"></a>
+</h3>
 <p>Every app fits the default selection once when it is built, custom
 models included, and visitors see these opening results as soon as the
 app opens. The app stops using them once its R files other than
@@ -373,6 +511,7 @@ original fit times, warnings, and status, and is disclosed as
 <code>metaui_default_models(one_effect_per_study = TRUE)</code>, such as
 a selection of them, count as the package’s models and keep the package
 defaults.</p>
+</div>
 </div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>
     </nav></aside>

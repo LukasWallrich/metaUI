@@ -14,8 +14,8 @@ which runs R in your browser instead of on a server. Shinylive apps
 MB.
 
 Your own app will load faster if you deploy it as a standard Shiny app,
-because R then runs on a server. See [Share the
-app](https://lukaswallrich.github.io/metaUI/articles/getting_started.html#share-the-app).
+because R then runs on a server. See [Publishing your
+app](https://lukaswallrich.github.io/metaUI/articles/publishing.html#on-a-shiny-server).
 
 [Open the live demo (new
 tab)](https://lukaswallrich.github.io/metaUI/demo/)

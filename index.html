@@ -14,7 +14,8 @@
 <link href="deps/bootstrap-5.3.8/bootstrap.min.css" rel="stylesheet">
 <script src="deps/bootstrap-5.3.8/bootstrap.bundle.min.js"></script><link href="deps/font-awesome-6.5.2/css/all.min.css" rel="stylesheet">
 <link href="deps/font-awesome-6.5.2/css/v4-shims.min.css" rel="stylesheet">
-<script src="deps/headroom-0.11.0/headroom.min.js"></script><script src="deps/headroom-0.11.0/jQuery.headroom.min.js"></script><script src="deps/bootstrap-toc-1.0.1/bootstrap-toc.min.js"></script><script src="deps/clipboard.js-2.0.11/clipboard.min.js"></script><script src="deps/search-1.0.0/autocomplete.jquery.min.js"></script><script src="deps/search-1.0.0/fuse.min.js"></script><script src="deps/search-1.0.0/mark.min.js"></script><!-- pkgdown --><script src="pkgdown.js"></script><meta property="og:title" content="Create Shiny Apps for the Exploration of Meta-Analytic Datasets">
+<script src="deps/headroom-0.11.0/headroom.min.js"></script><script src="deps/headroom-0.11.0/jQuery.headroom.min.js"></script><script src="deps/bootstrap-toc-1.0.1/bootstrap-toc.min.js"></script><script src="deps/clipboard.js-2.0.11/clipboard.min.js"></script><script src="deps/search-1.0.0/autocomplete.jquery.min.js"></script><script src="deps/search-1.0.0/fuse.min.js"></script><script src="deps/search-1.0.0/mark.min.js"></script><!-- pkgdown --><script src="pkgdown.js"></script><link href="extra.css" rel="stylesheet">
+<meta property="og:title" content="Create Shiny Apps for the Exploration of Meta-Analytic Datasets">
 <meta name="description" content="Readers of meta-analyses are often interested in how analytical choices influence results, or what the effects are for subsets of the data. metaUI makes it easy for authors to create Shiny apps that answer such questions, and that allow anyone to rerun analyses with updated/modified datasets.">
 <meta property="og:description" content="Readers of meta-analyses are often interested in how analytical choices influence results, or what the effects are for subsets of the data. metaUI makes it easy for authors to create Shiny apps that answer such questions, and that allow anyone to rerun analyses with updated/modified datasets.">
 <meta property="og:image" content="https://lukaswallrich.github.io/metaUI/logo.png">
@@ -41,9 +42,18 @@
 <li class="nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-articles" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Articles</button>
   <ul class="dropdown-menu" aria-labelledby="dropdown-articles">
-<li><a class="dropdown-item" href="articles/customise_models.html">Customising the models to compare</a></li>
-    <li><a class="dropdown-item" href="articles/getting_started.html">Getting started</a></li>
+<li><a class="dropdown-item" href="articles/getting_started.html">Getting started</a></li>
+    <li><a class="dropdown-item" href="articles/customise_models.html">Customising the models to compare</a></li>
+    <li><a class="dropdown-item" href="articles/effect_size_types.html">Correlations, odds ratios and risk ratios</a></li>
+    <li><a class="dropdown-item" href="articles/optional_features.html">Optional features</a></li>
+    <li><hr class="dropdown-divider"></li>
+    <li><h6 class="dropdown-header" data-toc-skip>Use and share it</h6></li>
     <li><a class="dropdown-item" href="articles/live_demo.html">Live demo</a></li>
+    <li><a class="dropdown-item" href="articles/app_walkthrough.html">App walkthrough</a></li>
+    <li><a class="dropdown-item" href="articles/publishing.html">Publishing your app</a></li>
+    <li><hr class="dropdown-divider"></li>
+    <li><h6 class="dropdown-header" data-toc-skip>About metaUI</h6></li>
+    <li><a class="dropdown-item" href="articles/background.html">Background and related projects</a></li>
   </ul>
 </li>
 <li class="nav-item"><a class="nav-link" href="news/index.html">Changelog</a></li>
@@ -68,22 +78,16 @@
 <!-- badges: start -->
 
 <p>metaUI turns a meta-analytic dataset into an editable Shiny app. Readers can filter studies, compare models, inspect influential results, and download the data and R code behind a selection. Authors choose the analyses and can identify the model used in their paper.</p>
-<p><a href="https://lukaswallrich.github.io/metaUI/articles/live_demo.html">Try the live demo</a> · <a href="#getting-started">Build your first app</a> · <a href="#default-models">Choose models</a> · <a href="#editing-the-app">Edit the app</a> · <a href="#publishing-the-app">Publish it</a></p>
+<p><a href="https://lukaswallrich.github.io/metaUI/articles/live_demo.html">Try the live demo</a> · <a href="#getting-started">Build your first app</a> · <a href="https://lukaswallrich.github.io/metaUI/articles/customise_models.html">Choose models</a> · <a href="https://lukaswallrich.github.io/metaUI/articles/getting_started.html#edit-the-app">Edit the app</a> · <a href="https://lukaswallrich.github.io/metaUI/articles/publishing.html">Publish it</a></p>
 <div class="section level2">
 <h2 id="what-an-app-looks-like">What an app looks like<a class="anchor" aria-label="anchor" href="#what-an-app-looks-like"></a>
 </h2>
-<p>The <a href="https://lukaswallrich.github.io/metaUI/articles/live_demo.html">live demo</a> runs entirely in your browser and is rebuilt from the current development version. The screenshots below show the same app, built with the default models from the bundled facial-feedback data of Coles et al. (2019; <code>inst/extdata/coles2019.csv</code>, MIT licence), with 286 effects from 138 studies. Visitors narrow the data with the filters on the left and press <strong>Update results</strong>. The <strong>Summary</strong> leads with the authors’ primary model and draws each estimator’s 95% interval on a shared axis.</p>
+<p>A metaUI app is an interactive website that people open in their browser, with no need to install R. They choose which studies to include and see how the results change.</p>
+<p>The app has tabs for the summary estimates, sample, moderators, forest plot, publication bias, outliers, and details of the analysis. Visitors can also download the data and code, or share a link to their selection.</p>
+<p><strong><a href="https://lukaswallrich.github.io/metaUI/articles/live_demo.html">Try the live demo</a></strong> in your browser, or <strong><a href="https://lukaswallrich.github.io/metaUI/articles/app_walkthrough.html">see every tab in the app walkthrough</a></strong>.</p>
 <p>
 <img src="reference/figures/app-summary.png" alt="Summary tab of a metaUI app: the primary multilevel estimate, followed by robust variance estimation and publication-bias-adjusted estimators drawn as diamonds on a shared axis" width="100%"></p>
-<p>The <strong>Forest plot</strong> pages through the studies, combines each study’s effects into one row that visitors can expand, and offers PDF, PNG and CSV downloads.</p>
-<p>
-<img src="reference/figures/app-forest.png" alt="Forest plot tab: studies with their estimates and 95% intervals, the summary models at the top, and controls to search, sort and page" width="100%"></p>
-<p><strong>Moderation</strong> tests one moderator at a time. With dependent effects, the app tries to extend a compatible primary model and otherwise uses the default multilevel model. It reports whether cluster-robust inference was possible. With one effect per study it uses a random-effects model with Hartung–Knapp adjustment.</p>
-<p>
-<img src="reference/figures/app-moderation.png" alt="Moderation tab: an omnibus test for the stimulus type and an estimate for each category" width="100%"></p>
-<p><strong>Publication bias</strong> collects the funnel plot, Egger’s test, p-curve and z-curve. Further tabs describe the <strong>Sample</strong> (by effect, study or source), show <strong>Outlier diagnostics</strong> with leave-one-out influence, and document the analysis under <strong>About</strong>. Unless the author customises the background, panel or text colours, apps follow the visitor’s dark-mode setting, and a menu in the header switches to light or dark. On phones the filters fold away and wide tables become cards.</p>
-<p>
-<img src="reference/figures/app-publication-bias.png" alt="Publication bias tab: a funnel plot of study-level effects with shaded significance regions" width="100%"></p>
+<p><sub>Data: Coles et al. (2019), 286 effects from 138 studies; <code>inst/extdata/coles2019.csv</code>, MIT licence.</sub></p>
 <!-- Regenerate the screenshots with tools/readme-fixture.R and tools/readme-screenshots.cjs. -->
 </div>
 <div class="section level2">
@@ -97,190 +101,84 @@
 <div class="section level2">
 <h2 id="getting-started">Getting started<a class="anchor" aria-label="anchor" href="#getting-started"></a>
 </h2>
-<p>Try the bundled synthetic dataset first. It has two effects from each of six studies. Run this in a folder where you want to keep the app.</p>
+<p>Build an app from a small bundled dataset:</p>
 <div class="sourceCode" id="cb2"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://lukaswallrich.github.io/metaUI/">metaUI</a></span><span class="op">)</span></span>
 <span><span class="va">csv</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/system.file.html" class="external-link">system.file</a></span><span class="op">(</span><span class="st">"examples"</span>, <span class="st">"tiny.csv"</span>, package <span class="op">=</span> <span class="st">"metaUI"</span><span class="op">)</span></span>
-<span><span class="va">app_data</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/prepare_data.html">prepare_data</a></span><span class="op">(</span><span class="va">csv</span>, study_label <span class="op">=</span> <span class="st">"study"</span>, es_id <span class="op">=</span> <span class="st">"effect"</span>,</span>
-<span>                         es_field <span class="op">=</span> <span class="st">"yi"</span>, variance <span class="op">=</span> <span class="st">"vi"</span>, es_type <span class="op">=</span> <span class="st">"SMD"</span>,</span>
-<span>                         direction <span class="op">=</span> <span class="st">"unspecified"</span><span class="op">)</span></span>
-<span><span class="va">app_folder</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/generate_shiny.html">generate_shiny</a></span><span class="op">(</span><span class="va">app_data</span>, <span class="st">"Synthetic example"</span>, save_to_folder <span class="op">=</span> <span class="st">"my-app"</span><span class="op">)</span></span>
+<span></span>
+<span><span class="va">app_data</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/prepare_data.html">prepare_data</a></span><span class="op">(</span></span>
+<span>  <span class="va">csv</span>,</span>
+<span>  study_label <span class="op">=</span> <span class="st">"study"</span>,</span>
+<span>  es_id <span class="op">=</span> <span class="st">"effect"</span>,</span>
+<span>  es_field <span class="op">=</span> <span class="st">"yi"</span>,</span>
+<span>  variance <span class="op">=</span> <span class="st">"vi"</span>,</span>
+<span>  es_type <span class="op">=</span> <span class="st">"SMD"</span>,</span>
+<span>  direction <span class="op">=</span> <span class="st">"unspecified"</span></span>
+<span><span class="op">)</span></span>
+<span></span>
+<span><span class="va">app_folder</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/generate_shiny.html">generate_shiny</a></span><span class="op">(</span></span>
+<span>  <span class="va">app_data</span>,</span>
+<span>  dataset_name <span class="op">=</span> <span class="st">"Synthetic example"</span>,</span>
+<span>  save_to_folder <span class="op">=</span> <span class="st">"my-app"</span></span>
+<span><span class="op">)</span></span>
+<span></span>
 <span><span class="fu"><a href="reference/preview_app.html">preview_app</a></span><span class="op">(</span><span class="va">app_folder</span><span class="op">)</span></span></code></pre></div>
-<p>The preview shows the build checklist beside the relevant parts of the app. Stop it with Escape or RStudio’s <strong>Stop</strong> button. Run <code>shiny::runApp(app_folder)</code> to see the visitor view. Neither command publishes the app.</p>
-<p>For your own dataset, supply a CSV path or data frame with one row per effect. Use the same study ID for dependent effects. Map the estimate and either its sampling variance or standard error. Add filters such as <code>filters = c(Country = "country", Year = "year")</code>. Numeric columns give range sliders. Text, logical, and factor columns give categories.</p>
-<ul>
-<li>Set <code>direction</code> to <code>"positive"</code> or <code>"negative"</code> only for a directional hypothesis. With <code>"unspecified"</code>, the default app omits p-curve, p-uniform*, and the selection model, and uses a two-sided PET test.</li>
-<li>Use <code>"COR"</code> for correlations and r-scale variances or <code>"ZCOR"</code> for Fisher z and z-scale variances. By default the app fits both on Fisher z. <code>fitting_scale = "r"</code> keeps raw correlations, including ±1, for the main models. Bias analyses still use Fisher z and omit ±1.</li>
-<li>For odds and risk ratios (<code>"OR"</code>, <code>"RR"</code>), supply log ratios and log-scale variances, or map 2×2 cell counts with <code>counts</code>. The app displays ratios.</li>
-</ul>
-<p>See the <a href="https://lukaswallrich.github.io/metaUI/articles/getting_started.html">Getting started guide</a> for worked examples. In RStudio, choose <strong>File → New File → R Markdown → From Template → Create a metaUI Shiny app</strong> for a script to adapt.</p>
-<div class="section level3">
-<h3 id="editing-the-app">Editing the app<a class="anchor" aria-label="anchor" href="#editing-the-app"></a>
-</h3>
-<p>Rebuild with <code><a href="reference/generate_shiny.html">generate_shiny()</a></code> after changing the data or settings. It protects hand edits to generated files and names them if a rebuild would replace them. Use a new folder to compare versions. Use <code>overwrite = TRUE</code> only to discard those edits. After a manual edit, restart the app to see the change.</p>
+<p>The preview marks what to check before publishing. Stop it with Escape or RStudio’s <strong>Stop</strong> button. Nothing is published.</p>
+<p>For your own data, use one row per effect, with the effect size and its variance or standard error. The <strong><a href="https://lukaswallrich.github.io/metaUI/articles/getting_started.html">Getting started guide</a></strong> takes you through it step by step. In RStudio, you can also choose <strong>File → New File → R Markdown → From Template → Create a metaUI Shiny app</strong> for a script to adapt.</p>
+<blockquote>
+<p><strong>Before you publish:</strong> visitors can download every column in your data, even columns the app does not show. Remove private columns first.</p>
+</blockquote>
+</div>
+<div class="section level2">
+<h2 id="guides">Guides<a class="anchor" aria-label="anchor" href="#guides"></a>
+</h2>
 <table class="table">
 <colgroup>
 <col width="50%">
 <col width="50%">
 </colgroup>
 <thead><tr>
-<th>File</th>
-<th>What to look for</th>
+<th>Guide</th>
+<th>Read it to</th>
 </tr></thead>
 <tbody>
 <tr>
-<td><code>models.R</code></td>
-<td>Model definitions and any author-supplied helpers</td>
+<td><a href="https://lukaswallrich.github.io/metaUI/articles/app_walkthrough.html">App walkthrough</a></td>
+<td>See each tab, what visitors can do there and what is left out</td>
 </tr>
 <tr>
-<td><code>labels_and_options.R</code></td>
-<td>Headings, explanations, analysis settings, and plot colours</td>
+<td><a href="https://lukaswallrich.github.io/metaUI/articles/getting_started.html">Getting started</a></td>
+<td>Build, preview and edit your first app</td>
 </tr>
 <tr>
-<td><code>ui.R</code></td>
-<td>Layout, filters, tabs, and About content</td>
+<td><a href="https://lukaswallrich.github.io/metaUI/articles/customise_models.html">Customising models</a></td>
+<td>See the default models and add your own</td>
 </tr>
 <tr>
-<td><code>server.R</code></td>
-<td>How selections update results, plots, and downloads</td>
+<td><a href="https://lukaswallrich.github.io/metaUI/articles/effect_size_types.html">Effect-size types</a></td>
+<td>Use correlations, odds ratios or risk ratios</td>
 </tr>
 <tr>
-<td><code>global.R</code></td>
-<td>Startup checks, data loading, and shared caches</td>
+<td><a href="https://lukaswallrich.github.io/metaUI/articles/optional_features.html">Optional features</a></td>
+<td>Add study references, a design or a Bayesian model</td>
 </tr>
 <tr>
-<td><code>validation.json</code></td>
-<td>Column mappings, exclusions, model settings, and build checks</td>
+<td><a href="https://lukaswallrich.github.io/metaUI/articles/publishing.html">Publishing</a></td>
+<td>Put the app on a server or a static website</td>
 </tr>
 <tr>
-<td><code>dependencies.csv</code></td>
-<td>Packages checked by the builder and their installed versions</td>
+<td><a href="https://lukaswallrich.github.io/metaUI/articles/background.html">Background</a></td>
+<td>See sources and related projects</td>
 </tr>
 </tbody>
 </table>
-<p>For scripted builds, copy the bundled <code>examples/tiny.json</code> and <code>examples/tiny.csv</code> into the same directory and run <code>metaUI::build_app("tiny.json")</code> there. Paths are relative to the configuration file. The <a href="https://github.com/LukasWallrich/metaUI/blob/main/inst/examples/config.schema.json" class="external-link">JSON schema</a> lists the available settings.</p>
-</div>
-<div class="section level3">
-<h3 id="default-models">Default models<a class="anchor" aria-label="anchor" href="#default-models"></a>
-</h3>
-<p>The default models estimate the average effect with a random-effects multilevel model and robust variance estimation, and explore publication bias with trim-and-fill, PET-PEESE, and—when <code>direction</code> is <code>"positive"</code> or <code>"negative"</code>—p-uniform* and a selection model. The multilevel model follows the correlated and hierarchical effects (CHE) approach: it assumes that sampling errors of effects from the same study correlate at .6, which <code>options = list(correlation_dependent = ...)</code> changes. The study-level estimators (trim-and-fill, p-uniform*, the selection model and PET-PEESE) use one unweighted average per study by default; <code>options = list(aggregation_method = ...)</code> selects <code>"unweighted"</code>, <code>"gls"</code> or <code>"first"</code> (see the Bayesian analysis section). When every study in the data has one effect, one standard random-effects model (<code><a href="https://wviechtb.github.io/metafor/reference/rma.uni.html" class="external-link">metafor::rma.uni</a></code>, REML, Hartung-Knapp interval) replaces the multilevel model and robust variance estimation, which would otherwise nearly repeat it; pass <code>models = metaui_default_models()</code> to keep them.</p>
-<p>To put the paper’s main analysis first, set <code>primary_model</code> to its exact name in <code>models.R</code>. The app labels other rows as explorations and reports when the primary model cannot be estimated. Without a primary model the app leaves the choice to readers.</p>
-<p>Each row is a <code><a href="reference/metaui_model.html">metaui_model()</a></code> call with fitting code and instructions for extracting estimates and intervals. Use <code><a href="https://rdrr.io/r/base/cbind.html" class="external-link">rbind()</a></code> to combine your models with rows of <code><a href="reference/metaui_default_models.html">metaui_default_models()</a></code>. The <a href="https://lukaswallrich.github.io/metaUI/articles/customise_models.html">model guide</a> shows how to add a CHE model with cluster-robust standard errors.</p>
-</div>
-<div class="section level3">
-<h3 id="examples">Examples<a class="anchor" aria-label="anchor" href="#examples"></a>
-</h3>
-<p>Copy <code>inst/examples/dannheim</code> to a fresh working directory and run <code>Rscript --vanilla build.R</code>. Launch separately with <code>shiny::runApp("mental-health-app")</code>. The tiny CC-BY mental-health pool retains 12 exact benchmark member IDs and original signed Hedges g with CI-derived native SE. The source-reference REML/Hartung–Knapp model is checked against metafor; other models/diagnostics are exploratory. Read the example’s README/provenance before interpreting results. No benchmark corpus is deployed.</p>
-<p>The <a href="https://github.com/LukasWallrich/metaUI/tree/main/inst/examples/correlations" class="external-link">synthetic correlation example</a> demonstrates raw-r variance conversion and checks the fitted summary against an independent metafor reference.</p>
-</div>
-<div class="section level3">
-<h3 id="outlier-and-influence-diagnostics">Outlier and influence diagnostics<a class="anchor" aria-label="anchor" href="#outlier-and-influence-diagnostics"></a>
-</h3>
-<p><strong>Outlier diagnostics</strong> shows the effect distribution, flags observations more than 1.5 interquartile ranges beyond the quartiles, and reports heterogeneity. Leave-one-out results show what changes when you omit each study or, where mapped, each source. The app labels approximations and exact refits. When an approximate interval ends within a tenth of its width of no effect, the app checks it by refitting where possible. Visitors can start slower checks.</p>
-</div>
-<div class="section level3">
-<h3 id="fit-reuse-and-performance">Fit reuse and performance<a class="anchor" aria-label="anchor" href="#fit-reuse-and-performance"></a>
-</h3>
-<p>By default, the build saves results for the initial selection, including custom models. Set <code>options = list(opening_results = FALSE)</code> if each visitor should get a fresh fit, for example when a model uses random draws or external data. With <code>static_folder</code>, this also skips the Summary preview, so visitors wait for R to fit the models in their browser. For a separate <code><a href="reference/export_static.html">export_static()</a></code> call, use <code>precompute = FALSE</code> to skip the preview.</p>
-<p>With built-in models, each session caches up to three recent Summary selections and up to 16 MiB of moderator results. Sessions in the same R process can reuse built-in fits of the published data. Uploaded data stay in the visitor’s session. Custom models default to no session cache. Set <code>fit_cache_entries = 0</code> in <code>options</code> to disable fit caches independently of the saved opening results.</p>
-<p>Tabs render on demand. After a filter update outside Summary, the app draws the visible tab first and prepares Summary in the background. On native R hosts with at least two effective CPUs and about 2 GB of memory, built-in models can run in a separate R process. Smaller hosts and browser-based apps fit in the current process.</p>
-</div>
-<div class="section level3">
-<h3 id="downloads-uploads-and-selection-links">Downloads, uploads, and selection links<a class="anchor" aria-label="anchor" href="#downloads-uploads-and-selection-links"></a>
-</h3>
-<p>Use <strong>Copy link</strong> to share the applied selection on the published dataset. If the dataset has changed, review the notice and restored filters. A link cannot carry uploaded data. Share the full workbook in that case.</p>
-<p>Under <strong>Data &amp; code</strong>, visitors can download selected rows as CSV or Excel. The <strong>Full workbook</strong> also includes unselected rows, settings, and results. Follow its <code>instructions</code> sheet to edit and upload data. The app recalculates derived values. If a selection is empty, previous results stay labelled until the visitor applies a nonempty selection.</p>
-<p>Choose <strong>Workbook + code (.zip)</strong> to get the full workbook, R script and Quarto file for one selection. Unzip them together and run the script from that folder or render the Quarto file. This option requires the <code>zip</code> package when building and hosting the app. You can always download the files separately. Keep the full workbook from the same analysis with the code.</p>
-<p>The code reruns the applied selection and Summary models without metaUI and checks agreement. It records package versions and includes an optional <a href="https://CRAN.R-project.org/package=groundhog" class="external-link">groundhog</a> setup. Randomness, external data, and package versions can affect reproducibility. The code omits plots and diagnostic tabs.</p>
-</div>
-<div class="section level3">
-<h3 id="practical-equivalence-and-forest-exports">Practical equivalence and forest exports<a class="anchor" aria-label="anchor" href="#practical-equivalence-and-forest-exports"></a>
-</h3>
-<p>Summary includes an interval assessment for a visitor-chosen symmetric smallest effect size of interest, on the displayed SMD, r or ratio scale (for ratios, a bound x means 1/x to x). No bound is assumed. The strict containment criterion uses each model’s 90% interval (two one-sided tests at .05) without refitting; model assumptions and small-sample limitations are shown beside the assessment. Downloads record the bound and classification in an <code>equivalence</code> sheet, and uploading the workbook restores the bound, as selection links do.</p>
-<p>The <strong>Forest plot</strong> shows up to 50 studies per page. The PNG captures the current page. The A4 PDF and CSV include the full selection. PDF pages hold at most <code>max_forest_plot_rows</code> effects (default 60), with long studies continuing on the next page. The CSV includes fitting and display scales.</p>
-</div>
-<div class="section level3">
-<h3 id="alternative-effect-size-computations">Alternative effect-size computations<a class="anchor" aria-label="anchor" href="#alternative-effect-size-computations"></a>
-</h3>
-<p>Authors can supply up to five alternative computations in <code>prepare_data(alternatives = ...)</code>. Each named entry declares <code>es_field</code>, <code>variance</code> or <code>se</code>, <code>es_type</code>, optionally <code>variance_scale</code>, and a <code>justification</code>. <code>primary_label</code> names the original computation and <code>primary_justification</code> explains it. All alternatives use the same effects and fitting scale. Visitors apply a computation with Update results; the comparison tab fits the configured effect-level summary models (multilevel and RVE, or the random-effects model) for the same selection. The descriptive z filter and source p-values remain anchored to the primary computation.</p>
-</div>
-<div class="section level3">
-<h3 id="bayesian-analysis">Bayesian analysis<a class="anchor" aria-label="anchor" href="#bayesian-analysis"></a>
-</h3>
-<p>Enable study-level Bayesian analysis with <code>generate_shiny(..., bayesian = list(enabled = TRUE))</code>. The mean prior is flat; the heterogeneity prior is half-normal with scale 0.5 for SMD and log odds or risk ratios, or 0.25 for Fisher z and r, configurable with <code>tau_scale</code>. Central 95% credible intervals and posterior medians are reported, and the sensitivity tab compares half and double that prior scale. This uses aggregated studies and the declared within-study correlation (unweighted study averages by default, matching Borenstein et al., 2009). Configure <code>options = list(aggregation_method = ...)</code> with one of <code>"unweighted"</code>, <code>"gls"</code>, or <code>"first"</code> in <code><a href="reference/generate_shiny.html">generate_shiny()</a></code> or <code><a href="reference/build_app.html">build_app()</a></code> — this setting applies to all study-level models (bias analyses and the opt-in Bayesian model) as well as combined forest-plot rows, and the build records both the priors and the aggregation settings (and GLS diagnostics) in <code>validation.json</code>. The posterior is computed by numerical integration over the between-study SD on a 2,000-point grid; given that SD, the mean is exactly normal, so its posterior is a normal mixture. This needs no extra package and takes well under a second, even for 646 studies in the browser (webR). Across 412 simulated and two real datasets, its results were within 10<sup>-7</sup> posterior standard deviations of adaptive numerical integration for the mean and 2 × 10<sup>-4</sup> for heterogeneity quantiles (see <a href="https://github.com/LukasWallrich/metaUI/blob/main/validation/bayesian-grid.md" class="external-link">validation/bayesian-grid.md</a>). There is no study limit by default; authors can set one with <code>max_studies</code> (an integer of at least 2). See <a href="https://doi.org/10.1002/jrsm.1475" class="external-link">Röver et al.</a> for the prior rationale.</p>
-</div>
-<div class="section level3">
-<h3 id="study-details">Study details<a class="anchor" aria-label="anchor" href="#study-details"></a>
-</h3>
-<p>Visitors can open a row in the list of effect sizes to see the study’s reference and, where permitted, its abstract. Authors supply the details as a data frame in <code>generate_shiny(study_info = ...)</code> or a CSV path in the <code>study_info</code> field of the JSON file. Use one row per study and a <code>study</code> column matching the study IDs. To fill this from DOIs, call <code><a href="reference/fetch_study_metadata.html">fetch_study_metadata()</a></code> while authoring. It queries the free Crossref REST API once per DOI, asks OpenAlex for licences and abstracts that Crossref lacks, and can cache results in a CSV. The generated app stores the result and never contacts either service. Missing, malformed or unknown DOIs are listed and left without details; nothing is matched by title.</p>
-<div class="sourceCode" id="cb3"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">data</span> <span class="op">&lt;-</span> <span class="fu">metaUI</span><span class="fu">::</span><span class="fu"><a href="reference/prepare_data.html">prepare_data</a></span><span class="op">(</span><span class="st">"effects.csv"</span>, <span class="st">"study"</span>, <span class="st">"d"</span>, variance <span class="op">=</span> <span class="st">"vi"</span>, url <span class="op">=</span> <span class="st">"doi"</span>, direction <span class="op">=</span> <span class="st">"unspecified"</span><span class="op">)</span></span>
-<span><span class="va">info</span> <span class="op">&lt;-</span> <span class="fu">metaUI</span><span class="fu">::</span><span class="fu"><a href="reference/fetch_study_metadata.html">fetch_study_metadata</a></span><span class="op">(</span><span class="va">data</span>, cache <span class="op">=</span> <span class="st">"study-metadata.csv"</span><span class="op">)</span></span>
-<span><span class="fu">metaUI</span><span class="fu">::</span><span class="fu"><a href="reference/generate_shiny.html">generate_shiny</a></span><span class="op">(</span><span class="va">data</span>, <span class="st">"My meta-analysis"</span>, study_info <span class="op">=</span> <span class="va">info</span>,</span>
-<span>                      save_to_folder <span class="op">=</span> <span class="st">"my-app"</span>, launch_app <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span></code></pre></div>
-<p>In <code><a href="reference/build_app.html">build_app()</a></code>, <code>study_info</code> can instead run the lookup on the mapped <code>url</code> column while building and save the result for review:</p>
-<div class="sourceCode" id="cb4"><pre class="sourceCode json"><code class="sourceCode json"><span id="cb4-1"><a href="#cb4-1" tabindex="-1"></a><span class="st">"study_info"</span><span class="er">:</span> <span class="fu">{</span><span class="dt">"cache"</span><span class="fu">:</span> <span class="st">"study-metadata.csv"</span><span class="fu">,</span> <span class="dt">"abstracts"</span><span class="fu">:</span> <span class="st">"open_licence"</span><span class="fu">,</span> <span class="dt">"openalex"</span><span class="fu">:</span> <span class="kw">true</span><span class="fu">}</span></span></code></pre></div>
-<p>Only <code>cache</code> is required. DOIs already found in the cache are not queried again, so rebuilds (<code>metaUI::build_app("config.json", overwrite = TRUE)</code>) reuse the reviewed CSV.</p>
-<p>Set <code>METAUI_MAILTO</code> and, if available, <code>OPENALEX_API_KEY</code> in your R environment. Review the cached metadata and permissions before publication. By default metaUI includes abstracts with a recognised open licence and displays that licence. Use <code>abstracts = "none"</code> for references only, or <code>"exclude_nc"</code> to exclude non-commercial licences. See <code><a href="reference/fetch_study_metadata.html">?fetch_study_metadata</a></code> for all options.</p>
-<p>Visitors can copy a reference or download selected references as text, BibTeX, or Excel.</p>
-</div>
-<div class="section level3">
-<h3 id="author-design-settings">Author design settings<a class="anchor" aria-label="anchor" href="#author-design-settings"></a>
-</h3>
-<p>Run <code><a href="reference/design_app.html">metaUI::design_app()</a></code> to choose colours, font stacks, text size, spacing and panel corners. The helper previews an illustrative analysis and provides R and JSON downloads. Low-contrast choices keep the previous valid preview and disable export until corrected.</p>
-<p>Copy its R settings, then pass the resulting list to app creation:</p>
-<div class="sourceCode" id="cb5"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">design</span> <span class="op">&lt;-</span> <span class="fu">metaUI</span><span class="fu">::</span><span class="fu"><a href="reference/app_design.html">app_design</a></span><span class="op">(</span>accent <span class="op">=</span> <span class="st">"#69429A"</span>, font <span class="op">=</span> <span class="st">"georgia"</span>,</span>
-<span>                            spacing <span class="op">=</span> <span class="st">"compact"</span>, radius <span class="op">=</span> <span class="fl">4</span><span class="op">)</span></span>
-<span><span class="fu">metaUI</span><span class="fu">::</span><span class="fu"><a href="reference/generate_shiny.html">generate_shiny</a></span><span class="op">(</span><span class="va">app_data</span>, <span class="st">"My meta-analysis"</span>, design <span class="op">=</span> <span class="va">design</span>,</span>
-<span>                      save_to_folder <span class="op">=</span> <span class="st">"my-app"</span>, launch_app <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span></code></pre></div>
-<p>For <code><a href="reference/build_app.html">build_app()</a></code>, put the exported JSON object in the <code>design</code> field. <code>design.json</code> records your choices. To restyle the app, rebuild it with new settings or edit <code>www/app-design.css</code>. The app bundles Source Sans and Source Serif. Other fonts depend on visitors’ devices.</p>
-</div>
+<p>Two complete examples are bundled: <a href="https://github.com/LukasWallrich/metaUI/tree/main/inst/examples/dannheim" class="external-link">mental health</a> and <a href="https://github.com/LukasWallrich/metaUI/tree/main/inst/examples/correlations" class="external-link">correlations</a>.</p>
 </div>
 <div class="section level2">
-<h2 id="publishing-the-app">Publishing the app<a class="anchor" aria-label="anchor" href="#publishing-the-app"></a>
+<h2 id="credits">Credits<a class="anchor" aria-label="anchor" href="#credits"></a>
 </h2>
-<p><strong>Check every column before sharing.</strong> The full workbook includes unmapped columns too. Remove private material before calling <code><a href="reference/prepare_data.html">prepare_data()</a></code>. Review <code>validation.json</code>, check the default results against your analysis, and test a filtered selection. Deploy the generated app folder to a Shiny host with its dependencies. The host does not need metaUI. Check any extra packages your own model code uses.</p>
-<div class="section level3">
-<h3 id="publishing-without-a-server-experimental">Publishing without a server (experimental)<a class="anchor" aria-label="anchor" href="#publishing-without-a-server-experimental"></a>
-</h3>
-<p>With <code>shinylive</code> installed, run <code>metaUI::export_static(app_folder, "my-site")</code>. This copies the app and bundles R for the browser. Serve the site over HTTPS or preview on localhost. Visitors receive the app code and data, and controls become interactive once R has loaded. The default app needs only files from the site. Custom models and external links may need other network access.</p>
-<p>To build both folders at once, pass <code>static_folder = "my-site"</code> to <code><a href="reference/generate_shiny.html">generate_shiny()</a></code>. To customise the site, edit <code>www/metaui.css</code> or <code>www/metaui.js</code> in the app folder and run <code><a href="reference/export_static.html">export_static()</a></code> again. Rebuilding the app with <code>generate_shiny(overwrite = TRUE)</code> replaces those edits. Re-exporting with <code>export_static(overwrite = TRUE)</code> <strong>replaces the entire static destination</strong>, including unrelated files.</p>
-</div>
-</div>
-<div class="section level2">
-<h2 id="not-included-and-why">Not included, and why<a class="anchor" aria-label="anchor" href="#not-included-and-why"></a>
-</h2>
-<p>Some analyses are left out on purpose. Suggestions and arguments are welcome as <a href="https://github.com/LukasWallrich/metaUI/issues" class="external-link">issues</a>.</p>
-<ul>
-<li>
-<strong>Meta-regression with several moderators.</strong> Moderation takes one moderator at a time. With sparse categories and correlated moderators, a visitor-built model with several of them invites searching for a significant combination, and fair use would need model-building controls and warnings beyond the scope of an exploration app.</li>
-<li>
-<strong>Cumulative meta-analysis.</strong> Showing how the estimate changed as studies accumulated mainly serves the history of a literature rather than visitors’ questions about subsets of it.</li>
-</ul>
-</div>
-<div class="section level2">
-<h2 id="sources">Sources<a class="anchor" aria-label="anchor" href="#sources"></a>
-</h2>
-<p>Much of the package code was based on two previous interactive meta-analyses apps:</p>
-<ul>
-<li>Röseler, L., Körner, R., &amp; Schütz, A. (2021). Dynamic Meta-Analysis. Retrieved from <a href="https://osf.io/ns65r/" class="external-link uri">https://osf.io/ns65r/</a>, Shiny app accessible <a href="https://metaanalyses.shinyapps.io/bodypositions/" class="external-link">here</a>
-</li>
-<li>Röseler, L., Weber, L., Helgerth, K. A. C., Stich, E., Günther, M., Tegethoff, P., Wagner, F. S., Ambrus, E., Antunovic, M., Barrera, F., Halali, E., Ioannidis, K., McKay, R., Milstein, N., Molden, D. C., Papenmeier, F., Rinn, R., Schreiter, M. L., Zimdahl, M., Allen, E., Bahník, S., Baumeister, R. F., Bermeitinger, C., Bickenbach, S. L. C., Blank, P. A., Blower, F. B. N., Bögler, H. L., Boo, F. L., Boruchowicz, C., Bühler, R. L., Burgmer, P., Cheek, N., N., Dohle, S., Dorsch, L., Dück, M. S., Fels, S.-A., Fischer, A. L., Frech, M.-L., Freira, L., Friedinger, K., Genschow, O., Harris, A., Hartig, B., Häusser, J. A., Hedgebeth, M., Henkel, M., Horvath, D., Hügel, J. C., Igna, E. L. E., Imhoff, R., Intelmann, P., Karg, A. H., Klamar, A., Klein, C., Klusmann, B., Knappe, E., Köppel, L.-M., Koßmann, L., Kraft, P., Kroworsch, M. K., Krueger, S. M., Kühling, S., Lagator, S., Lammers, J., Loschelder, D. D., Navajas, J., Norem, J., K., Novak, J. Onuki, Y., Page, E., Panse, F., Pavlovic, Z., Pearton, J., Rebholz, T. R., Rodgers, S., Röseler, J. J., Rostekova, A., Roßmaier, K. V., Sartorio, M., Scheelje, L., Schindler, S., Schreiner, N. B., Seida, C., Shanks, D. R., Siems, M.-C., Stitz, M., Starkulla, M., Stäglich, M., Thies, K., Thum, E., Undorf, M., Unger, B. D., Urlichich, D., Vadillo, M. A., Wackershauser-Sablotny, V., Wessel, I., Wolf, H., Zhou, A., &amp; Schütz, A. (2022). OpAQ: Open Anchoring Quest, Version 1.1.48.95. <a href="https://dx.doi.org/10.17605/OSF.IO/YGNVB" class="external-link uri">https://dx.doi.org/10.17605/OSF.IO/YGNVB</a>, Shiny app accessible <a href="https://metaanalyses.shinyapps.io/OpAQ/" class="external-link">here</a>
-</li>
-</ul>
-<p>The introductory sample is the CC-BY-4.0 mental-health pool from Dannheim et al. (2025), <a href="https://doi.org/10.5271/sjweh.4219" class="external-link">doi:10.5271/sjweh.4219</a>. Its 12 signed Hedges-g effects, CI-derived SEs, membership and changes are attributed in <code>inst/examples/dannheim</code>. Existing Aksayli/Coles data retain their verified source licences and attribution in <code>inst/COPYRIGHTS</code>.</p>
-<p><a href="https://github.com/LukasWallrich/metaUI/blob/main/validation/licensing-audit.md" class="external-link">Licence audit</a> records the sources and licences of bundled code and data.</p>
-</div>
-<div class="section level2">
-<h2 id="related-projects">Related projects<a class="anchor" aria-label="anchor" href="#related-projects"></a>
-</h2>
-<ul>
-<li>Allbritton et al.’s <a href="https://dallbrit.shinyapps.io/Meta_regression_app/" class="external-link">A General Tool for Living Meta-Analysis</a> (<a href="https://github.com/davidallbritton/living-meta-analysis-app" class="external-link">source</a>, <a href="https://doi.org/10.5281/zenodo.21938551" class="external-link">doi:10.5281/zenodo.21938551</a>) is the closest related tool. Analysts upload their data or use curated files, select studies by criteria generated from the data’s columns, and fit frequentist and Bayesian models; release 1.5.1 adds multilevel models and meta-regression. The app downloads R code that reproduces the displayed analyses, and a copy with a saved selection file reopens with, for example, an article’s selections. Its model menu and interface are those of the shared app, whereas metaUI generates a separate app whose models and explanations each author edits. The tool is described in:</li>
-</ul>
-<p>Allbritton, D., Gómez, P., Angele, B., Vasilev, M., &amp; Perea, M. (2024). Breathing Life Into Meta-Analytic Methods. <em>Journal of Cognition</em>, 7(1), 61. <a href="https://doi.org/10.5334/joc.389" class="external-link">doi:10.5334/joc.389</a></p>
-<p>Other related tools include <a href="https://www.metapsy.org/" class="external-link">Metapsy</a> (analysis workflow inspiration), the <a href="https://cooperationdatabank.org/" class="external-link">Cooperation Databank</a> (dataset exploration), <a href="https://cama.psychopen.eu/" class="external-link">PsychOpen CAMA</a> (cumulative meta-analysis), and the <a href="https://vinzentwolf.shinyapps.io/taVNSHRVmeta/" class="external-link">taVNS HRV app</a> (a Bayesian living meta-analysis). These are references, not endorsements or sources of bundled code.</p>
-<p>Compared with these projects, metaUI’s intended contribution is an author-owned app with editable R source.</p>
+<p>metaUI builds on two interactive meta-analysis apps by Röseler and colleagues: <a href="https://metaanalyses.shinyapps.io/bodypositions/" class="external-link">Dynamic Meta-Analysis</a> and <a href="https://metaanalyses.shinyapps.io/OpAQ/" class="external-link">OpAQ</a>. See the <a href="https://lukaswallrich.github.io/metaUI/articles/background.html#sources">full references</a> and the <a href="https://github.com/LukasWallrich/metaUI/blob/main/validation/licensing-audit.md" class="external-link">licence audit</a>.</p>
+<p>Questions and suggestions are welcome as <a href="https://github.com/LukasWallrich/metaUI/issues" class="external-link">issues</a>.</p>
 </div>
 </div>
   </main><aside class="col-md-3"><div class="links">

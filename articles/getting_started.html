@@ -14,7 +14,8 @@
 <link href="../deps/bootstrap-5.3.8/bootstrap.min.css" rel="stylesheet">
 <script src="../deps/bootstrap-5.3.8/bootstrap.bundle.min.js"></script><link href="../deps/font-awesome-6.5.2/css/all.min.css" rel="stylesheet">
 <link href="../deps/font-awesome-6.5.2/css/v4-shims.min.css" rel="stylesheet">
-<script src="../deps/headroom-0.11.0/headroom.min.js"></script><script src="../deps/headroom-0.11.0/jQuery.headroom.min.js"></script><script src="../deps/bootstrap-toc-1.0.1/bootstrap-toc.min.js"></script><script src="../deps/clipboard.js-2.0.11/clipboard.min.js"></script><script src="../deps/search-1.0.0/autocomplete.jquery.min.js"></script><script src="../deps/search-1.0.0/fuse.min.js"></script><script src="../deps/search-1.0.0/mark.min.js"></script><!-- pkgdown --><script src="../pkgdown.js"></script><meta property="og:title" content="Getting started">
+<script src="../deps/headroom-0.11.0/headroom.min.js"></script><script src="../deps/headroom-0.11.0/jQuery.headroom.min.js"></script><script src="../deps/bootstrap-toc-1.0.1/bootstrap-toc.min.js"></script><script src="../deps/clipboard.js-2.0.11/clipboard.min.js"></script><script src="../deps/search-1.0.0/autocomplete.jquery.min.js"></script><script src="../deps/search-1.0.0/fuse.min.js"></script><script src="../deps/search-1.0.0/mark.min.js"></script><!-- pkgdown --><script src="../pkgdown.js"></script><link href="../extra.css" rel="stylesheet">
+<meta property="og:title" content="Getting started">
 </head>
 <body>
     <a href="#main" class="visually-hidden-focusable">Skip to contents</a>
@@ -38,9 +39,18 @@
 <li class="active nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-articles" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Articles</button>
   <ul class="dropdown-menu" aria-labelledby="dropdown-articles">
-<li><a class="dropdown-item" href="../articles/customise_models.html">Customising the models to compare</a></li>
-    <li><a class="dropdown-item" href="../articles/getting_started.html">Getting started</a></li>
+<li><a class="dropdown-item" href="../articles/getting_started.html">Getting started</a></li>
+    <li><a class="dropdown-item" href="../articles/customise_models.html">Customising the models to compare</a></li>
+    <li><a class="dropdown-item" href="../articles/effect_size_types.html">Correlations, odds ratios and risk ratios</a></li>
+    <li><a class="dropdown-item" href="../articles/optional_features.html">Optional features</a></li>
+    <li><hr class="dropdown-divider"></li>
+    <li><h6 class="dropdown-header" data-toc-skip>Use and share it</h6></li>
     <li><a class="dropdown-item" href="../articles/live_demo.html">Live demo</a></li>
+    <li><a class="dropdown-item" href="../articles/app_walkthrough.html">App walkthrough</a></li>
+    <li><a class="dropdown-item" href="../articles/publishing.html">Publishing your app</a></li>
+    <li><hr class="dropdown-divider"></li>
+    <li><h6 class="dropdown-header" data-toc-skip>About metaUI</h6></li>
+    <li><a class="dropdown-item" href="../articles/background.html">Background and related projects</a></li>
   </ul>
 </li>
 <li class="nav-item"><a class="nav-link" href="../news/index.html">Changelog</a></li>
@@ -71,18 +81,16 @@
 
     
     
-<p>Build a Shiny app from the 12 mental-health effects bundled with
-metaUI. The example runs locally. To follow it with your own data,
-replace the input file and the column names in
-<code><a href="../reference/prepare_data.html">prepare_data()</a></code>.</p>
+<p>In this guide you turn 12 effects bundled with metaUI into an app
+like this one:</p>
+<p><img src="../reference/figures/guide-summary.png" class="r-plt" alt="The finished app: an introduction under the title, the primary estimate as a headline, and four models compared in a table and on a shared axis" width="100%"></p>
+<p>To use your own data, change the input file and the column names in
+step 1.</p>
 <div class="section level2">
-<h2 id="prepare-the-data">Prepare the data<a class="anchor" aria-label="anchor" href="#prepare-the-data"></a>
+<h2 id="prepare-the-data">1. Prepare the data<a class="anchor" aria-label="anchor" href="#prepare-the-data"></a>
 </h2>
-<p>Use one row per effect. Give effects from the same sample the same
-study ID. Supply the effect size and either its sampling variance or
-standard error. The app can also use sample sizes, reported <em>p</em>
-values, and moderators. The p-curve estimate of a standardised mean
-difference needs sample sizes.</p>
+<p>You need one row per effect, with the effect size and its variance or
+standard error.</p>
 <div class="sourceCode" id="cb1"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://lukaswallrich.github.io/metaUI/">metaUI</a></span><span class="op">)</span></span>
 <span><span class="va">csv</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/system.file.html" class="external-link">system.file</a></span><span class="op">(</span><span class="st">"examples"</span>, <span class="st">"dannheim"</span>, <span class="st">"mental-health.csv"</span>, package <span class="op">=</span> <span class="st">"metaUI"</span><span class="op">)</span></span>
@@ -92,75 +100,96 @@ difference needs sample sizes.</p>
 <span><span class="co">#&gt; 1               Igu, 2023 -1.45 0.2551067</span></span>
 <span><span class="co">#&gt; 2            Shonin, 2014 -1.09 0.1760236</span></span>
 <span><span class="co">#&gt; 3 Zolnierczyk-Zreda, 2016 -0.91 0.1734726</span></span></code></pre></div>
-<p>These 12 mental-health effects come from Dannheim et al. (2025), <a href="https://doi.org/10.5271/sjweh.4219" class="external-link">doi:10.5271/sjweh.4219</a>,
-licensed CC-BY-4.0. Each row is the authors’ composite for a distinct
-study. The original signed Hedges g is retained; negative means
-improvement. The normal 95% CI-width rule provides <code>se_g</code>,
-and variance is its square. Rounded inputs reproduce the published
-REML/Hartung–Knapp result approximately. Read the packaged example’s
-README and provenance before interpretation; no sample counts or
-p-values are inferred. The default metaUI model rows are explorations
-with different methods; pass the example’s <code>models.R</code> to
-<code>generate_shiny(models = ...)</code> to include its
-source-reference row.</p>
-<p>Map the effect, uncertainty and study/effect identifiers explicitly.
-Direction is unspecified because a negative improvement convention does
-not itself declare a one-sided selection-model hypothesis. For your own
-data, map documented moderators via <code>filters</code>: numeric
-columns become range filters, and text, logical or factor columns become
-categories.</p>
+<p>Keep only the columns you want to share, because visitors can
+download all of them. Then tell metaUI which column is which:</p>
 <div class="sourceCode" id="cb2"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">app_data</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/prepare_data.html">prepare_data</a></span><span class="op">(</span><span class="va">raw</span>,</span>
-<span>  study_label <span class="op">=</span> <span class="st">"study"</span>, es_label <span class="op">=</span> <span class="st">"study"</span>, es_id <span class="op">=</span> <span class="st">"row_uid"</span>,</span>
-<span>  es_field <span class="op">=</span> <span class="st">"g"</span>, se <span class="op">=</span> <span class="st">"se_g"</span>, es_type <span class="op">=</span> <span class="st">"SMD"</span>,</span>
-<span>  direction <span class="op">=</span> <span class="st">"unspecified"</span><span class="op">)</span></span></code></pre></div>
+<code class="sourceCode R"><span><span class="va">shared</span> <span class="op">&lt;-</span> <span class="va">raw</span><span class="op">[</span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"row_uid"</span>, <span class="st">"study"</span>, <span class="st">"g"</span>, <span class="st">"se_g"</span><span class="op">)</span><span class="op">]</span></span>
+<span></span>
+<span><span class="va">app_data</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/prepare_data.html">prepare_data</a></span><span class="op">(</span></span>
+<span>  <span class="va">shared</span>,</span>
+<span>  study_label <span class="op">=</span> <span class="st">"study"</span>,</span>
+<span>  es_label <span class="op">=</span> <span class="st">"study"</span>,</span>
+<span>  es_id <span class="op">=</span> <span class="st">"row_uid"</span>,</span>
+<span>  es_field <span class="op">=</span> <span class="st">"g"</span>,</span>
+<span>  se <span class="op">=</span> <span class="st">"se_g"</span>,</span>
+<span>  es_type <span class="op">=</span> <span class="st">"SMD"</span>,</span>
+<span>  direction <span class="op">=</span> <span class="st">"unspecified"</span></span>
+<span><span class="op">)</span></span></code></pre></div>
+<p>For your own data (keep any extra columns you map in
+<code>shared</code>):</p>
+<ul>
+<li>
+<strong>Several effects per sample?</strong> Give them the same
+study ID, and in step 2 set
+<code>primary_model = "Random-Effects Multilevel Model"</code>. The
+example’s <code>"Random-Effects Model"</code> only works with one effect
+per study.</li>
+<li>
+<strong>Moderators?</strong> Add
+<code>filters = c(Country = "country", Year = "year")</code>. Numeric
+columns become range sliders; text, logical and factor columns become
+categories.</li>
+<li>
+<strong>Sample sizes, <em>p</em> values or DOIs?</strong> Map them
+with <code>sample_size</code>, <code>pvalue</code> and
+<code>url</code>.</li>
+<li>
+<strong>A directional hypothesis?</strong> Set
+<code>direction</code> to <code>"positive"</code> or
+<code>"negative"</code>. With <code>"unspecified"</code>, the app omits
+p-curve, p-uniform* and the selection model, and PET is two-sided.</li>
+<li>
+<strong>Correlations, odds ratios or risk ratios?</strong> See <a href="effect_size_types.html">Correlations, odds ratios and risk
+ratios</a>.</li>
+</ul>
 </div>
 <div class="section level2">
-<h2 id="build-and-run-the-app">Build and run the app<a class="anchor" aria-label="anchor" href="#build-and-run-the-app"></a>
+<h2 id="build-and-preview-the-app">2. Build and preview the app<a class="anchor" aria-label="anchor" href="#build-and-preview-the-app"></a>
 </h2>
-<p>Save the app in a new folder. The build prints a checklist. In the
-preview, the same notes appear beside the parts of the app they refer
-to.</p>
 <div class="sourceCode" id="cb3"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">app_folder</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/generate_shiny.html">generate_shiny</a></span><span class="op">(</span></span>
 <span>  <span class="va">app_data</span>,</span>
 <span>  dataset_name <span class="op">=</span> <span class="st">"Dannheim et al. (2025) - Mental health"</span>,</span>
 <span>  eff_size_type_label <span class="op">=</span> <span class="st">"Hedges g (negative = improvement)"</span>,</span>
-<span>  save_to_folder <span class="op">=</span> <span class="st">"my_app_folder"</span>,</span>
+<span>  primary_model <span class="op">=</span> <span class="st">"Random-Effects Model"</span>,  <span class="co"># your main analysis, shown first</span></span>
+<span>  options <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span></span>
+<span>    intro <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/paste.html" class="external-link">paste</a></span><span class="op">(</span><span class="st">"How well do stress management interventions aimed at leaders"</span>,</span>
+<span>                  <span class="st">"improve mental health? Negative values mean improvement."</span><span class="op">)</span></span>
+<span>  <span class="op">)</span>,</span>
+<span>  contact <span class="op">=</span> <span class="st">"you@example.org"</span>,</span>
+<span>  save_to_folder <span class="op">=</span> <span class="st">"my-app"</span>,</span>
 <span>  citation <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/paste.html" class="external-link">paste</a></span><span class="op">(</span><span class="st">"Dannheim et al. (2025). doi:10.5271/sjweh.4219."</span>,</span>
 <span>                   <span class="st">"CC-BY-4.0. Reanalysis, not author endorsement."</span><span class="op">)</span></span>
 <span><span class="op">)</span></span>
+<span></span>
 <span><span class="fu"><a href="../reference/preview_app.html">preview_app</a></span><span class="op">(</span><span class="va">app_folder</span><span class="op">)</span></span></code></pre></div>
-<p>Press <strong>Stop</strong> in RStudio or Escape to return to the
-console. <code>shiny::runApp(app_folder)</code> shows the visitor view.
-To try an app without saving a folder, omit <code>save_to_folder</code>
-and print the returned app.</p>
-<p>After changing data or options, run the build again. If you edited
-generated files, metaUI names them and stops. Choose another folder to
-keep both versions, or use <code>overwrite = TRUE</code> to replace
-those edits.</p>
-<p>If one model is your primary analysis, name it with
-<code>primary_model</code>, using the model’s <code>name</code> exactly
-as given in its <code><a href="../reference/metaui_model.html">metaui_model()</a></code> call or in
-<code>models.R</code> (for example
-<code>primary_model = "Random-Effects Model"</code> for datasets with
-one effect per study like this one, or
-<code>primary_model = "Random-Effects Multilevel Model"</code> when
-studies contribute multiple effects). The app shows that model first and
-labels the other rows as explorations. If it cannot be estimated for a
-visitor’s selection, the app says why and does not substitute another
-model. Without <code>primary_model</code>, the app states that it does
-not choose between estimators. The declaration is stored in the
-generated <code>labels_and_options.R</code> and in
-<code>validation.json</code>.</p>
-<div class="section level3">
-<h3 id="edit-the-generated-files">Edit the generated files<a class="anchor" aria-label="anchor" href="#edit-the-generated-files"></a>
-</h3>
+<p>To link to your data and materials, add <code>osf_link</code>.
+<code><a href="../reference/generate_shiny.html">?generate_shiny</a></code> describes every argument.</p>
+<p>The preview marks what to check before publishing in purple. Visitors
+never see these notes. Here, the unspecified direction is deliberate and
+<code>row_uid</code> is safe to share.</p>
+<p><img src="../reference/figures/guide-preview.png" class="r-plt" alt="The author preview: the same app with a purple note above the tabs that opens a list of two points to check before publishing" width="100%"></p>
+<p>Press <strong>Stop</strong> in RStudio, or Escape, to return to the
+console. To see the app as visitors do, run
+<code>shiny::runApp(app_folder)</code>.</p>
+</div>
+<div class="section level2">
+<h2 id="choose-your-main-analysis">3. Choose your main analysis<a class="anchor" aria-label="anchor" href="#choose-your-main-analysis"></a>
+</h2>
+<p>The app leads with the model named in <code>primary_model</code> and
+labels the rest as explorations. Use the name exactly as it appears in
+<code>models.R</code>. Without <code>primary_model</code>, no model is
+marked as your main analysis.</p>
+<p>If the model cannot be estimated for a selection, the app says why
+and does not substitute another. To add or change models, see <a href="customise_models.html">Customising the models to compare</a>.</p>
+</div>
+<div class="section level2">
+<h2 id="edit-the-app">4. Edit the app<a class="anchor" aria-label="anchor" href="#edit-the-app"></a>
+</h2>
+<p>After changing data or settings, run <code><a href="../reference/generate_shiny.html">generate_shiny()</a></code>
+again. For anything else, edit the files in the app folder and restart
+the app:</p>
 <table class="table">
-<colgroup>
-<col width="50%">
-<col width="50%">
-</colgroup>
 <thead><tr class="header">
 <th>File</th>
 <th>Edit here to change</th>
@@ -168,148 +197,74 @@ generated <code>labels_and_options.R</code> and in
 <tbody>
 <tr class="odd">
 <td><code>models.R</code></td>
-<td>Summary models and their helper functions (see
-<code><a href="../articles/customise_models.html">vignette("customise_models")</a></code>)</td>
+<td>Summary models and their helper functions</td>
 </tr>
 <tr class="even">
 <td><code>labels_and_options.R</code></td>
-<td>Welcome message, headings, and plot colours</td>
+<td>Welcome message, headings and plot colours</td>
 </tr>
 <tr class="odd">
 <td><code>ui.R</code></td>
-<td>Layout, tabs, and About content</td>
+<td>Layout, filters, tabs and About content</td>
 </tr>
 <tr class="even">
 <td><code>server.R</code></td>
-<td>Responses to inputs, calculations, and downloads</td>
+<td>How selections update results, plots and downloads</td>
+</tr>
+<tr class="odd">
+<td><code>global.R</code></td>
+<td>Startup checks, data loading and shared caches</td>
 </tr>
 </tbody>
 </table>
-<p>Set <code>aggregation_method</code> in the <code>options</code>
-argument to <code><a href="../reference/generate_shiny.html">generate_shiny()</a></code> and rebuild to change how the
-app combines effects within a study. This keeps the analysis and
-<code>validation.json</code> in sync.</p>
-<p>Restart the app after editing. In <code>server.R</code>,
-<code>df_reactive()</code> follows the current controls and
-<code>df_filtered()</code> holds the selection last applied with
-<strong>Update results</strong>. Use the latter for outputs that should
-agree with the displayed estimates.</p>
-</div>
-</div>
-<div class="section level2">
-<h2 id="other-effect-size-types">Other effect-size types<a class="anchor" aria-label="anchor" href="#other-effect-size-types"></a>
-</h2>
-<p>For correlations, the variances must be on the scale of the effects:
-<code>COR</code> takes raw r with r-scale variances and transforms them
-once to Fisher’s z; <code>ZCOR</code> takes Fisher z with z-scale
-variances and uses them directly. When <code>sample_size</code> is
-mapped, <code><a href="../reference/prepare_data.html">prepare_data()</a></code> checks the variances against (1 -
-r²)²/(N - 1) for r and 1/(N - 3) for z, and warns if they look like the
-other scale or if too few rows have N to check. If the variances are
-right as they are (for example, corrected for attenuation), confirm the
-scale with <code>variance_scale = "r"</code> (or <code>"z"</code>).
-Summary estimates back-transform to r, while diagnostics retain the
-fitting scale. Correlations of exactly -1 or 1 have no Fisher z, so
-<code><a href="../reference/prepare_data.html">prepare_data()</a></code> drops them and says so;
-<code>fitting_scale = "r"</code> keeps them (given a positive variance)
-and fits the main and moderator models to r as supplied. The
-publication-bias analyses (trim-and-fill, PET-PEESE, p-uniform*,
-selection models, the funnel plot, Egger’s test, p-curve and z-curve)
-still use Fisher z, without those correlations, and the app labels them
-as such. If a normal Wald approximation is scientifically appropriate,
-its two-sided p-value is <code>2 * pnorm(-abs(effect / se))</code>; this
-is an approximation with declared assumptions, not a recovered source
-study p-value.</p>
-<p>Binary outcomes can be analysed as odds ratios
-(<code>es_type = "OR"</code>) or risk ratios
-(<code>es_type = "RR"</code>). Supply log ratios and their log-scale
-variances, as <code><a href="https://wviechtb.github.io/metafor/reference/escalc.html" class="external-link">metafor::escalc()</a></code> returns them, or the 2x2
-counts:</p>
-<div class="sourceCode" id="cb4"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="co"># Two authors each report two independent trials, so author and year label each trial.</span></span>
-<span><span class="va">bcg</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/transform.html" class="external-link">transform</a></span><span class="op">(</span><span class="fu">metadat</span><span class="fu">::</span><span class="va"><a href="https://wviechtb.github.io/metadat/reference/dat.bcg.html" class="external-link">dat.bcg</a></span>, study <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/paste.html" class="external-link">paste0</a></span><span class="op">(</span><span class="va">author</span>, <span class="st">" ("</span>, <span class="va">year</span>, <span class="st">")"</span><span class="op">)</span><span class="op">)</span></span>
-<span><span class="va">bcg</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/prepare_data.html">prepare_data</a></span><span class="op">(</span><span class="va">bcg</span>, <span class="st">"study"</span>, es_type <span class="op">=</span> <span class="st">"RR"</span>, direction <span class="op">=</span> <span class="st">"negative"</span>,</span>
-<span>  counts <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span>ai <span class="op">=</span> <span class="st">"tpos"</span>, bi <span class="op">=</span> <span class="st">"tneg"</span>, ci <span class="op">=</span> <span class="st">"cpos"</span>, di <span class="op">=</span> <span class="st">"cneg"</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
-<p>Counts are converted with <code><a href="https://wviechtb.github.io/metafor/reference/escalc.html" class="external-link">metafor::escalc()</a></code> and its
-defaults, which add 0.5 to every cell of a table with a zero cell.
-Double-zero tables (no events, or only events, in both groups) are left
-out by default, following the Cochrane Handbook, because they carry
-almost no information about the ratio; <code>double_zero = "keep"</code>
-keeps them with the 0.5 correction, as metafor does. N is the total of
-the counts unless <code>sample_size</code> is given, in which case rows
-whose N differs from that total are named in a warning. Models are
-fitted to the log ratios; the app shows estimates and intervals as
-ratios, with 1 as no effect, on log axes. Moderator slopes,
-heterogeneity variances and Egger’s test stay on the log scale. The
-equivalence bound is a ratio <em>x</em>, assessed against 1/<em>x</em>
-and <em>x</em>. P-curve effect estimation remains limited to
-standardized mean differences.</p>
+<p>In <code>server.R</code>, <code>df_filtered()</code> is the selection
+last applied with <strong>Update results</strong>; use it for outputs
+that should match the displayed estimates. <code>df_reactive()</code>
+follows the current controls.</p>
+<blockquote>
+<p><strong>Warning: <code>overwrite = TRUE</code> discards your
+edits.</strong> Without it, a rebuild stops and names the files you
+edited. Use a new folder to keep both versions.</p>
+</blockquote>
 </div>
 <div class="section level2">
-<h2 id="further-authoring-options">Further authoring options<a class="anchor" aria-label="anchor" href="#further-authoring-options"></a>
+<h2 id="share-it">5. Share it<a class="anchor" aria-label="anchor" href="#share-it"></a>
 </h2>
-<p>metaUI supports several optional features that can be passed to
-<code><a href="../reference/generate_shiny.html">generate_shiny()</a></code> or configured headlessly from JSON with
-<code><a href="../reference/build_app.html">build_app()</a></code>:</p>
+<blockquote>
+<p><strong>Warning: visitors can download every column in your
+data</strong>, even columns you did not map. Remove private columns from
+the source data and rebuild before publishing.</p>
+</blockquote>
+<p>You can deploy the app folder to a Shiny server or export it as a
+static website. <a href="publishing.html">Publishing your app</a> covers
+both, with a short checklist.</p>
+</div>
+<div class="section level2">
+<h2 id="where-next">Where next<a class="anchor" aria-label="anchor" href="#where-next"></a>
+</h2>
 <ul>
+<li><a href="customise_models.html">Customising the models to
+compare</a></li>
 <li>
-<strong>Appearance (<code><a href="../reference/design_app.html">design_app()</a></code>,
-<code><a href="../reference/app_design.html">app_design()</a></code>):</strong> Run <code><a href="../reference/design_app.html">design_app()</a></code>
-locally to pick contrast-checked colours, fonts, spacing and corner
-radii, then pass the resulting <code><a href="../reference/app_design.html">app_design()</a></code> list via
-<code>generate_shiny(..., design = design)</code>.</li>
+<a href="optional_features.html">Optional features</a>: study
+references, design, a Bayesian model</li>
 <li>
-<strong>Study details
-(<code><a href="../reference/fetch_study_metadata.html">fetch_study_metadata()</a></code>):</strong> When
-<code>prepare_data(..., url = ...)</code> maps a DOI column, run
-<code>info &lt;- fetch_study_metadata(app_data, cache = "study-metadata.csv")</code>
-while authoring and pass <code>study_info = info</code> to
-<code><a href="../reference/generate_shiny.html">generate_shiny()</a></code>. Visitors can then expand study rows for
-APA references, DOI links and openly licensed abstracts, and download
-references as text, BibTeX or Excel.</li>
-<li>
-<strong>Bayesian analysis and alternative computations:</strong>
-Pass <code>bayesian = list(enabled = TRUE)</code> to
-<code><a href="../reference/generate_shiny.html">generate_shiny()</a></code> to add a study-level Bayesian
-normal-normal model (computed via grid quadrature, with prior
-sensitivity), or supply up to five alternative effect-size computations
-via <code>prepare_data(..., alternatives = ...)</code>.</li>
-<li>
-<strong>Reproducing results.</strong> Under <strong>Data &amp;
-code</strong>, download <strong>Workbook + code (.zip)</strong> and
-extract all three files together. Run the R script from that folder or
-render the Quarto file to reproduce the selected Summary results. If the
-optional <code>zip</code> package is unavailable, download the full
-workbook and code separately before changing the selection.</li>
+<a href="app_walkthrough.html">App walkthrough</a>: each tab and
+what visitors can do there</li>
 </ul>
 </div>
 <div class="section level2">
-<h2 id="share-the-app">Share the app<a class="anchor" aria-label="anchor" href="#share-the-app"></a>
+<h2 id="about-the-example-data">About the example data<a class="anchor" aria-label="anchor" href="#about-the-example-data"></a>
 </h2>
-<p>Review <code>validation.json</code> and download the full workbook
-before publishing. Remove any private columns from the source data and
-rebuild. Visitors can download unmapped columns even if they do not
-appear in the app.</p>
-<p>For a Shiny server, deploy the entire app folder. Check
-<code>dependencies.csv</code> and any packages you use in custom models.
-For <a href="https://docs.posit.co/connect-cloud/" class="external-link">Posit Connect
-Cloud</a>, follow the host’s publishing instructions. The app runs
-without metaUI.</p>
-<div class="section level3">
-<h3 id="static-website-experimental">Static website (experimental)<a class="anchor" aria-label="anchor" href="#static-website-experimental"></a>
-</h3>
-<p>With the suggested <code>shinylive</code> package installed, you can
-export the saved app to a separate folder. R runs in the visitor’s
-browser. The initial Summary is visible while R loads if you keep the
-default <code>precompute = TRUE</code>.</p>
-<div class="sourceCode" id="cb5"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="fu"><a href="../reference/export_static.html">export_static</a></span><span class="op">(</span><span class="va">app_folder</span>, <span class="st">"my_static_site"</span><span class="op">)</span></span></code></pre></div>
-<p>Host the exported folder over HTTPS or preview it on localhost. Every
-visitor receives the app code and data. Keep edits in the original app
-folder. Re-exporting with <code>overwrite = TRUE</code> replaces
-<strong>everything</strong> in the static destination, including
-unrelated files.</p>
-</div>
+<p>The effects are from Dannheim et al. (2025), <a href="https://doi.org/10.5271/sjweh.4219" class="external-link">doi:10.5271/sjweh.4219</a>,
+licensed CC-BY-4.0. Each row is the authors’ composite for one study,
+and negative values mean improvement. <code>se_g</code> is derived from
+rounded 95% intervals, so results match the published ones only
+approximately. The default models are explorations; the example’s
+<code>models.R</code> has the source-reference model. Read the README
+and <code>provenance.json</code> in
+<code>system.file("examples", "dannheim", package = "metaUI")</code>
+before interpreting the results.</p>
 </div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>
     </nav></aside>

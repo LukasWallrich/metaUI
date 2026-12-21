@@ -2,10 +2,15 @@ pandoc: 3.8.3
 pkgdown: 2.2.1
 pkgdown_sha: ~
 articles:
+  app_walkthrough: app_walkthrough.html
+  background: background.html
   customise_models: customise_models.html
+  effect_size_types: effect_size_types.html
   getting_started: getting_started.html
   articles/live_demo: live_demo.html
-last_built: 2026-12-16T12:04Z
+  optional_features: optional_features.html
+  publishing: publishing.html
+last_built: 2026-12-21T17:45Z
 urls:
   reference: https://lukaswallrich.github.io/metaUI/reference
   article: https://lukaswallrich.github.io/metaUI/articles
