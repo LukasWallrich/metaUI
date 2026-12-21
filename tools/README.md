@@ -1,6 +1,6 @@
 # Maintaining the generated app
 
-For an individual app, see [Editing the app](../README.md#editing-the-app).
+For an individual app, see [Edit the app](../vignettes/getting_started.Rmd#4-edit-the-app).
 To change what future builds produce, start in the package source.
 
 | Change | Source |
