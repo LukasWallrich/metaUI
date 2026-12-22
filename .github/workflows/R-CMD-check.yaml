@@ -23,6 +23,8 @@ jobs:
         with:
           r-version: ${{ matrix.r }}
           use-public-rspm: true
+          # forestmap (Suggests) is on r-universe, not CRAN; pak does not read Additional_repositories.
+          extra-repositories: https://shaheedazaad.r-universe.dev
       - uses: r-lib/actions/setup-pandoc@v2
       - uses: r-lib/actions/setup-r-dependencies@v2
         with:
@@ -41,6 +43,8 @@ jobs:
         with:
           r-version: 'release'
           use-public-rspm: true
+          # forestmap (Suggests) is on r-universe, not CRAN; pak does not read Additional_repositories.
+          extra-repositories: https://shaheedazaad.r-universe.dev
       - uses: r-lib/actions/setup-r-dependencies@v2
         with:
           needs: check
