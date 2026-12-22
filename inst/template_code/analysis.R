@@ -4884,3 +4884,66 @@ metaUI_loo_html <- function(table, full, axis_title = "Effect size", bound = NUL
     line(if (unit == "source") "None (all sources)" else "None (all studies)", full[["es"]], full[["LCL"]], full[["UCL"]], "", ' class="metaui-primary-row"'),
     paste(body, collapse = ""), '</tbody><tfoot class="metaui-phone-axis"><tr><td colspan="5"></td><td class="metaui-track-cell">', metaUI_track_axis(scale, axis_title), "</td></tr></tfoot></table>")
 }
+
+# One row per study for forestmap::plot_forestmap(): the combined effect of df_agg() (from metaUI_aggregate())
+# with its 95% interval on the display scale, and each moderator (filter label) in a column m1, m2, ...
+# A categorical moderator that differs between a study's effects is "Mixed"; a numeric one is the study mean.
+# "(Missing)" counts as no value: a study is "(Missing)" only when none of its effects has one.
+# `bounds` (c(-1, 1) for raw correlations) truncates the interval limits, as in the forest plot.
+# Attributes: "truncated" (any limit truncated) and "empty" (moderators without a value in the selection,
+# which forestmap cannot draw and so are left out of the columns).
+metaUI_forestmap_data <- function(df, agg, moderators, bounds = NULL) {
+  back <- metaUI_scale(df$metaUI__es_type[1])$back
+  se <- sqrt(agg$metaUI__variance)
+  out <- data.frame(study = as.character(agg$metaUI__study_id), es = back(agg$metaUI__effect_size),
+    lb = back(agg$metaUI__effect_size - stats::qnorm(.975) * se), ub = back(agg$metaUI__effect_size + stats::qnorm(.975) * se),
+    stringsAsFactors = FALSE)
+  truncated <- FALSE
+  if (length(bounds) == 2L) {
+    # The estimate too: GLS study averages can lie outside the bounds. Truncating all three keeps lb <= es <= ub.
+    truncated <- any(out$lb < bounds[1] | out$ub > bounds[2], na.rm = TRUE) # an estimate beyond them lies within its interval
+    for (v in c("es", "lb", "ub")) out[[v]] <- pmin(pmax(out[[v]], bounds[1]), bounds[2])
+  }
+  study <- as.character(df$metaUI__study_id)
+  empty <- character()
+  for (i in seq_along(moderators)) {
+    x <- df[[paste0("metaUI__filter_", moderators[i])]]
+    if (inherits(x, "integer64")) x <- as.numeric(x) # tapply() would drop the class and misread the values
+    col <- if (is.numeric(x)) {
+      m <- as.numeric(tapply(x, study, mean, na.rm = TRUE)[out$study])
+      replace(m, is.nan(m), NA)
+    } else {
+      keep <- if (is.factor(x)) levels(droplevels(x)) else sort(unique(stats::na.omit(as.character(x))))
+      # Not to merge with a real level of the same name.
+      mixed <- setdiff(c("Mixed", "Mixed within study", paste0("Mixed (", seq_along(keep) + 1L, ")")), keep)[1]
+      one <- vapply(split(as.character(x), study)[out$study], function(v) {
+        v <- unique(stats::na.omit(v))
+        known <- setdiff(v, "(Missing)")
+        if (length(known) == 1L) known else if (length(known)) mixed else if (length(v)) "(Missing)" else NA_character_
+      }, character(1))
+      # Levels found only within mixed studies would be empty heatmap rows.
+      factor(one, levels = intersect(c(keep, mixed), one))
+    }
+    if (all(is.na(col) | col %in% "(Missing)")) empty <- c(empty, moderators[i])
+    else out[[paste0("m", i)]] <- col
+  }
+  attr(out, "truncated") <- truncated
+  attr(out, "empty") <- empty
+  out
+}
+
+# How many heatmap rows forestmap draws for these moderator columns, with forestmap's own rule for
+# max_levels: the top max_levels - 1 levels by study count, all levels tied at the cut, and "Other"
+# for the rest when that merges two or more.
+# The standard layout adds a heading row above each categorical moderator.
+metaUI_forestmap_levels <- function(columns, max_levels = NULL, layout = "standard") {
+  headings <- if (identical(layout, "standard")) sum(!vapply(columns, is.numeric, logical(1))) else 0L
+  headings + sum(vapply(columns, function(x) {
+    if (is.numeric(x)) return(1L)
+    n <- nlevels(x)
+    if (is.null(max_levels) || n <= max_levels) return(n)
+    counts <- as.integer(table(x))
+    kept <- sum(counts >= sort(counts, decreasing = TRUE)[max_levels - 1L])
+    if (n - kept <= 1L) n else kept + 1L
+  }, integer(1)))
+}

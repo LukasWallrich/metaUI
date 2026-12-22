@@ -26,7 +26,7 @@ test_that("default builds run without the tidyverse and analyse only the mapped 
     file.copy(list.files(app, full.names = TRUE), static, recursive = TRUE)
     unlink(file.path(static, "deploy_packages.R"))
     static_found <- unique(renv::dependencies(static, quiet = TRUE, progress = FALSE)$Package)
-    expect_length(intersect(static_found, c(tidyverse, "stringi", "robumeta", "ragg", "systemfonts")), 0L)
+    expect_length(intersect(static_found, c(tidyverse, "stringi", "robumeta", "ragg", "systemfonts", "forestmap", "patchwork")), 0L)
   }
   env <- local_app(app)
   expect_true(env$metaUI_slim_runtime)

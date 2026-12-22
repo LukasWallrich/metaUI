@@ -16,7 +16,8 @@ create_about(
   robumeta = FALSE,
   slim = FALSE,
   weightr = FALSE,
-  bit64 = FALSE
+  bit64 = FALSE,
+  forestmap = FALSE
 )
 }
 \arguments{
@@ -48,6 +49,8 @@ a character vector with all packages to display.}
 app that is not slim).}
 
 \item{bit64}{Does the dataset contain \code{bit64::integer64} columns? If so, the default list includes bit64.}
+
+\item{forestmap}{Does the app show a forestmap? If so, the default list includes forestmap.}
 }
 \value{
 HTML code for the \code{About} panel of the Shiny app

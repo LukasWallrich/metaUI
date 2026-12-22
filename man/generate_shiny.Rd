@@ -19,7 +19,8 @@ generate_shiny(
   bayesian = NULL,
   design = NULL,
   study_info = NULL,
-  static_folder = NULL
+  static_folder = NULL,
+  forestmap = NULL
 )
 }
 \arguments{
@@ -116,6 +117,22 @@ only abstracts you may republish.}
 the suggested shinylive package. The app is generated in save_to_folder first
 (a temporary folder when NA), then exported with precomputed results. Must
 be outside save_to_folder. Static generation never launches the app.}
+
+\item{forestmap}{NULL (default), or list(enabled = TRUE, moderators = c("Design", "Country"), orientation = "horizontal",
+layout = "standard", continuous_style = "bar", continuous_range = "none", max_levels = NULL). Adds a
+Forestmap tab: the studies' effects with 95\% intervals, sorted by size, above a heatmap of their
+moderators, drawn by \code{forestmap::plot_forestmap()} for the visitor's selection. \code{moderators} names filter
+labels, in the order shown; by default all filters. Each study appears once, combined as in the forest plot
+(\code{options$aggregation_method}); a categorical moderator that differs between a study's effects shows as
+"Mixed", and a numeric one as the study mean; "(Missing)" counts only when a study has no value. A moderator
+without values in the visitor's selection is left out, with a note. \code{orientation} is \code{"horizontal"} (default) or \code{"vertical"}, with
+one row per study, which suits long lists of studies. \code{layout = "compact"} (horizontal only) tightens the
+heatmap; the default is \code{"standard"}. Numeric moderators are drawn as \code{continuous_style} \code{"bar"} (default),
+\code{"tint"} or \code{"stripe"}, with their range shown by \code{continuous_range} \code{"none"} (default), \code{"label"}, \code{"end"} or
+\code{"legend"}. \code{max_levels} (a whole number of at least 2; by default no limit) keeps the \code{max_levels - 1} levels
+of each categorical moderator with the most studies and merges the rest into "Other"; levels tied at the cut are
+all kept, so a moderator can show more rows than \code{max_levels}. These are passed to \code{forestmap::plot_forestmap()}, which describes them. Needs the suggested forestmap package, which is on
+r-universe rather than CRAN: \code{install.packages("forestmap", repos = c("https://shaheedazaad.r-universe.dev", getOption("repos")))}.}
 }
 \value{
 With static_folder supplied, invisibly returns the static site path.

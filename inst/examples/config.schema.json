@@ -675,6 +675,53 @@
         }
       }
     },
+    "forestmap": {
+      "description": "Adds a Forestmap tab (schema_version 2; needs the forestmap package). moderators: filter labels to show, in order; all filters by default. orientation: horizontal (default) or vertical. layout, continuous_style, continuous_range and max_levels are passed to forestmap::plot_forestmap().",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["enabled"],
+      "if": {
+        "properties": { "orientation": { "const": "vertical" } },
+        "required": ["orientation"]
+      },
+      "then": {
+        "not": {
+          "properties": { "layout": { "const": "compact" } },
+          "required": ["layout"]
+        }
+      },
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "moderators": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "orientation": {
+          "enum": ["horizontal", "vertical"]
+        },
+        "layout": {
+          "description": "compact works only with orientation horizontal.",
+          "enum": ["standard", "compact"]
+        },
+        "continuous_style": {
+          "enum": ["bar", "tint", "stripe"]
+        },
+        "continuous_range": {
+          "enum": ["none", "label", "end", "legend"]
+        },
+        "max_levels": {
+          "description": "Keeps the max_levels - 1 levels with the most studies (all levels tied at the cut) and merges the rest into Other.",
+          "type": "integer",
+          "minimum": 2
+        }
+      }
+    },
     "design": {
       "description": "Optional appearance settings: either a single main colour string (preset name: forest, teal, blue, navy, plum, burgundy, terracotta, slate; hex colour #RRGGBB or #RGB; or R colour name) or an app_design() settings object for interface styling and plot colours.",
       "oneOf": [
@@ -823,6 +870,11 @@
             {
               "required": [
                 "study_info"
+              ]
+            },
+            {
+              "required": [
+                "forestmap"
               ]
             },
             {

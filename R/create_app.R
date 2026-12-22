@@ -28,10 +28,10 @@ metaUI_app_suggests <- c("clubSandwich", "DT", "ggplot2", "readxl",
 metaUI_tidyverse <- c("dplyr", "glue", "purrr", "stringr", "tibble", "tidyr")
 
 # slim = TRUE: an app whose models are all metaUI's own (see metaUI_slim_runtime()).
-app_dependencies <- function(meta = FALSE, puniform = FALSE, robumeta = FALSE, slim = FALSE, weightr = FALSE, bit64 = FALSE) {
+app_dependencies <- function(meta = FALSE, puniform = FALSE, robumeta = FALSE, slim = FALSE, weightr = FALSE, bit64 = FALSE, forestmap = FALSE) {
   runtime <- if (isTRUE(slim)) setdiff(declared_imports(), metaUI_tidyverse) else union(declared_imports(), metaUI_tidyverse)
   sort(unique(c(runtime, metaUI_app_suggests, if (meta) "meta", if (puniform) "puniform", if (robumeta) "robumeta",
-    if (isTRUE(weightr) || !isTRUE(slim)) "weightr", if (bit64) "bit64")))
+    if (isTRUE(weightr) || !isTRUE(slim)) "weightr", if (bit64) "bit64", if (forestmap) "forestmap")))
 }
 
 # Whether an app runs without the tidyverse and analyses only the mapped columns: true when every model
@@ -45,10 +45,10 @@ metaUI_slim_runtime <- function(models_to_run, models_file = NULL) {
 }
 
 # Oldest versions that generated apps work with, as DESCRIPTION declares them.
-metaUI_app_minimums <- c(ggplot2 = "3.5.0", meta = "7.0.0")
+metaUI_app_minimums <- c(ggplot2 = "3.5.0", meta = "7.0.0", forestmap = "0.2.0")
 
-missing_app_packages <- function(meta = FALSE, puniform = FALSE, robumeta = FALSE, slim = FALSE, weightr = FALSE, bit64 = FALSE) {
-  pkgs <- app_dependencies(meta, puniform = puniform, robumeta = robumeta, slim = slim, weightr = weightr, bit64 = bit64)
+missing_app_packages <- function(meta = FALSE, puniform = FALSE, robumeta = FALSE, slim = FALSE, weightr = FALSE, bit64 = FALSE, forestmap = FALSE) {
+  pkgs <- app_dependencies(meta, puniform = puniform, robumeta = robumeta, slim = slim, weightr = weightr, bit64 = bit64, forestmap = forestmap)
   missing <- pkgs[!vapply(pkgs, requireNamespace, logical(1), quietly = TRUE)]
   old <- intersect(setdiff(pkgs, missing), names(metaUI_app_minimums))
   old <- old[vapply(old, function(p) utils::packageVersion(p) < metaUI_app_minimums[[p]], logical(1))]
@@ -57,14 +57,55 @@ missing_app_packages <- function(meta = FALSE, puniform = FALSE, robumeta = FALS
 
 metaUI_app_ready <- function() !length(missing_app_packages())
 
-check_app_packages <- function(meta = FALSE, puniform = FALSE, robumeta = FALSE, slim = FALSE, weightr = FALSE, bit64 = FALSE) {
-  missing <- missing_app_packages(meta, puniform = puniform, robumeta = robumeta, slim = slim, weightr = weightr, bit64 = bit64)
+check_app_packages <- function(meta = FALSE, puniform = FALSE, robumeta = FALSE, slim = FALSE, weightr = FALSE, bit64 = FALSE, forestmap = FALSE) {
+  missing <- missing_app_packages(meta, puniform = puniform, robumeta = robumeta, slim = slim, weightr = weightr, bit64 = bit64, forestmap = forestmap)
   minimums <- metaUI_app_minimums[intersect(missing, names(metaUI_app_minimums))]
   if (length(missing)) stop("Generated apps need packages that are not installed",
     if (length(minimums)) paste0(" or older than they need (", paste0(names(minimums), " >= ", minimums, collapse = ", "), ")"), ": ",
     paste(missing, collapse = ", "), ". Install them with install.packages(c(",
-    paste0('"', missing, '"', collapse = ", "), ")).", call. = FALSE)
+    paste0('"', missing, '"', collapse = ", "), ")",
+    if ("forestmap" %in% missing) ", repos = c(\"https://shaheedazaad.r-universe.dev\", getOption(\"repos\"))" else "", ").", call. = FALSE)
   invisible(TRUE)
+}
+
+# NULL, or the forestmap settings the app keeps: the filter labels it shows, in order.
+metaUI_forestmap_options <- function(forestmap, labels) {
+  if (is.null(forestmap)) return(NULL)
+  choices <- list(orientation = c("horizontal", "vertical"), layout = c("standard", "compact"),
+    continuous_style = c("bar", "tint", "stripe"), continuous_range = c("none", "label", "end", "legend"))
+  if (!is.list(forestmap) || is.null(names(forestmap)) || length(setdiff(names(forestmap), c("enabled", "moderators", "max_levels", names(choices)))))
+    stop("forestmap must be NULL or a list with enabled = TRUE and optionally moderators, max_levels, ", paste(names(choices), collapse = ", "), ".", call. = FALSE)
+  # [[ ]], not $: lists match names partially, so $enabled would read a misspelt "enable".
+  enabled <- forestmap[["enabled"]]
+  if (!isTRUE(enabled) && !isFALSE(enabled)) stop("forestmap$enabled must be TRUE or FALSE.", call. = FALSE)
+  # Disabled settings are checked like enabled ones, as the JSON schema does, but filters need not match.
+  if (isFALSE(enabled)) labels <- union(labels, unlist(forestmap[["moderators"]]))
+  # JSON configurations give a list, which must hold only strings (unlist() would drop a null silently).
+  moderators <- forestmap[["moderators"]]
+  if (is.list(moderators) && !all(vapply(moderators, function(m) is.character(m) && length(m) == 1L, logical(1))))
+    stop("forestmap$moderators must name filter labels, each once.", call. = FALSE)
+  moderators <- if (is.null(moderators)) labels else unlist(moderators)
+  if (!is.character(moderators) || anyNA(moderators) || anyDuplicated(moderators))
+    stop("forestmap$moderators must name filter labels, each once.", call. = FALSE)
+  unknown <- setdiff(moderators, labels)
+  if (length(unknown)) stop("forestmap$moderators names no matching filter label(s): ", paste(unknown, collapse = ", "),
+    if (length(labels)) paste0(". Available filter labels: ", paste(labels, collapse = ", "), ".") else " (the data have no filters).", call. = FALSE)
+  if (!length(moderators) && isTRUE(enabled)) stop("A forestmap needs at least one filter as its moderator; prepare_data(filters = ...) sets them.", call. = FALSE)
+  # Each setting defaults to the first of its choices, as in forestmap::plot_forestmap().
+  out <- c(list(moderators = moderators), lapply(stats::setNames(names(choices), names(choices)), function(name) {
+    value <- if (is.null(forestmap[[name]])) choices[[name]][1] else forestmap[[name]]
+    if (!is.character(value) || length(value) != 1L || !value %in% choices[[name]])
+      stop("forestmap$", name, " must be one of ", paste0("\"", choices[[name]], "\"", collapse = ", "), ".", call. = FALSE)
+    value
+  }))
+  max_levels <- forestmap$max_levels
+  if (!is.null(max_levels) && (!is.numeric(max_levels) || length(max_levels) != 1L || !is.finite(max_levels) ||
+      max_levels < 2 || max_levels %% 1 != 0))
+    stop("forestmap$max_levels must be NULL or a whole number of at least 2.", call. = FALSE)
+  out$max_levels <- max_levels
+  if (out$layout == "compact" && out$orientation == "vertical")
+    stop("forestmap$layout = \"compact\" works only with orientation = \"horizontal\".", call. = FALSE)
+  if (isFALSE(enabled)) NULL else out
 }
 
 # The effects left out when the app was built, in plain words for About.
@@ -107,6 +148,7 @@ metaUI_exclusions_html <- function(report) {
 #' @param weightr Does author model code use weightr directly? If so, the default list includes it (as it does for any
 #'   app that is not slim).
 #' @param bit64 Does the dataset contain `bit64::integer64` columns? If so, the default list includes bit64.
+#' @param forestmap Does the app show a forestmap? If so, the default list includes forestmap.
 #'
 #' @returns HTML code for the `About` panel of the Shiny app
 #'
@@ -114,7 +156,7 @@ metaUI_exclusions_html <- function(report) {
 
 
 create_about <- function(dataset_name, date = format(Sys.Date(), "%d %b %Y"), citation = "", osf_link = "", contact = "", list_packages = TRUE,
-                         meta = FALSE, puniform = FALSE, robumeta = FALSE, slim = FALSE, weightr = FALSE, bit64 = FALSE) {
+                         meta = FALSE, puniform = FALSE, robumeta = FALSE, slim = FALSE, weightr = FALSE, bit64 = FALSE, forestmap = FALSE) {
   to_text <- function(x, default = "") {
     if (is.null(x) || !length(x) || is.na(x[1])) default else as.character(x[1])
   }
@@ -132,7 +174,7 @@ create_about <- function(dataset_name, date = format(Sys.Date(), "%d %b %Y"), ci
 
   show_packages <- FALSE
   if (isTRUE(list_packages)) {
-    req_packages <- app_dependencies(meta, puniform = puniform, robumeta = robumeta, slim = slim, weightr = weightr, bit64 = bit64)
+    req_packages <- app_dependencies(meta, puniform = puniform, robumeta = robumeta, slim = slim, weightr = weightr, bit64 = bit64, forestmap = forestmap)
     show_packages <- length(req_packages) > 0L
   } else if (is.character(list_packages)) {
     req_packages <- list_packages[!is.na(list_packages) & nzchar(list_packages)]
@@ -197,6 +239,22 @@ create_about <- function(dataset_name, date = format(Sys.Date(), "%d %b %Y"), ci
 #'   automatically adapts the chosen colour for system dark mode. Use
 #'   [design_app()] to preview and export designs interactively.
 #' @param bayesian NULL (default), or list(enabled = TRUE, tau_scale = .5). Adds a deterministic study-level normal-normal model with a flat prior on the mean and a half-normal heterogeneity prior, computed by grid quadrature over the heterogeneity (no extra package needed). Correlation default tau_scale is .25, on Fisher z or r. An optional `max_studies` (integer, at least 2) caps the number of studies; by default there is no cap. Sensitivity analyses use half and double the scale. Cannot be combined with a `models` file path; supply [metaui_model()] rows or [metaui_default_models] instead.
+#' @param forestmap NULL (default), or list(enabled = TRUE, moderators = c("Design", "Country"), orientation = "horizontal",
+#'   layout = "standard", continuous_style = "bar", continuous_range = "none", max_levels = NULL). Adds a
+#'   Forestmap tab: the studies' effects with 95% intervals, sorted by size, above a heatmap of their
+#'   moderators, drawn by `forestmap::plot_forestmap()` for the visitor's selection. `moderators` names filter
+#'   labels, in the order shown; by default all filters. Each study appears once, combined as in the forest plot
+#'   (`options$aggregation_method`); a categorical moderator that differs between a study's effects shows as
+#'   "Mixed", and a numeric one as the study mean; "(Missing)" counts only when a study has no value. A moderator
+#'   without values in the visitor's selection is left out, with a note. `orientation` is `"horizontal"` (default) or `"vertical"`, with
+#'   one row per study, which suits long lists of studies. `layout = "compact"` (horizontal only) tightens the
+#'   heatmap; the default is `"standard"`. Numeric moderators are drawn as `continuous_style` `"bar"` (default),
+#'   `"tint"` or `"stripe"`, with their range shown by `continuous_range` `"none"` (default), `"label"`, `"end"` or
+#'   `"legend"`. `max_levels` (a whole number of at least 2; by default no limit) keeps the `max_levels - 1` levels
+#'   of each categorical moderator with the most studies and merges the rest into "Other"; levels tied at the cut are
+#'   all kept, so a moderator can show more rows than `max_levels`. These are passed to `forestmap::plot_forestmap()`, which describes them. Needs the suggested forestmap package, which is on
+#'   r-universe rather than CRAN: `install.packages("forestmap", repos = c("https://shaheedazaad.r-universe.dev",
+#'   getOption("repos")))`.
 #' @param study_info Optional study information shown to visitors: a data frame (or CSV path) with one row per
 #' study and a `study` column matching the study IDs, as returned by [fetch_study_metadata()] or written by the
 #' authors. Recognised columns: `doi`, `url`, `title`, `authors` (separated by "; "), `year`, `journal`, `volume`,
@@ -263,7 +321,7 @@ generate_shiny <- function(dataset, dataset_name, eff_size_type_label = NA,
         models = metaui_default_models, primary_model = NULL, filter_popups = list(),
         save_to_folder = NA, launch_app = is.na(save_to_folder) && is.null(static_folder), ...,
         options = list(), overwrite = FALSE, bayesian = NULL, design = NULL, study_info = NULL,
-        static_folder = NULL) {
+        static_folder = NULL, forestmap = NULL) {
 
   if (is.null(save_to_folder)) save_to_folder <- NA_character_
   if (length(save_to_folder) != 1L || (!is.na(save_to_folder) && (!is.character(save_to_folder) || !nzchar(trimws(save_to_folder)))))
@@ -329,7 +387,7 @@ generate_shiny <- function(dataset, dataset_name, eff_size_type_label = NA,
    # Evaluate so that it is TRUE when save_to_folder is NA initially
    launch_app <- launch_app
    about_args <- list(...)
-   about_args[c("meta", "puniform", "robumeta", "slim", "weightr", "bit64")] <- NULL
+   about_args[c("meta", "puniform", "robumeta", "slim", "weightr", "bit64", "forestmap")] <- NULL
 
   if (is.na(save_to_folder)) {
     save_to_folder <- tempfile()
@@ -355,6 +413,8 @@ generate_shiny <- function(dataset, dataset_name, eff_size_type_label = NA,
         call. = FALSE)
   }
   if (!is.null(study_info)) study_info <- validate_study_info(study_info, dataset)
+  opts$forestmap <- metaUI_forestmap_options(forestmap, sub("^metaUI__filter_", "", filter_cols))
+  uses_forestmap <- !is.null(opts$forestmap)
 
   label_default <- is.na(eff_size_type_label)
   if (is.na(eff_size_type_label)) {
@@ -414,7 +474,7 @@ generate_shiny <- function(dataset, dataset_name, eff_size_type_label = NA,
   uses_weightr <- models_use_package(model_code_all, "weightr")
   slim <- metaUI_slim_runtime(models_to_run, if (is.character(models)) models) && !uses_bit64
   about <- do.call(create_about, c(list(dataset_name = dataset_name,
-    meta = uses_meta, puniform = uses_puniform, robumeta = uses_robumeta, slim = slim, weightr = uses_weightr, bit64 = uses_bit64), about_args))
+    meta = uses_meta, puniform = uses_puniform, robumeta = uses_robumeta, slim = slim, weightr = uses_weightr, bit64 = uses_bit64, forestmap = uses_forestmap), about_args))
   bayesian <- metaUI_bayesian_options(bayesian, dataset$metaUI__es_type[1])
   # The plain random-effects model treats effects as independent; it cannot take nested data.
   if (any(models_to_run$code %in% metaUI_code_random & (models_to_run$aggregated %in% FALSE)) && anyDuplicated(dataset$metaUI__study_id))
@@ -428,7 +488,7 @@ generate_shiny <- function(dataset, dataset_name, eff_size_type_label = NA,
     models_to_run <- metaUI_bind_rows(list(models_to_run, metaUI_bayesian_spec(bayesian)))
   }
   opts$bayesian <- bayesian
-  check_app_packages(uses_meta, puniform = uses_puniform, robumeta = uses_robumeta, slim = slim, weightr = uses_weightr, bit64 = uses_bit64)
+  check_app_packages(uses_meta, puniform = uses_puniform, robumeta = uses_robumeta, slim = slim, weightr = uses_weightr, bit64 = uses_bit64, forestmap = uses_forestmap)
   if (!is.null(primary_model) && (!is.character(primary_model) || length(primary_model) != 1L ||
       is.na(primary_model) || sum(models_to_run$name == primary_model) != 1L))
     stop("primary_model must name exactly one model in models_to_run: ", paste(models_to_run$name, collapse = "; "))
@@ -587,7 +647,7 @@ generate_shiny <- function(dataset, dataset_name, eff_size_type_label = NA,
     }
   }
   jsonlite::write_json(report, file.path(save_to_folder, "validation.json"), auto_unbox = TRUE, pretty = TRUE, na = "null")
-  dependencies <- app_dependencies(uses_meta, puniform = uses_puniform, robumeta = uses_robumeta, slim = slim, weightr = uses_weightr, bit64 = uses_bit64)
+  dependencies <- app_dependencies(uses_meta, puniform = uses_puniform, robumeta = uses_robumeta, slim = slim, weightr = uses_weightr, bit64 = uses_bit64, forestmap = uses_forestmap)
   if (metaUI_has_zip()) dependencies <- sort(c(dependencies, "zip"))
   versions <- data.frame(package = dependencies,
     version = vapply(dependencies, function(x) as.character(utils::packageVersion(x)), character(1)))
@@ -614,7 +674,7 @@ generate_shiny <- function(dataset, dataset_name, eff_size_type_label = NA,
   writeLines(ui, file.path(save_to_folder, "ui.R"))
   models_digest <- if (slim) metaUI_models_digest(file.path(save_to_folder, "models.R")) else NULL
   writeLines(generate_global.R(eff_size_type_label, uses_meta, uses_puniform, uses_robumeta, slim = slim, uses_weightr = uses_weightr,
-    fit_cache_entries = opts$fit_cache_entries, models_digest = models_digest, uses_bit64 = uses_bit64), file.path(save_to_folder, "global.R"))
+    fit_cache_entries = opts$fit_cache_entries, models_digest = models_digest, uses_bit64 = uses_bit64, uses_forestmap = uses_forestmap), file.path(save_to_folder, "global.R"))
   saveRDS(dataset, file.path(save_to_folder, "dataset.rds"))
   opening_precompute(save_to_folder, enabled = opts$opening_results)
   metaUI_write_manifest(save_to_folder)
@@ -708,12 +768,12 @@ metaUI_has_zip <- function() {
 
 # Startup code for the standalone app, run once per R process.
 generate_global.R <- function(metaUI_eff_size_type_label, uses_meta = FALSE, uses_puniform = FALSE, uses_robumeta = FALSE,
-                              slim = FALSE, fit_cache_entries = 0L, models_digest = NULL, uses_weightr = FALSE, uses_bit64 = FALSE) {
-  req_packages <- app_dependencies(uses_meta, puniform = uses_puniform, robumeta = uses_robumeta, slim = slim, weightr = uses_weightr, bit64 = uses_bit64)
+                              slim = FALSE, fit_cache_entries = 0L, models_digest = NULL, uses_weightr = FALSE, uses_bit64 = FALSE, uses_forestmap = FALSE) {
+  req_packages <- app_dependencies(uses_meta, puniform = uses_puniform, robumeta = uses_robumeta, slim = slim, weightr = uses_weightr, bit64 = uses_bit64, forestmap = uses_forestmap)
   pkg_list_code <- paste(sprintf('"%s"', req_packages), collapse = ", ")
   req_hints <- paste(sprintf('    requireNamespace("%s", quietly = TRUE)', req_packages), collapse = "\n")
 
-  minimums <- metaUI_app_minimums[c("ggplot2", if (uses_meta) "meta")]
+  minimums <- metaUI_app_minimums[c("ggplot2", if (uses_meta) "meta", if (uses_forestmap) "forestmap")]
   meta_check <- paste0("if (utils::packageVersion('", names(minimums), "') < '", minimums, "') stop('", names(minimums), " >= ", minimums,
     " is required; install dependencies before launch.')", collapse = "\n")
   label_code <- paste(deparse(as.character(metaUI_eff_size_type_label)), collapse = "\n")
