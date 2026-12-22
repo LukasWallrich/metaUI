@@ -111,7 +111,14 @@ for how the posterior is computed and checked.
 `generate_shiny(..., forestmap = list(enabled = TRUE))` adds a **Forestmap** tab. It shows
 the studies in the visitor's selection, sorted by effect, each with its 95% interval, above a
 heatmap of their filters. Readers can then see which study properties go with larger or
-smaller effects. It is drawn by the
+smaller effects.
+
+```{r forestmap-image, echo = FALSE, out.width = "100%", fig.alt = "Forestmap of 60 studies: effects with 95% intervals sorted from smallest to largest, above a heatmap showing each study's population, outcome measure, design, country and sample size"}
+knitr::include_graphics("../man/figures/app-forestmap.png")
+```
+
+This example uses the `forestmap_example` data from the forestmap package, with all five
+filters as moderators. It is drawn by the
 [forestmap](https://shaheedazaad.github.io/forestmap/) package, which is on r-universe
 rather than CRAN:
 
