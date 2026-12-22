@@ -75,6 +75,15 @@ export_static <- function(app_dir, dest_dir, subdir = "", overwrite = FALSE, pre
   # The previous export is kept aside until the new one is complete, and restored if the export fails.
   previous <- NULL
   done <- FALSE
+  # A failed first export removes what it wrote, leaving the destination as it was (absent or empty),
+  # so that trying again needs no overwrite = TRUE.
+  # Only a destination that was absent or an empty folder; never an existing file.
+  existed <- file.exists(target)
+  fresh <- !existed || (dir.exists(target) && !length(list.files(target, all.files = TRUE, no.. = TRUE)))
+  # expand = FALSE: the path is not a pattern, so that a failed export to "site [1]" cannot delete "site 1".
+  # An existing empty folder keeps its permissions: only what the export wrote into it is removed.
+  on.exit(if (!done && fresh) unlink(if (existed) list.files(target, all.files = TRUE, no.. = TRUE, full.names = TRUE) else target,
+    recursive = TRUE, expand = FALSE), add = TRUE)
   if (dir.exists(target) && length(list.files(target, all.files = TRUE, no.. = TRUE))) {
     previous <- tempfile("metaui-static-previous-", tmpdir = dirname(target))
     if (!file.rename(target, previous)) stop("Could not move the previous export aside: ", target, call. = FALSE)
@@ -82,7 +91,7 @@ export_static <- function(app_dir, dest_dir, subdir = "", overwrite = FALSE, pre
   on.exit(if (!is.null(previous)) {
     if (done) unlink(previous, recursive = TRUE)
     else {
-      unlink(target, recursive = TRUE)
+      unlink(target, recursive = TRUE, expand = FALSE)
       if (!file.rename(previous, target)) warning("The export failed and the previous export could not be restored; it is in ", previous, call. = FALSE)
     }
   }, add = TRUE)
@@ -126,6 +135,13 @@ export_static <- function(app_dir, dest_dir, subdir = "", overwrite = FALSE, pre
   static_fit_viewport(file.path(target, "index.html"))
   if (has_preview) static_add_preview(target, file.path(preview_copy, "metaui-preview"))
   bundled <- static_bundled_packages(file.path(dest_dir, "shinylive", "webr"))
+  # global.R stops when a listed package is missing, so a site without forestmap would not load at all.
+  deps <- file.path(app_dir, "dependencies.csv")
+  if (file.exists(deps) && "forestmap" %in% utils::read.csv(deps)$package && (!"forestmap" %in% bundled$package ||
+      any(package_version(bundled$version[bundled$package == "forestmap"]) < metaUI_app_minimums[["forestmap"]])))
+    stop("shinylive found no WebAssembly build of forestmap ", metaUI_app_minimums[["forestmap"]], " or later, which the app's Forestmap tab needs. Install forestmap from ",
+      "r-universe, which builds one, then export again: install.packages(\"forestmap\", repos = ",
+      "c(\"https://shaheedazaad.r-universe.dev\", getOption(\"repos\"))).", call. = FALSE)
   r_version <- static_r_version(file.path(dest_dir, "shinylive", "webr"))
   app_json <- file.path(target, "app.json")
   files <- jsonlite::read_json(app_json)
@@ -156,10 +172,13 @@ export_static <- function(app_dir, dest_dir, subdir = "", overwrite = FALSE, pre
 #' @noRd
 static_bundled_packages <- function(webr_dir) {
   row <- function(lines, location) {
-    desc <- read.dcf(textConnection(lines), fields = c("Package", "Version", "License"))
-    # Versions ending .8000/.9000 are webR-patched builds, not CRAN releases.
+    desc <- read.dcf(textConnection(lines), fields = c("Package", "Version", "License", "Repository"))
+    # Versions ending .8000/.9000 are webR-patched builds, not CRAN releases. Packages built by
+    # r-universe (such as forestmap) link to their r-universe page instead of CRAN.
+    universe <- !is.na(desc[, "Repository"]) & grepl("^https://[^/]+\\.r-universe\\.dev/?$", desc[, "Repository"])
     data.frame(package = desc[, "Package"], version = desc[, "Version"], license = desc[, "License"],
-      location = location, source = static_package_source(desc[, "Package"], desc[, "Version"]))
+      location = location, source = if (universe) paste0(sub("/$", "", desc[, "Repository"]), "/", desc[, "Package"]) else
+        static_package_source(desc[, "Package"], desc[, "Version"]))
   }
   archives <- list.files(file.path(webr_dir, "packages"), pattern = "\\.tgz$", recursive = TRUE, full.names = TRUE)
   rows <- lapply(archives, function(archive) {

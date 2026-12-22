@@ -15,6 +15,7 @@ you have run `library(metaUI)`.
 | Show references and abstracts | `fetch_study_metadata()` |
 | Change colours and fonts | `design_app()` |
 | Add a Bayesian model | `bayesian = list(enabled = TRUE)` |
+| Show effects beside study properties | `forestmap = list(enabled = TRUE)` |
 | Compare ways of computing effect sizes | `prepare_data(alternatives = ...)` |
 | Build from a configuration file | `build_app()` |
 
@@ -104,6 +105,45 @@ It does not adjust for publication bias. It uses one combined effect per study (
 See [Röver et al.](https://doi.org/10.1002/jrsm.1475) for the prior rationale and the
 [validation report](https://github.com/LukasWallrich/metaUI/blob/main/validation/bayesian-grid.md)
 for how the posterior is computed and checked.
+
+## Forestmap
+
+`generate_shiny(..., forestmap = list(enabled = TRUE))` adds a **Forestmap** tab. It shows
+the studies in the visitor's selection, sorted by effect, each with its 95% interval, above a
+heatmap of their filters. Readers can then see which study properties go with larger or
+smaller effects.
+
+```{r forestmap-image, echo = FALSE, out.width = "100%", fig.alt = "Forestmap of 60 studies: effects with 95% intervals sorted from smallest to largest, above a heatmap showing each study's population, outcome measure, design, country and sample size"}
+knitr::include_graphics("../man/figures/app-forestmap.png")
+```
+
+This example uses the `forestmap_example` data from the forestmap package, with all five
+filters as moderators. It is drawn by the
+[forestmap](https://shaheedazaad.github.io/forestmap/) package, which is on r-universe
+rather than CRAN:
+
+```{r eval = FALSE}
+install.packages("forestmap",
+  repos = c("https://shaheedazaad.r-universe.dev", getOption("repos")))
+generate_shiny(app_data, "My meta-analysis",
+  forestmap = list(enabled = TRUE, moderators = c("Design", "Country"), orientation = "horizontal"))
+```
+
+`moderators` picks filters by label, in the order they are shown; by default all filters
+are used. Each study is one column, with its effects combined as in the forest plot. A
+category that differs between a study's effects shows as *Mixed*, and a number as the study
+mean; *(Missing)* shows only for studies with no value. A moderator with no values in the
+visitor's selection is left out, with a note under the plot. `orientation = "vertical"` gives one row per study instead, which suits long lists of
+studies.
+
+Four more settings change the look, and are passed on to `forestmap::plot_forestmap()`:
+
+| Setting | Choices (default first) |
+| --- | --- |
+| `layout` | `"standard"`, `"compact"` (horizontal only) |
+| `continuous_style`, for numeric moderators | `"bar"`, `"tint"`, `"stripe"` |
+| `continuous_range`, where their range is shown | `"none"`, `"label"`, `"end"`, `"legend"` |
+| `max_levels`, most rows per categorical moderator | no limit, or a whole number of at least 2: the `max_levels - 1` levels with the most studies are kept (all of them if tied) and the rest become "Other" |
 
 ## Alternative effect-size computations
 

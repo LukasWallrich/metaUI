@@ -44,12 +44,12 @@ build_app <- function(config, overwrite = FALSE) {
     config <- jsonlite::fromJSON(config, simplifyVector = FALSE)
   }
   if (!is.list(config) || is.null(names(config))) stop("Configuration must be a named list or JSON file.")
-  allowed <- c("schema_version", "data", "mapping", "dataset_name", "eff_size_type_label", "filter_popups", "output", "primary_model", "options", "about", "bayesian", "design", "study_info", "static_folder")
+  allowed <- c("schema_version", "data", "mapping", "dataset_name", "eff_size_type_label", "filter_popups", "output", "primary_model", "options", "about", "bayesian", "design", "study_info", "static_folder", "forestmap")
   unknown <- setdiff(names(config), allowed)
   if (length(unknown)) stop("Unknown configuration fields: ", paste(unknown, collapse = ", "))
   if (length(config$schema_version) != 1L || !is.numeric(config$schema_version) || !config$schema_version %in% c(1, 2)) stop("schema_version must be 1 or 2")
   if (config$schema_version == 1) {
-    fields <- c(intersect(names(config), c("bayesian", "study_info")),
+    fields <- c(intersect(names(config), c("bayesian", "study_info", "forestmap")),
       intersect(names(config$mapping), c("alternatives", "primary_label", "primary_justification", "counts", "double_zero")))
     if (length(fields)) stop("Set schema_version to 2 to use ", paste(fields, collapse = ", "), ".")
   }
@@ -115,7 +115,7 @@ build_app <- function(config, overwrite = FALSE) {
                                 save_to_folder = output, launch_app = FALSE, overwrite = overwrite,
                                 static_folder = if (is.null(config$static_folder)) NULL else resolve(config$static_folder),
                                 primary_model = config$primary_model,
-                                bayesian = config$bayesian, design = config$design,
+                                bayesian = config$bayesian, forestmap = config$forestmap, design = config$design,
                                 study_info = if (is.null(info)) NULL else if (is.character(info)) resolve(info) else
                                   fetch_study_metadata(dataset, cache = resolve(info$cache),
                                     abstracts = if (is.null(info$abstracts)) "open_licence" else info$abstracts,

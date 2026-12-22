@@ -1,3 +1,7 @@
+# metaUI 0.2.0.9055
+
+- `generate_shiny(forestmap = list(enabled = TRUE))` adds a Forestmap tab: the studies in the selection, sorted by effect with their 95% intervals, above a heatmap of their filters, drawn by the forestmap package (from r-universe). `moderators` picks and orders the filters. `orientation` sets a horizontal (default) or vertical layout, and `layout`, `continuous_style`, `continuous_range` and `max_levels` pass through to `forestmap::plot_forestmap()`. `build_app()` accepts `forestmap` with `schema_version` 2.
+
 # metaUI 0.2.0.9054
 
 - Visitors can choose light mode, dark mode or their system's colours from a menu in the app header. The browser remembers the choice. Designs with custom background, panel or text colours keep their fixed colours and have no menu.

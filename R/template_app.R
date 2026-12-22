@@ -102,6 +102,7 @@ server_settings <- function(opts) {
     max_forest_plot_rows = opts$max_forest_plot_rows,
     fit_cache_entries = opts$fit_cache_entries,
     bayesian = opts$bayesian,
+    forestmap = opts$forestmap,
     known_interval_models = opts$known_interval_models
   )
   assignment <- function(name, value) {
@@ -444,6 +445,7 @@ generate_ui <- function(data, dataset_name, about, filter_popups, opts = list())
               options = list(placeholder = "Search study\\u2026", maxOptions = 50)),
               htmltools::tagAppendAttributes(uiOutput("forest_found"), `aria-live` = "polite")),
             shiny::htmlOutput("foreststudies"), forest_note, uiOutput("forest_aggregation_note")))),
+          {if (!is.null(opts$forestmap)) \'tabPanel("Forestmap", results_panel(tags$h3("Effects and study properties"), p(class = "metaui-note", "Each study\\u2019s effect is shown with its 95% interval, sorted by size, beside a heatmap of its moderators. Studies with several effects are combined as in the forest plot; a moderator that differs between them shows as Mixed (or the mean, for numbers)."), uiOutput("forestmap_download"), div(class = "metaui-plot", shinycssloaders::withSpinner(plotOutput("forestmap", width = "100%", height = "auto"))))),\' else ""}
           tabPanel(
             "Publication bias", results_panel(qrppb_main, uiOutput("bias_power_note"), funnel_main, uiOutput("funnel_key"), div(class = "metaui-plot", shinycssloaders::withSpinner(plotOutput("funnel", width = "100%", height = 400))),
             eggers_main, uiOutput("eggers_reading"), div(class = "metaui-scroll", tableOutput("eggers")),

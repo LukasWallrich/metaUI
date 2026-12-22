@@ -1867,6 +1867,58 @@ function(input, output, session) {
     utils::write.csv(metaUI_truncation_label(rows, value_bounds), file, row.names = FALSE)
   })
 
+  # Forestmap ----
+  # forestmap is named through a variable so that apps without the tab neither load nor bundle it;
+  # those with it list it in global.R.
+  if (!is.null(metaUI_server_options$forestmap)) {
+    forestmap_mods <- metaUI_server_options$forestmap$moderators
+    forestmap_vertical <- identical(metaUI_server_options$forestmap$orientation, "vertical")
+    forestmap_rows <- reactive(metaUI_forestmap_data(df_filtered(), df_agg(), forestmap_mods, value_bounds))
+    forestmap_plot <- reactive({
+      df <- df_filtered()
+      validate(need(nrow(df) > 0, "No effects selected."))
+      rows <- forestmap_rows()
+      shown <- intersect(paste0("m", seq_along(forestmap_mods)), names(rows))
+      validate(need(length(shown) > 0, "No study in this selection has a value for the Forestmap\u2019s moderators."))
+      fm <- "forestmap"
+      plot <- getExportedValue(fm, "plot_forestmap")(rows, es = "es", lb = "lb", ub = "ub",
+        moderators = stats::setNames(shown, forestmap_mods[match(shown, paste0("m", seq_along(forestmap_mods)))]),
+        study = if (forestmap_vertical) "study", orientation = metaUI_server_options$forestmap$orientation,
+        layout = metaUI_server_options$forestmap$layout, continuous_style = metaUI_server_options$forestmap$continuous_style,
+        continuous_range = metaUI_server_options$forestmap$continuous_range, max_levels = metaUI_server_options$forestmap$max_levels,
+        null_value = metaUI_scale(df$metaUI__es_type[1])$null, y_label = metaUI_eff_size_type_label, x_label = "Study",
+        # The app's registered family has a bold face for the headings; a font file path would register only the regular one.
+        font = metaUI_plot_family())
+      notes <- c(if (length(attr(rows, "empty"))) paste0("Not shown, as no study in this selection has a value: ", paste(attr(rows, "empty"), collapse = ", "), "."),
+        if (isTRUE(attr(rows, "truncated"))) "Values beyond -1 or 1 (interval limits, and study estimates combined by GLS) are shown truncated at -1 or 1.")
+      if (!length(notes)) return(plot)
+      pw <- "patchwork" # forestmap's own dependency, named like forestmap
+      plot + getExportedValue(pw, "plot_annotation")(caption = paste(notes, collapse = "\n"))
+    })
+    # Vertical layouts give each study a row; horizontal ones grow with the moderator rows.
+    forestmap_size <- function() {
+      rows <- forestmap_rows()
+      levels <- metaUI_forestmap_levels(rows[-(1:4)], metaUI_server_options$forestmap$max_levels, metaUI_server_options$forestmap$layout)
+      if (forestmap_vertical) c(10, 1.5 + .2 * nrow(rows)) else c(10, 3 + .22 * levels)
+    }
+    output$forestmap <- renderPlot(forestmap_plot(), res = 96,
+      alt = reactive({
+        rows <- forestmap_rows()
+        shown <- forestmap_mods[paste0("m", seq_along(forestmap_mods)) %in% names(rows)]
+        paste0("Forestmap: ", nrow(rows), if (nrow(rows) == 1L) " study" else " studies", " sorted by effect, each with its 95% interval, ",
+          if (forestmap_vertical) "beside a heatmap of " else "above a heatmap of ", paste(shown, collapse = ", "), ". The study table in the Forest plot tab lists the effects.")
+      }),
+      height = function() if (nrow(df_filtered())) 96 * forestmap_size()[2] else 100)
+    # Offered only when the selection has something to draw.
+    output$forestmap_download <- renderUI(if (nrow(df_filtered()) && any(grepl("^m[0-9]+$", names(forestmap_rows()))))
+      downloadButton("forestmap_png", "Download PNG"))
+    output$forestmap_png <- downloadHandler(filename = function() download_name("forestmap.png"), content = function(file) {
+      size <- forestmap_size()
+      # Long vertical maps exceed ggsave()'s 50-inch default limit.
+      ggplot2::ggsave(file, forestmap_plot(), width = size[1], height = size[2], dpi = if (size[2] > 50) 100 else 200, bg = "white", limitsize = FALSE)
+    })
+  }
+
   # Funnel plot and Egger's test ----
 
   # Study-level effects for the bias analyses: Fisher z where correlations are fitted on r, converted before averaging.
