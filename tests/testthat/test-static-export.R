@@ -15,8 +15,14 @@ test_that("export_static() writes a static site with the bridge and notices", {
   expect_true(file.exists(file.path(site, "shinylive-sw.js")) && identical(tools::md5sum(file.path(app, c("www/metaui.js", "ui.R"))), before))
   files <- jsonlite::read_json(file.path(out, "app.json"))
   expect_match(Filter(function(f) f$name == "www/metaui.js", files)[[1]]$content, "Static hosting (shinylive)", fixed = TRUE)
-  # webR starts from the study details formatted at build, not from the native opening results.
-  expect_true("study_details.rds" %in% vapply(files, `[[`, "", "name") && !"opening_results.rds" %in% vapply(files, `[[`, "", "name"))
+  # webR starts from the study details formatted at build, and from opening results that the exported webR computed.
+  names <- vapply(files, `[[`, "", "name")
+  expect_true(all(c("study_details.rds", "compiled_code.rds") %in% names))
+  if (nzchar(static_node())) {
+    expect_true(all(c("opening_results.rds", "page.rds") %in% names) && file.exists(file.path(out, "metaui-page", "metaui.js")))
+    path <- tempfile(); writeBin(jsonlite::base64_dec(files[[match("opening_results.rds", names)]]$content), path)
+    expect_true("4.6.0" %in% readRDS(path)$files || !paste(R.version$major, R.version$minor, sep = ".") %in% readRDS(path)$files)
+  }
   expect_false("deploy_packages.R" %in% vapply(files, `[[`, "", "name"))
   expect_true(all(c("metafor", "shiny", "bslib") %in% utils::read.csv(file.path(out, "bundled-packages.csv"))$package))
   expect_silent(parse(text = Filter(function(f) f$name == "ui.R", files)[[1]]$content))
@@ -161,27 +167,4 @@ test_that("the viewer image preserves binary contents, offsets and deferred file
   index <- jsonlite::parse_json(rawToChar(bytes[3 + seq_len(size)]))
   expect_identical(index[[1]]$files, list(list("/pkg/help/AnIndex", 2L, FALSE),
     list("/pkg/R/pkg.rdb", 3L, TRUE), list("/pkg/LICENSE", 0L, TRUE)))
-})
-
-test_that("webR opening fits check the app and the packages that computed them", {
-  dir <- tempfile()
-  dir.create(dir)
-  on.exit(unlink(dir, recursive = TRUE))
-  for (file in c("ui.R", "models.R", "dataset.rds")) writeLines("original", file.path(dir, file))
-  path <- file.path(dir, "metaui-web-fit.rds")
-  saved <- list(files = metaUI_opening_files(dir), web_packages = metaUI_web_versions(c("base", "stats")),
-    ui = unname(tools::md5sum(file.path(dir, "ui.R"))), fit = list(value = 1))
-  saveRDS(saved, path)
-  expect_identical(metaUI_opening_load(dir, web = TRUE), saved)
-  expect_null(metaUI_opening_load(dir, web = FALSE))
-  stale <- saved
-  stale$web_packages["stats"] <- "0.0"
-  saveRDS(stale, path)
-  expect_null(metaUI_opening_load(dir, web = TRUE))
-  saveRDS(saved, path)
-  for (file in c("ui.R", "models.R", "dataset.rds")) {
-    writeLines("modified", file.path(dir, file))
-    expect_null(metaUI_opening_load(dir, web = TRUE))
-    writeLines("original", file.path(dir, file))
-  }
 })

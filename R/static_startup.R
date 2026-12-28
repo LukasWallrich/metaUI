@@ -141,11 +141,11 @@ static_prepare_start <- function(files, webr_dir, page_dir, opening = TRUE, node
 }
 
 # Runs in the exported webR: saves the app's page to page.rds and copies the files it refers to into `assets`, which
-# is published as metaui-page/ beside the folder that shinylive serves the app from.
-static_save_page <- function(app_dir, assets) {
+# is published as metaui-page/ beside the folder that shinylive serves the app from. `attached` are the packages that
+# shinylive has loaded before the app starts; the app loads the others that were needed here once it has started.
+static_save_page <- function(app_dir, assets, attached = loadedNamespaces()) {
   old <- setwd(app_dir)
   on.exit(setwd(old))
-  before <- loadedNamespaces()
   env <- new.env(parent = globalenv())
   sys.source("global.R", env)
   html <- utils::getFromNamespace("renderPage", "shiny")(env$ui)
@@ -186,7 +186,7 @@ static_save_page <- function(app_dir, assets) {
     }
   }
   saveRDS(list(key = env$metaUI_page_key("."), html = html, resources = resources,
-    packages = setdiff(loadedNamespaces(), before)), "page.rds")
+    packages = setdiff(loadedNamespaces(), attached)), "page.rds")
   invisible(done)
 }
 

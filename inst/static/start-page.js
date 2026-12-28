@@ -18,9 +18,9 @@
     if (started) start();
   };
   if (!sw || sw.controller) return start();
-  // At a first visit, the service worker either takes over this page or shinylive reloads the page once it is ready.
-  // Starting before that would download everything twice.
-  sw.addEventListener("controllerchange", start);
+  // At a first visit, shinylive reloads the page once its service worker is ready, unless that already controls the
+  // page. Downloads begun before a reload would be lost, so this makes the same check first.
+  sw.ready.then(function () { if (sw.controller) start(); });
   // Neither happens if, for example, service workers are blocked: shinylive then starts and explains the problem.
   setTimeout(start, 8000);
 })();

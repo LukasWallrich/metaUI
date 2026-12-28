@@ -56,11 +56,13 @@ shinylive frame, bundles WebAssembly builds of all required R packages, and
 writes \code{STATIC-NOTICE.md} and \code{bundled-packages.csv} with the versions and
 licences of the bundled software.
 
-With Node.js available at export, unchanged apps generated with built-in models
-and opening results enabled also fit the default Summary in the bundled webR
-engine. The live app can reuse these fits after checking its files, packages
-and selection. If unavailable, the browser fits the models as usual.
-This is independent of the optional preview.
+With Node.js 18 or later installed, the export runs the bundled webR once to
+prepare what every visitor would otherwise wait for: the app's page and, if the
+app was built with opening results, its default analysis. This adds about a
+minute to the export. The app uses these only while its files and package
+versions are unchanged. Without Node.js, a message says so and each visitor's
+browser does this work. Set \code{options(metaUI.node = )} to the path of a \code{node}
+program that is not on the search path.
 
 By default, the generated server computes the initial Summary at export time.
 Visitors see these results with disabled controls while the interactive app loads.

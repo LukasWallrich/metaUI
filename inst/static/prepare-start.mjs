@@ -25,7 +25,7 @@ try {
   }
   await webR.FS.writeFile('/prepare.R', fs.readFileSync(path.join(work, 'prepare.R')));
   // Without small_stack, which fits the models in the background, after this has finished.
-  await webR.evalRVoid('options(expressions = 1000, metaUI.small_stack = FALSE); source("/prepare.R")');
+  await webR.evalRVoid('options(expressions = 1000, metaUI.small_stack = FALSE); source("/prepare.R"); library(shiny); attached <- loadedNamespaces()');
   const save = async (from, to) => {
     fs.mkdirSync(path.dirname(to), { recursive: true });
     fs.writeFileSync(to, await webR.FS.readFile(from));
@@ -34,7 +34,7 @@ try {
     await webR.evalRVoid('withCallingHandlers(opening_precompute("/app"), message = function(m) cat(conditionMessage(m)))', { captureStreams: false });
     await save('/app/opening_results.rds', path.join(work, 'opening_results.rds'));
   }
-  const assets = await webR.evalR('static_save_page("/app", "/metaui-page"); list.files("/metaui-page", recursive = TRUE)');
+  const assets = await webR.evalR('static_save_page("/app", "/metaui-page", attached); list.files("/metaui-page", recursive = TRUE)');
   for (const file of await assets.toArray()) await save('/metaui-page/' + file, path.join(work, 'metaui-page', file));
   await save('/app/page.rds', path.join(work, 'page.rds'));
 } catch (error) {

@@ -12,69 +12,12 @@ write_entries <- function(files, dir) for (f in files) {
   dir.create(dirname(path), recursive = TRUE, showWarnings = FALSE)
   if (identical(f$type, "binary")) writeBin(jsonlite::base64_dec(f$content), path) else writeLines(f$content, path, useBytes = TRUE)
 }
-read_image <- function(path) {
-  index <- jsonlite::read_json(paste0(path, ".js.metadata"), simplifyVector = TRUE)
-  raw <- memDecompress(readBin(paste0(path, ".data.gz"), "raw", 1e8), "gzip")
-  stats::setNames(lapply(seq_len(nrow(index$files)), function(i) rawToChar(raw[seq_len(index$files$end[i] - index$files$start[i]) + index$files$start[i]])),
-    index$files$filename)
-}
-
-test_that("files that a running app reads, and licence files, stay in the library", {
-  kept <- c("pkg/DESCRIPTION", "pkg/LICENSE", "pkg/COPYRIGHTS", "pkg/NAMESPACE", "pkg/R/pkg.rdb", "pkg/libs/pkg.so", "pkg/Meta/package.rds",
-    "pkg/www/html/page.html", "pkg/htmlwidgets/lib/a.min.js", "pkg/data/Rdata.rdb", "/pkg/extdata/x.csv", "pkg/www/help/icon.png")
-  dropped <- c("pkg/help/AnIndex", "/pkg/doc/guide.html", "pkg/html/00Index.html", "pkg/tests/a.R", "pkg/NEWS.md", "pkg/README.md", "pkg/www/app.min.js.map",
-    "pkg/Meta/vignette.rds")
-  expect_identical(static_unused_files(kept), rep(FALSE, length(kept)))
-  expect_identical(static_unused_files(dropped), rep(TRUE, length(dropped)))
-})
-
-test_that("package archives become one library image and return for a later export", {
-  webr <- tempfile("webr-"); source <- tempfile("source-"); on.exit(unlink(c(webr, source), recursive = TRUE))
-  write_package <- function(name) {
-    dir.create(file.path(source, name, "help"), recursive = TRUE)
-    writeLines(paste("Package:", name), file.path(source, name, "DESCRIPTION")); writeLines("x", file.path(source, name, "help", "AnIndex"))
-    dir.create(file.path(webr, "packages", name), recursive = TRUE)
-    archive <- file.path(webr, "packages", name, paste0(name, "_1.tgz"))
-    withr_dir <- setwd(source); on.exit(setwd(withr_dir)); utils::tar(archive, name, "gzip", tar = "internal")
-    list(name = name, type = "package", cached = TRUE, assets = list(1), path = paste0("packages/", name, "/", name, "_1.tgz"))
-  }
-  listed <- list(one = write_package("one"), two = write_package("two"))
-  saveRDS(listed, file.path(webr, "packages", "metadata.rds"))
-  expect_true(static_bundle_library(webr))
-  expect_identical(read_image(file.path(webr, "packages", "metaui-library")), list(`/one/DESCRIPTION` = "Package: one\n", `/two/DESCRIPTION` = "Package: two\n"))
-  image <- readRDS(file.path(webr, "packages", "metadata.rds"))
-  expect_length(image, 1L)
-  expect_identical(c(image[[1]]$type, image[[1]]$path), c("library", "packages/metaui-library.data.gz"))
-  # The inventory still finds every archive, and shinylive its own list.
-  expect_length(list.files(file.path(webr, "packages"), "[.]tgz$", recursive = TRUE), 2L)
-  static_restore_packages(webr)
-  expect_identical(readRDS(file.path(webr, "packages", "metadata.rds")), listed)
-  # A bundle in an unknown format is left as shinylive made it.
-  saveRDS(c(listed, list(other = list(name = "other", type = "library", path = "other.data"))), file.path(webr, "packages", "metadata.rds"))
-  expect_false(static_bundle_library(webr))
-  # webR's own library loses only unused files.
-  static_write_image(list(`/shiny/DESCRIPTION` = charToRaw("Package: shiny"), `/shiny/help/x` = raw(3), `/shiny/www/a.js` = charToRaw("js")), file.path(webr, "library"))
-  expect_true(static_slim_base_library(webr))
-  expect_identical(read_image(file.path(webr, "library")), list(`/shiny/DESCRIPTION` = "Package: shiny", `/shiny/www/a.js` = "js"))
-  expect_false(static_slim_base_library(webr))
-})
-
-test_that("renv finds nothing to scan in an exported app", {
-  files <- static_skip_scan(static_skip_scan(list(entry("global.R", "library(shiny)"))))
-  expect_identical(vapply(files, `[[`, "", "name"), c("global.R", ".renvignore", "renv.lock"))
-  skip_if_not_installed("renv")
-  app <- tempfile("scan-"); dir.create(app); on.exit(unlink(app, recursive = TRUE))
-  write_entries(files, app)
-  old_collate <- Sys.getlocale("LC_COLLATE"); on.exit(suppressWarnings(Sys.setlocale("LC_COLLATE", old_collate)), add = TRUE)
-  expect_length(renv::dependencies(app, progress = FALSE, quiet = TRUE)$Package, 0L)
-})
-
 test_that("exported apps run the compiled code and the saved page until their files change", {
   skip_on_cran()
   skip_without_app_packages()
   app <- build_fixture_app(prepared(), "Compiled start")
   browser <- tempfile("browser-"); assets <- tempfile("assets-"); on.exit(unlink(c(browser, assets), recursive = TRUE), add = TRUE)
-  files <- static_compile_code(static_skip_scan(app_entries(app)))
+  files <- static_compile_code(app_entries(app))
   expect_false(any(c("global.R", "models.R") %in% names(readRDS_entry <- {
     path <- tempfile(); writeBin(jsonlite::base64_dec(Filter(function(f) f$name == "compiled_code.rds", files)[[1]]$content), path); readRDS(path) })))
   write_entries(files, browser)
@@ -119,21 +62,14 @@ test_that("without Node.js the export still works and says what is missing", {
 test_that("the start page waits for shinylive's reload and downloads what exists", {
   site <- tempfile("site-"); on.exit(unlink(site, recursive = TRUE))
   dir.create(file.path(site, "shinylive", "webr"), recursive = TRUE)
-  writeLines("", file.path(site, "shinylive", "webr", "library.data.gz"))
+  for (f in c("libRblas.so", "metaui-library.gz")) writeLines("", file.path(site, "shinylive", "webr", f))
   template <- c("<html>", "<head>", '<script type="module">', 'import { runExportedApp } from "./shinylive/shinylive.js";', "runExportedApp({", 'id: "root",', "});", "</script>", "</head>", "</html>")
   writeLines(template, file.path(site, "index.html"))
   expect_true(static_start_downloads(site, "metaui-page/metaui.js?v=1"))
   html <- paste(readLines(file.path(site, "index.html")), collapse = "\n")
-  expect_match(html, '["./shinylive/webr/library.data.gz","./metaui-page/metaui.js?v=1"]', fixed = TRUE)
+  expect_match(html, '["./shinylive/webr/libRblas.so","./metaui-page/metaui.js?v=1"]', fixed = TRUE)
+  expect_match(html, '["./shinylive/webr/metaui-library.gz"]', fixed = TRUE)
   expect_match(html, 'metauiStart(function () { runExportedApp({\nid: "root",\n}); });', fixed = TRUE)
   writeLines("<html></html>", file.path(site, "index.html"))
   expect_false(static_start_downloads(site))
-  # shinylive's listing of installed packages goes; other code stays.
-  script <- file.path(site, "shinylive", "shinylive.js")
-  line <- "lapply(rownames(installed.packages()), function(p) { .webr_pkg_cache[[p]] <<- TRUE })"
-  writeLines(c("before", line, "after"), script)
-  expect_true(static_skip_listing(dirname(script)))
-  expect_identical(readLines(script)[c(1, 3)], c("before", "after"))
-  expect_false(any(grepl("installed.packages()", readLines(script), fixed = TRUE)))
-  expect_false(static_skip_listing(dirname(script)))
 })

@@ -2570,9 +2570,14 @@ metaUI_page_load <- function(dir = ".") {
   saved <- tryCatch(readRDS(path), error = function(e) NULL)
   if (is.null(saved) || !identical(saved$key, metaUI_page_key(dir))) return(NULL)
   for (prefix in names(saved$resources)) if (dir.exists(saved$resources[[prefix]])) shiny::addResourcePath(prefix, saved$resources[[prefix]])
+  # The packages that a fit and the other tabs need load once the visitor sees the results, one at a time so that
+  # clicks are answered in between. The first refit then starts sooner, and with more of Safari's small call stack.
+  load_next <- function(packages) if (length(packages)) {
+    try(loadNamespace(packages[1]), silent = TRUE)
+    later::later(function() load_next(packages[-1]), 0.05)
+  }
   function(req) {
-    # What the page's packages set up on loading can wait until the page is on its way to the browser.
-    later::later(function() for (p in saved$packages) try(loadNamespace(p), silent = TRUE))
+    later::later(function() load_next(saved$packages), 6)
     shiny::httpResponse(200L, "text/html; charset=UTF-8", saved$html)
   }
 }
