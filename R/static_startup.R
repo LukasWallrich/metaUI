@@ -83,7 +83,7 @@ static_pack_viewer <- function(loader, webr) {
       trimws(loader[base - 1L]) != "await webRProxy.runRAsync(") return(loader)
   path <- file.path(webr, "metaui-library.gz")
   static_library_image(webr, path)
-  code <- readLines(system.file("template_code", "metaui-library.js", package = "metaUI", mustWork = TRUE))
+  code <- readLines(system.file("static", "metaui-library.js", package = "metaUI", mustWork = TRUE))
   loader[start] <- paste(loader[start], "  const image = metaUIFetchLibrary(baseUrl);", sep = "\n")
   loader[base - 1L] <- paste("    const bytes = await image;",
     "    if (bytes) await metaUIMount(webRProxy.webR, bytes);",

@@ -32,6 +32,7 @@ URL: https://lukaswallrich.github.io/metaUI/,
 BugReports: https://github.com/LukasWallrich/metaUI/issues
 Depends: R (>= 4.1.0)
 Imports: 
+    compiler,
     digest,
     dplyr,
     glue,
