@@ -2,6 +2,7 @@
 
 - Apps exported with `export_static()` open several times faster, most of all in Safari. Visitors first download only the packages that the opening view needs, in one file; the others follow in the background. The page, the compiled code and (unless the app was built with `opening_results = FALSE`) the default analysis are prepared during the export. This needs Node.js 18 or later on the computer that exports; without it, the export works as before and says so. To speed up an existing static app, generate it again and then export it.
 - Downloading a forest PNG in a static app uses the bundled PNG device when ragg is absent. This avoids a request to a package repository.
+- All apps start with one request fewer: the names for the study search are sent when the Forest plot tab opens.
 - The colour-mode menu in the header no longer cuts off its label in Safari.
 
 # metaUI 0.2.0.9055
