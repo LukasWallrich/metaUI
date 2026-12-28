@@ -2,7 +2,7 @@
 // fall back to shinylive's original archives and mounting code.
 async function metaUIFetchLibrary(baseUrl) {
   try {
-    const response = await fetch(baseUrl + "metaui-library.gz");
+    const response = await (window.metauiLibrary || fetch(baseUrl + "metaui-library.gz"));
     if (!response.ok) throw new Error(response.statusText);
     const stream = response.body.pipeThrough(new DecompressionStream("gzip"));
     return await new Response(stream).blob();

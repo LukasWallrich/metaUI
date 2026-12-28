@@ -91,3 +91,150 @@ static_pack_viewer <- function(loader, webr) {
   loader[apps] <- '      if (!isTRUE(getOption("metaui.library.ready"))) .mount_vfs_images()'
   c(code, loader)
 }
+
+# Node.js, which can run the exported webR; "" if there is none or it is older than version 18.
+static_node <- function() {
+  node <- getOption("metaUI.node", unname(Sys.which("node")))
+  if (!is.character(node) || length(node) != 1L || !nzchar(node)) return("")
+  version <- tryCatch(suppressWarnings(system2(node, "--version", stdout = TRUE, stderr = FALSE)), error = function(e) "")
+  major <- suppressWarnings(as.integer(sub("^v([0-9]+)[.].*$", "\\1", version[1])))
+  if (is.na(major) || major < 18L) "" else node
+}
+
+# Work that the exported webR does once here, so that visitors' browsers need not repeat it at every visit:
+# - the default analysis, so that visitors see it as soon as the page loads. The author's R can have other package
+#   versions than webR, so its saved results (opening_results.rds) are not used.
+# - the app's page, whose scripts and styles become ordinary files in page_dir that R no longer has to serve.
+# Both are stamped with the files and package versions behind them, and the app ignores them once these change.
+# Returns the app's files with the results added, as far as they could be computed.
+static_prepare_start <- function(files, webr_dir, page_dir, opening = TRUE, node = static_node(), timeout = 900) {
+  unlink(page_dir, recursive = TRUE)
+  if (!nzchar(node)) {
+    message("Node.js 18 or later was not found, so visitors' browsers build the page and fit the default analysis when the app opens. ",
+      "Install Node.js (https://nodejs.org) and export again for a faster start.")
+    return(files)
+  }
+  work <- tempfile("metaui-start-")
+  dir.create(work)
+  on.exit(unlink(work, recursive = TRUE), add = TRUE)
+  jsonlite::write_json(files, file.path(work, "app.json"), auto_unbox = TRUE)
+  packages <- readRDS(file.path(webr_dir, "packages", "metadata.rds"))
+  jsonlite::write_json(lapply(unname(packages), function(p) list(name = as.character(p$name), path = as.character(p$path))),
+    file.path(work, "packages.json"), auto_unbox = TRUE)
+  # The functions that do this, for an R without metaUI.
+  functions <- c("metaUI_blas_restorer", "metaUI_search_restorer", "static_unescape", "static_default_inputs", "opening_precompute", "static_save_page")
+  dump(functions, file.path(work, "prepare.R"), envir = asNamespace("metaUI"), control = c("keepNA", "keepInteger", "digits17"))
+  log <- suppressWarnings(system2(node, shQuote(c(system.file("static", "prepare-start.mjs", package = "metaUI"),
+    normalizePath(webr_dir), work, if (opening) "opening" else "page")), stdout = TRUE, stderr = TRUE, timeout = timeout))
+  results <- file.path(work, c(if (opening) "opening_results.rds", "page.rds"))
+  if (!all(file.exists(results)))
+    warning("Part of the app's start could not be prepared; visitors' browsers do it when the app opens. ",
+      paste(utils::tail(log, 5), collapse = "\n"), call. = FALSE)
+  for (path in results[file.exists(results)]) files <- static_add_binary(files, basename(path), path)
+  if (file.exists(file.path(work, "page.rds"))) {
+    dir.create(page_dir)
+    file.copy(list.files(file.path(work, "metaui-page"), full.names = TRUE), page_dir, recursive = TRUE)
+    html <- readRDS(file.path(work, "page.rds"))$html
+    attr(files, "page_files") <- unique(regmatches(html, gregexpr("metaui-page/[^\"]+", html))[[1]])
+  }
+  files
+}
+
+# Runs in the exported webR: saves the app's page to page.rds and copies the files it refers to into `assets`, which
+# is published as metaui-page/ beside the folder that shinylive serves the app from.
+static_save_page <- function(app_dir, assets) {
+  old <- setwd(app_dir)
+  on.exit(setwd(old))
+  before <- loadedNamespaces()
+  env <- new.env(parent = globalenv())
+  sys.source("global.R", env)
+  html <- utils::getFromNamespace("renderPage", "shiny")(env$ui)
+  resources <- shiny::resourcePaths()
+  locate <- function(url) {
+    path <- utils::URLdecode(sub("[?#].*$", "", url))
+    prefix <- sub("/.*$", "", path)
+    if (prefix %in% names(resources)) file.path(resources[[prefix]], substring(path, nchar(prefix) + 2L)) else file.path("www", path)
+  }
+  local_url <- function(url) nzchar(url) & !grepl("^([a-z][a-z0-9+.-]*:|/|#|[.][.])", url, ignore.case = TRUE)
+  tags <- regmatches(html, gregexpr("<(script|link)\\b[^>]*\\b(src|href)=\"[^\"]*\"[^>]*>", html, perl = TRUE))[[1]]
+  urls <- unique(sub(".*\\b(src|href)=\"([^\"]*)\".*", "\\2", tags, perl = TRUE))
+  urls <- urls[local_url(urls)]
+  urls <- urls[file.exists(vapply(urls, locate, character(1)))]
+  for (url in urls) html <- gsub(paste0("=\"", url, "\""), paste0("=\"../metaui-page/", url, "\""), html, fixed = TRUE)
+  # Stylesheets refer to fonts and images relative to themselves.
+  pending <- unique(sub("[?#].*$", "", urls))
+  done <- character()
+  while (length(pending)) {
+    url <- pending[1]
+    pending <- pending[-1]
+    done <- c(done, url)
+    from <- locate(url)
+    if (!file.exists(from)) next
+    to <- file.path(assets, url)
+    dir.create(dirname(to), recursive = TRUE, showWarnings = FALSE)
+    file.copy(from, to, overwrite = TRUE)
+    if (!grepl("[.]css$", url)) next
+    css <- paste(readLines(from, warn = FALSE), collapse = "\n")
+    inner <- regmatches(css, gregexpr("url\\([^)]*\\)", css))[[1]]
+    inner <- unique(sub("[?#].*$", "", gsub("^url\\([\"' ]*|[\"' ]*\\)$", "", inner)))
+    inner <- inner[nzchar(inner) & !grepl("^([a-z][a-z0-9+.-]*:|/)", inner, ignore.case = TRUE)]
+    for (ref in inner) {
+      parts <- character()
+      for (part in strsplit(paste0(dirname(url), "/", ref), "/", fixed = TRUE)[[1]])
+        parts <- if (part == "..") utils::head(parts, -1L) else if (part %in% c("", ".")) parts else c(parts, part)
+      pending <- union(pending, setdiff(paste(parts, collapse = "/"), done))
+    }
+  }
+  saveRDS(list(key = env$metaUI_page_key("."), html = html, resources = resources,
+    packages = setdiff(loadedNamespaces(), before)), "page.rds")
+  invisible(done)
+}
+
+# A compiled copy of the app's code for global.R. webR runs with R's just-in-time compiler off, so code read from
+# source stays uncompiled, which is slower and nests deeper. models.R keeps its source for code export.
+static_compile_code <- function(files) {
+  files <- Filter(function(f) !identical(f$name, "compiled_code.rds"), files)
+  code <- Filter(function(f) grepl("^[^/]+[.]R$", f$name) && !f$name %in% c("global.R", "models.R"), files)
+  path <- tempfile(fileext = ".R")
+  on.exit(unlink(path), add = TRUE)
+  compiled <- lapply(code, function(f) {
+    writeLines(f$content, path, useBytes = TRUE) # as shinylive writes it
+    exprs <- parse(path, keep.source = FALSE, encoding = "UTF-8")
+    list(md5 = unname(tools::md5sum(path)),
+      code = lapply(exprs, function(e) compiler::compile(e, env = globalenv(), options = list(suppressAll = TRUE))))
+  })
+  names(compiled) <- vapply(code, `[[`, "", "name")
+  static_add_rds(files, "compiled_code.rds", compiled)
+}
+
+static_add_rds <- function(files, name, object) {
+  path <- tempfile()
+  on.exit(unlink(path))
+  saveRDS(object, path)
+  static_add_binary(files, name, path)
+}
+
+static_add_binary <- function(files, name, path) {
+  content <- gsub("\n", "", jsonlite::base64_enc(readBin(path, "raw", file.size(path))), fixed = TRUE)
+  c(files, list(list(name = name, content = content, type = "binary")))
+}
+
+# Adds start-page.js to the app's web page, with the files that every start needs: the package image and the scripts
+# and styles of the app's page.
+static_start_downloads <- function(target, page_files = NULL) {
+  path <- file.path(target, "index.html")
+  html <- paste(readLines(path, warn = FALSE), collapse = "\n")
+  module <- regmatches(html, regexpr("[^\"]*shinylive/shinylive[.]js", html))
+  call <- regmatches(html, regexpr("(?s)runExportedApp\\(\\{.*?\\}\\);", html, perl = TRUE))
+  if (length(module) != 1L || length(call) != 1L) return(invisible(FALSE)) # an unknown page template
+  webr <- paste0(dirname(module), "/webr/")
+  library <- paste0(webr, "metaui-library.gz")
+  files <- paste0(webr, c("libRblas.so", "libRlapack.so"))
+  files <- c(files[file.exists(file.path(target, files))], if (length(page_files)) paste0("./", page_files))
+  script <- paste(readLines(system.file("static", "start-page.js", package = "metaUI")), collapse = "\n")
+  script <- sub("METAUI_FILES", jsonlite::toJSON(files), script, fixed = TRUE)
+  script <- sub("METAUI_LIBRARY", jsonlite::toJSON(library[file.exists(file.path(target, library))]), script, fixed = TRUE)
+  html <- sub(call, paste0("metauiStart(function () { ", sub(";$", "", call), "; });"), html, fixed = TRUE)
+  writeLines(sub("<head>", paste0("<head>\n<script>\n", script, "\n</script>"), html, fixed = TRUE), path)
+  invisible(TRUE)
+}

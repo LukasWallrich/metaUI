@@ -2532,7 +2532,11 @@ metaUI_opening_files <- function(dir = ".") {
     "code_export.R", "computations.R", "dmetar_contributions.R", "selection_links.R"))
   dep_path <- file.path(dir, "dependencies.csv")
   declared <- if (file.exists(dep_path)) tryCatch(as.character(utils::read.csv(dep_path, stringsAsFactors = FALSE)$package), error = function(e) character()) else character()
+  # Parsed only if the package is named at all: walking the code takes seconds in the browser.
+  code <- lapply(author_files, function(f) readLines(file.path(dir, f), warn = FALSE))
+  names(code) <- author_files
   uses_pkg <- function(pkg) pkg %in% declared || any(vapply(author_files, function(f) {
+    if (!any(grepl(pkg, code[[f]], fixed = TRUE, useBytes = TRUE))) return(FALSE)
     parsed <- tryCatch(parse(file.path(dir, f), keep.source = FALSE), error = function(e) NULL)
     !is.null(parsed) && metaUI_expr_uses_package(parsed, pkg)
   }, logical(1)))
@@ -2541,30 +2545,36 @@ metaUI_opening_files <- function(dir = ".") {
   versions <- vapply(packages, function(p) tryCatch(as.character(utils::packageVersion(p)), error = function(e) NA_character_), character(1))
   c(unname(tools::md5sum(file.path(dir, files))), paste(R.version$major, R.version$minor, sep = "."), paste(packages, versions))
 }
-metaUI_web_versions <- function(packages) {
-  vapply(packages, function(p) as.character(utils::packageVersion(p)), character(1))
-}
-
-metaUI_opening_load <- function(dir = ".", web = grepl("emscripten", R.version$os)) {
-  path <- file.path(dir, if (web) "metaui-web-fit.rds" else "opening_results.rds")
+metaUI_opening_load <- function(dir = ".") {
+  path <- file.path(dir, "opening_results.rds")
   if (!file.exists(path)) return(NULL)
   saved <- tryCatch(readRDS(path), error = function(e) NULL)
   if (is.null(saved) || !identical(saved$files, metaUI_opening_files(dir))) return(NULL)
-  if (web) {
-    versions <- saved$web_packages
-    current <- tryCatch(metaUI_web_versions(names(versions)), error = function(e) NULL)
-    if (!length(versions) || !identical(versions, current)) return(NULL)
-    # A live fit would already have loaded metafor and Matrix. Keep that
-    # work off the first refit and out of Safari's deeper reactive stack.
-    if ("metafor" %in% names(versions)) loadNamespace("metafor")
-  }
-  if (!identical(saved$ui, unname(tools::md5sum(file.path(dir, "ui.R"))))) {
-    if (web) return(NULL)
-    saved$html <- NULL
-  }
+  if (!identical(saved$ui, unname(tools::md5sum(file.path(dir, "ui.R"))))) saved$html <- NULL
   # The saved Summary has no author notes; preview_app() renders it afresh (the fits are still reused).
   if (!is.null(getOption("metaUI.author"))) saved$html <- NULL
   saved
+}
+
+# The app's page, saved by export_static() for browser apps. It answers for this app only while the files and
+# package versions behind it are unchanged; otherwise ui.R builds the page.
+metaUI_page_key <- function(dir = ".") {
+  packages <- c("shiny", "htmltools", "bslib", "shinyWidgets", "shinyjs", "shinythemes", "shinycssloaders", "DT", "htmlwidgets", "crosstalk")
+  files <- file.path(dir, c("ui.R", "opening_results.rds", "www/metaui.css", "www/metaui.js"))
+  c(metaUI_opening_files(dir), unname(tools::md5sum(files)),
+    vapply(packages, function(p) tryCatch(paste(p, utils::packageVersion(p)), error = function(e) NA_character_), character(1), USE.NAMES = FALSE))
+}
+metaUI_page_load <- function(dir = ".") {
+  path <- file.path(dir, "page.rds")
+  if (!file.exists(path)) return(NULL)
+  saved <- tryCatch(readRDS(path), error = function(e) NULL)
+  if (is.null(saved) || !identical(saved$key, metaUI_page_key(dir))) return(NULL)
+  for (prefix in names(saved$resources)) if (dir.exists(saved$resources[[prefix]])) shiny::addResourcePath(prefix, saved$resources[[prefix]])
+  function(req) {
+    # What the page's packages set up on loading can wait until the page is on its way to the browser.
+    later::later(function() for (p in saved$packages) try(loadNamespace(p), silent = TRUE))
+    shiny::httpResponse(200L, "text/html; charset=UTF-8", saved$html)
+  }
 }
 
 metaUI_reuse_fit <- function(results, models, code, df, fallback) {

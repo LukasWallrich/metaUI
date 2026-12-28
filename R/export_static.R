@@ -117,7 +117,9 @@ export_static <- function(app_dir, dest_dir, subdir = "", overwrite = FALSE, pre
       warning("Precomputation failed; exporting without a preview: ", conditionMessage(e), call. = FALSE)
     })
   }
-  # Native results cannot seed webR. A fresh webR fit can be added below.
+  # Fitted by the author's R, whose package versions can differ from webR's: static_prepare_start() fits
+  # them again in webR. Apps built with opening_results = FALSE have none and stay without.
+  opening_results <- file.exists(file.path(staging, "opening_results.rds"))
   unlink(file.path(staging, "opening_results.rds"))
   # Preview assets are website files, not files for webR's virtual filesystem.
   preview_copy <- tempfile("metaui-preview-")
@@ -140,13 +142,10 @@ export_static <- function(app_dir, dest_dir, subdir = "", overwrite = FALSE, pre
     if (identical(f$name, "ui.R")) f$content <- static_rewrite_about(f$content, bundled, r_version)
     f
   })
+  files <- static_compile_code(files)
+  files <- static_prepare_start(files, file.path(dest_dir, "shinylive", "webr"), file.path(target, "metaui-page"), opening = opening_results)
   jsonlite::write_json(files, app_json, auto_unbox = TRUE)
-  fit <- tryCatch(static_web_fit(app_dir, file.path(dest_dir, "shinylive", "webr"), app_json),
-    error = function(e) {
-      message("The browser will fit the opening Summary: ", conditionMessage(e))
-      NULL
-    })
-  if (!is.null(fit)) jsonlite::write_json(c(files, list(fit)), app_json, auto_unbox = TRUE)
+  static_start_downloads(target, attr(files, "page_files"))
   if (has_preview) {
     path <- file.path(target, "metaui-preview", "index.html")
     writeLines(static_rewrite_about(paste(readLines(path, warn = FALSE), collapse = "\n"),
