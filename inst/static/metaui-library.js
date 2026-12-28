@@ -75,10 +75,23 @@ function metaUIInstallLater(url) {
 async function metaUIMount(webR, blob, baseUrl) {
   await metaUIInstall(webR, metaUIInstallLibrary, blob);
   await webR.evalRVoid("options(metaui.library.ready = TRUE)");
-  // In the background: what the first page does not need.
-  fetch(baseUrl + "metaui-library-later.gz").then(response => response.status === 404 ? null : metaUIUnzip(response))
+  // In the background, once the results are there: what the first page does not need.
+  metaUIStarted().then(() => fetch(baseUrl + "metaui-library-later.gz")).then(response => response.status === 404 ? null : metaUIUnzip(response))
     .then(later => later && metaUIInstall(webR, metaUIInstallLater, later))
     .catch(error => console.warn("Loading further packages when they are needed", error));
+}
+
+// Resolves when the app shows its results and R is idle, or after a minute.
+async function metaUIStarted() {
+  for (let i = 0; i < 240; i++) {
+    await new Promise(resolve => setTimeout(resolve, 250));
+    for (const frame of document.querySelectorAll("iframe")) {
+      try {
+        const app = frame.contentWindow.Shiny.shinyapp;
+        if (app.$values.metaui_ready && !frame.contentDocument.documentElement.classList.contains("shiny-busy")) return;
+      } catch (error) { /* still loading */ }
+    }
+  }
 }
 
 async function metaUIInstall(webR, install, blob) {
