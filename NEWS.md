@@ -1,5 +1,6 @@
 # metaUI 0.2.0.9055
 
+- Downloading a forest PNG in a static app uses the bundled PNG device when ragg is absent. This avoids a request to a package repository.
 - Static apps start faster by using the packages already identified at export. The browser editor still checks dependencies after edits. The viewer loads package files together and retrieves documentation on demand.
 - With Node.js available at export, unedited apps with built-in models and opening results enabled can start with a Summary fitted by their bundled webR engine. The live server checks the app, data, packages and selection before reusing it. This works with or without a static preview.
 - Apps exported with `export_static()` now run in Safari on Macs. They used to stop while loading because Safari gives R less room for nested function calls. To fix an existing app, generate it again and then export it; if you edited its files, build into a new folder and copy your edits across. In the browser, Summary models are now fitted one at a time, with their progress shown.

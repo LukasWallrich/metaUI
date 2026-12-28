@@ -131,7 +131,7 @@ test_that("the bundled viewer skips discovery and keeps the stock editor", {
   writeLines(import, index)
   stock <- c('const unreachable = await checkEngineAssetReachable("r", baseUrl);',
     'lapply(rownames(installed.packages()), function(p) { .webr_pkg_cache[[p]] <<- TRUE })',
-    'unique_pkgs <- unique(renv::dependencies(appDir, quiet = TRUE)$Package)')
+    'unique_pkgs <- unique(renv::dependencies(appDir, quiet = TRUE)$Package)', 'webr::shim_install()')
   writeLines(stock[-2], loader)
   expect_false(static_viewer(site, target))
   expect_identical(readLines(index), import)
@@ -140,7 +140,7 @@ test_that("the bundled viewer skips discovery and keeps the stock editor", {
   expect_identical(readLines(loader), stock)
   expect_match(readLines(index)[2], '"../shinylive/shinylive.js" : "../shinylive/metaui-viewer.js"', fixed = TRUE)
   viewer <- readLines(file.path(site, "shinylive", "metaui-viewer.js"))
-  expect_false(any(grepl("renv::|installed.packages|checkEngineAssetReachable", viewer)))
+  expect_false(any(grepl("renv::|installed.packages|checkEngineAssetReachable|shim_install", viewer)))
 })
 
 test_that("the viewer image preserves binary contents, offsets and deferred files", {

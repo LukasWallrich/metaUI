@@ -13,6 +13,9 @@ static_viewer <- function(dest, target) {
   if (length(entry) != 1L || length(scan) != 1L || length(warm) != 1L) return(FALSE)
   loader[scan] <- "  unique_pkgs <- character()"
   loader[warm] <- "  invisible(NULL)"
+  # The webR shim replaces requireNamespace() with a package installer.
+  # Keep optional dependency checks local, including in older generated apps.
+  loader[trimws(loader) == "webr::shim_install()"] <- "invisible(NULL)"
   # shinylive 0.11 fetches the entire wasm file to inspect the first
   # four bytes. Let webR's own download and validation handle that.
   guard <- which(trimws(loader) == 'const unreachable = await checkEngineAssetReachable("r", baseUrl);')

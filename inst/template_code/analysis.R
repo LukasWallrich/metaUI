@@ -4137,7 +4137,9 @@ metaUI_forest_draw <- function(layout) {
 # not bundle it), and the PNG device of R otherwise.
 metaUI_forest_png_write <- function(file, layout, width = 10, height = 6, res = 120) {
   device <- "ragg"
-  if (requireNamespace(device, quietly = TRUE)) {
+  # webR can install missing packages when requireNamespace() is called.
+  # Only use the optional device when it is already present.
+  if (nzchar(system.file(package = device)) && requireNamespace(device, quietly = TRUE)) {
     getExportedValue(device, "agg_png")(file, width = width, height = height, units = "in", res = res, background = layout$colours$background)
   } else {
     if (!nzchar(layout$family) || identical(layout$family, "metaUI Sans")) layout$family <- ""
