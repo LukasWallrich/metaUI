@@ -68,6 +68,10 @@ server.listen(0, '127.0.0.1', async () => {
     const seconds = () => ((Date.now() - start) / 1000).toFixed(1) + ' s';
     const app = await until(s => s.estimate && !s.busy, +limit, 'Summary');
     if (page.errors) page.errors.length = 0; // the page reloads itself while starting, which cancels requests
+    // safaridriver does not report page errors, so the page and the app collect their own.
+    await page.evaluate(inApp(`w.top.pageErrors = []; [w.top, w].forEach(function(f) {
+      f.addEventListener('error', function(e) { if (e.message) w.top.pageErrors.push(e.message); });
+      f.addEventListener('unhandledrejection', function(e) { w.top.pageErrors.push(String(e.reason)); }); });`));
     console.log('app tabs:', app.tabs.join(', ')); console.log(`Summary after ${seconds()}: ${app.estimate}`);
     for (const tab of app.tabs.filter(t => t && t !== 'Summary' && (!process.env.TAB || t === process.env.TAB))) {
       await page.evaluate(probe + `(${JSON.stringify(tab)})`); await sleep(1000);
@@ -93,7 +97,8 @@ server.listen(0, '127.0.0.1', async () => {
     if (!files.done || Object.values(files).some(size => size !== true && !(size > 0))) throw new Error('a download failed');
     const missing = ['executeDownload', 'executeCodeDownload', 'executeQuartoDownload', 'executeBundleDownload', 'executeSelectedCsv', 'forest_pdf'].filter(id => !(id in files));
     if (missing.length) throw new Error('downloads not offered: ' + missing.join(', '));
-    if (page.errors && page.errors.length) throw new Error('page errors: ' + page.errors.join('; '));
+    const errors = [...(page.errors || []), ...JSON.parse(await page.evaluate(inApp('return JSON.stringify(w.top.pageErrors);')))];
+    if (errors.length) throw new Error('page errors: ' + errors.join('; '));
   } catch (e) { failed = true; console.error('FAILED', e.message); }
   if (page) await page.close().catch(() => {});
   server.close(); process.exit(failed ? 1 : 0);
