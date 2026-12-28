@@ -36,13 +36,16 @@ export_static(app_folder, "my-site")
 Serve the folder over HTTPS, or preview it on localhost. Every visitor receives the app
 code and data. The saved Summary shows while R loads; controls work once it has
 loaded. The default app needs only files from the site, but custom models and external
-links may need other network access. For the default app, the first visit downloads about
-40 MB and typically takes 10 to 30 seconds, depending on the visitor's computer and
-connection. More packages add to both. Models fit more slowly than on a server.
+links may need other network access. Models fit more slowly than on a server.
 
 Install [Node.js](https://nodejs.org) 18 or later on the computer that exports the app.
-`export_static()` then prepares the page and the default analysis in advance. Without it,
-each visitor's browser does this work, and the app takes longer to open.
+`export_static()` then prepares the page and, unless you built the app with
+`opening_results = FALSE`, the default analysis. Without Node.js, each visitor's browser
+does this work, and the app takes longer to open.
+
+Prepared this way, the default app downloads about 40 MB at the first visit and typically
+opens in 10 to 30 seconds, depending on the visitor's computer and connection. More
+packages add to both.
 
 To build both folders at once, pass `static_folder = "my-site"` to `generate_shiny()`.
 
