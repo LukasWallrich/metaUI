@@ -12,7 +12,8 @@ static_strip_files <- c("NEWS.md", "NEWS", "NEWS.Rd", "README.md", "README", "Ch
 # Base webR library packages not needed by library(shiny) or metaUI's opening Summary view.
 # Moved to lazy on-demand mounts while retaining their DESCRIPTION files in library.data.gz.
 static_lazy_base_pkgs <- c("bslib", "sass", "renv", "fontawesome", "jquerylib",
-  "colorspace", "commonmark", "munsell")
+  "colorspace", "commonmark", "munsell", "fs", "crayon",
+  "sourcetools", "memoise", "rappdirs", "base64enc")
 
 # Prepare staging directory before shinylive::export(): remove server-only plot TTFs and
 # pre-extract theme CSS and picker assets so startup does not load shinythemes/shinyWidgets/bslib/sass.
@@ -121,9 +122,12 @@ static_keep_pkg_file <- function(pkg, rel_path) {
   if (pkg %in% c("shinyjs", "shinycssloaders") && identical(top, "img")) return(FALSE)
   if (identical(pkg, "colorspace") && identical(top, "cvdemulator")) return(FALSE)
   if (identical(pkg, "shiny")) {
-    if (grepl("^www/shared/(jqueryui|legacy|datatables)/", rel_path) ||
+    if (grepl("^www/shared/(jqueryui|legacy|datatables|datepicker)/", rel_path) ||
         grepl("/scss/", rel_path, fixed = TRUE) ||
+        grepl("^www/shared/bootstrap/fonts/glyphicons-halflings-regular\\.(svg|eot|ttf|woff)$", rel_path) ||
         rel_path %in% c("www/shared/shiny.js", "www/shared/jquery.js",
+                        "www/shared/selectize/js/selectize.js",
+                        "www/shared/ionrangeslider/js/ion.rangeSlider.js",
                         "www/shared/bootstrap/css/bootstrap.css", "www/shared/bootstrap/js/bootstrap.js")) {
       return(FALSE)
     }
@@ -425,32 +429,63 @@ static_patch_shinylive_js <- function(shinylive_dir) {
     txt <- sub(reach_target, paste0(reach_target, "\n  return null;"), txt, fixed = TRUE)
   }
 
-  # 1b. Serve static www/* assets from app.json directly in makeHttpuvRequest() without R round-trips.
-  app_files_target <- "const appFiles = await response.json();"
-  app_files_inject <- paste0(app_files_target, "\n",
-    "  try {\n",
-    "    const _mime = {css:'text/css; charset=utf-8',js:'application/javascript; charset=utf-8',woff2:'font/woff2',woff:'font/woff',ttf:'font/ttf',svg:'image/svg+xml',png:'image/png',ico:'image/x-icon',json:'application/json',html:'text/html; charset=utf-8'};\n",
-    "    const _te = new TextEncoder();\n",
-    "    const _www = new Map();\n",
-    "    for (const _f of appFiles) {\n",
-    "      if (!_f || typeof _f.name !== 'string' || !_f.name.startsWith('www/')) continue;\n",
-    "      const _ext = _f.name.split('.').pop().toLowerCase();\n",
-    "      const _ct = _mime[_ext];\n",
-    "      if (!_ct) continue;\n",
-    "      let _bytes;\n",
-    "      if (_f.type === 'binary') {\n",
-    "        const _bin = atob(_f.content);\n",
-    "        _bytes = new Uint8Array(_bin.length);\n",
-    "        for (let _i = 0; _i < _bin.length; _i++) _bytes[_i] = _bin.charCodeAt(_i);\n",
-    "      } else {\n",
-    "        _bytes = _te.encode(_f.content);\n",
-    "      }\n",
-    "      _www.set('/' + _f.name.slice(4), { body: _bytes, type: _ct });\n",
-    "    }\n",
-    "    globalThis._metauiWww = _www;\n",
-    "  } catch (_e) {}")
-  if (grepl(app_files_target, txt, fixed = TRUE)) {
-    txt <- sub(app_files_target, app_files_inject, txt, fixed = TRUE)
+  # 1b. Consume index.html's prefetched app.json and serve static www/* assets from JS memory in viewer mode.
+  app_fetch_target <- paste(
+    "  const response = await fetch(\"./app.json\");",
+    "  if (!response.ok) {",
+    "    throw new Error(\"HTTP error loading app.json: \" + response.status);",
+    "  }",
+    "  const appFiles = await response.json();",
+    sep = "\n"
+  )
+  app_fetch_replace <- paste(
+    "  let appFiles = window._metauiAppJson ? await window._metauiAppJson : null;",
+    "  if (!appFiles) {",
+    "    const response = await fetch(\"./app.json\");",
+    "    if (!response.ok) {",
+    "      throw new Error(\"HTTP error loading app.json: \" + response.status);",
+    "    }",
+    "    appFiles = await response.json();",
+    "  }",
+    "  try {",
+    "    const _mode = new URLSearchParams(window.location.search).get('_shinylive-mode') ?? 'viewer';",
+    "    if (_mode === 'viewer') {",
+    "      const _mime = {css:'text/css; charset=utf-8',js:'application/javascript; charset=utf-8',woff2:'font/woff2',woff:'font/woff',ttf:'font/ttf',svg:'image/svg+xml',png:'image/png',ico:'image/x-icon',json:'application/json',html:'text/html; charset=utf-8'};",
+    "      const _te = new TextEncoder();",
+    "      const _www = new Map();",
+    "      for (const _f of appFiles) {",
+    "        if (!_f || typeof _f.name !== 'string' || !_f.name.startsWith('www/')) continue;",
+    "        const _ext = _f.name.split('.').pop().toLowerCase();",
+    "        const _ct = _mime[_ext];",
+    "        if (!_ct) continue;",
+    "        let _bytes;",
+    "        if (_f.type === 'binary') {",
+    "          const _bin = atob(_f.content);",
+    "          _bytes = new Uint8Array(_bin.length);",
+    "          for (let _i = 0; _i < _bin.length; _i++) _bytes[_i] = _bin.charCodeAt(_i);",
+    "        } else {",
+    "          _bytes = _te.encode(_f.content);",
+    "        }",
+    "        _www.set('/' + _f.name.slice(4), { body: _bytes, type: _ct });",
+    "      }",
+    "      globalThis._metauiWww = _www;",
+    "    }",
+    "  } catch (_e) {}",
+    sep = "\n"
+  )
+  if (grepl(app_fetch_target, txt, fixed = TRUE)) {
+    txt <- sub(app_fetch_target, app_fetch_replace, txt, fixed = TRUE)
+  }
+
+  # 1b2. In viewer mode, avoid uploading www/* font/CSS/JS payloads into R's VFS when _metauiWww serves them.
+  appdir_target <- "const appDir = \"/home/web_user/\" + appName;"
+  appdir_inject <- paste0(appdir_target, "\n",
+    "        if (globalThis._metauiWww && Array.isArray(appCode)) {\n",
+    "          appCode = appCode.filter((_f) => !_f.name.startsWith('www/') || /^www\\/(metaui-theme-[^/]+\\.css|metaui-picker\\/bootstrap-select\\.min\\.js)$/.test(_f.name))\n",
+    "            .map((_f) => _f.name.startsWith('www/') ? { name: _f.name, content: '', type: 'text' } : _f);\n",
+    "        }")
+  if (grepl(appdir_target, txt, fixed = TRUE)) {
+    txt <- sub(appdir_target, appdir_inject, txt, fixed = TRUE)
   }
 
   httpuv_target <- "async function makeHttpuvRequest(scope, appName, clientPort, webRProxy) {"
@@ -790,7 +825,7 @@ static_patch_webr_worker <- function(shinylive_dir) {
     'try{let _b=r.data&&r.data.config&&r.data.config.baseUrl;if(_b&&typeof fetch==="function"){',
     'let _m=globalThis._metauiPrefetch=new Map;',
     'setTimeout(function(){["library.js.metadata","library.data.gz","packages/startup.js.metadata","packages/startup.data.gz"].forEach(function(_f){',
-    'let _u=_b+_f;fetch(_u).then(function(_r){return _r.ok?_r.arrayBuffer():null}).then(function(_buf){if(_buf)_m.set(_u,_buf)}).catch(function(){})})},150)}}catch(_e){}')
+    'let _u=_b+_f;fetch(_u).then(function(_r){return _r.ok?_r.arrayBuffer():null}).then(function(_buf){if(_buf)_m.set(_u,_buf)}).catch(function(){})})},50)}}catch(_e){}')
 
   dl_target <- 'function xi(e,r=[],t=10){if(t<=0)return{status:400,response:"Too many redirects"};'
   dl_inject <- paste0(dl_target,
@@ -803,6 +838,29 @@ static_patch_webr_worker <- function(shinylive_dir) {
   invisible(TRUE)
 }
 
+# Preload shinylive.js and kick off fetch("./app.json") immediately in index.html so app.json
+# downloads and parses in parallel with shinylive.js instead of serially after it.
+static_patch_index_html <- function(target) {
+  path <- file.path(target, "index.html")
+  if (!file.exists(path)) return(invisible(FALSE))
+  txt <- paste(readLines(path, warn = FALSE), collapse = "\n")
+  if (grepl("_metauiAppJson", txt, fixed = TRUE)) return(invisible(TRUE))
+  m <- regexec('from\\s+["\']([^"\']+shinylive\\.js)["\']', txt, perl = TRUE)
+  hit <- regmatches(txt, m)[[1]]
+  preload <- if (length(hit) >= 2L && nzchar(hit[2])) {
+    paste0('    <link rel="modulepreload" href="', hit[2], '" />\n')
+  } else ""
+  snippet <- paste0(
+    preload,
+    '    <script>window._metauiAppJson=fetch("./app.json").then(function(r){return r.ok?r.json():null}).catch(function(){return null});</script>\n'
+  )
+  anchor <- '<meta name="viewport"'
+  if (!grepl(anchor, txt, fixed = TRUE)) return(invisible(FALSE))
+  txt <- sub('(<meta name="viewport"[^>]*>\\n?)', paste0("\\1", snippet), txt, perl = TRUE)
+  writeLines(txt, path)
+  invisible(TRUE)
+}
+
 # Run all post-export optimizations on dest_dir and target.
 static_optimize_runtime <- function(dest_dir, target, staging, subdir = "") {
   shinylive_dir <- file.path(dest_dir, "shinylive")
@@ -811,5 +869,6 @@ static_optimize_runtime <- function(dest_dir, target, staging, subdir = "") {
   static_patch_sw_loader(shinylive_dir)
   static_patch_shinylive_js(shinylive_dir)
   static_patch_webr_worker(shinylive_dir)
+  static_patch_index_html(target)
   invisible(NULL)
 }

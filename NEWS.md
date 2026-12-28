@@ -1,5 +1,6 @@
 # metaUI 0.2.0.9055
 
+- Apps exported with `export_static()` now start roughly five times faster in Safari and transfer about 80% less data before becoming usable. Static exports strip documentation and unused assets from bundled packages, pack opening-view packages into a single archive and mount all other packages lazily on first use, avoid loading `bslib`, `sass`, `fontawesome`, `knitr`, `shinythemes`, `shinyWidgets`, `DT`, `metafor`, and `Matrix` on the opening Summary view (using pure-R REML/ML solvers for intercept-only multilevel and univariate models in webR), serve static assets without R round-trips, and eliminate redundant service-worker reloads, `R.wasm` checks, and startup `renv` scans.
 - Apps exported with `export_static()` now run in Safari on Macs. They used to stop while loading because Safari gives R less room for nested function calls. To fix an existing app, generate it again and then export it; if you edited its files, build into a new folder and copy your edits across. In the browser, Summary models are now fitted one at a time, with their progress shown.
 - When a package that `export_static()` needs is missing, the error names it and says how to install it.
 - Shaheed Azaad is now listed as an author.

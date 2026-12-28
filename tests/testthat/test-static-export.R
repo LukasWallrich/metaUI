@@ -154,4 +154,25 @@ test_that("static optimization helpers round-trip VFS images, strip docs, and pa
   expect_match(patched, "controllerchange", fixed = TRUE)
   expect_true(metaUI:::static_patch_sw_loader(sl))
   expect_identical(paste(readLines(file.path(sl, "load-shinylive-sw.js")), collapse = "\n"), patched)
+
+  # 4. index.html patch preloads shinylive.js and prefetches app.json for both root and subdir exports.
+  idx_root <- file.path(root, "idx_root"); dir.create(idx_root)
+  writeLines(c(
+    '<head>',
+    '  <meta name="viewport" content="width=device-width, initial-scale=1.0" />',
+    '  <script type="module">import { runExportedApp } from "../shinylive/shinylive.js";</script>',
+    '</head>'
+  ), file.path(idx_root, "index.html"))
+  expect_true(metaUI:::static_patch_index_html(idx_root))
+  idx_txt <- paste(readLines(file.path(idx_root, "index.html")), collapse = "\n")
+  expect_match(idx_txt, 'rel="modulepreload" href="../shinylive/shinylive.js"', fixed = TRUE)
+  expect_match(idx_txt, "_metauiAppJson", fixed = TRUE)
+  expect_true(metaUI:::static_patch_index_html(idx_root))
+  expect_identical(paste(readLines(file.path(idx_root, "index.html")), collapse = "\n"), idx_txt)
+
+  # 5. Package file filter strips docs, sourcemaps, and unused shiny assets while keeping runtime files.
+  expect_false(metaUI:::static_keep_pkg_file("shiny", "www/shared/shiny.min.js.map"))
+  expect_false(metaUI:::static_keep_pkg_file("shiny", "www/shared/datepicker/js/bootstrap-datepicker.min.js"))
+  expect_true(metaUI:::static_keep_pkg_file("shiny", "www/shared/shiny.min.js"))
+  expect_true(metaUI:::static_keep_pkg_file("shiny", "www/shared/bootstrap/fonts/glyphicons-halflings-regular.woff2"))
 })
