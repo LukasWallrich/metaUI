@@ -122,16 +122,18 @@ function(input, output, session) {
     state_values$link_stale <- isTRUE(restored$stale)
     invisible(TRUE)
   }
+  observeEvent(input$go, {
+    if (!link_checked) { link_checked <<- TRUE; check_selection_link() }
+    if (identical(as.integer(input$go), 1L) && is.null(state_values$link_notice) && !state_values$ever_analyzed) {
+      opening_run(TRUE)
+    }
+  }, once = TRUE, priority = 2)
   observeEvent(input[["outliers_z_scores"]], {
     if (!link_checked) { link_checked <<- TRUE; check_selection_link() }
-    if (isTruthy(input$go)) {
-      if (identical(as.integer(input$go), 1L) && is.null(state_values$link_notice)) opening_run(TRUE)
-      return()
-    }
-    if (!is.null(state_values$pending_upload_filters)) return()
+    if (isTruthy(input$go) || !is.null(state_values$pending_upload_filters)) return()
     opening_run(TRUE)
     shinyjs::runjs("$('#go').trigger('click', [{auto: true}]);")
-  }, once = TRUE, priority = 2)
+  }, once = TRUE, priority = -1)
 
   capture_filters <- function() {
     req(length(input[["outliers_z_scores"]]) == 2L)
@@ -731,8 +733,9 @@ function(input, output, session) {
       }
     }
 
-    # With a small stack, the models are fitted one per tick (bg_step()), never from here.
-    if (small_stack && identical(bg_state$df, df) && isTRUE(bg_state$active)) {
+    # With a small stack, models are fitted outside reactives (bg_step()), never from here.
+    if (small_stack) {
+      if (!identical(bg_state$df, df) || !isTRUE(bg_state$active)) bg_start(df)
       bg_part_tick()
       done <- !vapply(bg_state$parts, is.null, logical(1))
       next_idx <- bg_state$order[!done[bg_state$order]]
@@ -829,6 +832,11 @@ function(input, output, session) {
       if (!is.null(df_now) && nrow(df_now)) bg_start(df_now, use_proc = TRUE)
     }
   }, priority = 5)
+
+  if (small_stack) observe({
+    req(isTruthy(input$go))
+    try(df_reactive(), silent = TRUE)
+  }, priority = 6)
 
   if (small_stack) observeEvent(input$go, {
     df_now <- tryCatch(df_filtered(), error = function(e) NULL)

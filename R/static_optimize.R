@@ -510,6 +510,26 @@ static_patch_shinylive_js <- function(shinylive_dir) {
     txt <- sub(toclient_target, toclient_inject, txt, fixed = TRUE)
   }
 
+  # 1d. Guard .shiny_tick() against re-entrancy pile-up and shorten idle tick latency (100ms -> 25ms).
+  tick_target <- paste(
+    "shinyIntervalRef.current = window.setInterval(() => {",
+    "          webRProxy.runRAsync(\".shiny_tick()\");",
+    "        }, 100);",
+    sep = "\n"
+  )
+  tick_replace <- paste(
+    "let _mtick = false;",
+    "        shinyIntervalRef.current = window.setInterval(() => {",
+    "          if (_mtick) return;",
+    "          _mtick = true;",
+    "          webRProxy.runRAsync(\".shiny_tick()\").finally(() => { _mtick = false; });",
+    "        }, 25);",
+    sep = "\n"
+  )
+  if (grepl(tick_target, txt, fixed = TRUE)) {
+    txt <- sub(tick_target, tick_replace, txt, fixed = TRUE)
+  }
+
   # 2. Replace .mount_vfs_images() through just before `if (isTRUE(devMode)) {` inside .start_app().
   # Works with both shinylive 0.10.x (no tryCatch wrapper) and 0.11.x+ (with tryCatch wrapper).
   start_marker <- ".mount_vfs_images <- function() {"
@@ -564,6 +584,7 @@ static_patch_shinylive_js <- function(shinylive_dir) {
       "        partial = FALSE, versionCheck = NULL, keep.parse.data = getOption(\"keep.parse.data.pkgs\")) {",
       "      pkg_name <- if (is.character(package)) package[1L] else as.character(package)[1L]",
       "      .metaui_mount_pkg(pkg_name)",
+      "      if (nargs() == 1L) return(orig_ln(package))",
       "      args <- list(package = package)",
       "      if (!missing(lib.loc)) {",
       "        args$lib.loc <- if (isTRUE(.metaui_mounted[[pkg_name]]) && !is.null(lib.loc)) unique(c(\"/shinylive/webr/lazy\", lib.loc)) else lib.loc",
@@ -768,8 +789,8 @@ static_patch_webr_worker <- function(shinylive_dir) {
   init_inject <- paste0(init_target,
     'try{let _b=r.data&&r.data.config&&r.data.config.baseUrl;if(_b&&typeof fetch==="function"){',
     'let _m=globalThis._metauiPrefetch=new Map;',
-    '["library.js.metadata","library.data.gz","packages/startup.js.metadata","packages/startup.data.gz"].forEach(function(_f){',
-    'let _u=_b+_f;fetch(_u).then(function(_r){return _r.ok?_r.arrayBuffer():null}).then(function(_buf){if(_buf)_m.set(_u,_buf)}).catch(function(){})})}}catch(_e){}')
+    'setTimeout(function(){["library.js.metadata","library.data.gz","packages/startup.js.metadata","packages/startup.data.gz"].forEach(function(_f){',
+    'let _u=_b+_f;fetch(_u).then(function(_r){return _r.ok?_r.arrayBuffer():null}).then(function(_buf){if(_buf)_m.set(_u,_buf)}).catch(function(){})})},150)}}catch(_e){}')
 
   dl_target <- 'function xi(e,r=[],t=10){if(t<=0)return{status:400,response:"Too many redirects"};'
   dl_inject <- paste0(dl_target,
