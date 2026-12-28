@@ -2554,6 +2554,9 @@ metaUI_opening_load <- function(dir = ".", web = grepl("emscripten", R.version$o
     versions <- saved$web_packages
     current <- tryCatch(metaUI_web_versions(names(versions)), error = function(e) NULL)
     if (!length(versions) || !identical(versions, current)) return(NULL)
+    # A live fit would already have loaded metafor and Matrix. Keep that
+    # work off the first refit and out of Safari's deeper reactive stack.
+    if ("metafor" %in% names(versions)) loadNamespace("metafor")
   }
   if (!identical(saved$ui, unname(tools::md5sum(file.path(dir, "ui.R"))))) {
     if (web) return(NULL)

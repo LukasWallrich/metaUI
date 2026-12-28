@@ -824,8 +824,15 @@ generate_global.R <- function(metaUI_eff_size_type_label, uses_meta = FALSE, use
   metaUI_study_details_html <- metaUI_study_text$details
   metaUI_study_reference_text <- metaUI_study_text$reference
   source(file.path(f, 'dmetar_contributions.R'), local = TRUE, keep.source = FALSE)
-  server <- source(file.path(f, 'server.R'), local = TRUE, keep.source = FALSE)$value
-  ui <- source(file.path(f, 'ui.R'), local = TRUE, keep.source = FALSE)$value
+  # The browser viewer uses shinyAppDir(), which reads server.R and ui.R itself.
+  # Keep the bindings available for author code without evaluating both files twice.
+  if (isTRUE(getOption('metaui.library.ready'))) {{
+    delayedAssign('server', source(file.path(f, 'server.R'), local = TRUE, keep.source = FALSE)$value)
+    delayedAssign('ui', source(file.path(f, 'ui.R'), local = TRUE, keep.source = FALSE)$value)
+  }} else {{
+    server <- source(file.path(f, 'server.R'), local = TRUE, keep.source = FALSE)$value
+    ui <- source(file.path(f, 'ui.R'), local = TRUE, keep.source = FALSE)$value
+  }}
   if (!grepl(\"emscripten\", R.version$os)) {{
     for (metaUI_fn in c(\"metaUI_rve_ce\", \"metaUI_che_vcov_sparse\", \"metaUI_cr2_contrast_df\",
         \"metaUI_aggregate\", \"metaUI_loo_blocks\", \"metaUI_loo_estimates\", \"metaUI_bayesian_grid\",
