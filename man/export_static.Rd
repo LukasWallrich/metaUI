@@ -43,7 +43,7 @@ Converts an app folder written by \code{\link[=generate_shiny]{generate_shiny()}
 static files that run R in the visitor's browser through 'shinylive'
 (WebAssembly R). The result can be served by any static web host that
 supports HTTPS, such as GitHub Pages, or opened from \code{localhost}; no Shiny
-server is needed.
+server is needed. The export requires the 'shinylive' package.
 }
 \details{
 Use \code{generate_shiny(static_folder = ...)} for one-step generation and static

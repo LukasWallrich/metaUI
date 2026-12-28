@@ -4,7 +4,7 @@
 #' static files that run R in the visitor's browser through 'shinylive'
 #' (WebAssembly R). The result can be served by any static web host that
 #' supports HTTPS, such as GitHub Pages, or opened from `localhost`; no Shiny
-#' server is needed.
+#' server is needed. The export requires the 'shinylive' package.
 #'
 #' The app folder is left unchanged. The export appends a small script to the
 #' copied `www/metaui.js` so that selection links and downloads work inside the
