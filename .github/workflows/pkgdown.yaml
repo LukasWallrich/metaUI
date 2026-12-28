@@ -53,6 +53,12 @@ jobs:
           sed -i 's|<title>.*</title>|<title>metaUI demo</title>|' demo-site/index.html
           grep -q '<title>metaUI demo</title>' demo-site/index.html
 
+      - uses: actions/upload-artifact@v4
+        with:
+          name: demo-site
+          path: demo-site
+          retention-days: 3
+
       # Cleans only demo/, so that superseded WebAssembly packages do not accumulate.
       - name: Deploy live demo
         if: github.event_name != 'pull_request'
@@ -61,3 +67,19 @@ jobs:
           branch: gh-pages
           folder: demo-site
           target-folder: demo
+
+  # Safari gives R the least room for nested calls, which only shows on a Mac.
+  demo-in-safari:
+    needs: pkgdown
+    runs-on: macos-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: demo-site
+          path: demo-site
+      - name: Open every tab, refit and download in Safari
+        run: |
+          sudo safaridriver --enable
+          node tools/static-smoke.cjs demo-site safari

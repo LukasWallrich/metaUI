@@ -4,6 +4,53 @@
 function(input, output, session) {
   if (exists("metaUI_manage_jit", mode = "function")) metaUI_manage_jit()
 
+  # In browsers (webR), and most of all in Safari, R has little room for nested calls, and every
+  # reactive read inside another adds about 25. There, Summary models are fitted outside the
+  # outputs, and shared results are worked out one by one before the outputs that read them.
+  small_stack <- isTRUE(getOption("metaUI.small_stack", grepl("emscripten", R.version$os)))
+  if (small_stack) {
+    # Shared results by tab, each after the ones it reads. Outputs have priority 0, so these come first.
+    # A reactive that an output reads through another reactive must be listed here.
+    ready_first <- list(
+      all = c("plot_palette", "df_reactive", "pending_rows", "df_filtered", "filters_changed", "chosen_bound", "selection_query"),
+      Summary = c("estimatesreactive", "estimatesfiltered", "interval_assessment", "df_agg"),
+      Sample = "sample_overview",
+      Moderation = c("moderator_fit", "moderator_model", "moderation_reference"),
+      `Bayesian sensitivity` = c("df_agg", "bayesian_sensitivity"),
+      `Effect calculations` = "computations_comparison",
+      `Forest plot` = c("df_agg", "forest_rows", "forest_shown", "forest_studies", "forest_details"),
+      `Publication bias` = c("df_agg", "bias_agg", "meta_agg", "eggers_fit", "bias_effect_selection", "zcurve_z", "zcurve_fit", "zcurve_active", "zcurve_summary"),
+      `Outlier diagnostics` = c("heterogeneity_source", "heterogeneity_fit", "outlier_rows", "loo_source", "loo_units", "loo_auto", "loo_result"))
+    # shiny's renderPlot() adds about 45 nested calls; this draws the same image from the output itself.
+    renderPlot <- function(expr, width = "auto", height = "auto", alt = NA, bg = "white", res = 72) {
+      draw <- eval(call("function", NULL, substitute(expr)), parent.frame())
+      value <- function(x) if (is.function(x)) x() else x
+      renderImage({
+        name <- shiny::getCurrentOutputInfo()$name
+        size <- function(x, side) if (identical(x <- value(x), "auto")) session$clientData[[paste0("output_", name, "_", side)]] else x
+        width_px <- size(width, "width")
+        height_px <- size(height, "height")
+        req(width_px > 0, height_px > 0)
+        ratio <- session$clientData$pixelratio
+        if (is.null(ratio)) ratio <- 1
+        file <- shiny::plotPNG(function() {
+          drawn <- withVisible(draw())
+          if (drawn$visible) print(drawn$value)
+        }, width = width_px * ratio, height = height_px * ratio, res = res * ratio, bg = bg)
+        list(src = file, contentType = "image/png", width = width_px, height = height_px, alt = value(alt))
+      }, deleteFile = TRUE)
+    }
+    server_env <- environment()
+    observe({
+      req(isTruthy(input$go))
+      tab <- if (is.null(input$metaui_tabs)) "Summary" else input$metaui_tabs
+      for (name in c(ready_first$all, ready_first[[tab]])) {
+        value <- get0(name, server_env, inherits = FALSE)
+        if (!is.null(value)) try(value(), silent = TRUE) # its outputs report the error
+      }
+    }, priority = 1)
+  }
+
   # Session settings and filters ----
   fit_cache_entries <- metaUI_server_options$fit_cache_entries
   selection_list_threshold <- metaUI_server_options$selection_list_threshold
@@ -531,6 +578,7 @@ function(input, output, session) {
     if (!identical(bg_state$gen, gen)) return(invisible(NULL))
     if (identical(step_outcome$state, "error")) {
       bg_cancel(clear_parts = TRUE, clear_latest = TRUE)
+      bg_part_tick(isolate(bg_part_tick()) + 1L)
       fit_status_state(list(df = df, status = "deferred", precomputed = FALSE, cache_hit = FALSE, seconds = NA_real_))
       return(invisible(NULL))
     }
@@ -651,6 +699,15 @@ function(input, output, session) {
       }
     }
 
+    # With a small stack, the models are fitted one per tick (bg_step()), never from here.
+    if (small_stack && identical(bg_state$df, df) && isTRUE(bg_state$active)) {
+      bg_part_tick()
+      done <- !vapply(bg_state$parts, is.null, logical(1))
+      next_idx <- bg_state$order[!done[bg_state$order]]
+      shiny::validate(shiny::need(FALSE, sprintf("Fitting %s (%d of %d models complete)\u2026",
+        if (length(next_idx)) models_to_run$name[next_idx[1]] else "Summary models", sum(done), length(done))))
+    }
+
     # If background fitting already finished some models for this exact selection, reuse them and finish only the rest.
     if (identical(bg_state$df, df) && !is.null(bg_state$parts) && length(bg_state$parts) == nrow(models_to_run)) {
       ctx <- bg_state$ctx
@@ -720,6 +777,8 @@ function(input, output, session) {
     res
   })
 
+  on_summary <- function() is.null(input$metaui_tabs) || identical(input$metaui_tabs, "Summary")
+
   # Clear any prior background job or status before visible-tab reactives run for this update.
   observeEvent(input$go, {
     bg_cancel(clear_parts = TRUE, clear_latest = TRUE)
@@ -737,6 +796,11 @@ function(input, output, session) {
       df_now <- tryCatch(df_filtered(), error = function(e) NULL)
       if (!is.null(df_now) && nrow(df_now)) bg_start(df_now, use_proc = TRUE)
     }
+  }, priority = 5)
+
+  if (small_stack) observeEvent(input$go, {
+    df_now <- tryCatch(df_filtered(), error = function(e) NULL)
+    if (on_summary() && !is.null(df_now) && nrow(df_now)) bg_start(df_now)
   }, priority = 5)
 
   # Yield queued background Summary ticks behind interactive moderator, leave-one-out, and tab actions
@@ -900,7 +964,7 @@ function(input, output, session) {
     # Only bypass estimatesfiltered() when an active background subprocess is mid-fit and would
     # otherwise yield a progress validation message; completed Summary results (including with
     # fit_cache_entries = 0) are reused directly without refitting.
-    if (identical(bg_state$df, df) && !is.null(bg_state$proc) && isTRUE(bg_state$active)) {
+    if (identical(bg_state$df, df) && (small_stack || !is.null(bg_state$proc)) && isTRUE(bg_state$active)) {
       res <- estimates_complete_sync(df, with_progress = FALSE)
       return(if (is.null(res)) NULL else res$table)
     }

@@ -845,3 +845,55 @@ test_that("near-null checks publish together and reuse successes after a timeout
     expect_equal(calls[-1], c(LETTERS[1:12], "B", LETTERS[13:20]))
   })
 })
+
+test_that("browser apps fit Summary models between flushes and give the same results", {
+  skip_on_cran()
+  x <- fixture(); x$year <- rep(2015:2022, each = 2)
+  d <- prepared(x, filters = c(Year = "year"))
+  path <- tempfile("metaui-small-stack-"); on.exit(unlink(path, recursive = TRUE), add = TRUE)
+  suppressMessages(generate_shiny(d, "SmallStack", primary_model = "Random-Effects Multilevel Model",
+    models = metaui_default_models()[1:2, ],
+    options = list(fit_cache_entries = 0L), save_to_folder = path, launch_app = FALSE))
+  fitted <- list()
+  old <- options(metaUI.small_stack = NULL); on.exit(options(old), add = TRUE)
+  for (small in c(TRUE, FALSE)) {
+    options(metaUI.small_stack = small)
+    env <- local_app(path)
+    shiny::testServer(env$server, {
+      do.call(session$setInputs, c(default_inputs(env), list(metaui_tabs = "Summary", go = 1)))
+      session$setInputs(metaUI__filter_Year = c(2016, 2022), go = 2)
+      deadline <- proc.time()[["elapsed"]] + 20
+      while (isTRUE(bg_state$active) && proc.time()[["elapsed"]] < deadline) later::run_now(0.05)
+      session$flushReact()
+      fitted[[length(fitted) + 1L]] <<- estimatesfiltered()[c("Model", "es", "LCL", "UCL", "status")]
+      if (small) {
+        # Summary shows its progress while a fit is under way.
+        progress <- character()
+        fit_one <- env$metaUI_fit_one_model
+        env$metaUI_fit_one_model <- function(...) {
+          progress <<- c(progress, tryCatch({ isolate(estimatesreactive()); "" }, error = conditionMessage))
+          fit_one(...)
+        }
+        session$setInputs(metaUI__filter_Year = c(2017, 2022), go = 3)
+        deadline <- proc.time()[["elapsed"]] + 20
+        while (isTRUE(bg_state$active) && proc.time()[["elapsed"]] < deadline) later::run_now(0.05)
+        env$metaUI_fit_one_model <- fit_one
+        expect_match(progress[1], "0 of 2 models complete", fixed = TRUE)
+        # A download during a fit finishes the rest itself.
+        bg_state$latest <- NULL; bg_state$df <- df_filtered(); bg_state$ctx <- NULL
+        bg_state$parts <- vector("list", 2L); bg_state$active <- TRUE
+        expect_true(all(estimates_table_sync()$status == "ok"))
+        expect_false(bg_state$active)
+        # A failed preparation is reported on Summary, not left as progress.
+        prepare <- env$metaUI_fit_prepare
+        env$metaUI_fit_prepare <- function(...) stop("simulated prep failure")
+        session$setInputs(metaUI__filter_Year = c(2018, 2022), go = 4)
+        deadline <- proc.time()[["elapsed"]] + 20
+        while (isTRUE(bg_state$active) && proc.time()[["elapsed"]] < deadline) later::run_now(0.05)
+        expect_error(estimatesreactive(), "simulated prep failure")
+        env$metaUI_fit_prepare <- prepare
+      }
+    })
+  }
+  expect_equal(fitted[[1]], fitted[[2]])
+})
