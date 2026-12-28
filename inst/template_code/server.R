@@ -21,6 +21,25 @@ function(input, output, session) {
       `Forest plot` = c("df_agg", "forest_rows", "forest_shown", "forest_studies", "forest_details"),
       `Publication bias` = c("df_agg", "bias_agg", "meta_agg", "eggers_fit", "bias_effect_selection", "zcurve_z", "zcurve_fit", "zcurve_active", "zcurve_summary"),
       `Outlier diagnostics` = c("heterogeneity_source", "heterogeneity_fit", "outlier_rows", "loo_source", "loo_units", "loo_auto", "loo_result"))
+    # shiny's renderPlot() adds about 45 nested calls; this draws the same image from the output itself.
+    renderPlot <- function(expr, width = "auto", height = "auto", alt = NA, bg = "white", res = 72) {
+      draw <- eval(call("function", NULL, substitute(expr)), parent.frame())
+      value <- function(x) if (is.function(x)) x() else x
+      renderImage({
+        name <- shiny::getCurrentOutputInfo()$name
+        size <- function(x, side) if (identical(x <- value(x), "auto")) session$clientData[[paste0("output_", name, "_", side)]] else x
+        width_px <- size(width, "width")
+        height_px <- size(height, "height")
+        req(width_px > 0, height_px > 0)
+        ratio <- session$clientData$pixelratio
+        if (is.null(ratio)) ratio <- 1
+        file <- shiny::plotPNG(function() {
+          drawn <- withVisible(draw())
+          if (drawn$visible) print(drawn$value)
+        }, width = width_px * ratio, height = height_px * ratio, res = res * ratio, bg = bg)
+        list(src = file, contentType = "image/png", width = width_px, height = height_px, alt = value(alt))
+      }, deleteFile = TRUE)
+    }
     server_env <- environment()
     observe({
       req(isTruthy(input$go))
