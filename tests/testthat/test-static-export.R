@@ -142,3 +142,23 @@ test_that("the bundled viewer skips discovery and keeps the stock editor", {
   viewer <- readLines(file.path(site, "shinylive", "metaui-viewer.js"))
   expect_false(any(grepl("renv::|installed.packages|checkEngineAssetReachable", viewer)))
 })
+
+test_that("the viewer image preserves binary contents, offsets and deferred files", {
+  dir <- tempfile()
+  dir.create(file.path(dir, "packages"), recursive = TRUE)
+  on.exit(unlink(dir, recursive = TRUE))
+  saveRDS(list(), file.path(dir, "packages", "metadata.rds"))
+  entries <- data.frame(filename = c("/pkg/help/AnIndex", "/pkg/R/pkg.rdb", "/pkg/LICENSE"),
+    start = c(0L, 2L, 5L), end = c(2L, 5L, 5L))
+  jsonlite::write_json(list(files = entries), file.path(dir, "library.js.metadata"))
+  writeBin(memCompress(as.raw(c(1, 2, 0, 255, 7)), "gzip"), file.path(dir, "library.data.gz"))
+  path <- file.path(dir, "metaui-library.gz")
+  static_library_image(dir, path)
+  bytes <- memDecompress(readBin(path, "raw", file.size(path)), "gzip")
+  size <- readBin(utils::tail(bytes, 4L), "integer", 1L, endian = "big")
+  expect_identical(length(bytes) - size - 4L, 3L)
+  expect_identical(bytes[1:3], as.raw(c(0, 255, 7)))
+  index <- jsonlite::parse_json(rawToChar(bytes[3 + seq_len(size)]))
+  expect_identical(index[[1]]$files, list(list("/pkg/help/AnIndex", 2L, FALSE),
+    list("/pkg/R/pkg.rdb", 3L, TRUE), list("/pkg/LICENSE", 0L, TRUE)))
+})
