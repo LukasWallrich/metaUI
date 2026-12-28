@@ -21,7 +21,7 @@ test_that("export_static() writes a static site with the bridge and notices", {
   if (nzchar(static_node())) {
     expect_true(all(c("opening_results.rds", "page.rds") %in% names) && file.exists(file.path(out, "metaui-page", "metaui.js")))
     path <- tempfile(); writeBin(jsonlite::base64_dec(files[[match("opening_results.rds", names)]]$content), path)
-    expect_true("4.6.0" %in% readRDS(path)$files || !paste(R.version$major, R.version$minor, sep = ".") %in% readRDS(path)$files)
+    expect_true(static_r_version(file.path(site, "shinylive", "webr")) %in% readRDS(path)$files)
   }
   expect_false("deploy_packages.R" %in% vapply(files, `[[`, "", "name"))
   expect_true(all(c("metafor", "shiny", "bslib") %in% utils::read.csv(file.path(out, "bundled-packages.csv"))$package))

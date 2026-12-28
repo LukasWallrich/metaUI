@@ -2560,7 +2560,7 @@ metaUI_opening_load <- function(dir = ".") {
 # package versions behind it are unchanged; otherwise ui.R builds the page.
 metaUI_page_key <- function(dir = ".") {
   packages <- c("shiny", "htmltools", "bslib", "shinyWidgets", "shinyjs", "shinythemes", "shinycssloaders", "DT", "htmlwidgets", "crosstalk")
-  files <- file.path(dir, c("ui.R", "opening_results.rds", "www/metaui.css", "www/metaui.js"))
+  files <- file.path(dir, c("ui.R", "opening_results.rds", file.path("www", sort(list.files(file.path(dir, "www"), recursive = TRUE), method = "radix"))))
   c(metaUI_opening_files(dir), unname(tools::md5sum(files)),
     vapply(packages, function(p) tryCatch(paste(p, utils::packageVersion(p)), error = function(e) NA_character_), character(1), USE.NAMES = FALSE))
 }
@@ -2570,20 +2570,7 @@ metaUI_page_load <- function(dir = ".") {
   saved <- tryCatch(readRDS(path), error = function(e) NULL)
   if (is.null(saved) || !identical(saved$key, metaUI_page_key(dir))) return(NULL)
   for (prefix in names(saved$resources)) if (dir.exists(saved$resources[[prefix]])) shiny::addResourcePath(prefix, saved$resources[[prefix]])
-  options(metaUI.load_later = saved$packages)
   function(req) shiny::httpResponse(200L, "text/html; charset=UTF-8", saved$html)
-}
-
-# With a saved page and saved results, a browser app starts without the packages that fits and the other tabs need.
-# server.R loads them here once the visitor sees the results, one at a time so that clicks are answered in between.
-# The first refit then starts sooner, and with more of Safari's small call stack.
-metaUI_load_later <- function(packages = getOption("metaUI.load_later"), delay = 0.5) {
-  force(packages) # before the option it comes from is cleared
-  options(metaUI.load_later = NULL)
-  if (length(packages)) later::later(function() {
-    try(loadNamespace(packages[1]), silent = TRUE)
-    metaUI_load_later(packages[-1], 0.05)
-  }, delay)
 }
 
 metaUI_reuse_fit <- function(results, models, code, df, fallback) {

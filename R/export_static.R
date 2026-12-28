@@ -17,8 +17,8 @@
 #' app was built with opening results, its default analysis. This adds about a
 #' minute to the export. The app uses these only while its files and package
 #' versions are unchanged. Without Node.js, a message says so and each visitor's
-#' browser does this work. Set `options(metaUI.node = )` to the path of a `node`
-#' program that is not on the search path.
+#' browser does this work. If Node.js is not on the search path, set
+#' `options(metaUI.node = "/path/to/node")`.
 #'
 #' By default, the generated server computes the initial Summary at export time.
 #' Visitors see these results with disabled controls while the interactive app loads.

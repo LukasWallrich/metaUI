@@ -830,7 +830,6 @@ function(input, output, session) {
     session$onFlushed(function() {
       session$sendCustomMessage("metaui_fit_done", list(go = go_val))
       bg_preload()
-      metaUI_load_later()
     }, once = TRUE)
   }, priority = -10)
 
