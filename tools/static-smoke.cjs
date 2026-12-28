@@ -10,6 +10,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 const server = http.createServer((req, res) => {
   let file = path.join(root, decodeURIComponent(new URL(req.url, 'http://x').pathname));
   if (file.endsWith('/')) file += 'index.html';
+  if (path.relative(root, file).startsWith('..')) { res.writeHead(403); return res.end(); }
   fs.readFile(file, (error, body) => {
     if (error) { res.writeHead(404); return res.end(); }
     res.writeHead(200, { 'Content-Type': types[path.extname(file)] || 'application/octet-stream' });
@@ -37,10 +38,10 @@ const inApp = code => `(function() { function find(f) { try { if (f.document.que
   for (var i = 0; i < f.frames.length; i++) { var g = find(f.frames[i]); if (g) return g; } return null; } var w = find(window); ${code} })()`;
 async function playwright(url) {
   const browser = await require('playwright')[engine].launch(), page = await browser.newPage({ viewport: { width: 1380, height: 900 } });
-  page.on('pageerror', e => console.log('page error:', e.message));
+  const errors = []; page.on('pageerror', e => { errors.push(e.message); console.log('page error:', e.message); });
   page.on('console', m => { if (m.type() === 'error' || /exceed|error/i.test(m.text())) console.log('console:', m.text().slice(0, 4000)); });
   await page.goto(url);
-  return { evaluate: code => page.evaluate(code), shot: name => process.env.SHOTS && page.screenshot({ path: path.join(process.env.SHOTS, name + '.png') }), close: () => browser.close(), name: engine + ' ' + browser.version() };
+  return { errors, evaluate: code => page.evaluate(code), shot: name => process.env.SHOTS && page.screenshot({ path: path.join(process.env.SHOTS, name + '.png') }), close: () => browser.close(), name: engine + ' ' + browser.version() };
 }
 async function safari(url) {
   const driver = spawn('safaridriver', ['-p', '4445'], { stdio: 'inherit' }); await sleep(2000);
@@ -66,6 +67,7 @@ server.listen(0, '127.0.0.1', async () => {
     };
     const seconds = () => ((Date.now() - start) / 1000).toFixed(1) + ' s';
     const app = await until(s => s.estimate && !s.busy, +limit, 'Summary');
+    if (page.errors) page.errors.length = 0; // the page reloads itself while starting, which cancels requests
     console.log('app tabs:', app.tabs.join(', ')); console.log(`Summary after ${seconds()}: ${app.estimate}`);
     for (const tab of app.tabs.filter(t => t && t !== 'Summary' && (!process.env.TAB || t === process.env.TAB))) {
       await page.evaluate(probe + `(${JSON.stringify(tab)})`); await sleep(1000);
@@ -89,6 +91,9 @@ server.listen(0, '127.0.0.1', async () => {
     let files; for (let i = 0; i < 240; i++) { files = JSON.parse(await page.evaluate(inApp('return JSON.stringify(w.downloads);'))); if (files.done) break; await sleep(500); }
     console.log(`Downloads after ${seconds()}: ${JSON.stringify(files)}`);
     if (!files.done || Object.values(files).some(size => size !== true && !(size > 0))) throw new Error('a download failed');
+    const missing = ['executeDownload', 'executeCodeDownload', 'executeQuartoDownload', 'executeBundleDownload', 'executeSelectedCsv', 'forest_pdf'].filter(id => !(id in files));
+    if (missing.length) throw new Error('downloads not offered: ' + missing.join(', '));
+    if (page.errors && page.errors.length) throw new Error('page errors: ' + page.errors.join('; '));
   } catch (e) { failed = true; console.error('FAILED', e.message); }
   if (page) await page.close().catch(() => {});
   server.close(); process.exit(failed ? 1 : 0);

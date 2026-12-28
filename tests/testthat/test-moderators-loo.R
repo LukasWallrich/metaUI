@@ -855,8 +855,9 @@ test_that("browser apps fit Summary models between flushes and give the same res
     models = metaui_default_models()[1:2, ],
     options = list(fit_cache_entries = 0L), save_to_folder = path, launch_app = FALSE))
   fitted <- list()
+  old <- options(metaUI.small_stack = NULL); on.exit(options(old), add = TRUE)
   for (small in c(TRUE, FALSE)) {
-    old <- options(metaUI.small_stack = small)
+    options(metaUI.small_stack = small)
     env <- local_app(path)
     shiny::testServer(env$server, {
       do.call(session$setInputs, c(default_inputs(env), list(metaui_tabs = "Summary", go = 1)))
@@ -893,7 +894,6 @@ test_that("browser apps fit Summary models between flushes and give the same res
         env$metaUI_fit_prepare <- prepare
       }
     })
-    options(old)
   }
   expect_equal(fitted[[1]], fitted[[2]])
 })

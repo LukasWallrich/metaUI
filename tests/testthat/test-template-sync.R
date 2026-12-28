@@ -41,7 +41,7 @@ test_that("the JSON schema lists the data mappings that build_app accepts", {
 
 test_that("shared results are listed after the ones they read for browsers with a small stack", {
   code <- parse(system.file("template_code", "server.R", package = "metaUI", mustWork = TRUE), keep.source = FALSE)[[1]][[3]]
-  reactives <- list(); ready_first <- NULL
+  reactives <- list(); outputs <- list(); ready_first <- NULL
   visit <- function(x) {
     if (!is.call(x)) return()
     if (identical(x[[1]], as.name("<-")) && is.name(x[[2]]) && is.call(x[[3]])) {
@@ -49,10 +49,18 @@ test_that("shared results are listed after the ones they read for browsers with 
       if (name == "ready_first") ready_first <<- eval(x[[3]], baseenv())
       if (as.character(x[[3]][[1]])[1] %in% c("reactive", "eventReactive")) reactives[[name]] <<- all.names(x[[3]][-1])
     }
+    # Downloads run on request, outside the outputs.
+    if (identical(x[[1]], as.name("<-")) && is.call(x[[2]]) && "output" %in% all.names(x[[2]]) &&
+        is.call(x[[3]]) && !identical(x[[3]][[1]], as.name("downloadHandler")))
+      outputs[[deparse(x[[2]])[1]]] <<- all.names(x[[3]])
     for (i in seq_along(x)[-1]) { y <- x[[i]]; if (!missing(y) && is.call(y)) visit(y) }
   }
   visit(code)
+  expect_gt(length(ready_first), 1L)
   expect_true(all(unlist(ready_first) %in% names(reactives)))
+  nested <- names(Filter(function(reads) any(reads %in% names(reactives)), reactives))
+  expect_gt(length(outputs), 20L)
+  expect_identical(setdiff(intersect(unlist(outputs), nested), unlist(ready_first)), character())
   for (tab in setdiff(names(ready_first), "all")) {
     listed <- c(ready_first$all, ready_first[[tab]])
     for (i in seq_along(listed))

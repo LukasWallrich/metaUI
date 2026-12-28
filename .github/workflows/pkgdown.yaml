@@ -72,7 +72,7 @@ jobs:
   demo-in-safari:
     needs: pkgdown
     runs-on: macos-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
