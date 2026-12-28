@@ -38,3 +38,24 @@ test_that("the JSON schema lists the data mappings that build_app accepts", {
   schema <- jsonlite::read_json(path)
   expect_setequal(names(schema$properties$mapping$properties), setdiff(names(formals(prepare_data)), "data"))
 })
+
+test_that("shared results are listed after the ones they read for browsers with a small stack", {
+  code <- parse(system.file("template_code", "server.R", package = "metaUI", mustWork = TRUE), keep.source = FALSE)[[1]][[3]]
+  reactives <- list(); ready_first <- NULL
+  visit <- function(x) {
+    if (!is.call(x)) return()
+    if (identical(x[[1]], as.name("<-")) && is.name(x[[2]]) && is.call(x[[3]])) {
+      name <- as.character(x[[2]])
+      if (name == "ready_first") ready_first <<- eval(x[[3]], baseenv())
+      if (as.character(x[[3]][[1]])[1] %in% c("reactive", "eventReactive")) reactives[[name]] <<- all.names(x[[3]][-1])
+    }
+    for (i in seq_along(x)[-1]) { y <- x[[i]]; if (!missing(y) && is.call(y)) visit(y) }
+  }
+  visit(code)
+  expect_true(all(unlist(ready_first) %in% names(reactives)))
+  for (tab in setdiff(names(ready_first), "all")) {
+    listed <- c(ready_first$all, ready_first[[tab]])
+    for (i in seq_along(listed))
+      expect_setequal(setdiff(intersect(reactives[[listed[i]]], names(reactives)), listed[i]), intersect(reactives[[listed[i]]], listed[seq_len(i - 1L)]))
+  }
+})

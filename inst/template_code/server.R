@@ -8,6 +8,29 @@ function(input, output, session) {
   # reactive read inside another adds about 25. There, Summary models are fitted outside the
   # outputs, and shared results are worked out one by one before the outputs that read them.
   small_stack <- isTRUE(getOption("metaUI.small_stack", grepl("emscripten", R.version$os)))
+  if (small_stack) {
+    # Shared results by tab, each after the ones it reads. Outputs have priority 0, so these come first.
+    # A reactive that an output reads through another reactive must be listed here.
+    ready_first <- list(
+      all = c("plot_palette", "df_reactive", "pending_rows", "df_filtered", "filters_changed", "chosen_bound", "selection_query"),
+      Summary = c("estimatesreactive", "estimatesfiltered", "interval_assessment", "df_agg"),
+      Sample = "sample_overview",
+      Moderation = c("moderator_fit", "moderator_model", "moderation_reference"),
+      `Bayesian sensitivity` = c("df_agg", "bayesian_sensitivity"),
+      `Effect calculations` = "computations_comparison",
+      `Forest plot` = c("df_agg", "forest_rows", "forest_shown", "forest_studies", "forest_details"),
+      `Publication bias` = c("df_agg", "bias_agg", "meta_agg", "eggers_fit", "bias_effect_selection", "zcurve_z", "zcurve_fit", "zcurve_active", "zcurve_summary"),
+      `Outlier diagnostics` = c("heterogeneity_source", "heterogeneity_fit", "outlier_rows", "loo_source", "loo_units", "loo_auto", "loo_result"))
+    server_env <- environment()
+    observe({
+      req(isTruthy(input$go))
+      tab <- if (is.null(input$metaui_tabs)) "Summary" else input$metaui_tabs
+      for (name in c(ready_first$all, ready_first[[tab]])) {
+        value <- get0(name, server_env, inherits = FALSE)
+        if (!is.null(value)) try(value(), silent = TRUE) # its outputs report the error
+      }
+    }, priority = 1)
+  }
 
   # Session settings and filters ----
   fit_cache_entries <- metaUI_server_options$fit_cache_entries
@@ -1140,14 +1163,6 @@ function(input, output, session) {
       metaUI__df$metaUI__display_scale[1], known_interval_models),
       error = function(e) data.frame(assessment = "Not assessed", reason = conditionMessage(e), bound = input$sesoi))
   })
-  # Outputs have priority 0, so these are ready, and need no nested calls, when an output reads them.
-  if (small_stack) observe({
-    req(isTruthy(input$go))
-    ready <- function(value) tryCatch(value, error = function(e) NULL)
-    ready(df_reactive()); ready(df_filtered()); ready(chosen_bound())
-    if (on_summary()) { ready(estimatesreactive()); ready(estimatesfiltered()); ready(interval_assessment()) }
-  }, priority = 1)
-
   # Downloads keep every column; the visitor sees what the chosen bound decides.
   output$equivalence <- renderTable({
     req(is.null(input$metaui_tabs) || identical(input$metaui_tabs, "Summary"))
