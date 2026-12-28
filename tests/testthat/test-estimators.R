@@ -398,3 +398,35 @@ test_that("metaUI_fit_models() and metaUI_fit_cache() report progress only on ca
   expect_true(second$cache_hit)
   expect_identical(seen, character())
 })
+
+test_that("pure-R Woodbury CHE and univariate ML/REML solvers match metafor and support predict, heterogeneity and LOO", {
+  x <- fixture(); d <- prepared(x)
+  ref_che <- metaUI:::metaUI_multilevel_fit(d, rho = .6)
+  fast_che <- metaUI:::metaUI_che_reml_fast(d, rho = .6)
+  expect_s3_class(fast_che, c("metaUI_che", "rma.mv", "rma"))
+  expect_equal(c(as.numeric(fast_che$b), fast_che$se, fast_che$ci.lb, fast_che$ci.ub, fast_che$QE, fast_che$QEp),
+    c(as.numeric(ref_che$b), ref_che$se, ref_che$ci.lb, ref_che$ci.ub, ref_che$QE, ref_che$QEp), tolerance = 1e-6)
+  expect_equal(fast_che$sigma2, ref_che$sigma2, tolerance = 1e-5)
+  p_ref <- stats::predict(ref_che, level = 80); p_fast <- stats::predict(fast_che, level = 80)
+  expect_equal(c(p_fast$ci.lb, p_fast$ci.ub, p_fast$pi.lb, p_fast$pi.ub),
+    c(p_ref$ci.lb, p_ref$ci.ub, p_ref$pi.lb, p_ref$pi.ub), tolerance = 1e-6)
+  expect_equal(metaUI:::metaUI_heterogeneity(fast_che, d)$I2, metaUI:::metaUI_heterogeneity(ref_che, d)$I2, tolerance = 1e-5)
+  loo_ref <- metaUI:::metaUI_loo_blocks(ref_che, d, c(as.numeric(ref_che$b), ref_che$ci.lb, ref_che$ci.ub))
+  loo_fast <- metaUI:::metaUI_loo_blocks(fast_che, d, c(as.numeric(fast_che$b), fast_che$ci.lb, fast_che$ci.ub))
+  expect_equal(loo_fast$blocks[, c("a", "c", "d")], loo_ref$blocks[, c("a", "c", "d")], tolerance = 1e-5)
+  # Edge cases fall back cleanly (NULL).
+  expect_null(metaUI:::metaUI_che_reml_fast(d, rho = 0))
+  expect_null(metaUI:::metaUI_che_reml_fast(d, rho = 1))
+
+  for (meth in c("ML", "REML")) {
+    ref_u <- metafor::rma.uni(yi = x$yi, sei = sqrt(x$vi), method = meth, test = "knha")
+    fast_u <- metaUI:::metaUI_uni_fast(x$yi, sqrt(x$vi), method = meth)
+    expect_s3_class(fast_u, c("metaUI_uni", "rma.uni", "rma"))
+    expect_equal(c(as.numeric(fast_u$b), fast_u$se, fast_u$ci.lb, fast_u$ci.ub, fast_u$tau2, fast_u$QE, fast_u$I2),
+      c(as.numeric(ref_u$b), ref_u$se, ref_u$ci.lb, ref_u$ci.ub, ref_u$tau2, ref_u$QE, ref_u$I2), tolerance = 1e-5)
+    pu_ref <- stats::predict(ref_u, level = 90); pu_fast <- stats::predict(fast_u, level = 90)
+    expect_equal(c(pu_fast$ci.lb, pu_fast$ci.ub, pu_fast$pi.lb, pu_fast$pi.ub),
+      c(pu_ref$ci.lb, pu_ref$ci.ub, pu_ref$pi.lb, pu_ref$pi.ub), tolerance = 1e-5)
+  }
+  expect_null(metaUI:::metaUI_uni_fast(x$yi[1], sqrt(x$vi[1]), method = "REML"))
+})

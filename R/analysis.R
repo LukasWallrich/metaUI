@@ -252,9 +252,89 @@ metaUI_legacy_default_code <- c(
 
 # Univariate fits, Egger's test and the selection model ----
 
+# Pure-R ML/REML random-effects solver with unmodified Hartung-Knapp intervals,
+# matching metafor::rma.uni(..., method = "ML"|"REML", test = "knha") without loading metafor.
+# Returns NULL on edge cases so metaUI_univariate() falls back to metafor::rma.uni().
+metaUI_uni_fast <- function(y, se, method = "ML") {
+  if (!method %in% c("ML", "REML")) return(NULL)
+  if (!is.numeric(y) || !is.numeric(se) || length(y) != length(se)) return(NULL)
+  k <- length(y)
+  if (k < 2L || any(!is.finite(y)) || any(!is.finite(se)) || any(se <= 0)) return(NULL)
+  vi <- as.numeric(se)^2
+  y <- as.numeric(y)
+  w0 <- 1 / vi; W0 <- sum(w0); mu0 <- sum(w0 * y) / W0
+  QE <- max(0, sum(w0 * (y - mu0)^2))
+  denom0 <- W0 - sum(w0^2) / W0
+  if (!is.finite(denom0) || denom0 <= 0) return(NULL)
+  dl <- max(0, (QE - (k - 1)) / denom0)
+  nll <- function(tau2) {
+    w <- 1 / (vi + tau2); W <- sum(w); mu <- sum(w * y) / W
+    Q <- sum(w * (y - mu)^2)
+    if (method == "ML") 0.5 * (sum(log(vi + tau2)) + Q)
+    else 0.5 * (sum(log(vi + tau2)) + log(W) + Q)
+  }
+  t2 <- dl
+  for (it in seq_len(100L)) {
+    w <- 1 / (vi + t2); W <- sum(w); mu <- sum(w * y) / W
+    r <- y - mu
+    if (method == "ML") {
+      g <- 0.5 * (sum(w^2 * r^2) - W)
+      h <- 0.5 * sum(w^2)
+    } else {
+      w2 <- w^2; sw2 <- sum(w2)
+      g <- 0.5 * (sum(w2 * r^2) - W + sw2 / W)
+      h <- 0.5 * (sw2 - 2 * sum(w^3) / W + (sw2 / W)^2)
+    }
+    if (!is.finite(g) || !is.finite(h) || h <= 0) break
+    t2_new <- max(0, t2 + g / h)
+    if (abs(t2_new - t2) <= 1e-12 * max(1, t2)) { t2 <- t2_new; break }
+    t2 <- t2_new
+  }
+  upper <- max(10 * dl, 100 * stats::var(y), 5 * t2 + 1, 10)
+  opt <- tryCatch(stats::optimize(nll, c(0, upper), tol = 1e-13), error = function(e) NULL)
+  cands <- c(0, if (is.finite(t2) && t2 >= 0) t2, if (!is.null(opt) && is.finite(opt$minimum)) opt$minimum)
+  vals <- vapply(cands, nll, numeric(1))
+  if (!any(is.finite(vals))) return(NULL)
+  tau2 <- cands[which.min(vals)]
+  w <- 1 / (vi + tau2); W <- sum(w); b <- sum(w * y) / W
+  Q <- sum(w * (y - b)^2)
+  s2 <- Q / (k - 1)
+  if (!is.finite(s2) || s2 <= 0) return(NULL)
+  se_b <- sqrt(s2 / W)
+  if (!is.finite(se_b) || se_b <= 0) return(NULL)
+  ddf <- k - 1L
+  crit <- stats::qt(0.975, df = ddf)
+  b_mat <- matrix(b, 1L, 1L, dimnames = list("intrcpt", NULL))
+  typical <- (k - 1) / denom0
+  structure(list(
+    b = b_mat, beta = b_mat, se = se_b, zval = b / se_b,
+    pval = 2 * stats::pt(abs(b / se_b), df = ddf, lower.tail = FALSE),
+    ci.lb = b - crit * se_b, ci.ub = b + crit * se_b,
+    tau2 = tau2, QE = QE, QEp = stats::pchisq(QE, df = ddf, lower.tail = FALSE),
+    I2 = 100 * tau2 / (tau2 + typical),
+    k = k, p = 1L, ddf = ddf, test = "knha", level = 0.05, method = method,
+    yi = y, yi.f = y, vi = vi, not.na = rep(TRUE, k), X = matrix(1, k, 1L)
+  ), class = c("metaUI_uni", "rma.uni", "rma"))
+}
+
+#' @exportS3Method stats::predict metaUI_uni
+predict.metaUI_uni <- function(object, level = 95, ...) {
+  alpha <- if (level > 1) (100 - level) / 100 else 1 - level
+  crit <- stats::qt(1 - alpha / 2, df = object$ddf)
+  pred <- as.numeric(object$b)
+  pi_se <- sqrt(object$se^2 + object$tau2)
+  list(pred = pred, se = object$se,
+    ci.lb = pred - crit * object$se, ci.ub = pred + crit * object$se,
+    pi.lb = pred - crit * pi_se, pi.ub = pred + crit * pi_se)
+}
+
 # ML/REML with unmodified Hartung-Knapp intervals (no ad hoc correction).
 # Retries once with damped Fisher scoring if default control fails to converge.
 metaUI_univariate <- function(y, se, method = "ML", control = list()) {
+  if (!length(control) && isTRUE(getOption("metaUI.fast_reml", grepl("emscripten", R.version$os)))) {
+    fast <- metaUI_uni_fast(y, se, method = method)
+    if (!is.null(fast)) return(fast)
+  }
   test <- if (sum(!is.na(y) & !is.na(se)) == 1L) "z" else "knha"
   fit <- tryCatch(metafor::rma.uni(yi = y, sei = se, method = method, test = test, control = control),
     error = function(e) if (!length(control) && grepl("did not converge", conditionMessage(e), fixed = TRUE))
@@ -2093,8 +2173,16 @@ metaUI_puni_star_interval <- function(mod, df, level = .90, alpha = NULL) {
   sig_f <- which(!sig)
   fn_par <- function(par) metaUI_puni_star_ll(par[1], par[2], yi, vi, ycv, sig_t, sig_f)
   fn_tau <- function(tau, d) metaUI_puni_star_ll(d, tau, yi, vi, ycv, sig_t, sig_f)
-  ll <- stats::optim(c(mean(yi), stats::sd(yi)), fn_par, lower = c(-Inf, 0),
-    method = "L-BFGS-B", control = list(fnscale = -1, maxit = 300))$value
+  # Reuse the already-maximised log-likelihood from metaUI_puni_star_fit() when alpha matches.
+  ll <- if (identical(alpha, attr(mod, "metaUI_puni_star_alpha")) && is.list(mod$optim.info) &&
+      is.numeric(mod$optim.info$value) && length(mod$optim.info$value) == 1L && is.finite(mod$optim.info$value) &&
+      is.numeric(mod$optim.info$par) && length(mod$optim.info$par) >= 2L &&
+      isTRUE(abs(mod$optim.info$par[1] - est_fit) <= 1e-12 * max(1, abs(est_fit)))) {
+    mod$optim.info$value
+  } else {
+    stats::optim(c(mean(yi), stats::sd(yi)), fn_par, lower = c(-Inf, 0),
+      method = "L-BFGS-B", control = list(fnscale = -1, maxit = 300))$value
+  }
   chi_cv <- stats::qchisq(level, 1)
   profile <- function(d) -2 * (stats::optimize(fn_tau, c(0, 2), d = d, maximum = TRUE)$objective - ll) - chi_cv
   lb <- tryCatch(stats::uniroot(profile, c(est_fit - 3, est_fit))$root, error = function(e) NA_real_)
@@ -2111,7 +2199,119 @@ metaUI_puni_star_interval <- function(mod, df, level = .90, alpha = NULL) {
 # Correlated and hierarchical effects (CHE; Pustejovsky & Tipton, 2022): sampling errors of effects
 # from the same study correlate at the app's within-study correlation (metaUI_fit_models attaches
 # it), .6 if none, as for RVE and the study-level averages.
+# Exact Woodbury rank-2 block-diagonal REML for intercept-only CHE multilevel models
+# (metafor::rma.mv with V = vcalc(rho), random = ~ 1 | study/effect, test = "t", dfs = "contain").
+# Avoids loading Matrix and metafor at startup and runs in O(k) per evaluation.
+# Returns NULL on any edge case so metaUI_multilevel_fit() falls back to metafor::rma.mv().
+metaUI_che_reml_fast <- function(df, rho = attr(df, "metaUI_correlation")) {
+  if (is.null(rho)) rho <- .6
+  if (!is.numeric(rho) || is.object(rho) || !is.null(dim(rho)) || length(rho) != 1L || !is.finite(rho) ||
+      rho <= 0 || 1 - rho <= max(sqrt(.Machine$double.eps), nrow(df)^2 * .Machine$double.eps)) return(NULL)
+  y <- df$metaUI__effect_size
+  v <- df$metaUI__variance
+  study <- if (inherits(df$metaUI__study_id, "integer64")) as.character(df$metaUI__study_id) else df$metaUI__study_id
+  obs <- if (inherits(df$metaUI__effect_id, "integer64")) as.character(df$metaUI__effect_id) else df$metaUI__effect_id
+  k <- length(y)
+  if (k < 2L || !is.numeric(y) || !is.numeric(v) || any(!is.finite(y)) || any(!is.finite(v) | v <= 0) ||
+      anyNA(study) || anyNA(obs) || anyDuplicated(as.character(unique(study)))) return(NULL)
+  study_chr <- as.character(study)
+  if (length(study_chr) != k || length(obs) != k || anyDuplicated(data.frame(study_chr, as.character(obs)))) return(NULL)
+  levels_g <- unique(study_chr)
+  N <- length(levels_g)
+  if (N < 2L) return(NULL)
+  g <- match(study_chr, levels_g)
+  y <- as.numeric(y); v <- as.numeric(v)
+  r <- sqrt(v); v1m <- (1 - rho) * v
+  eval_fg <- function(s1, s2, need_grad = FALSE) {
+    d <- v1m + s2
+    inv_d <- 1 / d
+    r_id <- r * inv_d; rr_id <- r * r_id
+    y_id <- y * inv_d; ry_id <- r * y_id
+    S <- rowsum(cbind(rr_id, r_id, inv_d, ry_id, y_id, y * y_id, log(d)), g, reorder = FALSE)
+    q11 <- S[, 1]; q12 <- S[, 2]; q22 <- S[, 3]; p1 <- S[, 4]; p2 <- S[, 5]; wyy <- S[, 6]; logd <- S[, 7]
+    c11 <- 1 + rho * q11; c22 <- 1 + s1 * q22
+    det <- c11 * c22 - rho * s1 * q12 * q12
+    if (any(!is.finite(det)) || any(det <= 0)) return(list(nll = Inf, grad = c(NA_real_, NA_real_)))
+    m11 <- rho * c22 / det; m12 <- -rho * s1 * q12 / det; m22 <- s1 * c11 / det
+    a <- q22 - (m11 * q12 * q12 + 2 * m12 * q12 * q22 + m22 * q22 * q22)
+    c_val <- p2 - (m11 * q12 * p1 + m12 * (q12 * p2 + q22 * p1) + m22 * q22 * p2)
+    e_val <- wyy - (m11 * p1 * p1 + 2 * m12 * p1 * p2 + m22 * p2 * p2)
+    A <- sum(a); C <- sum(c_val); E <- sum(e_val)
+    if (!is.finite(A) || A <= 0) return(list(nll = Inf, grad = c(NA_real_, NA_real_)))
+    nll <- 0.5 * (sum(logd) + sum(log(det)) + log(A) + E - C * C / A)
+    if (!need_grad) return(list(nll = nll, a = a, c = c_val, e = e_val, A = A, C = C, E = E))
+    mu <- C / A
+    g_s1 <- 0.5 * (A - sum(a * a) / A - sum((c_val - mu * a)^2))
+    inv_d2 <- inv_d * inv_d
+    S2 <- rowsum(cbind(r * r * inv_d2, r * inv_d2, inv_d2), g, reorder = FALSE)
+    tr_Minv <- sum(inv_d) - sum(m11 * S2[, 1] + 2 * m12 * S2[, 2] + m22 * S2[, 3])
+    a1_1 <- m11 * q12 + m12 * q22; a2_1 <- m12 * q12 + m22 * q22
+    z1 <- (1 - a1_1[g] * r - a2_1[g]) * inv_d
+    yr1 <- p1 - mu * q12; yr2 <- p2 - mu * q22
+    a1_r <- m11 * yr1 + m12 * yr2; a2_r <- m12 * yr1 + m22 * yr2
+    zr <- (y - mu - a1_r[g] * r - a2_r[g]) * inv_d
+    g_s2 <- 0.5 * (tr_Minv - sum(z1 * z1) / A - sum(zr * zr))
+    list(nll = nll, grad = c(g_s1, g_s2), a = a, c = c_val, e = e_val, A = A, C = C, E = E)
+  }
+  init_v <- max(stats::var(y) / 4, 1e-4)
+  opt <- tryCatch(stats::nlminb(c(init_v, init_v),
+    objective = function(p) eval_fg(p[1], p[2], FALSE)$nll,
+    gradient = function(p) eval_fg(p[1], p[2], TRUE)$grad,
+    lower = c(0, 0),
+    control = list(rel.tol = 1e-12, x.tol = 1e-12, xf.tol = 1e-12, eval.max = 500L, iter.max = 300L)),
+    error = function(e) NULL)
+  if (is.null(opt) || !identical(as.integer(opt$convergence), 0L) || any(!is.finite(opt$par))) return(NULL)
+  par <- opt$par
+  blk <- eval_fg(par[1], par[2], FALSE)
+  blk0 <- eval_fg(0, 0, FALSE)
+  if (!is.finite(blk$nll) || !is.finite(blk0$nll)) return(NULL)
+  if (blk0$nll < blk$nll) { par <- c(0, 0); blk <- blk0 }
+  b <- blk$C / blk$A
+  se <- sqrt(1 / blk$A)
+  if (!is.finite(b) || !is.finite(se) || se <= 0) return(NULL)
+  ddf <- N - 1L
+  crit <- stats::qt(0.975, df = ddf)
+  QE <- max(0, blk0$E - blk0$C^2 / blk0$A)
+  inv_d0 <- 1 / v1m
+  S0 <- rowsum(cbind(r * r * inv_d0, r * inv_d0, r * r * inv_d0^2), g, reorder = FALSE)
+  q11_0 <- S0[, 1]; q12_0 <- S0[, 2]; rr_d2_0 <- S0[, 3]
+  m11_0 <- rho / (1 + rho * q11_0)
+  tr_Vinv <- sum(inv_d0) - sum(m11_0 * rr_d2_0)
+  rs_Vinv <- (1 - (m11_0 * q12_0)[g] * r) * inv_d0
+  typical <- (k - 1) / (tr_Vinv - sum(rs_Vinv^2) / blk0$A)
+  if (!is.finite(typical)) return(NULL)
+  b_mat <- matrix(b, 1L, 1L, dimnames = list("intrcpt", NULL))
+  loo_blocks <- data.frame(study = levels_g, n = tabulate(g, N),
+    a = as.numeric(blk$a), c = as.numeric(blk$c), d = as.numeric(blk$e), row.names = NULL)
+  structure(list(
+    b = b_mat, beta = b_mat, se = se, zval = b / se,
+    pval = 2 * stats::pt(abs(b / se), df = ddf, lower.tail = FALSE),
+    ci.lb = b - crit * se, ci.ub = b + crit * se,
+    sigma2 = unname(par), s.names = c("metaUI__study_id", "metaUI__study_id/metaUI__effect_id"),
+    QE = QE, QEp = stats::pchisq(QE, df = k - 1L, lower.tail = FALSE),
+    typical = typical, loo_blocks_pre = loo_blocks,
+    k = k, p = 1L, ddf = ddf, test = "t", dfs = "contain", level = 0.05,
+    method = "REML", sparse = k > 250L,
+    yi = y, yi.f = y, vi = v, not.na = rep(TRUE, k), X = matrix(1, k, 1L)
+  ), class = c("metaUI_che", "rma.mv", "rma"))
+}
+
+#' @exportS3Method stats::predict metaUI_che
+predict.metaUI_che <- function(object, level = 95, ...) {
+  alpha <- if (level > 1) (100 - level) / 100 else 1 - level
+  crit <- stats::qt(1 - alpha / 2, df = object$ddf)
+  pred <- as.numeric(object$b)
+  pi_se <- sqrt(object$se^2 + sum(object$sigma2))
+  list(pred = pred, se = object$se,
+    ci.lb = pred - crit * object$se, ci.ub = pred + crit * object$se,
+    pi.lb = pred - crit * pi_se, pi.ub = pred + crit * pi_se)
+}
+
 metaUI_multilevel_fit <- function(df, rho = attr(df, "metaUI_correlation")) {
+  if (isTRUE(getOption("metaUI.fast_reml", grepl("emscripten", R.version$os)))) {
+    fast <- metaUI_che_reml_fast(df, rho)
+    if (!is.null(fast)) return(fast)
+  }
   fit_df <- if (isTRUE(attr(df, "metaUI_slim_fit"))) df[c("metaUI__study_id", "metaUI__effect_id")] else df
   if (inherits(fit_df$metaUI__study_id, "integer64")) fit_df$metaUI__study_id <- as.character(fit_df$metaUI__study_id)
   if (inherits(fit_df$metaUI__effect_id, "integer64")) fit_df$metaUI__effect_id <- as.character(fit_df$metaUI__effect_id)
@@ -2889,7 +3089,7 @@ metaUI_fit_one_model <- function(spec, ctx, correlation = .6, prediction_level =
       if (inherits(env$mod, "robu") && NROW(env$mod$reg_table) == 1L) tau <- tryCatch(sqrt(as.numeric(env$mod$mod_info$tau.sq)[1]), error = function(e) NA_real_)
       if (!spec$aggregated && !reflected && inherits(env$mod, "rma.mv") && identical(unname(env$mod$s.names), c("metaUI__study_id", "metaUI__study_id/metaUI__effect_id")))
         comp_obj <- list(sigma2 = env$mod$sigma2, QE = env$mod$QE, QEp = env$mod$QEp,
-          typical = if (NROW(env$mod$V) == nrow(x)) metaUI_typical_variance(env$mod$V, x$metaUI__study_id))
+          typical = if (!is.null(env$mod$typical)) env$mod$typical else if (NROW(env$mod$V) == nrow(x)) metaUI_typical_variance(env$mod$V, x$metaUI__study_id))
       if (!spec$aggregated && identical(spec$code, metaUI_code_random) && inherits(env$mod, "rma.uni"))
         comp_obj <- list(sigma2 = env$mod$tau2, QE = env$mod$QE, QEp = env$mod$QEp)
       # Keep the raw fit object only when needed downstream (Bayesian sensitivity, or unaggregated
@@ -4125,7 +4325,7 @@ metaUI_forest_draw <- function(layout) {
 # not bundle it), and the PNG device of R otherwise.
 metaUI_forest_png_write <- function(file, layout, width = 10, height = 6, res = 120) {
   device <- "ragg"
-  if (requireNamespace(device, quietly = TRUE)) {
+  if (nzchar(system.file(package = device)) && requireNamespace(device, quietly = TRUE)) {
     getExportedValue(device, "agg_png")(file, width = width, height = height, units = "in", res = res, background = layout$colours$background)
   } else {
     if (!nzchar(layout$family) || identical(layout$family, "metaUI Sans")) layout$family <- ""
@@ -4674,25 +4874,29 @@ metaUI_loo_blocks <- function(fit, x, reported) {
   y <- as.numeric(fit$yi)
   cluster <- as.character(x$metaUI__study_id)[fit$not.na]
   groups <- split(seq_along(y), factor(cluster, levels = unique(cluster)))
-  if (inherits(fit, "rma.uni")) {
-    m <- fit$vi + fit$tau2
-    solved <- cbind(1 / m, y / m)
+  if (inherits(fit, "metaUI_che") && is.data.frame(fit$loo_blocks_pre)) {
+    blocks <- fit$loo_blocks_pre
   } else {
-    # Nonzero entries of M, from metafor's sparse (Matrix) or dense matrix; none may link two studies.
-    M <- fit$M
-    if (is.matrix(M)) { entries <- which(M != 0, arr.ind = TRUE); rows <- entries[, 1]; cols <- entries[, 2] } else {
-      triplets <- methods::as(M, "TsparseMatrix"); rows <- triplets@i + 1L; cols <- triplets@j + 1L
+    if (inherits(fit, "rma.uni")) {
+      m <- fit$vi + fit$tau2
+      solved <- cbind(1 / m, y / m)
+    } else {
+      # Nonzero entries of M, from metafor's sparse (Matrix) or dense matrix; none may link two studies.
+      M <- fit$M
+      if (is.matrix(M)) { entries <- which(M != 0, arr.ind = TRUE); rows <- entries[, 1]; cols <- entries[, 2] } else {
+        triplets <- methods::as(M, "TsparseMatrix"); rows <- triplets@i + 1L; cols <- triplets@j + 1L
+      }
+      if (any(cluster[rows] != cluster[cols])) return(unsupported("effects from different studies are correlated in this model"))
+      # M^-1 [1, y] in one solve; block by block when M is dense, so the cost stays per study.
+      solved <- if (is.matrix(M)) {
+        out <- matrix(0, length(y), 2L)
+        for (idx in groups) out[idx, ] <- solve(M[idx, idx, drop = FALSE], cbind(1, y[idx]))
+        out
+      } else as.matrix(solve(M, cbind(1, y)))
     }
-    if (any(cluster[rows] != cluster[cols])) return(unsupported("effects from different studies are correlated in this model"))
-    # M^-1 [1, y] in one solve; block by block when M is dense, so the cost stays per study.
-    solved <- if (is.matrix(M)) {
-      out <- matrix(0, length(y), 2L)
-      for (idx in groups) out[idx, ] <- solve(M[idx, idx, drop = FALSE], cbind(1, y[idx]))
-      out
-    } else as.matrix(solve(M, cbind(1, y)))
+    sums <- rowsum(cbind(solved, y * solved[, 2]), factor(cluster, levels = names(groups)))
+    blocks <- data.frame(study = names(groups), n = lengths(groups), a = sums[, 1], c = sums[, 2], d = sums[, 3], row.names = NULL)
   }
-  sums <- rowsum(cbind(solved, y * solved[, 2]), factor(cluster, levels = names(groups)))
-  blocks <- data.frame(study = names(groups), n = lengths(groups), a = sums[, 1], c = sums[, 2], d = sums[, 3], row.names = NULL)
   kind <- if (fit$test == "z") "none" else if (inherits(fit, "rma.uni") || identical(fit$dfs, "residual")) "effects" else
     if (fit$ddf[[1]] == length(groups) - 1) "studies" else if (fit$ddf[[1]] == length(y) - 1) "effects" else ""
   if (!nzchar(kind) || !fit$test %in% c("z", "t", "knha", "adhoc")) return(unsupported("its degrees of freedom could not be updated"))
@@ -4883,4 +5087,10 @@ metaUI_loo_html <- function(table, full, axis_title = "Effect size", bound = NUL
     metaUI_track_axis(scale, axis_title), "</th></tr></thead><tbody>",
     line(if (unit == "source") "None (all sources)" else "None (all studies)", full[["es"]], full[["LCL"]], full[["UCL"]], "", ' class="metaui-primary-row"'),
     paste(body, collapse = ""), '</tbody><tfoot class="metaui-phone-axis"><tr><td colspan="5"></td><td class="metaui-track-cell">', metaUI_track_axis(scale, axis_title), "</td></tr></tfoot></table>")
+}
+
+# Register S3 predict methods when sourced into a standalone app (outside the metaUI namespace).
+if (!isNamespace(environment())) {
+  registerS3method("predict", "metaUI_che", predict.metaUI_che, envir = asNamespace("stats"))
+  registerS3method("predict", "metaUI_uni", predict.metaUI_uni, envir = asNamespace("stats"))
 }
