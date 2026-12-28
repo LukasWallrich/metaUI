@@ -162,3 +162,26 @@ test_that("the viewer image preserves binary contents, offsets and deferred file
   expect_identical(index[[1]]$files, list(list("/pkg/help/AnIndex", 2L, FALSE),
     list("/pkg/R/pkg.rdb", 3L, TRUE), list("/pkg/LICENSE", 0L, TRUE)))
 })
+
+test_that("webR opening fits check the app and the packages that computed them", {
+  dir <- tempfile()
+  dir.create(dir)
+  on.exit(unlink(dir, recursive = TRUE))
+  for (file in c("ui.R", "models.R", "dataset.rds")) writeLines("original", file.path(dir, file))
+  path <- file.path(dir, "metaui-web-fit.rds")
+  saved <- list(files = metaUI_opening_files(dir), web_packages = metaUI_web_versions(c("base", "stats")),
+    ui = unname(tools::md5sum(file.path(dir, "ui.R"))), fit = list(value = 1))
+  saveRDS(saved, path)
+  expect_identical(metaUI_opening_load(dir, web = TRUE), saved)
+  expect_null(metaUI_opening_load(dir, web = FALSE))
+  stale <- saved
+  stale$web_packages["stats"] <- "0.0"
+  saveRDS(stale, path)
+  expect_null(metaUI_opening_load(dir, web = TRUE))
+  saveRDS(saved, path)
+  for (file in c("ui.R", "models.R", "dataset.rds")) {
+    writeLines("modified", file.path(dir, file))
+    expect_null(metaUI_opening_load(dir, web = TRUE))
+    writeLines("original", file.path(dir, file))
+  }
+})

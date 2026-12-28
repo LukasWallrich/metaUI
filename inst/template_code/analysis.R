@@ -2541,12 +2541,24 @@ metaUI_opening_files <- function(dir = ".") {
   versions <- vapply(packages, function(p) tryCatch(as.character(utils::packageVersion(p)), error = function(e) NA_character_), character(1))
   c(unname(tools::md5sum(file.path(dir, files))), paste(R.version$major, R.version$minor, sep = "."), paste(packages, versions))
 }
-metaUI_opening_load <- function(dir = ".") {
-  path <- file.path(dir, "opening_results.rds")
+metaUI_web_versions <- function(packages) {
+  vapply(packages, function(p) as.character(utils::packageVersion(p)), character(1))
+}
+
+metaUI_opening_load <- function(dir = ".", web = grepl("emscripten", R.version$os)) {
+  path <- file.path(dir, if (web) "metaui-web-fit.rds" else "opening_results.rds")
   if (!file.exists(path)) return(NULL)
   saved <- tryCatch(readRDS(path), error = function(e) NULL)
   if (is.null(saved) || !identical(saved$files, metaUI_opening_files(dir))) return(NULL)
-  if (!identical(saved$ui, unname(tools::md5sum(file.path(dir, "ui.R"))))) saved$html <- NULL
+  if (web) {
+    versions <- saved$web_packages
+    current <- tryCatch(metaUI_web_versions(names(versions)), error = function(e) NULL)
+    if (!length(versions) || !identical(versions, current)) return(NULL)
+  }
+  if (!identical(saved$ui, unname(tools::md5sum(file.path(dir, "ui.R"))))) {
+    if (web) return(NULL)
+    saved$html <- NULL
+  }
   # The saved Summary has no author notes; preview_app() renders it afresh (the fits are still reused).
   if (!is.null(getOption("metaUI.author"))) saved$html <- NULL
   saved

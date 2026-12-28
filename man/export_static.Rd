@@ -56,10 +56,16 @@ shinylive frame, bundles WebAssembly builds of all required R packages, and
 writes \code{STATIC-NOTICE.md} and \code{bundled-packages.csv} with the versions and
 licences of the bundled software.
 
+With Node.js available at export, unchanged apps generated with built-in models
+and opening results enabled also fit the default Summary in the bundled webR
+engine. The live app can reuse these fits after checking its files, packages
+and selection. If unavailable, the browser fits the models as usual.
+This is independent of the optional preview.
+
 By default, the generated server computes the initial Summary at export time.
 Visitors see these results with disabled controls while the interactive app loads.
 Selection links skip the preview. Export provenance is stored in
-\code{metaui-preview/provenance.json}. Visitors download about 140 MB; models fit
+\code{metaui-preview/provenance.json}. Download size varies with the packages and host; models fit
 more slowly than on a server. The dataset is shipped to every visitor, so only
 export data that may be published. Every file in \code{app_dir} is published, including
 files that metaUI did not write (except hidden files at its top level and \code{deploy_packages.R}, which names server-only packages); the export

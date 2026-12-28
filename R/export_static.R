@@ -12,10 +12,16 @@
 #' writes `STATIC-NOTICE.md` and `bundled-packages.csv` with the versions and
 #' licences of the bundled software.
 #'
+#' With Node.js available at export, unchanged apps generated with built-in models
+#' and opening results enabled also fit the default Summary in the bundled webR
+#' engine. The live app can reuse these fits after checking its files, packages
+#' and selection. If unavailable, the browser fits the models as usual.
+#' This is independent of the optional preview.
+#'
 #' By default, the generated server computes the initial Summary at export time.
 #' Visitors see these results with disabled controls while the interactive app loads.
 #' Selection links skip the preview. Export provenance is stored in
-#' `metaui-preview/provenance.json`. Visitors download about 140 MB; models fit
+#' `metaui-preview/provenance.json`. Download size varies with the packages and host; models fit
 #' more slowly than on a server. The dataset is shipped to every visitor, so only
 #' export data that may be published. Every file in `app_dir` is published, including
 #' files that metaUI did not write (except hidden files at its top level and `deploy_packages.R`, which names server-only packages); the export
@@ -111,7 +117,7 @@ export_static <- function(app_dir, dest_dir, subdir = "", overwrite = FALSE, pre
       warning("Precomputation failed; exporting without a preview: ", conditionMessage(e), call. = FALSE)
     })
   }
-  # The preview covers startup; the live app then fits in webR, visitor's own engine.
+  # Native results cannot seed webR. A fresh webR fit can be added below.
   unlink(file.path(staging, "opening_results.rds"))
   # Preview assets are website files, not files for webR's virtual filesystem.
   preview_copy <- tempfile("metaui-preview-")
@@ -135,6 +141,12 @@ export_static <- function(app_dir, dest_dir, subdir = "", overwrite = FALSE, pre
     f
   })
   jsonlite::write_json(files, app_json, auto_unbox = TRUE)
+  fit <- tryCatch(static_web_fit(app_dir, file.path(dest_dir, "shinylive", "webr"), app_json),
+    error = function(e) {
+      message("The browser will fit the opening Summary: ", conditionMessage(e))
+      NULL
+    })
+  if (!is.null(fit)) jsonlite::write_json(c(files, list(fit)), app_json, auto_unbox = TRUE)
   if (has_preview) {
     path <- file.path(target, "metaui-preview", "index.html")
     writeLines(static_rewrite_about(paste(readLines(path, warn = FALSE), collapse = "\n"),
