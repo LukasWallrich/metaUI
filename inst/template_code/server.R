@@ -733,8 +733,9 @@ function(input, output, session) {
       }
     }
 
-    # With a small stack, models are fitted outside reactives (bg_step()), never from here.
-    if (small_stack) {
+    # With a small stack, models are fitted outside reactives (bg_step()), never from here
+    # (unless a prior background preparation failed and deferred error reporting here).
+    if (small_stack && !identical(isolate(fit_status_state())$status, "deferred")) {
       if (!identical(bg_state$df, df) || !isTRUE(bg_state$active)) bg_start(df)
       bg_part_tick()
       done <- !vapply(bg_state$parts, is.null, logical(1))
