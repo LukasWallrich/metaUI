@@ -122,7 +122,7 @@ export_static <- function(app_dir, dest_dir, subdir = "", overwrite = FALSE, pre
     file.copy(preview, preview_copy, recursive = TRUE)
     unlink(preview, recursive = TRUE)
   }
-  shinylive::export(staging, dest_dir, subdir = subdir, wasm_packages = TRUE)
+  static_shinylive_export(staging, dest_dir, subdir)
   static_fit_viewport(file.path(target, "index.html"))
   if (has_preview) static_add_preview(target, file.path(preview_copy, "metaui-preview"))
   bundled <- static_bundled_packages(file.path(dest_dir, "shinylive", "webr"))
@@ -147,6 +147,28 @@ export_static <- function(app_dir, dest_dir, subdir = "", overwrite = FALSE, pre
   writeLines(static_notice(bundled, include_sources, static_sources_path(subdir)), file.path(target, "STATIC-NOTICE.md"))
   done <- TRUE
   invisible(normalizePath(target))
+}
+
+# shinylive looks up what the bundled packages import in the current CRAN releases, and then reads those
+# packages from the local library. It stops with "$ operator is invalid for atomic vectors" if one is missing,
+# as when an older purrr is installed than the CRAN release that started to import carrier. Name it instead.
+static_shinylive_export <- function(app, dest_dir, subdir) {
+  missing <- character()
+  tryCatch(
+    withCallingHandlers(shinylive::export(app, dest_dir, subdir = subdir, wasm_packages = TRUE), warning = function(w) {
+      if (!any(grepl("packageDescription", deparse(conditionCall(w)), fixed = TRUE))) return()
+      quoted <- regmatches(conditionMessage(w), regexpr("['\u2018\"][A-Za-z][A-Za-z0-9.]*['\u2019\"]", conditionMessage(w)))
+      missing <<- union(missing, gsub("[^A-Za-z0-9.]", "", quoted))
+    }),
+    error = function(e) {
+      missing <- missing[!nzchar(vapply(missing, function(p) system.file(package = p), character(1)))]
+      if (!length(missing)) stop(e)
+      stop("The static export needs ", if (length(missing) > 1L) "packages that are" else "a package that is", " not installed: ",
+        paste(missing, collapse = ", "), ". Current CRAN versions of the app's packages import ", if (length(missing) > 1L) "them" else "it",
+        ", so your installed versions may be out of date. Run install.packages(",
+        if (length(missing) > 1L) paste0("c(", paste0('"', missing, '"', collapse = ", "), ")") else paste0('"', missing, '"'),
+        ") and export again. If another package is then named, run update.packages().", call. = FALSE)
+    })
 }
 
 #' Versions and licences of the R packages in a shinylive export

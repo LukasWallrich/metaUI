@@ -53,6 +53,15 @@ test_that("export_static(), generate_shiny() and build_app() enforce destination
   expect_true(identical(readLines(file.path(site, "keep.txt")), "keep") && file.exists(file.path(app, "global.R")))
 })
 
+test_that("a package missing from the local library is named when shinylive's export stops", {
+  skip_if_not_installed("shinylive")
+  local_mocked_bindings(export = function(...) utils::packageDescription("metaUInotinstalled")$Repository, .package = "shinylive")
+  expect_error(suppressWarnings(static_shinylive_export("app", "site", "")), 'install.packages("metaUInotinstalled")', fixed = TRUE)
+  # Other failures keep their own message.
+  local_mocked_bindings(export = function(...) stop("simulated download failure"), .package = "shinylive")
+  expect_error(static_shinylive_export("app", "site", ""), "simulated download failure")
+})
+
 test_that("the static bundle leaves out the native comparison table, so webR fits it", {
   skip_on_cran()
   skip_if_not_installed("shinylive")
