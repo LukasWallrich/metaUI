@@ -118,3 +118,40 @@ test_that("static_rewrite_about() rewrites new and legacy About package blocks",
   rewritten_legacy <- metaUI:::static_rewrite_about(legacy, bundled, "4.4.0")
   expect_identical(rewritten_legacy, rewritten_new)
 })
+
+test_that("static optimization helpers round-trip VFS images, strip docs, and patch shinylive idempotently", {
+  root <- tempfile("metaui-opt-"); dir.create(root, recursive = TRUE); on.exit(unlink(root, recursive = TRUE))
+  # 1. VFS image write/read produces standard RFC 1952 gzip header (1f 8b) and exact byte round-trip.
+  prefix <- file.path(root, "img")
+  files <- list("/pkg/DESCRIPTION" = charToRaw("Package: pkg\nVersion: 1.0\nLicense: MIT\n"), "/pkg/empty" = raw(0))
+  metaUI:::static_write_vfs_image(files, prefix)
+  expect_identical(readBin(paste0(prefix, ".data.gz"), "raw", 2L), as.raw(c(0x1f, 0x8b)))
+  expect_identical(metaUI:::static_read_vfs_image(prefix), files)
+
+  # 2. Startup package detection ignores string literals and if (FALSE) blocks.
+  stg <- file.path(root, "staging"); dir.create(stg)
+  writeLines(c('about <- "metafor::rma.mv"', 'shinyjs::useShinyjs()', 'metaUI_theme("yeti")'), file.path(stg, "ui.R"))
+  writeLines('models_to_run <- metaui_model("M", fit = metaUI_multilevel_fit(df))', file.path(stg, "models.R"))
+  writeLines(c('if (FALSE) { requireNamespace("ggplot2") }', 'metaUI_zip <- function(f, p) zip::zipr(f, p)'), file.path(stg, "global.R"))
+  dir.create(file.path(stg, "www"), recursive = TRUE)
+  writeLines("/* css */", file.path(stg, "www", "metaui-theme-yeti.css"))
+  detected <- metaUI:::static_detect_startup_pkgs(stg, c("shinyjs", "shinythemes", "metafor", "ggplot2", "zip"))
+  expect_identical(detected, "shinyjs")
+
+  # 3. SW loader patch is idempotent and waits for controllerchange.
+  sl <- file.path(root, "shinylive"); dir.create(sl)
+  sw_js <- paste(
+    'if ("serviceWorker" in navigator) {',
+    '  navigator.serviceWorker.ready.then(() => {',
+    '    if (!navigator.serviceWorker.controller) {',
+    '      window.location.reload();',
+    '    }',
+    '  });',
+    '}', sep = "\n")
+  writeLines(sw_js, file.path(sl, "load-shinylive-sw.js"))
+  expect_true(metaUI:::static_patch_sw_loader(sl))
+  patched <- paste(readLines(file.path(sl, "load-shinylive-sw.js")), collapse = "\n")
+  expect_match(patched, "controllerchange", fixed = TRUE)
+  expect_true(metaUI:::static_patch_sw_loader(sl))
+  expect_identical(paste(readLines(file.path(sl, "load-shinylive-sw.js")), collapse = "\n"), patched)
+})

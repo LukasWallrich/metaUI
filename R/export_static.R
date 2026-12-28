@@ -101,6 +101,7 @@ export_static <- function(app_dir, dest_dir, subdir = "", overwrite = FALSE, pre
   file.copy(list.files(app_dir, full.names = TRUE, all.files = FALSE), staging, recursive = TRUE)
   # Server deployments install ragg and systemfonts from this file; webR draws without them.
   unlink(file.path(staging, "deploy_packages.R"))
+  static_prepare_staging(staging)
   bridge <- readLines(system.file("template_code", "metaui-static.js", package = "metaUI"))
   cat(c("", bridge), file = file.path(staging, "www", "metaui.js"), sep = "\n", append = TRUE)
 
@@ -127,6 +128,7 @@ export_static <- function(app_dir, dest_dir, subdir = "", overwrite = FALSE, pre
   if (has_preview) static_add_preview(target, file.path(preview_copy, "metaui-preview"))
   bundled <- static_bundled_packages(file.path(dest_dir, "shinylive", "webr"))
   r_version <- static_r_version(file.path(dest_dir, "shinylive", "webr"))
+  static_optimize_runtime(dest_dir, target, staging, subdir)
   app_json <- file.path(target, "app.json")
   files <- jsonlite::read_json(app_json)
   files <- lapply(files, function(f) {
@@ -191,6 +193,16 @@ static_bundled_packages <- function(webr_dir) {
     utils::untar(archive, files = file.path(name, "DESCRIPTION"), exdir = tmp, tar = "internal")
     row(readLines(file.path(tmp, name, "DESCRIPTION"), warn = FALSE), "app packages")
   })
+  # Include any app packages already repacked into startup.data.gz (e.g. shared subdir exports).
+  startup_idx <- file.path(webr_dir, "packages", "startup.js.metadata")
+  if (file.exists(startup_idx)) {
+    sfiles <- jsonlite::read_json(startup_idx)$files
+    sfiles <- Filter(function(f) grepl("^/[^/]+/DESCRIPTION$", f$filename), sfiles)
+    sdata <- file.path(webr_dir, "packages", "startup.data.gz")
+    sraw <- memDecompress(readBin(sdata, "raw", file.size(sdata)), "gzip")
+    rows <- c(rows, lapply(sfiles, function(f)
+      row(strsplit(rawToChar(sraw[(f$start + 1):f$end]), "\n")[[1]], "app packages")))
+  }
   index <- file.path(webr_dir, "library.js.metadata")
   if (file.exists(index)) {
     files <- jsonlite::read_json(index)$files
@@ -201,6 +213,7 @@ static_bundled_packages <- function(webr_dir) {
       row(strsplit(rawToChar(raw[(f$start + 1):f$end]), "\n")[[1]], "webR base library")))
   }
   out <- do.call(rbind, rows)
+  out <- out[!duplicated(out[c("package", "location")]), , drop = FALSE]
   out <- out[order(tolower(out$package), out$location), , drop = FALSE]
   rownames(out) <- NULL
   out
