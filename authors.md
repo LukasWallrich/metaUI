@@ -8,6 +8,9 @@
 - **Lukas Röseler**. Author, copyright holder.
   [](https://orcid.org/0000-0002-6446-1901)
 
+- **Shaheed Azaad**. Author, copyright holder.
+  [](https://orcid.org/0000-0003-1242-4284)
+
 - **Mathias Harrer**. Contributor, copyright holder.
   [](https://orcid.org/0000-0001-7016-2687)  
   Author of included p-curve code and related helper functions (from
@@ -32,14 +35,14 @@
 Source:
 [`DESCRIPTION`](https://github.com/LukasWallrich/metaUI/blob/main/DESCRIPTION)
 
-Wallrich L, Röseler L (2026). *metaUI: Create 'Shiny' Apps for the
-Exploration of Meta-Analytic Datasets*. R package version 0.2.0.9054,
-<https://lukaswallrich.github.io/metaUI/>.
+Wallrich L, Röseler L, Azaad S (2026). *metaUI: Create 'Shiny' Apps for
+the Exploration of Meta-Analytic Datasets*. R package version
+0.2.0.9055, <https://lukaswallrich.github.io/metaUI/>.
 
     @Manual{,
       title = {metaUI: Create 'Shiny' Apps for the Exploration of Meta-Analytic Datasets},
-      author = {Lukas Wallrich and Lukas Röseler},
+      author = {Lukas Wallrich and Lukas Röseler and Shaheed Azaad},
       year = {2026},
-      note = {R package version 0.2.0.9054},
+      note = {R package version 0.2.0.9055},
       url = {https://lukaswallrich.github.io/metaUI/},
     }
