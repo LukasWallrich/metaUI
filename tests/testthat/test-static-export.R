@@ -118,3 +118,27 @@ test_that("static_rewrite_about() rewrites new and legacy About package blocks",
   rewritten_legacy <- metaUI:::static_rewrite_about(legacy, bundled, "4.4.0")
   expect_identical(rewritten_legacy, rewritten_new)
 })
+
+test_that("the bundled viewer skips discovery and keeps the stock editor", {
+  site <- tempfile()
+  on.exit(unlink(site, recursive = TRUE))
+  dir.create(file.path(site, "shinylive"), recursive = TRUE)
+  target <- file.path(site, "one")
+  dir.create(target)
+  index <- file.path(target, "index.html")
+  loader <- file.path(site, "shinylive", "shinylive.js")
+  import <- 'import { runExportedApp } from "../shinylive/shinylive.js";'
+  writeLines(import, index)
+  stock <- c('const unreachable = await checkEngineAssetReachable("r", baseUrl);',
+    'lapply(rownames(installed.packages()), function(p) { .webr_pkg_cache[[p]] <<- TRUE })',
+    'unique_pkgs <- unique(renv::dependencies(appDir, quiet = TRUE)$Package)')
+  writeLines(stock[-2], loader)
+  expect_false(static_viewer(site, target))
+  expect_identical(readLines(index), import)
+  writeLines(stock, loader)
+  expect_true(static_viewer(site, target))
+  expect_identical(readLines(loader), stock)
+  expect_match(readLines(index)[2], '"../shinylive/shinylive.js" : "../shinylive/metaui-viewer.js"', fixed = TRUE)
+  viewer <- readLines(file.path(site, "shinylive", "metaui-viewer.js"))
+  expect_false(any(grepl("renv::|installed.packages|checkEngineAssetReachable", viewer)))
+})

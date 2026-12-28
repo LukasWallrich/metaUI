@@ -123,6 +123,7 @@ export_static <- function(app_dir, dest_dir, subdir = "", overwrite = FALSE, pre
     unlink(preview, recursive = TRUE)
   }
   static_shinylive_export(staging, dest_dir, subdir)
+  static_viewer(dest_dir, target)
   static_fit_viewport(file.path(target, "index.html"))
   if (has_preview) static_add_preview(target, file.path(preview_copy, "metaui-preview"))
   bundled <- static_bundled_packages(file.path(dest_dir, "shinylive", "webr"))
