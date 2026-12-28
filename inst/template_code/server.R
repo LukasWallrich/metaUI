@@ -4,6 +4,11 @@
 function(input, output, session) {
   if (exists("metaUI_manage_jit", mode = "function")) metaUI_manage_jit()
 
+  # In browsers (webR), and most of all in Safari, R has little room for nested calls, and every
+  # reactive read inside another adds about 25. There, Summary models are fitted outside the
+  # outputs, and shared results are worked out one by one before the outputs that read them.
+  small_stack <- isTRUE(getOption("metaUI.small_stack", grepl("emscripten", R.version$os)))
+
   # Session settings and filters ----
   fit_cache_entries <- metaUI_server_options$fit_cache_entries
   selection_list_threshold <- metaUI_server_options$selection_list_threshold
@@ -531,6 +536,7 @@ function(input, output, session) {
     if (!identical(bg_state$gen, gen)) return(invisible(NULL))
     if (identical(step_outcome$state, "error")) {
       bg_cancel(clear_parts = TRUE, clear_latest = TRUE)
+      bg_part_tick(isolate(bg_part_tick()) + 1L)
       fit_status_state(list(df = df, status = "deferred", precomputed = FALSE, cache_hit = FALSE, seconds = NA_real_))
       return(invisible(NULL))
     }
@@ -651,6 +657,15 @@ function(input, output, session) {
       }
     }
 
+    # With a small stack, the models are fitted one per tick (bg_step()), never from here.
+    if (small_stack && identical(bg_state$df, df) && isTRUE(bg_state$active)) {
+      bg_part_tick()
+      done <- !vapply(bg_state$parts, is.null, logical(1))
+      next_idx <- bg_state$order[!done[bg_state$order]]
+      shiny::validate(shiny::need(FALSE, sprintf("Fitting %s (%d of %d models complete)\u2026",
+        if (length(next_idx)) models_to_run$name[next_idx[1]] else "Summary models", sum(done), length(done))))
+    }
+
     # If background fitting already finished some models for this exact selection, reuse them and finish only the rest.
     if (identical(bg_state$df, df) && !is.null(bg_state$parts) && length(bg_state$parts) == nrow(models_to_run)) {
       ctx <- bg_state$ctx
@@ -720,6 +735,8 @@ function(input, output, session) {
     res
   })
 
+  on_summary <- function() is.null(input$metaui_tabs) || identical(input$metaui_tabs, "Summary")
+
   # Clear any prior background job or status before visible-tab reactives run for this update.
   observeEvent(input$go, {
     bg_cancel(clear_parts = TRUE, clear_latest = TRUE)
@@ -737,6 +754,11 @@ function(input, output, session) {
       df_now <- tryCatch(df_filtered(), error = function(e) NULL)
       if (!is.null(df_now) && nrow(df_now)) bg_start(df_now, use_proc = TRUE)
     }
+  }, priority = 5)
+
+  if (small_stack) observeEvent(input$go, {
+    df_now <- tryCatch(df_filtered(), error = function(e) NULL)
+    if (on_summary() && !is.null(df_now) && nrow(df_now)) bg_start(df_now)
   }, priority = 5)
 
   # Yield queued background Summary ticks behind interactive moderator, leave-one-out, and tab actions
@@ -900,7 +922,7 @@ function(input, output, session) {
     # Only bypass estimatesfiltered() when an active background subprocess is mid-fit and would
     # otherwise yield a progress validation message; completed Summary results (including with
     # fit_cache_entries = 0) are reused directly without refitting.
-    if (identical(bg_state$df, df) && !is.null(bg_state$proc) && isTRUE(bg_state$active)) {
+    if (identical(bg_state$df, df) && (small_stack || !is.null(bg_state$proc)) && isTRUE(bg_state$active)) {
       res <- estimates_complete_sync(df, with_progress = FALSE)
       return(if (is.null(res)) NULL else res$table)
     }
@@ -1118,6 +1140,14 @@ function(input, output, session) {
       metaUI__df$metaUI__display_scale[1], known_interval_models),
       error = function(e) data.frame(assessment = "Not assessed", reason = conditionMessage(e), bound = input$sesoi))
   })
+  # Outputs have priority 0, so these are ready, and need no nested calls, when an output reads them.
+  if (small_stack) observe({
+    req(isTruthy(input$go))
+    ready <- function(value) tryCatch(value, error = function(e) NULL)
+    ready(df_reactive()); ready(df_filtered()); ready(chosen_bound())
+    if (on_summary()) { ready(estimatesreactive()); ready(estimatesfiltered()); ready(interval_assessment()) }
+  }, priority = 1)
+
   # Downloads keep every column; the visitor sees what the chosen bound decides.
   output$equivalence <- renderTable({
     req(is.null(input$metaui_tabs) || identical(input$metaui_tabs, "Summary"))
