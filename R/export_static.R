@@ -147,6 +147,7 @@ export_static <- function(app_dir, dest_dir, subdir = "", overwrite = FALSE, pre
   files <- static_compile_code(files)
   files <- static_prepare_start(files, file.path(dest_dir, "shinylive", "webr"), file.path(target, "metaui-page"), opening = opening_results)
   jsonlite::write_json(files, app_json, auto_unbox = TRUE)
+  static_pack_library(file.path(dest_dir, "shinylive", "webr"), attr(files, "start_packages"))
   static_start_downloads(target, attr(files, "page_files"))
   if (has_preview) {
     path <- file.path(target, "metaui-preview", "index.html")

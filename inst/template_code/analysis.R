@@ -2560,7 +2560,9 @@ metaUI_opening_load <- function(dir = ".") {
 # package versions behind it are unchanged; otherwise ui.R builds the page.
 metaUI_page_key <- function(dir = ".") {
   packages <- c("shiny", "htmltools", "bslib", "shinyWidgets", "shinyjs", "shinythemes", "shinycssloaders", "DT", "htmlwidgets", "crosstalk")
-  files <- file.path(dir, c("ui.R", "opening_results.rds", file.path("www", sort(list.files(file.path(dir, "www"), recursive = TRUE), method = "radix"))))
+  # Building the page writes metaui-theme.css, which a visitor's browser does not have yet.
+  assets <- setdiff(sort(list.files(file.path(dir, "www"), recursive = TRUE), method = "radix"), "metaui-theme.css")
+  files <- file.path(dir, c("ui.R", "opening_results.rds", file.path("www", assets)))
   c(metaUI_opening_files(dir), unname(tools::md5sum(files)),
     vapply(packages, function(p) tryCatch(paste(p, utils::packageVersion(p)), error = function(e) NA_character_), character(1), USE.NAMES = FALSE))
 }

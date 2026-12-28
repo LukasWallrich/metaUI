@@ -73,6 +73,9 @@ server.listen(0, '127.0.0.1', async () => {
       f.addEventListener('error', function(e) { if (e.message) w.top.pageErrors.push(e.message); });
       f.addEventListener('unhandledrejection', function(e) { w.top.pageErrors.push(String(e.reason)); }); });`));
     console.log('app tabs:', app.tabs.join(', ')); console.log(`Summary after ${seconds()}: ${app.estimate}`);
+    // An export with a saved page is only fast if the app accepts it, which it does silently.
+    if (fs.readFileSync(path.join(root, 'app.json'), 'utf8').includes('"page.rds"') &&
+        !await page.evaluate(inApp(`return !!w.document.querySelector('script[src*="/metaui-page/"]');`))) throw new Error('the app did not use its saved page');
     for (const tab of app.tabs.filter(t => t && t !== 'Summary' && (!process.env.TAB || t === process.env.TAB))) {
       await page.evaluate(probe + `(${JSON.stringify(tab)})`); await sleep(1000);
       const s = await until(x => (x.active || '').trim() === tab && !x.busy && x.text.length > 80 && x.images.every(Boolean), +(process.env.TAB_SECONDS || 120), tab);

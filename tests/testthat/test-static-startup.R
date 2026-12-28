@@ -39,6 +39,12 @@ test_that("exported apps run the compiled code and the saved page until their fi
   loaded <- local_app(browser)$ui
   expect_type(loaded, "closure")
   expect_identical(loaded(list())$content, page$html)
+  # Also in a visitor's browser, where nothing has built the page before.
+  fresh <- tempfile("fresh-"); on.exit(unlink(fresh, recursive = TRUE), add = TRUE)
+  write_entries(files, fresh)
+  file.copy(file.path(browser, "page.rds"), fresh)
+  expect_false(file.exists(file.path(fresh, "www", "metaui-theme.css")))
+  expect_type(local_app(fresh)$ui, "closure")
   # The key covers every file that the page can refer to.
   key <- metaUI_page_key(browser)
   writeLines("body { color: red }", file.path(browser, "www", "app-design.css"))
@@ -68,12 +74,12 @@ test_that("without Node.js the export still works and says what is missing", {
 test_that("the start page waits for shinylive's reload and downloads what exists", {
   site <- tempfile("site-"); on.exit(unlink(site, recursive = TRUE))
   dir.create(file.path(site, "shinylive", "webr"), recursive = TRUE)
-  for (f in c("libRblas.so", "metaui-library.gz")) writeLines("", file.path(site, "shinylive", "webr", f))
+  writeLines("", file.path(site, "shinylive", "webr", "metaui-library.gz"))
   template <- c("<html>", "<head>", '<script type="module">', 'import { runExportedApp } from "./shinylive/shinylive.js";', "runExportedApp({", 'id: "root",', "});", "</script>", "</head>", "</html>")
   writeLines(template, file.path(site, "index.html"))
   expect_true(static_start_downloads(site, "metaui-page/metaui.js?v=1"))
   html <- paste(readLines(file.path(site, "index.html")), collapse = "\n")
-  expect_match(html, '["./shinylive/webr/libRblas.so","./metaui-page/metaui.js?v=1"]', fixed = TRUE)
+  expect_match(html, '["./metaui-page/metaui.js?v=1"]', fixed = TRUE)
   expect_match(html, '["./shinylive/webr/metaui-library.gz"]', fixed = TRUE)
   expect_match(html, 'metauiStart(function () { runExportedApp({\nid: "root",\n}); });', fixed = TRUE)
   writeLines("<html></html>", file.path(site, "index.html"))

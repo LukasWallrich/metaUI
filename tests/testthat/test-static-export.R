@@ -159,12 +159,29 @@ test_that("the viewer image preserves binary contents, offsets and deferred file
   jsonlite::write_json(list(files = entries), file.path(dir, "library.js.metadata"))
   writeBin(memCompress(as.raw(c(1, 2, 0, 255, 7)), "gzip"), file.path(dir, "library.data.gz"))
   path <- file.path(dir, "metaui-library.gz")
-  static_library_image(dir, path)
+  static_library_image(dir)
   bytes <- memDecompress(readBin(path, "raw", file.size(path)), "gzip")
   size <- readBin(utils::tail(bytes, 4L), "integer", 1L, endian = "big")
   expect_identical(length(bytes) - size - 4L, 3L)
   expect_identical(bytes[1:3], as.raw(c(0, 255, 7)))
   index <- jsonlite::parse_json(rawToChar(bytes[3 + seq_len(size)]))
-  expect_identical(index[[1]]$files, list(list("/pkg/help/AnIndex", 2L, FALSE),
-    list("/pkg/R/pkg.rdb", 3L, TRUE), list("/pkg/LICENSE", 0L, TRUE)))
+  expect_identical(index[[1]]$files, list(list("/pkg/help/AnIndex", 2L, 0L),
+    list("/pkg/R/pkg.rdb", 3L, 1L), list("/pkg/LICENSE", 0L, 1L)))
+  # Code that the first page does not need moves to the second image.
+  parts <- function(...) {
+    static_pack_library(dir, ...)
+    bytes <- memDecompress(readBin(path, "raw", file.size(path)), "gzip")
+    size <- readBin(utils::tail(bytes, 4L), "integer", 1L, endian = "big")
+    index <- jsonlite::parse_json(rawToChar(utils::head(utils::tail(bytes, size + 4L), size)))
+    vapply(index[[1]]$files, `[[`, 0L, 3L)
+  }
+  later <- file.path(dir, "metaui-library-later.gz")
+  expect_identical(parts("other"), c(0L, 2L, 2L))
+  expect_identical(memDecompress(readBin(later, "raw", 100), "gzip"), as.raw(c(0, 255, 7)))
+  # Apps in one folder share the images: the packages add up, and an app without a list needs everything.
+  expect_identical(parts("pkg"), c(0L, 1L, 1L))
+  expect_identical(readRDS(file.path(dir, "metaui-library.rds")), c("other", "pkg"))
+  expect_identical(parts(NULL), c(0L, 1L, 1L))
+  expect_false(file.exists(later))
+  expect_identical(parts("other"), c(0L, 1L, 1L))
 })

@@ -20,11 +20,7 @@ static_viewer <- function(dest, target) {
   # four bytes. Let webR's own download and validation handle that.
   guard <- which(trimws(loader) == 'const unreachable = await checkEngineAssetReachable("r", baseUrl);')
   if (length(guard) == 1L) loader[guard] <- "  const unreachable = null;"
-  loader <- tryCatch(static_pack_viewer(loader, file.path(directory, "webr")),
-    error = function(e) {
-      warning("Using individual webR package archives: ", conditionMessage(e), call. = FALSE)
-      loader
-    })
+  loader <- static_pack_viewer(loader)
   original <- strsplit(html[entry], '"', fixed = TRUE)[[1]][2]
   viewer <- sub("shinylive.js", "metaui-viewer.js", original, fixed = TRUE)
   html[entry] <- paste0('      const { runExportedApp } = await import(\n',
@@ -39,10 +35,14 @@ static_viewer <- function(dest, target) {
 # webR indexes the uncompressed file contents by byte offset. Reuse the
 # index, including the trailing index in each webR package tarball, so
 # package contents are byte-for-byte the ones shinylive bundled.
-static_library_image <- function(webr, path) {
+# With `start`, the packages that the first page needs, metaui-library.gz has only
+# their code, and metaui-library-later.gz has what the browser loads in the background.
+static_library_image <- function(webr, start = NULL) {
   packages <- readRDS(file.path(webr, "packages", "metadata.rds"))
-  output <- gzfile(path, "wb", compression = 6)
-  on.exit(close(output))
+  paths <- file.path(webr, c("metaui-library.gz", "metaui-library-later.gz"))
+  unlink(paths)
+  outputs <- lapply(paths[if (is.null(start)) 1L else 1:2], gzfile, "wb", compression = 6)
+  on.exit(for (output in outputs) close(output))
   pack <- function(package) {
     base <- is.null(package)
     if (!base) stopifnot(isTRUE(package$cached), package$type == "package")
@@ -65,29 +65,51 @@ static_library_image <- function(webr, path) {
     eager <- !grepl("^/(doc|help|html|examples|tests|img|repos|rmd|extdata|external|data|bib|scripts)/|[.]map$|^/NEWS", relative)
     eager <- eager | relative %in% c("/data/Rdata.rds", "/data/Rdata.rdx") # read whenever the package loads
     if (base) eager <- eager & !grepl("^/(bslib|colorspace|Rcpp)/(?!(R|Meta|libs)/|[^/]+$)", files$filename, perl = TRUE)
+    # 1: in the first image, 2: in the later one, 0: read from the package's archive on demand.
+    part <- as.integer(eager)
+    if (!is.null(start)) {
+      code <- (if (base) sub("^/([^/]+)/.*$", "\\1", files$filename) else name) %in% start &
+        grepl("^/((R|libs|Meta|data)/|[^/]+$)", relative)
+      part[eager & !code & !relative %in% c("/DESCRIPTION", "/Meta/package.rds")] <- 2L
+    }
     sizes <- files$end - files$start
-    for (i in which(eager)) writeBin(bytes[files$start[i] + seq_len(sizes[i])], output)
+    for (i in which(part > 0L)) writeBin(bytes[files$start[i] + seq_len(sizes[i])], outputs[[part[i]]])
     list(name = name, source = source,
-      files = Map(list, unname(files$filename), sizes, eager, USE.NAMES = FALSE))
+      files = Map(list, unname(files$filename), sizes, part, USE.NAMES = FALSE))
   }
   index <- lapply(c(list(NULL), unname(packages)), pack)
   json <- charToRaw(jsonlite::toJSON(index, auto_unbox = TRUE))
-  writeBin(json, output)
-  writeBin(length(json), output, endian = "big")
+  writeBin(json, outputs[[1]])
+  writeBin(length(json), outputs[[1]], endian = "big")
 }
 
-static_pack_viewer <- function(loader, webr) {
+# Writes the package images for the viewer. Apps that share the folder share them, so the first image keeps what
+# earlier apps need, and holds everything once one app was exported without knowing its packages (`start` is NULL).
+static_pack_library <- function(webr, start = NULL) {
+  record <- file.path(webr, "metaui-library.rds")
+  if (file.exists(record)) {
+    earlier <- readRDS(record)
+    start <- if (!is.null(start) && !is.null(earlier)) union(earlier, start)
+  }
+  saveRDS(start, record)
+  tryCatch(static_library_image(webr, start), error = function(e) {
+    unlink(file.path(webr, c("metaui-library.gz", "metaui-library-later.gz")))
+    warning("Using individual webR package archives: ", conditionMessage(e), call. = FALSE)
+  })
+  invisible(NULL)
+}
+
+# Lets the viewer load the images of static_pack_library().
+static_pack_viewer <- function(loader) {
   start <- which(trimws(loader) == 'const baseUrl = currentScriptDir() + "/webr/";')
   base <- which(trimws(loader) == '`webr::mount("/shinylive/library", "${baseUrl}library.data.gz")`')
   apps <- which(trimws(loader) == ".mount_vfs_images()")
   if (length(start) != 1L || length(base) != 1L || length(apps) != 1L ||
       trimws(loader[base - 1L]) != "await webRProxy.runRAsync(") return(loader)
-  path <- file.path(webr, "metaui-library.gz")
-  static_library_image(webr, path)
   code <- readLines(system.file("static", "metaui-library.js", package = "metaUI", mustWork = TRUE))
   loader[start] <- paste(loader[start], "  const image = metaUIFetchLibrary(baseUrl);", sep = "\n")
   loader[base - 1L] <- paste("    const bytes = await image;",
-    "    if (bytes) await metaUIMount(webRProxy.webR, bytes);",
+    "    if (bytes) await metaUIMount(webRProxy.webR, bytes, baseUrl);",
     paste0("    else ", trimws(loader[base - 1L])), sep = "\n")
   loader[apps] <- '      if (!isTRUE(getOption("metaui.library.ready"))) .mount_vfs_images()'
   c(code, loader)
@@ -123,7 +145,7 @@ static_prepare_start <- function(files, webr_dir, page_dir, opening = TRUE, node
   jsonlite::write_json(lapply(unname(packages), function(p) list(name = as.character(p$name), path = as.character(p$path))),
     file.path(work, "packages.json"), auto_unbox = TRUE)
   # The functions that do this, for an R without metaUI.
-  functions <- c("metaUI_blas_restorer", "metaUI_search_restorer", "static_unescape", "static_default_inputs", "opening_precompute", "static_save_page")
+  functions <- c("metaUI_blas_restorer", "metaUI_search_restorer", "static_unescape", "static_default_inputs", "opening_precompute", "static_start_packages", "static_save_page")
   dump(functions, file.path(work, "prepare.R"), envir = asNamespace("metaUI"), control = c("keepNA", "keepInteger", "digits17"))
   log <- suppressWarnings(system2(node, shQuote(c(system.file("static", "prepare-start.mjs", package = "metaUI"),
     normalizePath(webr_dir), work, if (opening) "opening" else "page")), stdout = TRUE, stderr = TRUE, timeout = timeout))
@@ -133,12 +155,25 @@ static_prepare_start <- function(files, webr_dir, page_dir, opening = TRUE, node
       paste(utils::tail(log, 5), collapse = "\n"), call. = FALSE)
   for (path in results[file.exists(results)]) files <- static_add_binary(files, basename(path), path)
   if (file.exists(file.path(work, "page.rds"))) {
+    attr(files, "start_packages") <- readLines(file.path(work, "start_packages.txt"))
     dir.create(page_dir)
     file.copy(list.files(file.path(work, "metaui-page"), full.names = TRUE), page_dir, recursive = TRUE)
     html <- readRDS(file.path(work, "page.rds"))$html
     attr(files, "page_files") <- unique(regmatches(html, gregexpr("metaui-page/[^\"]+", html))[[1]])
   }
   files
+}
+
+# Runs in the exported webR, before anything else: the packages that are loaded when the first page is on screen.
+# Fits need more, but the page starts from saved ones. DT shows the tables.
+static_start_packages <- function(app_dir) {
+  old <- setwd(app_dir)
+  on.exit(setwd(old))
+  env <- new.env(parent = globalenv())
+  sys.source("global.R", env)
+  utils::getFromNamespace("renderPage", "shiny")(env$ui)
+  if (nzchar(system.file(package = "DT"))) loadNamespace("DT")
+  c(loadedNamespaces(), "codetools", "withr") # loaded before the app starts
 }
 
 # Runs in the exported webR: saves the app's page to page.rds and copies the files it refers to into `assets`, which
@@ -228,8 +263,7 @@ static_start_downloads <- function(target, page_files = NULL) {
   if (length(module) != 1L || length(call) != 1L) return(invisible(FALSE)) # an unknown page template
   webr <- paste0(dirname(module), "/webr/")
   library <- paste0(webr, "metaui-library.gz")
-  files <- paste0(webr, c("libRblas.so", "libRlapack.so"))
-  files <- c(files[file.exists(file.path(target, files))], if (length(page_files)) paste0("./", page_files))
+  files <- if (length(page_files)) paste0("./", page_files) else character()
   script <- paste(readLines(system.file("static", "start-page.js", package = "metaUI")), collapse = "\n")
   script <- sub("METAUI_FILES", jsonlite::toJSON(files), script, fixed = TRUE)
   script <- sub("METAUI_LIBRARY", jsonlite::toJSON(library[file.exists(file.path(target, library))]), script, fixed = TRUE)

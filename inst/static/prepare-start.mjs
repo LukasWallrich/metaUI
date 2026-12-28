@@ -1,6 +1,6 @@
 // Runs an exported app's own webR in Node.js to compute its default analysis and page (see static_prepare_start()).
 // Usage: node prepare-start.mjs WEBR_DIR WORK_DIR [opening|page]. WORK_DIR has app.json and prepare.R, and receives
-// opening_results.rds, page.rds and the page's files in metaui-page/.
+// opening_results.rds, page.rds, the page's files in metaui-page/, and start_packages.txt.
 import { pathToFileURL } from 'url';
 import path from 'path';
 import fs from 'fs';
@@ -30,6 +30,8 @@ try {
     fs.mkdirSync(path.dirname(to), { recursive: true });
     fs.writeFileSync(to, await webR.FS.readFile(from));
   };
+  await webR.evalRVoid('writeLines(static_start_packages("/app"), "/start_packages.txt")');
+  await save('/start_packages.txt', path.join(work, 'start_packages.txt'));
   if (what === 'opening') {
     await webR.evalRVoid('withCallingHandlers(opening_precompute("/app"), message = function(m) cat(conditionMessage(m)))', { captureStreams: false });
     await save('/app/opening_results.rds', path.join(work, 'opening_results.rds'));
