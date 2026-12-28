@@ -63,6 +63,7 @@ static_library_image <- function(webr, path) {
       all(files$start >= 0 & files$end >= files$start & files$end <= length(bytes)))
     relative <- if (base) sub("^/[^/]+/", "/", files$filename) else files$filename
     eager <- !grepl("^/(doc|help|html|examples|tests|img|repos|rmd|extdata|external|data|bib|scripts)/|[.]map$|^/NEWS", relative)
+    eager <- eager | relative %in% c("/data/Rdata.rds", "/data/Rdata.rdx") # read whenever the package loads
     if (base) eager <- eager & !grepl("^/(bslib|colorspace|Rcpp)/(?!(R|Meta|libs)/|[^/]+$)", files$filename, perl = TRUE)
     sizes <- files$end - files$start
     for (i in which(eager)) writeBin(bytes[files$start[i] + seq_len(sizes[i])], output)

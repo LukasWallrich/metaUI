@@ -39,6 +39,11 @@ test_that("exported apps run the compiled code and the saved page until their fi
   loaded <- local_app(browser)$ui
   expect_type(loaded, "closure")
   expect_identical(loaded(list())$content, page$html)
+  # The packages that were left out load after the first results, once.
+  expect_identical(getOption("metaUI.load_later"), page$packages)
+  metaUI_load_later("stats", delay = 0)
+  later::run_now()
+  expect_null(getOption("metaUI.load_later"))
   # An edited file counts at once: its source replaces the compiled copy, and the page is built again.
   cat("\nmetaUI_edited <- TRUE\n", file = file.path(browser, "labels_and_options.R"), append = TRUE)
   env <- local_app(browser)
