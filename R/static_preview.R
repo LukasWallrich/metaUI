@@ -51,7 +51,7 @@ static_precompute <- function(app_dir, dest) {
         if (a$`data-display-if` %in% c("!output.metaui_ready", "false")) return(NULL)
         tag$attribs$style <- NULL
       }
-      if (!is.null(a$id) && a$id == "z_score_filter") tag$children <- list(z)
+      if (!is.null(a$id) && a$id == "z_score_filter" && !length(tag$children)) tag$children <- list(z)
       if (!is.null(a$id) && a$id %in% names(captured)) {
         value <- captured[[a$id]]
           if (is.list(value)) value <- value$html
@@ -168,7 +168,8 @@ static_default_inputs <- function(env) {
   }
   z <- env$metaUI_slider_input("outliers_z_scores", "z-score range",
     env$metaUI_slider_spec(env$metaUI__df$metaUI__es_z, integer = FALSE))
-  inputs(env$ui); inputs(z)
+  inputs(env$ui)
+  if (is.null(defaults[["outliers_z_scores"]])) inputs(z)
   attr(defaults, "z_slider") <- z
   defaults
 }

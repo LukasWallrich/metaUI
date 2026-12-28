@@ -2109,6 +2109,12 @@ document.addEventListener('DOMContentLoaded', function () {
     else { updateLayout(); render(); updateLayout(); }
   });
   $(function () {
+    // When the z-score slider is already in the DOM and no ?metaui= link needs restoring,
+    // pre-arm #go before Shiny's setTimeout(initShiny) reads initial inputs, saving one WS round-trip.
+    if (document.getElementById('outliers_z_scores') && !/[?&]metaui=/.test(window.location.search)) {
+      var goBtn = $('#go');
+      if (goBtn.length && !Number(goBtn.data('val'))) goBtn.data('val', 1);
+    }
     observeViolin();
     initWidget();
   });

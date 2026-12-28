@@ -70,12 +70,14 @@ function(input, output, session) {
     link_notice = NULL
   )
 
-  insertUI(
-    selector = "#z_score_filter",
-    where = "beforeEnd",
-    ui = metaUI_slider_input("outliers_z_scores", "z-score range",
-      metaUI_slider_spec(metaUI__df$metaUI__es_z, integer = FALSE))
-  )
+  if (!isTRUE(metaUI_server_options$z_slider_in_ui)) {
+    insertUI(
+      selector = "#z_score_filter",
+      where = "beforeEnd",
+      ui = metaUI_slider_input("outliers_z_scores", "z-score range",
+        metaUI_slider_spec(metaUI__df$metaUI__es_z, integer = FALSE))
+    )
+  }
   filter_cols <- grep("^metaUI__filter_", names(metaUI__df), value = TRUE)
   filters <- lapply(filter_cols, function(col) {
     list(col = col, id = metaUI_filter_id(col),
@@ -99,11 +101,37 @@ function(input, output, session) {
   # Visitors land on results: the default analysis starts once the inputs are ready.
   # Restored links and uploads run their own analysis after restoring their filters.
   opening_run <- reactiveVal(FALSE)
+  link_checked <- FALSE
+  check_selection_link <- function() {
+    query <- session$clientData$url_search
+    if (is.null(query) || !nzchar(query)) return(invisible(FALSE))
+    # URL changes after Analyze are publication of state, not a new restore.
+    if (state_values$ever_analyzed || !is.null(state_values$uploaded_data)) return(invisible(FALSE))
+    restored <- tryCatch(metaUI_parse_selection(query, metaUI_dataset_key, metaUI__df, filters), error = function(e) e)
+    if (inherits(restored, "error")) {
+      state_values$link_notice <- "This link could not be restored, so all effects are shown."
+      state_values$link_failed <- TRUE
+      return(invisible(FALSE))
+    }
+    if (is.null(restored)) return(invisible(FALSE))
+    updateNumericInput(session, "sesoi", value = if (is.null(restored$sesoi)) NA_real_ else restored$sesoi)
+    restore_filters(restored$filters, metaUI__df, "link")
+    state_values$link_notice <- if (isTRUE(restored$stale)) paste0("The dataset has changed since this link was created; the selection was partially adjusted",
+      if (length(restored$adjusted)) paste0(" (", paste(restored$adjusted, collapse = "; "), ")") else "", ".")
+      else "Selection restored from link."
+    state_values$link_stale <- isTRUE(restored$stale)
+    invisible(TRUE)
+  }
   observeEvent(input[["outliers_z_scores"]], {
-    if (isTruthy(input$go) || !is.null(state_values$pending_upload_filters)) return()
+    if (!link_checked) { link_checked <<- TRUE; check_selection_link() }
+    if (isTruthy(input$go)) {
+      if (identical(as.integer(input$go), 1L) && is.null(state_values$link_notice)) opening_run(TRUE)
+      return()
+    }
+    if (!is.null(state_values$pending_upload_filters)) return()
     opening_run(TRUE)
     shinyjs::runjs("$('#go').trigger('click', [{auto: true}]);")
-  }, once = TRUE, priority = -1)
+  }, once = TRUE, priority = 2)
 
   capture_filters <- function() {
     req(length(input[["outliers_z_scores"]]) == 2L)
@@ -404,7 +432,7 @@ function(input, output, session) {
     gen <- bg_state$gen
     session$onFlushed(function() {
       if (!isTRUE(session$isClosed()) && isTRUE(bg_state$active) && identical(bg_state$gen, gen)) {
-        later::later(function() bg_step(gen), delay = 0.05)
+        later::later(function() bg_step(gen), delay = if (small_stack) 0 else 0.05)
       }
     }, once = TRUE)
     invisible(NULL)
@@ -556,10 +584,14 @@ function(input, output, session) {
       }
       pending <- bg_state$order[vapply(bg_state$order, function(idx) is.null(bg_state$parts[[idx]]), logical(1))]
       fitted_any <- FALSE
-      if (length(pending)) {
+      # In small-stack (webR) mode, batch fast models in one top-level tick to avoid per-model flush overhead.
+      tick_budget <- if (small_stack) 2.5 else 0
+      while (length(pending)) {
         i <- pending[1]
+        pending <- pending[-1]
         bg_state$parts[[i]] <- metaUI_fit_one_model(models_to_run[i, , drop = FALSE], bg_state$ctx, correlation_dependent, prediction_level)
         fitted_any <- TRUE
+        if (!length(pending) || (proc.time()[["elapsed"]] - t0) >= tick_budget) break
       }
       bg_state$compute_seconds <- bg_state$compute_seconds + (proc.time()[["elapsed"]] - t0)
       remaining <- which(vapply(bg_state$parts, is.null, logical(1)))
@@ -584,7 +616,7 @@ function(input, output, session) {
     }
     if (isTRUE(step_outcome$updated)) bg_part_tick(isolate(bg_part_tick()) + 1L)
     if (identical(step_outcome$state, "more")) {
-      later::later(function() bg_step(gen), delay = 0.02)
+      later::later(function() bg_step(gen), delay = if (small_stack) 0.01 else 0.02)
       return(invisible(NULL))
     }
     res <- step_outcome$result
@@ -634,7 +666,7 @@ function(input, output, session) {
         return(invisible(NULL))
       }
     }
-    later::later(function() bg_step(gen), delay = 0.05)
+    later::later(function() bg_step(gen), delay = if (small_stack) 0 else 0.05)
     invisible(NULL)
   }
 
@@ -1394,7 +1426,11 @@ function(input, output, session) {
     writexl::write_xlsx(selected_references()[c("Study", "Reference", "Link")], file)
   })
 
-  output$sample_table <- DT::renderDataTable({
+  output$sample_table_ui <- renderUI({
+    DT::dataTableOutput("sample_table")
+  })
+
+  output$sample_table <- metaUI_lazy_dt({
     df <- df_filtered()
 
     # One row per effect, sorted by study (character IDs in C-locale order, factors by level).
@@ -1834,9 +1870,9 @@ function(input, output, session) {
   output$forest_panel <- renderUI({
     df <- df_filtered()
     if (!nrow(df)) return(p(class = "metaui-reason", role = "status", "No effects selected."))
-    div(class = "metaui-export-actions", downloadButton("forest_pdf", "Download PDF (all studies)"),
-      downloadButton("forest_png", "Download PNG (this page)"),
-      downloadButton("forest_csv", "Download plot data"))
+    div(class = "metaui-export-actions", downloadButton("forest_pdf", "Download PDF (all studies)", icon = metaUI_icon("download")),
+      downloadButton("forest_png", "Download PNG (this page)", icon = metaUI_icon("download")),
+      downloadButton("forest_csv", "Download plot data", icon = metaUI_icon("download")))
   })
   forest_rows <- reactive({
     df <- df_filtered()
@@ -1871,9 +1907,13 @@ function(input, output, session) {
     forest_view$page <- 1L
   })
   observeEvent(df_filtered(), { forest_view$page <- 1L; forest_view$found <- NULL })
-  # Study names are sent on demand from df_filtered(), without triggering Summary model fits.
-  observeEvent(df_filtered(), {
+  # Study names are sent on demand when the Forest plot tab is opened, avoiding an opening-view RPC.
+  forest_find_df <- reactiveVal(NULL)
+  observe({
+    req(identical(input$metaui_tabs, "Forest plot"))
     df <- df_filtered()
+    if (identical(forest_find_df(), df)) return()
+    forest_find_df(df)
     choices <- if (nrow(df)) sort(unique(as.character(df$metaUI__study_id))) else character()
     updateSelectizeInput(session, "forest_find", server = TRUE, selected = character(), choices = choices)
   })
@@ -2593,7 +2633,7 @@ function(input, output, session) {
             " intervals near ", null, if (isTRUE(is.finite(result$plan$seconds))) paste0(" (about ", minutes(result$plan$seconds), ")")))),
       div(class = "metaui-export-actions metaui-loo-actions",
         if (count > length(shown) || loo_show_all()) actionButton("loo_all", if (loo_show_all()) "Show the largest changes" else paste("Show all", format(count, big.mark = ","), units)),
-        downloadButton("loo_csv", "Download table (.csv)")),
+        downloadButton("loo_csv", "Download table (.csv)", icon = metaUI_icon("download"))),
       div(class = "metaui-scroll", HTML(metaUI_loo_html(table[shown, , drop = FALSE], full, metaUI_eff_size_type_label, bound, show = length(shown), unit = unit, interval = ci, ratio = ratio))),
       HTML(metaUI_truncation_note(table, full)),
       if (loo_show_all() && count > 10L) div(class = "metaui-export-actions metaui-loo-actions",
@@ -2907,8 +2947,8 @@ function(input, output, session) {
         new_choices <- !identical(levels_now, levels(metaUI__df[[i$col]])) || isTRUE(changed_choices[[i$id]])
         changed_choices[[i$id]] <- !identical(levels_now, levels(metaUI__df[[i$col]]))
         if (length(levels(metaUI__df[[i$col]])) >= selection_list_threshold) {
-          if (new_choices) shinyWidgets::updatePickerInput(session, inputId = i$id, choices = levels_now, selected = filter_values[[i$id]]$selection)
-          else shinyWidgets::updatePickerInput(session, inputId = i$id, selected = filter_values[[i$id]]$selection)
+          if (new_choices) metaUI_update_picker_input(session, inputId = i$id, choices = levels_now, selected = filter_values[[i$id]]$selection)
+          else metaUI_update_picker_input(session, inputId = i$id, selected = filter_values[[i$id]]$selection)
         } else {
           if (new_choices) updateCheckboxGroupInput(inputId = i$id, choices = levels_now, selected = filter_values[[i$id]]$selection)
           else updateCheckboxGroupInput(inputId = i$id, selected = filter_values[[i$id]]$selection)
@@ -2973,23 +3013,7 @@ function(input, output, session) {
   output$link_banner <- renderUI(if (isTRUE(state_values$link_failed) || isTRUE(state_values$link_stale)) div(class = "metaui-link-banner", role = "alert", state_values$link_notice))
   session$onFlushed(function() {
     isolate({
-    query <- session$clientData$url_search
-    if (is.null(query) || !nzchar(query)) return()
-    # URL changes after Analyze are publication of state, not a new restore.
-    if (state_values$ever_analyzed || !is.null(state_values$uploaded_data)) return()
-    restored <- tryCatch(metaUI_parse_selection(query, metaUI_dataset_key, metaUI__df, filters), error = function(e) e)
-    if (inherits(restored, "error")) {
-      state_values$link_notice <- "This link could not be restored, so all effects are shown."
-      state_values$link_failed <- TRUE
-      return()
-    }
-    if (is.null(restored)) return()
-    updateNumericInput(session, "sesoi", value = if (is.null(restored$sesoi)) NA_real_ else restored$sesoi)
-    restore_filters(restored$filters, metaUI__df, "link")
-    state_values$link_notice <- if (isTRUE(restored$stale)) paste0("The dataset has changed since this link was created; the selection was partially adjusted",
-      if (length(restored$adjusted)) paste0(" (", paste(restored$adjusted, collapse = "; "), ")") else "", ".")
-      else "Selection restored from link."
-    state_values$link_stale <- isTRUE(restored$stale)
+      if (!link_checked) { link_checked <<- TRUE; check_selection_link() }
     })
   }, once = TRUE)
   selection_query <- reactive({
@@ -3012,7 +3036,7 @@ function(input, output, session) {
     query <- tryCatch(selection_query(), error = function(e) e)
     if (inherits(query, "error")) return(div(class = "metaui-share", p(class = "metaui-note", conditionMessage(query))))
     div(class = "metaui-share", tags$button(type = "button", class = "btn btn-default metaui-copy-link", `data-href` = query,
-      title = "Copies a link that reopens the app with this selection", icon("link"), "Copy link"),
+      title = "Copies a link that reopens the app with this selection", metaUI_icon("link"), "Copy link"),
       tags$span(class = "metaui-copy-status", role = "status"))
   })
 

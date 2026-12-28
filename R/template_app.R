@@ -102,7 +102,8 @@ server_settings <- function(opts) {
     max_forest_plot_rows = opts$max_forest_plot_rows,
     fit_cache_entries = opts$fit_cache_entries,
     bayesian = opts$bayesian,
-    known_interval_models = opts$known_interval_models
+    known_interval_models = opts$known_interval_models,
+    z_slider_in_ui = TRUE
   )
   assignment <- function(name, value) {
     lines <- deparse(value, width.cutoff = 90)
@@ -209,7 +210,7 @@ generate_ui_filters <- function(data, filter_cols, filter_popups, threshold) {
       if (length(choices) < threshold) {
         control <- call("checkboxGroupInput", id, label, choices = choices, selected = choices)
       } else {
-        control <- bquote(shinyWidgets::pickerInput(.(id), .(label),
+        control <- bquote(metaUI_picker_input(.(id), .(label),
           choices = .(choices), selected = .(choices), multiple = TRUE,
           options = list(`actions-box` = TRUE, `dropup-auto` = FALSE,
             `selected-text-format` = "count", `count-selected-text` = "{0} of {1} selected",
@@ -310,6 +311,8 @@ generate_ui <- function(data, dataset_name, about, filter_popups, opts = list())
     paste0(bias_switch_code, 'pcurve_main, metaUI_author_note("pcurve"), uiOutput("pcurve_selection"), uiOutput("pcurve_reading"), div(class = "metaui-scroll metaui-plot", shinycssloaders::withSpinner(plotOutput("pcurve", height = "auto"))), uiOutput("pcurve_notes"),')
   }
   zcurve_switch_code <- if (direction_unspecified) bias_switch_code else ""
+  z_slider_code <- paste(deparse(call("metaUI_slider_input", "outliers_z_scores", "z-score range",
+    spec = metaUI_slider_spec(data$metaUI__es_z, integer = FALSE)), width.cutoff = 88), collapse = "\n          ")
 
   out <- glue::glue('
 
@@ -348,7 +351,7 @@ generate_ui <- function(data, dataset_name, about, filter_popups, opts = list())
         metaUI_author_tag("Filters, their names and categories: `filters` in `prepare_data()`. Help texts: `filter_popups` in `generate_shiny()`."),
         div(id = "filters",
           {generate_ui_filters(data, filter_cols, filter_popups, opts$selection_list_threshold)}
-        tags$details(class = "metaui-help metaui-advanced", tags$summary("Exclude extreme effects"), div(id = "z_score_filter"), zscore_help))),
+        tags$details(class = "metaui-help metaui-advanced", tags$summary("Exclude extreme effects"), div(id = "z_score_filter", {z_slider_code}), zscore_help))),
         div(class = "metaui-actions",
           div(id = "apply_state_box", class = "metaui-apply-state", role = "status", `aria-live` = "polite",
             textOutput("apply_state")),
@@ -359,27 +362,27 @@ generate_ui <- function(data, dataset_name, about, filter_popups, opts = list())
         tags$summary("Data & code"),
         metaUI_author_note("download"),
         div(class = "metaui-code-actions", tags$span(class = "metaui-code-label", "Selected data"),
-          actionButton("downloadSelectedXlsx", "Excel (.xlsx)", icon = icon("download")),
-          actionButton("downloadSelectedCsv", "CSV (.csv)", icon = icon("download"))),
+          actionButton("downloadSelectedXlsx", "Excel (.xlsx)", icon = metaUI_icon("download")),
+          actionButton("downloadSelectedCsv", "CSV (.csv)", icon = metaUI_icon("download"))),
         div(class = "metaui-code-actions", tags$span(class = "metaui-code-label", "Full workbook (for reanalysis or code)"),
-          actionButton("downloadData", "Full workbook (.xlsx)", icon = icon("download")),
-          if (!is.null(metaUI_zip)) actionButton("downloadBundle", "Workbook + code (.zip)", icon = icon("download"))),
+          actionButton("downloadData", "Full workbook (.xlsx)", icon = metaUI_icon("download")),
+          if (!is.null(metaUI_zip)) actionButton("downloadBundle", "Workbook + code (.zip)", icon = metaUI_icon("download"))),
         div(class = "metaui-code-actions", tags$span(class = "metaui-code-label", "Reproduction code"),
-          actionButton("downloadCode", "R script", icon = icon("download")),
-          actionButton("downloadQuarto", "Quarto file", icon = icon("download"))),
+          actionButton("downloadCode", "R script", icon = metaUI_icon("download")),
+          actionButton("downloadQuarto", "Quarto file", icon = metaUI_icon("download"))),
         conditionalPanel("false",
-          downloadButton("executeSelectedXlsx", "Execute the selected data Excel download"),
-          downloadButton("executeSelectedCsv", "Execute the selected data CSV download"),
-          downloadButton("executeDownload", "Execute the download"),
-          if (!is.null(metaUI_zip)) downloadButton("executeBundleDownload", "Download workbook and code together"),
-          downloadButton("executeCodeDownload", "Execute the R script download"),
-          downloadButton("executeQuartoDownload", "Execute the Quarto download")
+          downloadButton("executeSelectedXlsx", "Execute the selected data Excel download", icon = NULL),
+          downloadButton("executeSelectedCsv", "Execute the selected data CSV download", icon = NULL),
+          downloadButton("executeDownload", "Execute the download", icon = NULL),
+          if (!is.null(metaUI_zip)) downloadButton("executeBundleDownload", "Download workbook and code together", icon = NULL),
+          downloadButton("executeCodeDownload", "Execute the R script download", icon = NULL),
+          downloadButton("executeQuartoDownload", "Execute the Quarto download", icon = NULL)
         ),
       fileInput("uploadData", "Upload workbook (.xlsx)",
                 multiple = FALSE,
                 accept = c(".xlsx")
       ),
-      actionButton("executeUpload", "Upload and analyze", icon = icon("upload")),
+      actionButton("executeUpload", "Upload and analyze", icon = metaUI_icon("upload")),
       data_help)
       ),
       mainPanel(
@@ -429,10 +432,10 @@ generate_ui <- function(data, dataset_name, about, filter_popups, opts = list())
             div(id = "metaui_sample_table", sample_table),
             if (!is.null(metaUI_study_info)) div(class = "metaui-export-actions metaui-reference-actions",
               tags$span(class = "metaui-export-label", "Export references:"),
-              downloadButton("references_txt", "Text (.txt)"), downloadButton("references_bib", "BibTeX (.bib)"), downloadButton("references_xlsx", "Excel (.xlsx)")),
+              downloadButton("references_txt", "Text (.txt)", icon = metaUI_icon("download")), downloadButton("references_bib", "BibTeX (.bib)", icon = metaUI_icon("download")), downloadButton("references_xlsx", "Excel (.xlsx)", icon = metaUI_icon("download"))),
             p(class = "metaui-note metaui-key metaui-forest-controls", HTML(metaUI_switch("One row per", "metaui-sample-view", {if ("metaUI__article_label" %in% names(data)) \'c(effects = "effect", studies = "study", sources = "source")\' else \'c(effects = "effect", studies = "study")\'}, "effects"))),
             if (!is.null(metaUI_study_info)) study_details_hint,
-            DT::dataTableOutput("sample_table")
+            uiOutput("sample_table_ui")
             )
           ),
           {if (!is.null(opts$bayesian)) \'tabPanel("Bayesian sensitivity", results_panel(p(class = "metaui-note", "Study-level normal-normal model with a flat prior on the mean and a half-normal prior on between-study SD (\\\\u03c4, on the fitting scale) at half, baseline, and double its scale. Intervals are prior-dependent 95% central credible intervals."), tableOutput("bayesian_sensitivity"))),\' else ""}

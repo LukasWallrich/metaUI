@@ -9,6 +9,10 @@ metaUI_models_digest <- function(path) {
 # The app supplies its own fonts. In webR, serve the theme locally without
 # its Google Fonts request. Keep the original paths to the theme's icons.
 metaUI_theme <- function(name) {
+  if (grepl("emscripten", R.version$os)) {
+    pre <- paste0("metaui-theme-", name, ".css")
+    if (file.exists(file.path("www", pre))) return(pre)
+  }
   theme <- shinythemes::shinytheme(name)
   if (!grepl("emscripten", R.version$os)) return(theme)
   path <- system.file(theme, package = "shinythemes", mustWork = TRUE)
@@ -17,6 +21,89 @@ metaUI_theme <- function(name) {
   css <- gsub("../fonts/", "shinythemes/fonts/", css, fixed = TRUE)
   writeLines(css, "www/metaui-theme.css")
   "metaui-theme.css"
+}
+
+# Inline SVG icons for the few interface buttons so startup does not load fontawesome.
+metaUI_icon <- function(name) {
+  path <- switch(name,
+    download = '<path d="M8 1.5a.75.75 0 0 1 .75.75v6.69l2.22-2.22a.75.75 0 1 1 1.06 1.06l-3.5 3.5a.75.75 0 0 1-1.06 0l-3.5-3.5a.75.75 0 1 1 1.06-1.06l2.22 2.22V2.25A.75.75 0 0 1 8 1.5zM2.25 12.5a.75.75 0 0 1 .75.75v.5h10v-.5a.75.75 0 0 1 1.5 0v1.25a.75.75 0 0 1-.75.75H2.25a.75.75 0 0 1-.75-.75v-1.25a.75.75 0 0 1 .75-.75z"/>',
+    upload = '<path d="M8 11.25a.75.75 0 0 1-.75-.75V3.81L5.03 6.03a.75.75 0 0 1-1.06-1.06l3.5-3.5a.75.75 0 0 1 1.06 0l3.5 3.5a.75.75 0 0 1-1.06 1.06L8.75 3.81v6.69a.75.75 0 0 1-.75.75zM2.25 12.5a.75.75 0 0 1 .75.75v.5h10v-.5a.75.75 0 0 1 1.5 0v1.25a.75.75 0 0 1-.75.75H2.25a.75.75 0 0 1-.75-.75v-1.25a.75.75 0 0 1 .75-.75z"/>',
+    link = '<path d="M6.88 11.12a.75.75 0 0 1 0 1.06l-1.5 1.5a3.25 3.25 0 0 1-4.6-4.6l1.5-1.5a3.25 3.25 0 0 1 4.6 0 .75.75 0 0 1-1.06 1.06 1.75 1.75 0 0 0-2.48 0l-1.5 1.5a1.75 1.75 0 0 0 2.48 2.48l1.5-1.5a.75.75 0 0 1 1.06 0zm2.24-6.24a.75.75 0 0 1 0-1.06l1.5-1.5a3.25 3.25 0 0 1 4.6 4.6l-1.5 1.5a3.25 3.25 0 0 1-4.6 0 .75.75 0 0 1 1.06-1.06 1.75 1.75 0 0 0 2.48 0l1.5-1.5a1.75 1.75 0 0 0-2.48-2.48l-1.5 1.5a.75.75 0 0 1-1.06 0zm-3.65 5.65a.75.75 0 0 1 0-1.06l4-4a.75.75 0 1 1 1.06 1.06l-4 4a.75.75 0 0 1-1.06 0z"/>',
+    NULL
+  )
+  if (is.null(path)) return(shiny::icon(name))
+  htmltools::tags$i(
+    class = "metaui-icon", `aria-hidden` = "true",
+    htmltools::HTML(paste0('<svg focusable="false" viewBox="0 0 16 16" width="1em" height="1em" fill="currentColor" style="vertical-align:-0.125em;margin-right:0.25em">', path, "</svg>"))
+  )
+}
+
+# Lightweight bootstrap-select picker for static (webR) builds where pre-extracted assets sit in
+# www/metaui-picker/, avoiding loading shinyWidgets, bslib and sass at startup.
+metaUI_picker_input <- function(inputId, label, choices, selected = choices, multiple = TRUE, options = list()) {
+  if (!grepl("emscripten", R.version$os) || !file.exists("www/metaui-picker/bootstrap-select.min.js")) {
+    return(shinyWidgets::pickerInput(inputId, label, choices = choices, selected = selected, multiple = multiple, options = options))
+  }
+  vals <- as.character(choices)
+  labs <- if (!is.null(names(choices))) names(choices) else vals
+  labs[!nzchar(labs)] <- vals[!nzchar(labs)]
+  sel <- vals %in% as.character(selected)
+  opts_html <- paste0('<option value="', htmltools::htmlEscape(vals, attribute = TRUE), '"',
+    ifelse(sel, " selected", ""), ">", htmltools::htmlEscape(labs), "</option>", collapse = "\n")
+  data_attrs <- list(
+    id = inputId,
+    class = "selectpicker form-control",
+    autocomplete = "off",
+    `data-state-input` = "true"
+  )
+  if (isTRUE(multiple)) data_attrs$multiple <- "multiple"
+  for (nm in names(options)) {
+    v <- options[[nm]]
+    data_attrs[[paste0("data-", nm)]] <- if (is.logical(v)) tolower(as.character(v)) else as.character(v)
+  }
+  sel_tag <- do.call(htmltools::tags$select, c(data_attrs, list(htmltools::HTML(opts_html))))
+  tag <- htmltools::tags$div(
+    class = "form-group shiny-input-container",
+    htmltools::tags$label(class = "control-label", id = paste0(inputId, "-label"), `for` = inputId, label),
+    sel_tag
+  )
+  deps <- list(
+    htmltools::htmlDependency("bootstrap-select", "1.13.8", src = c(href = "metaui-picker"),
+      script = "bootstrap-select.min.js", stylesheet = "bootstrap-select.min.css"),
+    htmltools::htmlDependency("shinyWidgets", "0.9.1", src = c(href = "metaui-picker"),
+      script = "shinyWidgets-bindings.min.js", stylesheet = "shinyWidgets.min.css")
+  )
+  htmltools::attachDependencies(tag, deps)
+}
+
+metaUI_update_picker_input <- function(session, inputId, choices = NULL, selected = NULL) {
+  if (!grepl("emscripten", R.version$os) || isNamespaceLoaded("shinyWidgets")) {
+    if (!is.null(choices)) return(shinyWidgets::updatePickerInput(session, inputId = inputId, choices = choices, selected = selected))
+    return(shinyWidgets::updatePickerInput(session, inputId = inputId, selected = selected))
+  }
+  msg <- list()
+  if (!is.null(choices)) {
+    vals <- as.character(choices)
+    sel <- vals %in% as.character(selected)
+    msg$choices <- paste0('<option value="', htmltools::htmlEscape(vals, attribute = TRUE), '"',
+      ifelse(sel, " selected", ""), ">", htmltools::htmlEscape(vals), "</option>", collapse = "\n")
+  }
+  if (!is.null(selected)) msg$value <- as.character(selected)
+  session$sendInputMessage(inputId, msg)
+}
+
+# Defer loading DT (and htmlwidgets/knitr/crosstalk) until the Sample tab actually renders.
+metaUI_lazy_dt <- function(expr, env = parent.frame()) {
+  force(env)
+  expr <- substitute(expr)
+  impl <- NULL
+  shiny::markRenderFunction(
+    uiFunc = function(id, ...) DT::dataTableOutput(id, ...),
+    renderFunc = function(shinysession, name, ...) {
+      if (is.null(impl)) impl <<- DT::renderDataTable(expr, env = env, quoted = TRUE)
+      impl(shinysession, name, ...)
+    }
+  )
 }
 
 # Numeric ranges and sliders ----
