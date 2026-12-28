@@ -2578,6 +2578,7 @@ metaUI_page_load <- function(dir = ".") {
 # server.R loads them here once the visitor sees the results, one at a time so that clicks are answered in between.
 # The first refit then starts sooner, and with more of Safari's small call stack.
 metaUI_load_later <- function(packages = getOption("metaUI.load_later"), delay = 0.5) {
+  force(packages) # before the option it comes from is cleared
   options(metaUI.load_later = NULL)
   if (length(packages)) later::later(function() {
     try(loadNamespace(packages[1]), silent = TRUE)
