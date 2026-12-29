@@ -4,7 +4,7 @@
 #' static files that run R in the visitor's browser through 'shinylive'
 #' (WebAssembly R). The result can be served by any static web host that
 #' supports HTTPS, such as GitHub Pages, or opened from `localhost`; no Shiny
-#' server is needed.
+#' server is needed. The export requires the 'shinylive' package.
 #'
 #' The app folder is left unchanged. The export appends a small script to the
 #' copied `www/metaui.js` so that selection links and downloads work inside the
@@ -12,10 +12,18 @@
 #' writes `STATIC-NOTICE.md` and `bundled-packages.csv` with the versions and
 #' licences of the bundled software.
 #'
+#' With Node.js 18 or later installed, the export runs the bundled webR once to
+#' prepare what every visitor would otherwise wait for: the app's page and, if the
+#' app was built with opening results, its default analysis. This adds about a
+#' minute to the export. The app uses these only while its files and package
+#' versions are unchanged. Without Node.js, a message says so and each visitor's
+#' browser does this work. If Node.js is not on the search path, set
+#' `options(metaUI.node = "/path/to/node")`.
+#'
 #' By default, the generated server computes the initial Summary at export time.
 #' Visitors see these results with disabled controls while the interactive app loads.
 #' Selection links skip the preview. Export provenance is stored in
-#' `metaui-preview/provenance.json`. Visitors download about 140 MB; models fit
+#' `metaui-preview/provenance.json`. Download size varies with the packages and host; models fit
 #' more slowly than on a server. The dataset is shipped to every visitor, so only
 #' export data that may be published. Every file in `app_dir` is published, including
 #' files that metaUI did not write (except hidden files at its top level and `deploy_packages.R`, which names server-only packages); the export
@@ -111,7 +119,9 @@ export_static <- function(app_dir, dest_dir, subdir = "", overwrite = FALSE, pre
       warning("Precomputation failed; exporting without a preview: ", conditionMessage(e), call. = FALSE)
     })
   }
-  # The preview covers startup; the live app then fits in webR, visitor's own engine.
+  # Fitted by the author's R, whose package versions can differ from webR's: static_prepare_start() fits
+  # them again in webR. Apps built with opening_results = FALSE have none and stay without.
+  opening_results <- file.exists(file.path(staging, "opening_results.rds"))
   unlink(file.path(staging, "opening_results.rds"))
   # Preview assets are website files, not files for webR's virtual filesystem.
   preview_copy <- tempfile("metaui-preview-")
@@ -123,6 +133,7 @@ export_static <- function(app_dir, dest_dir, subdir = "", overwrite = FALSE, pre
     unlink(preview, recursive = TRUE)
   }
   static_shinylive_export(staging, dest_dir, subdir)
+  static_viewer(dest_dir, target)
   static_fit_viewport(file.path(target, "index.html"))
   if (has_preview) static_add_preview(target, file.path(preview_copy, "metaui-preview"))
   bundled <- static_bundled_packages(file.path(dest_dir, "shinylive", "webr"))
@@ -133,7 +144,11 @@ export_static <- function(app_dir, dest_dir, subdir = "", overwrite = FALSE, pre
     if (identical(f$name, "ui.R")) f$content <- static_rewrite_about(f$content, bundled, r_version)
     f
   })
+  files <- static_compile_code(files)
+  files <- static_prepare_start(files, file.path(dest_dir, "shinylive", "webr"), file.path(target, "metaui-page"), opening = opening_results)
   jsonlite::write_json(files, app_json, auto_unbox = TRUE)
+  static_pack_library(file.path(dest_dir, "shinylive", "webr"), attr(files, "start_packages"))
+  static_start_downloads(target, attr(files, "page_files"))
   if (has_preview) {
     path <- file.path(target, "metaui-preview", "index.html")
     writeLines(static_rewrite_about(paste(readLines(path, warn = FALSE), collapse = "\n"),

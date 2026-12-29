@@ -483,3 +483,22 @@ test_that("only mapped filters create controls and each Sample output uses its o
     expect_equal(unname(missing_counts()), c(1, 0))
   })
 })
+
+test_that("the study search gets its names when the Forest plot tab opens", {
+  skip_on_cran()
+  skip_without_app_packages()
+  env <- local_app(build_fixture_app(prepared(), "Study search"))
+  sent <- list()
+  env$updateSelectizeInput <- function(session, inputId, choices, ...) if (inputId == "forest_find") sent[[length(sent) + 1L]] <<- choices
+  shiny::testServer(env$server, {
+    do.call(session$setInputs, default_inputs(env))
+    session$setInputs(metaui_tabs = "Summary", go = 1)
+    expect_length(sent, 0L)
+    session$setInputs(metaui_tabs = "Forest plot")
+    expect_identical(sent, list(sort(unique(as.character(env$metaUI__df$metaUI__study_id)))))
+    # Going back to the tab does not send them again.
+    session$setInputs(metaui_tabs = "Summary")
+    session$setInputs(metaui_tabs = "Forest plot")
+    expect_length(sent, 1L)
+  })
+})

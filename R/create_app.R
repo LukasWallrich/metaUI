@@ -806,26 +806,39 @@ generate_global.R <- function(metaUI_eff_size_type_label, uses_meta = FALSE, use
   # Source and set elements of app (drop srcrefs on template code to avoid retaining parse
   # metadata; keep default keep.source for models.R so author comments in metaui_model() remain).
   library(shiny)
-  source(file.path(f, 'helpers.R'), local = TRUE, keep.source = FALSE)
-  source(file.path(f, 'analysis.R'), local = TRUE, keep.source = FALSE)
-  source(file.path(f, 'computations.R'), local = TRUE, keep.source = FALSE)
-  source(file.path(f, 'selection_links.R'), local = TRUE, keep.source = FALSE)
-  source(file.path(f, 'code_export.R'), local = TRUE, keep.source = FALSE)
+  # Browser apps come with a compiled copy of this code, since R in the browser does not compile any. A file that
+  # was edited since is read from its source.
+  metaUI_compiled <- if (file.exists(file.path(f, 'compiled_code.rds'))) readRDS(file.path(f, 'compiled_code.rds'))
+  metaUI_source <- function(file) {{
+    path <- file.path(f, file)
+    compiled <- metaUI_compiled[[file]]
+    if (is.null(compiled) || !identical(compiled$md5, unname(tools::md5sum(path))))
+      return(source(path, local = parent.frame(), keep.source = FALSE)$value)
+    value <- NULL
+    for (code in compiled$code) value <- eval(code, parent.frame())
+    value
+  }}
+  metaUI_source('helpers.R')
+  metaUI_source('analysis.R')
+  metaUI_source('computations.R')
+  metaUI_source('selection_links.R')
+  metaUI_source('code_export.R')
   metaUI_app_dir <- normalizePath(f) # code export copies models.R and analysis code from here
   # The default analysis, fitted when the app was built; ignored once the app's files change.
   metaUI_opening <- metaUI_opening_load(f)
-  source(file.path(f, 'bayesian.R'), local = TRUE, keep.source = FALSE)
+  metaUI_source('bayesian.R')
   {slim_startup}
   source(file.path(f, 'models.R'), local = TRUE, keep.source = TRUE)
-  source(file.path(f, 'labels_and_options.R'), local = TRUE, keep.source = FALSE)
+  metaUI_source('labels_and_options.R')
   # Optional study details written at build time (see metaUI::fetch_study_metadata()); never fetched here.
   metaUI_study_info <- if (file.exists(file.path(f, 'study_info.rds'))) readRDS(file.path(f, 'study_info.rds')) else NULL
   metaUI_study_text <- metaUI_study_details_load(f, metaUI_study_info) # formatted at build while still current
   metaUI_study_details_html <- metaUI_study_text$details
   metaUI_study_reference_text <- metaUI_study_text$reference
-  source(file.path(f, 'dmetar_contributions.R'), local = TRUE, keep.source = FALSE)
-  server <- source(file.path(f, 'server.R'), local = TRUE, keep.source = FALSE)$value
-  ui <- source(file.path(f, 'ui.R'), local = TRUE, keep.source = FALSE)$value
+  metaUI_source('dmetar_contributions.R')
+  server <- metaUI_source('server.R')
+  ui <- metaUI_page_load(f) # saved by export_static(); otherwise built here
+  if (is.null(ui)) ui <- metaUI_source('ui.R')
   if (!grepl(\"emscripten\", R.version$os)) {{
     for (metaUI_fn in c(\"metaUI_rve_ce\", \"metaUI_che_vcov_sparse\", \"metaUI_cr2_contrast_df\",
         \"metaUI_aggregate\", \"metaUI_loo_blocks\", \"metaUI_loo_estimates\", \"metaUI_bayesian_grid\",
@@ -851,6 +864,13 @@ generate_global.R <- function(metaUI_eff_size_type_label, uses_meta = FALSE, use
       invisible(NULL)
     }}
   }})
+  # shiny reads server.R and ui.R again. In the browser's copy of the app, it gets the objects from above instead,
+  # except where export_static() computes the opening results, which are only valid for the original files.
+  if (!is.null(metaUI_compiled) && !identical(getOption('metaUI.small_stack'), FALSE)) {{
+    writeLines('server', file.path(f, 'server.R'))
+    writeLines('ui', file.path(f, 'ui.R'))
+  }}
+  rm(metaUI_compiled, metaUI_source)
   metaUI_eff_size_type_label <- {label_code}
   # metaUI__df_full holds every column of the authors' data (downloads, uploads, code export); metaUI__df
   # is what the app filters and fits. With only metaUI's models it keeps the mapped (metaUI__) columns.

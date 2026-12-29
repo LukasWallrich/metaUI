@@ -1871,9 +1871,14 @@ function(input, output, session) {
     forest_view$page <- 1L
   })
   observeEvent(df_filtered(), { forest_view$page <- 1L; forest_view$found <- NULL })
-  # Study names are sent on demand from df_filtered(), without triggering Summary model fits.
-  observeEvent(df_filtered(), {
+  # Study names for the search box, once its tab is open: visitors need not wait for them at the start.
+  # From df_filtered(), without triggering Summary model fits.
+  forest_find_df <- NULL
+  observe({
+    req(identical(input$metaui_tabs, "Forest plot"))
     df <- df_filtered()
+    if (identical(forest_find_df, df)) return()
+    forest_find_df <<- df
     choices <- if (nrow(df)) sort(unique(as.character(df$metaUI__study_id))) else character()
     updateSelectizeInput(session, "forest_find", server = TRUE, selected = character(), choices = choices)
   })

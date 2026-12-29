@@ -15,8 +15,14 @@ test_that("export_static() writes a static site with the bridge and notices", {
   expect_true(file.exists(file.path(site, "shinylive-sw.js")) && identical(tools::md5sum(file.path(app, c("www/metaui.js", "ui.R"))), before))
   files <- jsonlite::read_json(file.path(out, "app.json"))
   expect_match(Filter(function(f) f$name == "www/metaui.js", files)[[1]]$content, "Static hosting (shinylive)", fixed = TRUE)
-  # webR starts from the study details formatted at build, not from the native opening results.
-  expect_true("study_details.rds" %in% vapply(files, `[[`, "", "name") && !"opening_results.rds" %in% vapply(files, `[[`, "", "name"))
+  # webR starts from the study details formatted at build, and from opening results that the exported webR computed.
+  names <- vapply(files, `[[`, "", "name")
+  expect_true(all(c("study_details.rds", "compiled_code.rds") %in% names))
+  if (nzchar(static_node())) {
+    expect_true(all(c("opening_results.rds", "page.rds") %in% names) && file.exists(file.path(out, "metaui-page", "metaui.js")))
+    path <- tempfile(); writeBin(jsonlite::base64_dec(files[[match("opening_results.rds", names)]]$content), path)
+    expect_true(static_r_version(file.path(site, "shinylive", "webr")) %in% readRDS(path)$files)
+  }
   expect_false("deploy_packages.R" %in% vapply(files, `[[`, "", "name"))
   expect_true(all(c("metafor", "shiny", "bslib") %in% utils::read.csv(file.path(out, "bundled-packages.csv"))$package))
   expect_silent(parse(text = Filter(function(f) f$name == "ui.R", files)[[1]]$content))
@@ -117,4 +123,65 @@ test_that("static_rewrite_about() rewrites new and legacy About package blocks",
   legacy <- sub("<div class='metaui-packages'>", "<h4>R packages used</h4><div class='metaui-packages'>", about_new, fixed = TRUE)
   rewritten_legacy <- metaUI:::static_rewrite_about(legacy, bundled, "4.4.0")
   expect_identical(rewritten_legacy, rewritten_new)
+})
+
+test_that("the bundled viewer skips discovery and keeps the stock editor", {
+  site <- tempfile()
+  on.exit(unlink(site, recursive = TRUE))
+  dir.create(file.path(site, "shinylive"), recursive = TRUE)
+  target <- file.path(site, "one")
+  dir.create(target)
+  index <- file.path(target, "index.html")
+  loader <- file.path(site, "shinylive", "shinylive.js")
+  import <- 'import { runExportedApp } from "../shinylive/shinylive.js";'
+  writeLines(import, index)
+  stock <- c('const unreachable = await checkEngineAssetReachable("r", baseUrl);',
+    'lapply(rownames(installed.packages()), function(p) { .webr_pkg_cache[[p]] <<- TRUE })',
+    'unique_pkgs <- unique(renv::dependencies(appDir, quiet = TRUE)$Package)', 'webr::shim_install()')
+  writeLines(stock[-2], loader)
+  expect_false(static_viewer(site, target))
+  expect_identical(readLines(index), import)
+  writeLines(stock, loader)
+  expect_true(static_viewer(site, target))
+  expect_identical(readLines(loader), stock)
+  expect_match(readLines(index)[2], '"../shinylive/shinylive.js" : "../shinylive/metaui-viewer.js"', fixed = TRUE)
+  viewer <- readLines(file.path(site, "shinylive", "metaui-viewer.js"))
+  expect_false(any(grepl("renv::|installed.packages|checkEngineAssetReachable|shim_install", viewer)))
+})
+
+test_that("the viewer image preserves binary contents, offsets and deferred files", {
+  dir <- tempfile()
+  dir.create(file.path(dir, "packages"), recursive = TRUE)
+  on.exit(unlink(dir, recursive = TRUE))
+  saveRDS(list(), file.path(dir, "packages", "metadata.rds"))
+  entries <- data.frame(filename = c("/pkg/help/AnIndex", "/pkg/R/pkg.rdb", "/pkg/LICENSE"),
+    start = c(0L, 2L, 5L), end = c(2L, 5L, 5L))
+  jsonlite::write_json(list(files = entries), file.path(dir, "library.js.metadata"))
+  writeBin(memCompress(as.raw(c(1, 2, 0, 255, 7)), "gzip"), file.path(dir, "library.data.gz"))
+  path <- file.path(dir, "metaui-library.gz")
+  static_library_image(dir)
+  bytes <- memDecompress(readBin(path, "raw", file.size(path)), "gzip")
+  size <- readBin(utils::tail(bytes, 4L), "integer", 1L, endian = "big")
+  expect_identical(length(bytes) - size - 4L, 3L)
+  expect_identical(bytes[1:3], as.raw(c(0, 255, 7)))
+  index <- jsonlite::parse_json(rawToChar(bytes[3 + seq_len(size)]))
+  expect_identical(index[[1]]$files, list(list("/pkg/help/AnIndex", 2L, 0L),
+    list("/pkg/R/pkg.rdb", 3L, 1L), list("/pkg/LICENSE", 0L, 1L)))
+  # Code that the first page does not need moves to the second image.
+  parts <- function(...) {
+    static_pack_library(dir, ...)
+    bytes <- memDecompress(readBin(path, "raw", file.size(path)), "gzip")
+    size <- readBin(utils::tail(bytes, 4L), "integer", 1L, endian = "big")
+    index <- jsonlite::parse_json(rawToChar(utils::head(utils::tail(bytes, size + 4L), size)))
+    vapply(index[[1]]$files, `[[`, 0L, 3L)
+  }
+  later <- file.path(dir, "metaui-library-later.gz")
+  expect_identical(parts("other"), c(0L, 2L, 2L))
+  expect_identical(memDecompress(readBin(later, "raw", 100), "gzip"), as.raw(c(0, 255, 7)))
+  # Apps in one folder share the images: the packages add up, and an app without a list needs everything.
+  expect_identical(parts("pkg"), c(0L, 1L, 1L))
+  expect_identical(readRDS(file.path(dir, "metaui-library.rds")), c("other", "pkg"))
+  expect_identical(parts(NULL), c(0L, 1L, 1L))
+  expect_false(file.exists(later))
+  expect_identical(parts("other"), c(0L, 1L, 1L))
 })

@@ -43,7 +43,7 @@ Converts an app folder written by \code{\link[=generate_shiny]{generate_shiny()}
 static files that run R in the visitor's browser through 'shinylive'
 (WebAssembly R). The result can be served by any static web host that
 supports HTTPS, such as GitHub Pages, or opened from \code{localhost}; no Shiny
-server is needed.
+server is needed. The export requires the 'shinylive' package.
 }
 \details{
 Use \code{generate_shiny(static_folder = ...)} for one-step generation and static
@@ -56,10 +56,18 @@ shinylive frame, bundles WebAssembly builds of all required R packages, and
 writes \code{STATIC-NOTICE.md} and \code{bundled-packages.csv} with the versions and
 licences of the bundled software.
 
+With Node.js 18 or later installed, the export runs the bundled webR once to
+prepare what every visitor would otherwise wait for: the app's page and, if the
+app was built with opening results, its default analysis. This adds about a
+minute to the export. The app uses these only while its files and package
+versions are unchanged. Without Node.js, a message says so and each visitor's
+browser does this work. If Node.js is not on the search path, set
+\code{options(metaUI.node = "/path/to/node")}.
+
 By default, the generated server computes the initial Summary at export time.
 Visitors see these results with disabled controls while the interactive app loads.
 Selection links skip the preview. Export provenance is stored in
-\code{metaui-preview/provenance.json}. Visitors download about 140 MB; models fit
+\code{metaui-preview/provenance.json}. Download size varies with the packages and host; models fit
 more slowly than on a server. The dataset is shipped to every visitor, so only
 export data that may be published. Every file in \code{app_dir} is published, including
 files that metaUI did not write (except hidden files at its top level and \code{deploy_packages.R}, which names server-only packages); the export

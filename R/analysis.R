@@ -2532,7 +2532,11 @@ metaUI_opening_files <- function(dir = ".") {
     "code_export.R", "computations.R", "dmetar_contributions.R", "selection_links.R"))
   dep_path <- file.path(dir, "dependencies.csv")
   declared <- if (file.exists(dep_path)) tryCatch(as.character(utils::read.csv(dep_path, stringsAsFactors = FALSE)$package), error = function(e) character()) else character()
+  # Parsed only if the package is named at all: walking the code takes seconds in the browser.
+  code <- lapply(author_files, function(f) readLines(file.path(dir, f), warn = FALSE))
+  names(code) <- author_files
   uses_pkg <- function(pkg) pkg %in% declared || any(vapply(author_files, function(f) {
+    if (!any(grepl(pkg, code[[f]], fixed = TRUE, useBytes = TRUE))) return(FALSE)
     parsed <- tryCatch(parse(file.path(dir, f), keep.source = FALSE), error = function(e) NULL)
     !is.null(parsed) && metaUI_expr_uses_package(parsed, pkg)
   }, logical(1)))
@@ -2550,6 +2554,25 @@ metaUI_opening_load <- function(dir = ".") {
   # The saved Summary has no author notes; preview_app() renders it afresh (the fits are still reused).
   if (!is.null(getOption("metaUI.author"))) saved$html <- NULL
   saved
+}
+
+# The app's page, saved by export_static() for browser apps. It answers for this app only while the files and
+# package versions behind it are unchanged; otherwise ui.R builds the page.
+metaUI_page_key <- function(dir = ".") {
+  packages <- c("shiny", "htmltools", "bslib", "shinyWidgets", "shinyjs", "shinythemes", "shinycssloaders", "DT", "htmlwidgets", "crosstalk")
+  # Building the page writes metaui-theme.css, which a visitor's browser does not have yet.
+  assets <- setdiff(sort(list.files(file.path(dir, "www"), recursive = TRUE), method = "radix"), "metaui-theme.css")
+  files <- file.path(dir, c("ui.R", "opening_results.rds", file.path("www", assets)))
+  c(metaUI_opening_files(dir), unname(tools::md5sum(files)),
+    vapply(packages, function(p) tryCatch(paste(p, utils::packageVersion(p)), error = function(e) NA_character_), character(1), USE.NAMES = FALSE))
+}
+metaUI_page_load <- function(dir = ".") {
+  path <- file.path(dir, "page.rds")
+  if (!file.exists(path)) return(NULL)
+  saved <- tryCatch(readRDS(path), error = function(e) NULL)
+  if (is.null(saved) || !identical(saved$key, metaUI_page_key(dir))) return(NULL)
+  for (prefix in names(saved$resources)) if (dir.exists(saved$resources[[prefix]])) shiny::addResourcePath(prefix, saved$resources[[prefix]])
+  function(req) shiny::httpResponse(200L, "text/html; charset=UTF-8", saved$html)
 }
 
 metaUI_reuse_fit <- function(results, models, code, df, fallback) {
@@ -4125,7 +4148,9 @@ metaUI_forest_draw <- function(layout) {
 # not bundle it), and the PNG device of R otherwise.
 metaUI_forest_png_write <- function(file, layout, width = 10, height = 6, res = 120) {
   device <- "ragg"
-  if (requireNamespace(device, quietly = TRUE)) {
+  # webR can install missing packages when requireNamespace() is called.
+  # Only use the optional device when it is already present.
+  if (nzchar(system.file(package = device)) && requireNamespace(device, quietly = TRUE)) {
     getExportedValue(device, "agg_png")(file, width = width, height = height, units = "in", res = res, background = layout$colours$background)
   } else {
     if (!nzchar(layout$family) || identical(layout$family, "metaUI Sans")) layout$family <- ""

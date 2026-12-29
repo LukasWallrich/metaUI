@@ -9,8 +9,8 @@ It works in current versions of Chrome, Edge, Firefox and Safari on a computer. 
 **untested on iPhone and iPad**.
 
 The demo uses [Shinylive](https://posit-dev.github.io/r-shinylive/), which runs R
-in your browser instead of on a server. Shinylive apps **can take up to a minute
-to load**. The first visit downloads about 90 MB.
+in your browser instead of on a server. The results usually appear **within 10 to 20
+seconds**, longer on a slow connection. The first visit downloads about 40 MB.
 
 Your own app will load faster if you deploy it as a standard Shiny app, because R
 then runs on a server. See
