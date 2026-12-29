@@ -1,6 +1,34 @@
 <!doctype html>
 <html lang="en">
   <head>
+<script>
+// First in the page of a static app (export_static()). shinylive downloads its files one after the other, each when R
+// asks for it. This fetches the large ones side by side from the start, so that they are at hand by then.
+(function () {
+  var sw = navigator.serviceWorker, run, started = false;
+  function start() {
+    if (!started) {
+      started = true;
+      // metaUIFetchLibrary() picks this up.
+      ["./shinylive/webr/metaui-library.gz"].forEach(function (file) { window.metauiLibrary = fetch(file); window.metauiLibrary.catch(function () {}); });
+      ["./metaui-page/jquery-3.7.1/jquery.min.js","./metaui-page/shiny-css-1.16.0.8000/shiny.min.css","./metaui-page/shiny-busy-indicators-1.16.0.8000/busy-indicators.css","./metaui-page/shiny-javascript-1.16.0.8000/shiny.min.js","./metaui-page/ionrangeslider-javascript-2.3.1/js/ion.rangeSlider.min.js","./metaui-page/strftime-0.9.2/strftime-min.js","./metaui-page/ionrangeslider-css-2.3.1/css/ion.rangeSlider.css","./metaui-page/shinyWidgets/shinyWidgets.min.css","./metaui-page/shinyWidgets/shinyWidgets-bindings.min.js","./metaui-page/shinyWidgets/bootstrap-select/css/bootstrap-select.min.css","./metaui-page/shinyWidgets/bootstrap-select/js/bootstrap-select.min.js","./metaui-page/font-awesome-6.5.2/css/all.min.css","./metaui-page/font-awesome-6.5.2/css/v4-shims.min.css","./metaui-page/htmltools-fill-0.5.9/fill.css","./metaui-page/shinycssloaders-binding-1.1.0/spinner.css","./metaui-page/shinycssloaders-binding-1.1.0/spinner.js","./metaui-page/htmlwidgets-1.6.4/htmlwidgets.js","./metaui-page/datatables-css-0.0.0/datatables-crosstalk.css","./metaui-page/datatables-binding-0.34.0/datatables.js","./metaui-page/crosstalk-1.2.2/css/crosstalk.min.css","./metaui-page/crosstalk-1.2.2/js/crosstalk.min.js","./metaui-page/selectize-0.15.2/css/selectize.bootstrap3.css","./metaui-page/selectize-0.15.2/js/selectize.min.js","./metaui-page/selectize-0.15.2/accessibility/js/selectize-plugin-a11y.min.js","./metaui-page/bootstrap-3.4.1/css/bootstrap.min.css","./metaui-page/bootstrap-3.4.1/accessibility/css/bootstrap-accessibility.min.css","./metaui-page/bootstrap-3.4.1/js/bootstrap.min.js","./metaui-page/bootstrap-3.4.1/accessibility/js/bootstrap-accessibility.min.js","./metaui-page/metaui-theme.css","./metaui-page/metaui.css?v=169c0999","./metaui-page/metaui.js?v=5a1deda4","./metaui-page/shinyjs/shinyjs-default-funcs.js"].forEach(function (file) {
+        fetch(file).then(function (response) { return response.arrayBuffer(); }).catch(function () {});
+      });
+    }
+    if (run) { var app = run; run = null; app(); }
+  }
+  window.metauiStart = function (app) {
+    run = app;
+    if (started) start();
+  };
+  if (!sw || sw.controller) return start();
+  // At a first visit, shinylive reloads the page once its service worker is ready, unless that already controls the
+  // page. Downloads begun before a reload would be lost, so this makes the same check first.
+  sw.ready.then(function () { if (sw.controller) start(); });
+  // Neither happens if, for example, service workers are blocked: shinylive then starts and explains the problem.
+  setTimeout(start, 8000);
+})();
+</script>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>metaUI demo</title>
@@ -9,11 +37,12 @@
       type="module"
     ></script>
     <script type="module">
-      import { runExportedApp } from "./shinylive/shinylive.js";
-      runExportedApp({
+      const { runExportedApp } = await import(
+        new URLSearchParams(location.search).has("_shinylive-mode") ? "./shinylive/shinylive.js" : "./shinylive/metaui-viewer.js");
+      metauiStart(function () { runExportedApp({
         id: "root",
         appEngine: "r",
-      });
+      }); });
     </script>
     <link rel="stylesheet" href="./shinylive/style-resets.css" />
     <link rel="stylesheet" href="./shinylive/shinylive.css" />
