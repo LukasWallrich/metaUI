@@ -25,7 +25,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">metaUI</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.2.0.9055</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.2.0.9056</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -118,8 +118,16 @@ that R runs in the visitor’s browser:</p>
 visitor receives the app code and data. The saved Summary shows while R
 loads; controls work once it has loaded. The default app needs only
 files from the site, but custom models and external links may need other
-network access. The first visit downloads about 90–140 MB and can take
-up to a minute, and models fit more slowly than on a server.</p>
+network access. Models fit more slowly than on a server.</p>
+<p>Install <a href="https://nodejs.org" class="external-link">Node.js</a> 18 or later on the
+computer that exports the app. <code><a href="../reference/export_static.html">export_static()</a></code> then
+prepares the page and, unless you built the app with
+<code>opening_results = FALSE</code>, the default analysis. Without
+Node.js, each visitor’s browser does this work, and the app takes longer
+to open.</p>
+<p>Prepared this way, the default app downloads about 40 MB at the first
+visit and typically opens in 10 to 30 seconds, depending on the
+visitor’s computer and connection. More packages add to both.</p>
 <p>To build both folders at once, pass
 <code>static_folder = "my-site"</code> to
 <code><a href="../reference/generate_shiny.html">generate_shiny()</a></code>.</p>

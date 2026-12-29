@@ -3,11 +3,11 @@
 static files that run R in the visitor's browser through 'shinylive'
 (WebAssembly R). The result can be served by any static web host that
 supports HTTPS, such as GitHub Pages, or opened from localhost; no Shiny
-server is needed."><meta property="og:description" content="Converts an app folder written by generate_shiny() or build_app() into
+server is needed. The export requires the 'shinylive' package."><meta property="og:description" content="Converts an app folder written by generate_shiny() or build_app() into
 static files that run R in the visitor's browser through 'shinylive'
 (WebAssembly R). The result can be served by any static web host that
 supports HTTPS, such as GitHub Pages, or opened from localhost; no Shiny
-server is needed."><meta property="og:image" content="https://lukaswallrich.github.io/metaUI/logo.png"></head><body>
+server is needed. The export requires the 'shinylive' package."><meta property="og:image" content="https://lukaswallrich.github.io/metaUI/logo.png"></head><body>
     <a href="#main" class="visually-hidden-focusable">Skip to contents</a>
 
 
@@ -15,7 +15,7 @@ server is needed."><meta property="og:image" content="https://lukaswallrich.gith
 
     <a class="navbar-brand me-2" href="../index.html">metaUI</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.2.0.9055</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.2.0.9056</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -61,7 +61,7 @@ server is needed."><meta property="og:image" content="https://lukaswallrich.gith
 static files that run R in the visitor's browser through 'shinylive'
 (WebAssembly R). The result can be served by any static web host that
 supports HTTPS, such as GitHub Pages, or opened from <code>localhost</code>; no Shiny
-server is needed.</p>
+server is needed. The export requires the 'shinylive' package.</p>
     </div>
 
     <div class="section level2">
@@ -127,10 +127,17 @@ copied <code>www/metaui.js</code> so that selection links and downloads work ins
 shinylive frame, bundles WebAssembly builds of all required R packages, and
 writes <code>STATIC-NOTICE.md</code> and <code>bundled-packages.csv</code> with the versions and
 licences of the bundled software.</p>
+<p>With Node.js 18 or later installed, the export runs the bundled webR once to
+prepare what every visitor would otherwise wait for: the app's page and, if the
+app was built with opening results, its default analysis. This adds about a
+minute to the export. The app uses these only while its files and package
+versions are unchanged. Without Node.js, a message says so and each visitor's
+browser does this work. If Node.js is not on the search path, set
+<code>options(metaUI.node = "/path/to/node")</code>.</p>
 <p>By default, the generated server computes the initial Summary at export time.
 Visitors see these results with disabled controls while the interactive app loads.
 Selection links skip the preview. Export provenance is stored in
-<code>metaui-preview/provenance.json</code>. Visitors download about 140 MB; models fit
+<code>metaui-preview/provenance.json</code>. Download size varies with the packages and host; models fit
 more slowly than on a server. The dataset is shipped to every visitor, so only
 export data that may be published. Every file in <code>app_dir</code> is published, including
 files that metaUI did not write (except hidden files at its top level and <code>deploy_packages.R</code>, which names server-only packages); the export

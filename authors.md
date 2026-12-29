@@ -37,12 +37,12 @@ Source:
 
 Wallrich L, Röseler L, Azaad S (2026). *metaUI: Create 'Shiny' Apps for
 the Exploration of Meta-Analytic Datasets*. R package version
-0.2.0.9055, <https://lukaswallrich.github.io/metaUI/>.
+0.2.0.9056, <https://lukaswallrich.github.io/metaUI/>.
 
     @Manual{,
       title = {metaUI: Create 'Shiny' Apps for the Exploration of Meta-Analytic Datasets},
       author = {Lukas Wallrich and Lukas Röseler and Shaheed Azaad},
       year = {2026},
-      note = {R package version 0.2.0.9055},
+      note = {R package version 0.2.0.9056},
       url = {https://lukaswallrich.github.io/metaUI/},
     }
